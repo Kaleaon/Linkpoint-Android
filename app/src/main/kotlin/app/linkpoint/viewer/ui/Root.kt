@@ -133,6 +133,7 @@ import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.localizedLabel
@@ -172,7 +173,6 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -754,7 +754,6 @@ internal fun Main(
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     val desktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
-    val floaterKeyboardController = remember { FloaterKeyboardController() }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
         val isWorld = destination == NavDestination.WORLD
@@ -997,19 +996,7 @@ internal fun Main(
                                     dispatchDesktopMenuAction(desktopShortcut)
                                     true
                                 } else {
-                                    floaterKeyboardController.updateWorkspaceBounds(
-                                        DesktopWorkspaceBounds(
-                                            widthDp = currentWindowClassForKeys.widthDp,
-                                            heightDp = currentWindowClassForKeys.heightDp,
-                                        ),
-                                    )
-                                    floaterKeyboardController.handleKeyEvent(
-                                        key = keyEvent.key,
-                                        type = keyEvent.type,
-                                        isShiftPressed = keyEvent.isShiftPressed,
-                                        textInputFocused = host.worldInput.textInputFocused,
-                                        hasOpenModal = hasOpenModal,
-                                    )
+                                    false
                                 }
                             }
                         },
@@ -1239,7 +1226,6 @@ internal fun Main(
 
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
-        LocalFloaterKeyboardController provides floaterKeyboardController,
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
@@ -2281,152 +2267,6 @@ internal fun UriRoutineTriggerConfirmDialogContent(
 }
 
 @Composable
-private fun UriGroupInspectorDialog(host: ViewerHost) {
-    val state by host.groupInspectorState.collectAsStateWithLifecycle()
-    val current = state ?: return
-    val myGroups by host.session.groups.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
-    var joining by remember(current) { mutableStateOf(false) }
-
-    when (current) {
-        is app.linkpoint.viewer.UriGroupInspectorState.Loading -> {
-            ThemedDialog(
-                title = stringResource(R.string.uri_group_inspector_title),
-                subtitle = current.groupId.toString(),
-                accentColor = cs.primary,
-                onDismissRequest = host::dismissGroupInspector,
-                modifier = Modifier.testTag("uri_group_inspector_dialog"),
-            ) {
-                val loadingText = stringResource(R.string.uri_group_inspector_loading)
-                Text(
-                    text = loadingText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                SkeletonDetail(
-                    contentDescription = loadingText,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        is app.linkpoint.viewer.UriGroupInspectorState.Error -> {
-            ThemedDialog(
-                title = stringResource(R.string.uri_group_inspector_title),
-                subtitle = current.groupId.toString(),
-                accentColor = cs.error,
-                onDismissRequest = host::dismissGroupInspector,
-                modifier = Modifier.testTag("uri_group_inspector_dialog"),
-                confirmButton = {
-                    ThemedButton(
-                        onClick = host::dismissGroupInspector,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.uri_dialog_close))
-                    }
-                },
-            ) {
-                Text(
-                    text = current.message.ifBlank { stringResource(R.string.uri_group_inspector_unavailable) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.error,
-                )
-            }
-        }
-
-        is app.linkpoint.viewer.UriGroupInspectorState.Loaded -> {
-            val profile = current.profile
-            val isMember = myGroups.any { it.id == profile.groupId }
-            val enrollmentText = stringResource(
-                if (profile.openEnrollment) R.string.shell_root_group_open_enrollment else R.string.shell_root_group_invite_only,
-            )
-            val feeText = if (profile.membershipFee > 0) {
-                stringResource(R.string.shell_root_group_fee_amount, profile.membershipFee)
-            } else {
-                stringResource(R.string.shell_root_group_fee_free)
-            }
-            ThemedDialog(
-                title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
-                subtitle = pluralStringResource(
-                    R.plurals.shell_root_group_inspector_subtitle,
-                    profile.memberCount,
-                    profile.memberCount,
-                    profile.roleCount,
-                    enrollmentText,
-                    feeText,
-                ),
-                accentColor = cs.primary,
-                onDismissRequest = host::dismissGroupInspector,
-                modifier = Modifier.testTag("uri_group_inspector_dialog"),
-                confirmButton = {
-                    if (isMember) {
-                        ThemedButton(
-                            onClick = {
-                                host.groupTarget.value = profile.groupId to profile.name
-                                host.dismissGroupInspector()
-                            },
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("uri_group_inspector_chat"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_group_chat))
-                        }
-                    } else if (profile.openEnrollment) {
-                        ThemedButton(
-                            enabled = !joining,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            onClick = {
-                                scope.launch {
-                                    joining = true
-                                    val result = runCatching { host.session.joinGroup(profile.groupId) }
-                                    val failure = result.exceptionOrNull()
-                                    if (failure is kotlinx.coroutines.CancellationException) throw failure
-                                    joining = false
-                                    if (result.getOrDefault(false)) {
-                                        host.dismissGroupInspector()
-                                    }
-                                }
-                            },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("uri_group_inspector_join"),
-                        ) {
-                            Text(
-                                if (profile.membershipFee > 0) {
-                                    stringResource(R.string.uri_group_inspector_join_fee, profile.membershipFee)
-                                } else {
-                                    stringResource(R.string.uri_group_inspector_join)
-                                },
-                            )
-                        }
-                    } else {
-                        ThemedButton(
-                            onClick = {},
-                            enabled = false,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.uri_group_inspector_invite_only))
-                        }
-                    }
-                },
-            ) {
-                Text(
-                    text = profile.charter.ifBlank { stringResource(R.string.uri_group_inspector_no_charter) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
     val pending by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val payload = pending ?: return
@@ -2493,135 +2333,6 @@ private fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurface,
         )
-    }
-}
-
-@Composable
-private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
-    val pending by host.pendingTeleportPrompt.collectAsStateWithLifecycle()
-    val dest = pending ?: return
-    val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val isConnected = sessionState == ConnectionState.CONNECTED
-    val canTeleportLocation = remember(rlvaEnabled, rlvaRestrictions) {
-        !rlvaEnabled || host.session.rlva.canTeleportLocation()
-    }
-    val canTeleport = PlacesUiLogic.canExecuteLocationTeleport(
-        connectionState = sessionState,
-        rlvaEnabled = rlvaEnabled,
-        canTeleportLocation = canTeleportLocation,
-    )
-    var savedToRecent by remember(dest) { mutableStateOf(false) }
-
-    ThemedDialog(
-        title = stringResource(R.string.shell_root_teleport_to_slurl),
-        subtitle =
-        dest.gridHost?.let {
-            stringResource(R.string.shell_root_external_link_host, it)
-        } ?: stringResource(R.string.shell_root_external_link),
-        accentColor = cs.primary,
-        onDismissRequest = host::dismissPendingTeleport,
-        modifier = Modifier.testTag("external_teleport_confirm_dialog"),
-        dismissButton = {
-            ThemedButton(
-                onClick = host::dismissPendingTeleport,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(stringResource(R.string.shell_login_cancel))
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = host::confirmPendingTeleport,
-                enabled = canTeleport,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
-            ) {
-                Text(stringResource(R.string.shell_root_teleport))
-            }
-        },
-    ) {
-        Text(
-            text = dest.toDisplayLabel(),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.primary,
-        )
-        if (!dest.gridHost.isNullOrBlank()) {
-            Text(
-                text = stringResource(R.string.shell_root_grid_host, dest.gridHost.orEmpty()),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        Text(
-            text = stringResource(R.string.shell_root_an_external_link_requested_an),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-        if (!isConnected) {
-            Text(
-                text = stringResource(R.string.shell_root_teleport_blocked_disconnected),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier.testTag("external_teleport_blocked_reason"),
-            )
-        } else if (!canTeleportLocation) {
-            Text(
-                text = stringResource(R.string.shell_root_teleport_blocked_rlva),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier.testTag("external_teleport_blocked_reason"),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemedButton(
-                onClick = {
-                    host.dismissPendingTeleport()
-                    host.openLocationOnMap(dest)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("external_teleport_open_map"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(
-                    text = stringResource(R.string.shell_root_teleport_open_map),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = {
-                    host.saveLandmarkDestination(dest)
-                    savedToRecent = true
-                },
-                enabled = !savedToRecent,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("external_teleport_save_recent"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (savedToRecent) {
-                            R.string.shell_root_teleport_saved_recent
-                        } else {
-                            R.string.shell_root_teleport_save_recent
-                        },
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -2842,6 +2553,7 @@ internal fun HeaderActionIcons(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -4468,6 +4180,11 @@ private fun LcarsSplitFrameShell(
             } else {
                 null
             }
+            val resolvedRailSubViews = if (railHostedSubViewKey != null) {
+                rememberResolvedSubViewState(host = host, screenKey = railHostedSubViewKey)
+            } else {
+                null
+            }
             Row(
                 modifier =
                 Modifier
@@ -4486,12 +4203,7 @@ private fun LcarsSplitFrameShell(
                     ),
             ) {
                 if (compactPolicy.useStartRail) {
-                    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-                    val activeSubEntries = if (railHostedSubViewKey != null) {
-                        host.subViews.entriesFor(railHostedSubViewKey)
-                    } else {
-                        emptyList()
-                    }
+                    val activeSubEntries = resolvedRailSubViews?.entries.orEmpty()
                     val hasInlineSubViews = activeSubEntries.isNotEmpty()
                     ScrollableShellRail(
                         modifier =
@@ -4591,6 +4303,7 @@ private fun LcarsSplitFrameShell(
                                             fontWeight = FontWeight.Bold,
                                             color = codeColor,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
                                     }
@@ -4605,83 +4318,110 @@ private fun LcarsSplitFrameShell(
                                     )
                                 }
                             }
-                            if (isPrimaryActive) {
-                                val subViewKey = railHostedSubViewKey
-                                val subEntries = if (subViewKey != null) {
-                                    host.subViews.entriesFor(subViewKey)
-                                } else {
-                                    emptyList()
-                                }
-                                if (subViewKey != null && subEntries.isNotEmpty()) {
-                                    val selectedSubId = subViewSelections[subViewKey] ?: subEntries.first().id
-                                    val performSubViewAudio = rememberUiAudioPerformer()
-                                    Column(
-                                        modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 10.dp)
-                                            .selectableGroup()
-                                            .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
-                                        verticalArrangement = Arrangement.spacedBy(itemSpacing),
-                                    ) {
-                                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
-                                        subEntries.forEach { entry ->
-                                            val isSubActive = entry.id == selectedSubId
-                                            val segColors = lcarsColors.subViewBlockFor(isSubActive)
-                                            val segBg = segColors.background
-                                            val segFg = segColors.foreground
-                                            val segCodeColor = segColors.codeColor
-                                            val fullLabel = entry.labelRes?.let { stringResource(it) } ?: entry.label
-                                            val shortLabel = (entry.shortLabelRes ?: entry.labelRes)
-                                                ?.let { stringResource(it) }
-                                                ?: entry.shortLabel
-                                            Row(
-                                                modifier =
-                                                with(railScope) {
-                                                    Modifier
-                                                        .fillMaxWidth()
-                                                        .defaultMinSize(minWidth = 48.dp)
-                                                        .railItemModifier(selected = isSubActive, minHeight = solvedSubItemHeight)
-                                                }
-                                                    .clip(navShape)
-                                                    .background(segBg)
-                                                    .shellTabSelectable(
-                                                        selected = isSubActive,
-                                                        shape = navShape,
-                                                        onClick = {
-                                                            if (!isSubActive) {
-                                                                performSubViewAudio(UiInteractionSound.TAB_SWITCH)
-                                                            }
-                                                            host.subViews.select(subViewKey, entry.id)
-                                                        },
-                                                    )
-                                                    .semantics(mergeDescendants = true) {
-                                                        contentDescription = fullLabel
-                                                    }
-                                                    .padding(horizontal = 6.dp, vertical = if (isCompressed) 0.dp else 4.dp)
-                                                    .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = shortLabel.uppercase(activeLocale),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = segFg,
-                                                    maxLines = 2,
-                                                    softWrap = true,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false),
+                            if (isPrimaryActive && resolvedRailSubViews != null) {
+                                val subViewKey = resolvedRailSubViews.screenKey
+                                val subEntries = resolvedRailSubViews.entries
+                                val selectedSubId = resolvedRailSubViews.selectedId
+                                val performSubViewAudio = rememberUiAudioPerformer()
+                                Column(
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 10.dp)
+                                        .selectableGroup()
+                                        .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
+                                    verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                                ) {
+                                    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+                                    subEntries.forEach { entry ->
+                                        val isSubActive = entry.id == selectedSubId
+                                        val segColors = lcarsColors.subViewBlockFor(isSubActive)
+                                        val segBg = segColors.background
+                                        val segFg = segColors.foreground
+                                        val segCodeColor = segColors.codeColor
+                                        val fullLabel = entry.labelRes?.let { stringResource(it) } ?: entry.label
+                                        val shortLabel = (entry.shortLabelRes ?: entry.labelRes)
+                                            ?.let { stringResource(it) }
+                                            ?: entry.shortLabel
+                                        val badgeCount = resolvedRailSubViews.badgeCount(entry)
+                                        val badgeLabel = formatShellBadgeCount(badgeCount)
+                                        val rowContentDescription = if (badgeCount > 0) {
+                                            val unreadSemantics = pluralStringResource(
+                                                R.plurals.shell_tab_unread_count,
+                                                badgeCount,
+                                                badgeCount,
+                                            )
+                                            "$fullLabel, $unreadSemantics"
+                                        } else {
+                                            fullLabel
+                                        }
+                                        Row(
+                                            modifier =
+                                            with(railScope) {
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minWidth = 48.dp)
+                                                    .railItemModifier(selected = isSubActive, minHeight = solvedSubItemHeight)
+                                            }
+                                                .clip(navShape)
+                                                .background(segBg)
+                                                .shellTabSelectable(
+                                                    selected = isSubActive,
+                                                    shape = navShape,
+                                                    onClick = {
+                                                        if (!isSubActive) {
+                                                            performSubViewAudio(UiInteractionSound.TAB_SWITCH)
+                                                        }
+                                                        resolvedRailSubViews.onSelect(entry.id)
+                                                    },
                                                 )
-                                                if (entry.code.isNotBlank()) {
+                                                .semantics(mergeDescendants = true) {
+                                                    contentDescription = rowContentDescription
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = if (isCompressed) 0.dp else 4.dp)
+                                                .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = shortLabel.uppercase(activeLocale),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = segFg,
+                                                maxLines = 2,
+                                                softWrap = true,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (badgeLabel != null) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                                        .clip(look.badgeShape)
+                                                        .background(segColors.badgeBackground)
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                        .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_badge"),
+                                                ) {
                                                     Text(
-                                                        text = entry.code,
+                                                        text = badgeLabel,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = segCodeColor,
+                                                        color = segColors.badgeForeground,
                                                         maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
                                                     )
                                                 }
+                                            }
+                                            if (entry.code.isNotBlank()) {
+                                                Text(
+                                                    text = entry.code,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = segCodeColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
                                             }
                                         }
                                     }
@@ -4727,7 +4467,7 @@ private fun LcarsSplitFrameShell(
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                 ) {
-                    CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides railHostedSubViewKey) {
+                    CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides resolvedRailSubViews?.screenKey) {
                         content()
                     }
                 }
@@ -4741,6 +4481,8 @@ internal data class LcarsRailBlockColors(
     val background: Color,
     val foreground: Color,
     val codeColor: Color,
+    val badgeBackground: Color = foreground,
+    val badgeForeground: Color = background,
 )
 
 @Immutable
@@ -4799,10 +4541,19 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         alternate = colorScheme.scrim,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
+    val activeSubBadgeBg = colorScheme.primary.copy(alpha = 1f)
+    val activeSubBadgeFg = ColorContrast.bestOnColor(
+        container = activeSubBadgeBg,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.scrim,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
     val activeSubViewBlock = LcarsRailBlockColors(
         background = activeSubBg,
         foreground = activeSubFg,
         codeColor = resolveDimmedLcarsForeground(activeSubFg, activeSubBg, alpha = 0.75f),
+        badgeBackground = activeSubBadgeBg,
+        badgeForeground = activeSubBadgeFg,
     )
 
     val inactiveSubBg = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
@@ -4811,10 +4562,19 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         inactiveSubBg,
         ColorContrast.WCAG_AA_TEXT,
     )
+    val inactiveSubBadgeBg = colorScheme.primaryContainer.copy(alpha = 1f)
+    val inactiveSubBadgeFg = ColorContrast.bestOnColor(
+        container = inactiveSubBadgeBg,
+        preferred = colorScheme.onPrimaryContainer,
+        alternate = colorScheme.scrim,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
     val inactiveSubViewBlock = LcarsRailBlockColors(
         background = inactiveSubBg,
         foreground = inactiveSubFg,
         codeColor = resolveDimmedLcarsForeground(inactiveSubFg, inactiveSubBg, alpha = 0.75f),
+        badgeBackground = inactiveSubBadgeBg,
+        badgeForeground = inactiveSubBadgeFg,
     )
 
     val lowerSpineBackground = ColorContrast.compositeOver(
@@ -6308,22 +6068,28 @@ internal fun shouldSuppressTopSubViewBar(
 ): Boolean = navChrome == NavChrome.PIP_BOY && screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
 
 /**
- * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].
- * Only renders when [screenKey] is in [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] so screens with
- * local tabs or single-list layouts never display inert or duplicate bars.
+ * Resolved sub-view state shared by [LcarsSplitFrameShell] and [SubViewBarHost] so Marketplace
+ * grid gating, unread chat/inbox badges, and local-chat read synchronization stay in parity.
  */
+@Immutable
+internal data class ResolvedSubViewState(
+    val screenKey: String,
+    val entries: List<SubViewEntry>,
+    val selectedId: String,
+    val badgeCounts: Map<String, Int>,
+    val onSelect: (String) -> Unit,
+) {
+    fun badgeCount(entry: SubViewEntry): Int = badgeCounts[entry.id] ?: 0
+}
+
 @Composable
-internal fun SubViewBarHost(
+internal fun rememberResolvedSubViewState(
     host: ViewerHost,
     screenKey: String?,
-    modifier: Modifier = Modifier,
-    hideOnLcars: Boolean = true,
-) {
-    if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
-    val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
-    if (hideOnLcars && isHostedByLcarsRail) return
+): ResolvedSubViewState? {
+    if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return null
     val subEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
-    if (subEntries.isEmpty()) return
+    if (subEntries.isEmpty()) return null
 
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
@@ -6342,8 +6108,8 @@ internal fun SubViewBarHost(
     val visibleSubEntries = remember(subEntries, hideMarketplaceTab) {
         if (hideMarketplaceTab) subEntries.filterNot { it.id == "marketplace" } else subEntries
     }
-    if (visibleSubEntries.isEmpty()) return
-    LaunchedEffect(hideMarketplaceTab, activeSubId) {
+    if (visibleSubEntries.isEmpty()) return null
+    LaunchedEffect(screenKey, hideMarketplaceTab, activeSubId) {
         if (hideMarketplaceTab && activeSubId == "marketplace") {
             host.subViews.select(screenKey, "all")
         }
@@ -6373,38 +6139,72 @@ internal fun SubViewBarHost(
     } else {
         0
     }
+    val badgeCounts = remember(
+        screenKey,
+        visibleSubEntries,
+        unreadLocal,
+        unreadImTotal,
+        unreadGroupTotal,
+        inventoryInboxCount,
+    ) {
+        when (screenKey) {
+            ScreenSubViewRegistry.SCREEN_CHAT -> visibleSubEntries.associate { entry ->
+                entry.id to when (entry.id) {
+                    "local" -> unreadLocal
+                    "im" -> unreadImTotal
+                    else -> unreadGroupTotal
+                }
+            }
 
-    ThemedSegmentedSubViewBar(
-        entries = visibleSubEntries,
-        selectedId = effectiveActiveSubId,
-        onSelect = { selected ->
+            ScreenSubViewRegistry.SCREEN_INVENTORY -> mapOf("inbox" to inventoryInboxCount)
+
+            else -> emptyMap()
+        }
+    }
+    val onSelect: (String) -> Unit = remember(host, screenKey, isChat) {
+        { selected ->
             host.subViews.select(screenKey, selected)
             if (isChat && selected == "local") {
                 host.session.markLocalChatRead()
             }
-        },
+        }
+    }
+    return ResolvedSubViewState(
+        screenKey = screenKey,
+        entries = visibleSubEntries,
+        selectedId = effectiveActiveSubId,
+        badgeCounts = badgeCounts,
+        onSelect = onSelect,
+    )
+}
+
+/**
+ * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].
+ * Only renders when [screenKey] is in [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] so screens with
+ * local tabs or single-list layouts never display inert or duplicate bars.
+ */
+@Composable
+internal fun SubViewBarHost(
+    host: ViewerHost,
+    screenKey: String?,
+    modifier: Modifier = Modifier,
+    hideOnLcars: Boolean = true,
+) {
+    if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
+    val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
+    if (hideOnLcars && isHostedByLcarsRail) return
+    val resolved = rememberResolvedSubViewState(host = host, screenKey = screenKey) ?: return
+
+    ThemedSegmentedSubViewBar(
+        entries = resolved.entries,
+        selectedId = resolved.selectedId,
+        onSelect = resolved.onSelect,
         modifier = modifier,
         hideOnLcars = hideOnLcars && isHostedByLcarsRail,
         labelProvider = { entry ->
             entry.labelRes?.let { stringResource(it) } ?: entry.label
         },
-        badgeCountProvider = { entry ->
-            when (screenKey) {
-                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                    "local" -> unreadLocal
-                    "im" -> unreadImTotal
-                    else -> unreadGroupTotal
-                }
-
-                ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
-                    inventoryInboxCount
-                } else {
-                    0
-                }
-
-                else -> 0
-            }
-        },
+        badgeCountProvider = resolved::badgeCount,
         badgeTagProvider = { entry ->
             when (screenKey) {
                 ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {

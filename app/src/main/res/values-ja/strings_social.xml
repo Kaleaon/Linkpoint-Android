@@ -75,19 +75,38 @@
     <string name="chat_ai_thread_resume">このチャットでAI支援を再開</string>
     <string name="chat_ai_tier_aicore">端末内AI要約</string>
     <string name="chat_ai_tier_extractive">端末内ハイライト</string>
+    <string name="chat_conference_add_participant">参加者を追加</string>
+    <string name="chat_conference_add_participants">参加者を追加</string>
+    <string name="chat_conference_add_participants_subtitle">このカンファレンスに住民を招待</string>
+    <string name="chat_conference_add_to_conference">カンファレンスに追加</string>
     <string name="chat_conference_decline">辞退</string>
     <string name="chat_conference_empty_transcript">このカンファレンスにはまだメッセージがありません。</string>
+    <string name="chat_conference_escalate_note">%1$sと選択した住民で新しいカンファレンスを開始します。1対1のIMはそのまま残ります。</string>
+    <string name="chat_conference_escalate_start_failed">現在カンファレンスを開始できません。</string>
+    <string name="chat_conference_escalate_subtitle">%1$sと新しいカンファレンスを開始</string>
+    <string name="chat_conference_invite_action">招待</string>
+    <string name="chat_conference_invite_action_count">招待 (%1$d)</string>
+    <string name="chat_conference_invite_failed">選択した参加者を招待できませんでした。</string>
     <string name="chat_conference_invite_from">%1$sからの招待</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="other">%1$d人の参加者を招待しました</item>
+    </plurals>
     <string name="chat_conference_invite_title">カンファレンス招待</string>
     <string name="chat_conference_join">参加</string>
     <string name="chat_conference_leave">退出</string>
     <plurals name="chat_conference_participant_count">
         <item quantity="other">参加者 %1$d人</item>
     </plurals>
+    <string name="chat_conference_picker_empty">一致する住民が見つかりません。</string>
+    <string name="chat_conference_picker_empty_initial">招待可能な近くの住民やフレンドがいません。</string>
+    <string name="chat_conference_picker_remove_chip_cd">%1$sを削除</string>
+    <string name="chat_conference_picker_search_placeholder">フレンド、近く、ディレクトリを検索</string>
     <string name="chat_conference_roster">参加者</string>
     <string name="chat_conference_roster_empty">まだ参加者が表示されていません。</string>
     <string name="chat_conference_roster_title">カンファレンス参加者</string>
     <string name="chat_conference_session_ended">このカンファレンスセッションは終了しました。</string>
+    <string name="chat_conference_start_action">カンファレンスを開始</string>
+    <string name="chat_conference_start_action_count">カンファレンスを開始 (%1$d)</string>
     <string name="chat_conference_tap_to_open">タップしてカンファレンスを開く</string>
     <string name="chat_group_empty">グループはまだありません。グループに参加したり、グループリストを送信するためにグリッドを待ちます。</string>
     <plurals name="chat_group_notice_count">
@@ -338,7 +357,7 @@
     <string name="notif_channel_local_chat_name">ローカルチャット</string>
     <string name="notif_channel_private_im_desc">Linkpointがバックグラウンドにある間の直接IMおよびスクリプトオブジェクトからのIM</string>
     <string name="notif_channel_private_im_name">プライベートIM</string>
-    <string name="notif_channel_vip_friend_im_desc">サイレントモード中でも通知できるスター付きVIPフレンドからの直接IM</string>
+    <string name="notif_channel_vip_friend_im_desc">スター付きVIPフレンドからの直接IM。サイレントモード中でも通知するには、Androidのチャンネル設定で「サイレントモードをオーバーライド」を有効にしてください。</string>
     <string name="notif_channel_vip_friend_im_name">VIPフレンドのIM</string>
     <string name="notif_channel_world_alerts_desc">Linkpointがバックグラウンドにある間のテレポート招待、フレンド申請、グループ招待、スクリプトダイアログ、シミュレーター通知</string>
     <string name="notif_channel_world_alerts_name">ワールドアラート</string>

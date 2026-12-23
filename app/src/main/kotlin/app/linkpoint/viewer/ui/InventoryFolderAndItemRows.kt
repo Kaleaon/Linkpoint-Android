@@ -2,10 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +20,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -107,17 +104,17 @@ internal fun FolderRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
-                    Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                    Icon(LinkpointIcons.Inventory.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
                 }
             } else {
-                Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                Icon(LinkpointIcons.Inventory.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
             }
         },
         trailingContent = if (isMultiSelectMode) {
             if (isUserProtected) {
                 {
                     Icon(
-                        imageVector = Icons.Filled.Lock,
+                        imageVector = LinkpointIcons.System.Locked,
                         contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
@@ -136,7 +133,7 @@ internal fun FolderRow(
                 ) {
                     if (isUserProtected) {
                         Icon(
-                            imageVector = Icons.Filled.Lock,
+                            imageVector = LinkpointIcons.System.Locked,
                             contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
@@ -145,7 +142,7 @@ internal fun FolderRow(
                         )
                     }
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.MoreVert,
+                        icon = LinkpointIcons.Action.MoreVertical,
                         actionLabel = stringResource(R.string.social_info_folder_actions),
                         entityName = folder.name,
                         enabled = !busy,
@@ -354,7 +351,7 @@ internal fun ItemRow(
                         }
                     }
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.MoreVert,
+                        icon = LinkpointIcons.Action.MoreVertical,
                         actionLabel = stringResource(R.string.social_info_item_actions),
                         entityName = item.name,
                         enabled = !busy,

@@ -730,6 +730,7 @@ private fun TeleportSlurlResolverCard(
                         ),
                         color = cs.primary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("teleport_current_coords"),
                     )
                 }

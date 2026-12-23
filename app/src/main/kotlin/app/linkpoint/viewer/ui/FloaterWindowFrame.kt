@@ -82,12 +82,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
@@ -95,6 +97,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -164,6 +167,7 @@ internal fun FloaterWindowFrame(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
 
     val currentRect by rememberUpdatedState(rect)
     val currentViewport by rememberUpdatedState(viewport)
@@ -194,6 +198,7 @@ internal fun FloaterWindowFrame(
         }
     }
 
+    val performUiAudio = rememberUiAudioPerformer()
     val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
@@ -240,7 +245,6 @@ internal fun FloaterWindowFrame(
 
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
-    val performUiAudio = rememberUiAudioPerformer()
 
     Box(
         modifier = modifier
@@ -282,6 +286,8 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
+        val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
@@ -291,7 +297,31 @@ internal fun FloaterWindowFrame(
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    when {
+                        chrome.isStargateTacticalFrame -> {
+                            Modifier.stargateTacticalFrameForSurface(
+                                accentColor = stargateAccentColor,
+                                containerColor = chrome.windowSurface,
+                                colorScheme = cs,
+                                chamferSize = if (shaded) 4.dp else 6.dp,
+                                showChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                            )
+                        }
+
+                        isGeometricSteppedChrome -> {
+                            Modifier
+                                .artDecoSteppedFrame(
+                                    outerStrokeWidth = chrome.borderWidth,
+                                )
+                                .testTag("floater_art_deco_frame_$panelId")
+                        }
+
+                        else -> Modifier
+                    },
+                ),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
@@ -401,6 +431,7 @@ internal fun FloaterWindowFrame(
                                 color = chrome.elbowBadge.foreground,
                                 letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -427,8 +458,8 @@ internal fun FloaterWindowFrame(
                                 contentDescription = geometryCd,
                                 stateDescription = geometryStateDescription,
                                 chromeTestTag = "floater_geometry_chrome_$panelId",
+                                sound = UiInteractionSound.SELECTION_TICK,
                                 onClick = {
-                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     onFocus()
                                     if (geometryPopoverOpen) {
                                         geometryPopoverOpen = false
@@ -506,7 +537,13 @@ internal fun FloaterWindowFrame(
                     }
                 }
                 if (!shaded) {
-                    ThemedHorizontalDivider()
+                    if (isGeometricSteppedChrome) {
+                        ArtDecoRuleHeaderDivider(
+                            modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
+                        )
+                    } else {
+                        ThemedHorizontalDivider()
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)

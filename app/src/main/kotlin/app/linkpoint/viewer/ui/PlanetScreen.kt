@@ -786,6 +786,7 @@ fun PlanetScreen(
                                 Text(
                                     text = stringResource(R.string.planet_action_leave),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     softWrap = false,
                                 )
                             }

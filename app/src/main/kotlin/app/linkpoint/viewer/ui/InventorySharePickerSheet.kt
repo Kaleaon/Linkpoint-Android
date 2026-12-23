@@ -137,10 +137,12 @@ internal object InventorySharePickerLogic {
         state: InventoryState,
         currentFolderId: UUID,
         locale: Locale = Locale.getDefault(),
+        itemFilter: ((InventoryItem) -> Boolean)? = null,
     ): InventoryVisibleEntries = InventoryVisibleEntries(
         isGlobalSearch = false,
         folders = InventoryActionLogic.directChildren(state, currentFolderId, locale),
         items = state.items[currentFolderId].orEmpty()
+            .let { items -> if (itemFilter != null) items.filter(itemFilter) else items }
             .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale)),
     )
 
@@ -167,10 +169,11 @@ internal object InventorySharePickerLogic {
         currentFolderId: UUID,
         query: String,
         locale: Locale = Locale.getDefault(),
+        itemFilter: ((InventoryItem) -> Boolean)? = null,
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         return if (trimmed.isEmpty()) {
-            browseFolderEntries(state, currentFolderId, locale = locale)
+            browseFolderEntries(state, currentFolderId, locale = locale, itemFilter = itemFilter)
         } else {
             val trashId = state.trashFolderId()
             val matchingFolders = ArrayList<InventoryFolder>()
@@ -211,6 +214,9 @@ internal object InventorySharePickerLogic {
                             continue
                         }
                     }
+                    if (itemFilter != null && !itemFilter(item)) {
+                        continue
+                    }
                     if (item.name.contains(trimmed, ignoreCase = true) ||
                         item.description.contains(trimmed, ignoreCase = true)
                     ) {
@@ -236,12 +242,14 @@ internal object InventorySharePickerLogic {
         query: String,
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
         locale: Locale = Locale.getDefault(),
+        itemFilter: ((InventoryItem) -> Boolean)? = null,
     ): InventoryVisibleEntries = withContext(dispatcher) {
         filterEntries(
             state = state,
             currentFolderId = currentFolderId,
             query = query,
             locale = locale,
+            itemFilter = itemFilter,
         )
     }
 
@@ -989,6 +997,7 @@ internal fun InventoryPickerBrowserContent(
     rlvaInventoryLocked: Boolean = false,
     onRlvaEmergencyClear: () -> Unit = {},
     onRlvaDisable: () -> Unit = {},
+    itemFilter: ((InventoryItem) -> Boolean)? = null,
     showHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1040,15 +1049,20 @@ internal fun InventoryPickerBrowserContent(
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
 
-    val browseVisible = remember(inv, activeFolderId, isSearchMode, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
+    val browseVisible = remember(inv, activeFolderId, isSearchMode, activeLocaleTags, defaultLocale, rlvaInventoryLocked, itemFilter) {
         if (rlvaInventoryLocked || isSearchMode || activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
-            InventorySharePickerLogic.browseFolderEntries(inv, activeFolderId, locale = defaultLocale)
+            InventorySharePickerLogic.browseFolderEntries(
+                state = inv,
+                currentFolderId = activeFolderId,
+                locale = defaultLocale,
+                itemFilter = itemFilter,
+            )
         }
     }
 
-    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
+    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling, activeLocaleTags, defaultLocale, rlvaInventoryLocked, itemFilter) {
         if (rlvaInventoryLocked || trimmedQuery.isEmpty() || activeFolderId == null) {
             asyncSearchVisible = null
             lastSearchQuery = ""
@@ -1073,6 +1087,7 @@ internal fun InventoryPickerBrowserContent(
                 query = trimmedQuery,
                 dispatcher = Dispatchers.Default,
                 locale = defaultLocale,
+                itemFilter = itemFilter,
             )
         } finally {
             searching = false

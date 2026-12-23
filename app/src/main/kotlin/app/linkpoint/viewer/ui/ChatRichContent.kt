@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -65,6 +67,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ChatEntry
@@ -80,7 +83,9 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -91,6 +96,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -962,68 +968,46 @@ internal fun GroupRosterPanel(
                         .testTag("group_roster_empty_state"),
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .testTag("group_roster_list"),
-                ) {
-                    items(filteredParticipants, key = { it.id }) { p ->
-                        val pending = pendingMuteOverrides[p.id]
-                        val isPending = pending != null
-                        val effectiveTextMuted = pending?.first ?: p.isTextMuted
-                        val effectiveVoiceMuted = pending?.second ?: p.isVoiceMuted
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackRowActions = maxWidth < 220.dp || (canModerate && maxWidth < 260.dp)
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .testTag("group_roster_list"),
+                    ) {
+                        items(filteredParticipants, key = { it.id }) { p ->
+                            val pending = pendingMuteOverrides[p.id]
+                            val isPending = pending != null
+                            val effectiveTextMuted = pending?.first ?: p.isTextMuted
+                            val effectiveVoiceMuted = pending?.second ?: p.isVoiceMuted
 
-                        val statusParts = buildList {
-                            if (p.isModerator) add(statusModerator)
-                            if (effectiveTextMuted) add(statusTextMuted)
-                            if (effectiveVoiceMuted) add(statusVoiceMuted)
-                            if (p.isSelf) add(statusYou)
-                            if (
-                                p.isLiveSessionMember &&
-                                p.messageCount == 0 &&
-                                !p.isModerator &&
-                                !effectiveTextMuted &&
-                                !effectiveVoiceMuted &&
-                                !p.isSelf
-                            ) {
-                                add(statusSilent)
+                            val statusParts = buildList {
+                                if (p.isModerator) add(statusModerator)
+                                if (effectiveTextMuted) add(statusTextMuted)
+                                if (effectiveVoiceMuted) add(statusVoiceMuted)
+                                if (p.isSelf) add(statusYou)
+                                if (
+                                    p.isLiveSessionMember &&
+                                    p.messageCount == 0 &&
+                                    !p.isModerator &&
+                                    !effectiveTextMuted &&
+                                    !effectiveVoiceMuted &&
+                                    !p.isSelf
+                                ) {
+                                    add(statusSilent)
+                                }
+                                if (p.isNearby) {
+                                    add(statusNearby)
+                                } else if (p.isOnline) {
+                                    add(statusOnline)
+                                }
+                                if (p.isFriend) add(statusFriend)
+                                if (p.isSavedContact && !p.isFriend) add(statusContact)
+                                if (p.isBlocked) add(statusBlockedPersonally)
                             }
-                            if (p.isNearby) {
-                                add(statusNearby)
-                            } else if (p.isOnline) {
-                                add(statusOnline)
-                            }
-                            if (p.isFriend) add(statusFriend)
-                            if (p.isSavedContact && !p.isFriend) add(statusContact)
-                            if (p.isBlocked) add(statusBlockedPersonally)
-                        }
-                        val subtitleText = statusParts.ifEmpty { listOf(statusActive) }.joinToString(" · ")
-                        SafeListItem(
-                            leadingContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(if (p.isOnline) okColor else cs.outlineVariant),
-                                )
-                            },
-                            headlineContent = {
-                                Text(
-                                    text = p.name,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = subtitleText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            trailingContent = {
+                            val subtitleText = statusParts.ifEmpty { listOf(statusActive) }.joinToString(" · ")
+                            val participantActions: @Composable () -> Unit = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (p.isSelf) {
                                         ThemedIconButton(
@@ -1192,10 +1176,50 @@ internal fun GroupRosterPanel(
                                         }
                                     }
                                 }
-                            },
-                            modifier = Modifier.testTag("group_roster_row_${p.id}"),
-                        )
-                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            }
+                            SafeListItem(
+                                leadingContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(if (p.isOnline) okColor else cs.outlineVariant),
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = p.name,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = subtitleText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingContent = if (stackRowActions) null else participantActions,
+                                bottomContent = if (stackRowActions) {
+                                    {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 4.dp),
+                                            contentAlignment = Alignment.CenterEnd,
+                                        ) {
+                                            participantActions()
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.testTag("group_roster_row_${p.id}"),
+                            )
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
                     }
                 }
             }
@@ -1401,6 +1425,314 @@ internal fun ImComposeResidentSheet(
     }
 }
 
+/**
+ * Excludes [excludedIds] (e.g. current conference participants or the active 1:1 IM peer)
+ * from a list of resident picker suggestions while preserving source ordering.
+ */
+internal fun filterResidentSuggestionsExcluding(
+    suggestions: List<ResidentSuggestion>,
+    excludedIds: Set<UUID>,
+): List<ResidentSuggestion> {
+    if (excludedIds.isEmpty()) return suggestions
+    return suggestions.filterNot { it.agentId in excludedIds }
+}
+
+/**
+ * Computes a 1-2 character uppercase monogram for a resident name (e.g. `"Elena Vance"` -> `"EV"`).
+ */
+internal fun residentMonogramInitials(name: String): String {
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return "?"
+    val first = parts.first().first().uppercaseChar()
+    val second = parts.getOrNull(1)?.first()?.uppercaseChar()
+    return if (second != null) "$first$second" else "$first"
+}
+
+/**
+ * Reusable multi-select resident picker bottom sheet for inviting additional participants into an
+ * active conference or escalating a 1:1 IM into a new conference. Uses [buildResidentSuggestions]
+ * to merge directory people, nearby avatars, and friends while excluding `selfId` and [excludedIds].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ConferenceParticipantPickerSheet(
+    host: ViewerHost,
+    isConnected: Boolean,
+    title: String,
+    subtitle: String,
+    confirmLabel: (selectedCount: Int) -> String,
+    excludedIds: Set<UUID>,
+    onDismiss: () -> Unit,
+    onConfirm: (selectedIds: List<UUID>) -> Unit,
+    modifier: Modifier = Modifier,
+    infoNote: String? = null,
+    isSubmitting: Boolean = false,
+) {
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val selfId = host.session.selfId
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedMap by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
+    val trimmedQuery = searchQuery.trim()
+
+    LaunchedEffect(friends, nearby) {
+        val unknownIds = buildList {
+            friends.forEach { if (it.name.isNullOrBlank()) add(it.id) }
+            nearby.forEach { if (it.name.isNullOrBlank()) add(it.id) }
+        }
+        if (unknownIds.isNotEmpty()) {
+            host.session.requestAvatarNames(unknownIds)
+        }
+    }
+
+    LaunchedEffect(trimmedQuery, isConnected) {
+        if (isConnected && trimmedQuery.length >= 2) {
+            delay(250)
+            host.session.searchPeople(trimmedQuery)
+        }
+    }
+
+    val residentSourceLabels = residentSuggestionSourceLabels()
+    val suggestions = remember(
+        trimmedQuery,
+        gridSearch.people,
+        nearby,
+        friends,
+        knownNames,
+        selfId,
+        excludedIds,
+        residentSourceLabels,
+    ) {
+        val merged = buildResidentSuggestions(
+            query = trimmedQuery,
+            directoryPeople = gridSearch.people,
+            nearbyAvatars = nearby,
+            friends = friends,
+            knownNames = knownNames,
+            selfId = selfId,
+            sourceLabels = residentSourceLabels,
+        )
+        filterResidentSuggestionsExcluding(merged, excludedIds)
+    }
+
+    fun toggleResident(id: UUID, name: String) {
+        if (isSubmitting) return
+        selectedMap = if (id in selectedMap) {
+            selectedMap - id
+        } else {
+            selectedMap + (id to name)
+        }
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
+    ThemedBottomSheet(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        sheetState = sheetState,
+        title = title,
+        subtitle = subtitle,
+        onClose = { if (!isSubmitting) onDismiss() },
+        canDismiss = !isSubmitting,
+        modifier = modifier.testTag("conference_participant_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+        ) {
+            if (!infoNote.isNullOrBlank()) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("conference_picker_info_note"),
+                ) {
+                    Text(
+                        text = infoNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                    Text(stringResource(R.string.chat_conference_picker_search_placeholder))
+                },
+                leadingIcon = {
+                    Icon(LinkpointIcons.Action.Search, contentDescription = null)
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.chat_im_compose_clear_search_cd),
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("conference_picker_search_input"),
+            )
+
+            if (selectedMap.isNotEmpty()) {
+                val selectedEntries = selectedMap.entries.toList()
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("conference_picker_selected_chips"),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    items(selectedEntries, key = { it.key }) { (selectedId, selectedName) ->
+                        ThemedChip(
+                            selected = true,
+                            enabled = !isSubmitting,
+                            onClick = { toggleResident(selectedId, selectedName) },
+                            label = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    Text(
+                                        text = selectedName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(
+                                            R.string.chat_conference_picker_remove_chip_cd,
+                                            LocaleFormatters.isolateBidi(selectedName),
+                                        ),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            },
+                            modifier = Modifier.testTag("conference_picker_selected_chip_$selectedId"),
+                        )
+                    }
+                }
+            }
+
+            if (suggestions.isEmpty()) {
+                Text(
+                    text = stringResource(
+                        if (trimmedQuery.isEmpty()) {
+                            R.string.chat_conference_picker_empty_initial
+                        } else {
+                            R.string.chat_conference_picker_empty
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
+                        .testTag("conference_picker_empty"),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .testTag("conference_picker_list"),
+                ) {
+                    items(suggestions, key = { it.agentId }) { suggestion ->
+                        val isSelected = suggestion.agentId in selectedMap
+                        ThemedClickableSurface(
+                            onClick = { toggleResident(suggestion.agentId, suggestion.name) },
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 60.dp)
+                                .testTag("conference_picker_row_${suggestion.agentId}"),
+                        ) {
+                            SafeListItem(
+                                containerColor = Color.Transparent,
+                                leadingContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(LocalLinkpointLook.current.chipShape)
+                                            .background(cs.surfaceContainerHighest),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = residentMonogramInitials(suggestion.name),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = suggestion.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = suggestion.source,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingContent = {
+                                    ThemedCheckbox(
+                                        checked = isSelected,
+                                        enabled = !isSubmitting,
+                                        onCheckedChange = { toggleResident(suggestion.agentId, suggestion.name) },
+                                        modifier = Modifier.testTag("conference_picker_checkbox_${suggestion.agentId}"),
+                                    )
+                                },
+                            )
+                        }
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    }
+                }
+            }
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            ThemedButton(
+                onClick = { onConfirm(selectedMap.keys.toList()) },
+                enabled = selectedMap.isNotEmpty() && !isSubmitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("conference_picker_confirm_button"),
+            ) {
+                Text(
+                    text = confirmLabel(selectedMap.size),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun QueuedChatBubble(
     queued: QueuedChatMessage,
@@ -1457,6 +1789,7 @@ internal fun QueuedChatBubble(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
         }

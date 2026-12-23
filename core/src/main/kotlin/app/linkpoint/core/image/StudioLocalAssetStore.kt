@@ -1,6 +1,7 @@
 package app.linkpoint.core.image
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
@@ -33,6 +35,8 @@ class StudioLocalAssetStore(
     maxEntries: Int = LocalTextureRegistry.DEFAULT_MAX_ENTRIES,
     maxTotalBytes: Long = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+    maxDiskEntries: Int = LocalTextureRegistry.DEFAULT_MAX_DISK_ENTRIES,
+    maxDiskBytes: Long = LocalTextureRegistry.DEFAULT_MAX_DISK_BYTES,
     private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
     private val clockMs: () -> Long = System::currentTimeMillis,
     autoLoad: Boolean = true,
@@ -53,6 +57,8 @@ class StudioLocalAssetStore(
         val hasAlpha: Boolean,
         val createdAtMs: Long,
         val pngFileName: String,
+        val fileSizeBytes: Long = 0L,
+        val lastAccessedAtMs: Long? = null,
     )
 
     private data class StoredMeta(
@@ -63,11 +69,17 @@ class StudioLocalAssetStore(
         val hasAlpha: Boolean,
         val createdAtMs: Long,
         val pngFileName: String,
+        val fileSizeBytes: Long,
+        val lastAccessedAtMs: Long,
+        val lastAccessSeq: Long,
     )
 
+    private val loadLock = Any()
     private val lock = Any()
     private val diskLock = Any()
+    private val loaded = AtomicBoolean(false)
     private val sequence = AtomicLong(1L)
+    private val accessSequence = AtomicLong(1L)
 
     @Volatile
     private var activeProjectDir: File = projectDir
@@ -81,6 +93,12 @@ class StudioLocalAssetStore(
     @Volatile
     private var _maxTotalBytes: Long = maxTotalBytes.coerceAtLeast(1L)
 
+    @Volatile
+    private var _maxDiskEntries: Int = maxDiskEntries.coerceAtLeast(1)
+
+    @Volatile
+    private var _maxDiskBytes: Long = maxDiskBytes.coerceAtLeast(1L)
+
     private val records = LinkedHashMap<UUID, StoredMeta>()
 
     /** Access-order LRU cache of hydrated RGBA8 mip chains currently resident in RAM. */
@@ -93,6 +111,15 @@ class StudioLocalAssetStore(
     override val maxDimension: Int get() = _maxDimension
     override val maxEntries: Int get() = _maxEntries
     override val maxTotalBytes: Long get() = _maxTotalBytes
+
+    /** Maximum number of persisted local texture entries retained on disk. */
+    val maxDiskEntries: Int get() = _maxDiskEntries
+
+    /** Maximum total persisted PNG bytes retained on disk. */
+    val maxDiskBytes: Long get() = _maxDiskBytes
+
+    /** True once [loadFromDisk] (or [ensureLoaded]) has completed for the active project directory. */
+    val isLoaded: Boolean get() = loaded.get()
 
     /** Number of persisted local textures in the active studio project. */
     override val size: Int
@@ -125,29 +152,79 @@ class StudioLocalAssetStore(
     /** Returns the on-disk PNG file path for [id] inside the active project directory. */
     fun pngFileFor(id: UUID): File = File(assetsDir, "$id.png")
 
+    /**
+     * Non-destructively reclaims up to [bytesToFree] bytes by deleting only residual `.tmp`
+     * files left behind in [assetsDir] by interrupted atomic writes. Manifest-tracked PNG files
+     * and `manifest.json` are never deleted.
+     */
+    fun reclaimOrphanTempBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(diskLock) {
+            val dir = assetsDir
+            if (!dir.isDirectory) return@synchronized PurgeResult()
+            val tempFiles = dir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".tmp") }
+                ?.sortedBy { it.lastModified() }
+                ?: return@synchronized PurgeResult()
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for (tmp in tempFiles) {
+                val size = tmp.length().coerceAtLeast(0L)
+                if (tmp.delete()) {
+                    filesRemoved += 1
+                    bytesFreed += size
+                    if (bytesFreed >= bytesToFree) break
+                }
+            }
+            PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+    }
+
     /** True when [id] is a registered persisted local texture in the active studio project. */
-    fun contains(id: UUID): Boolean = synchronized(lock) { records.containsKey(id) }
+    fun contains(id: UUID): Boolean {
+        if (!LocalTextureRegistry.isLocalTextureId(id)) return false
+        ensureLoaded()
+        return synchronized(lock) { records.containsKey(id) }
+    }
 
     /** True when [id]'s RGBA8 mip chain is currently resident in the LRU RAM cache. */
     fun isHydrated(id: UUID): Boolean = synchronized(lock) { hydratedCache.containsKey(id) }
 
     /**
      * Load (or reload) persisted texture metadata from [manifestFile] without eagerly decoding
-     * PNG pixel data into RAM. Safe to invoke on `Dispatchers.IO`.
+     * PNG pixel data into RAM. Reconciles orphaned `.png` and `.tmp` files and enforces the
+     * active on-disk quota. Safe to invoke on `Dispatchers.IO`.
      */
     fun loadFromDisk() {
-        val dir = assetsDir
-        val manifest = File(dir, MANIFEST_FILE_NAME)
-        val loaded = synchronized(diskLock) {
-            readManifestLocked(dir, manifest)
-        }
-        synchronized(lock) {
-            records.clear()
-            hydratedCache.clear()
-            for (meta in loaded) {
-                records[meta.id] = meta
+        synchronized(loadLock) {
+            val dir = assetsDir
+            val manifest = File(dir, MANIFEST_FILE_NAME)
+            val loadedMetas = synchronized(diskLock) {
+                readManifestLocked(dir, manifest, reconcileOrphans = true)
             }
-            publishLocked()
+            val evictedFromDisk: List<StoredMeta>
+            val snapshotForDisk: List<StoredMeta>
+            synchronized(lock) {
+                records.clear()
+                hydratedCache.clear()
+                for (meta in loadedMetas) {
+                    records[meta.id] = meta
+                }
+                evictedFromDisk = evictDiskQuotaLocked(
+                    targetMaxDiskEntries = _maxDiskEntries,
+                    targetMaxDiskBytes = _maxDiskBytes,
+                    protectedId = null,
+                )
+                snapshotForDisk = records.values.toList()
+                publishLocked()
+            }
+            if (evictedFromDisk.isNotEmpty()) {
+                synchronized(diskLock) {
+                    deleteStoredPngsLocked(dir, evictedFromDisk)
+                    writeManifestLocked(manifest, snapshotForDisk)
+                }
+            }
+            loaded.set(true)
         }
     }
 
@@ -157,20 +234,168 @@ class StudioLocalAssetStore(
     }
 
     /**
+     * Idempotently load persisted texture metadata from disk once per project directory.
+     * Subsequent calls are a fast no-op until [switchProject] resets the active project.
+     */
+    fun ensureLoaded() {
+        if (loaded.get()) return
+        synchronized(loadLock) {
+            if (loaded.get()) return
+            loadFromDisk()
+        }
+    }
+
+    /** Suspend helper to idempotently load persisted metadata on `Dispatchers.IO`. */
+    suspend fun ensureLoadedAsync() {
+        if (loaded.get()) return
+        withContext(Dispatchers.IO) {
+            ensureLoaded()
+        }
+    }
+
+    /**
      * Switch the active studio project directory, clearing resident mip chains from the previous
      * project and loading the new project's metadata manifest from disk.
      */
     fun switchProject(newProjectDir: File, loadImmediately: Boolean = true) {
-        activeProjectDir = newProjectDir
-        if (loadImmediately) {
-            loadFromDisk()
-        } else {
-            synchronized(lock) {
-                records.clear()
-                hydratedCache.clear()
-                publishLocked()
+        synchronized(loadLock) {
+            activeProjectDir = newProjectDir
+            if (loadImmediately) {
+                loadFromDisk()
+            } else {
+                synchronized(lock) {
+                    records.clear()
+                    hydratedCache.clear()
+                    publishLocked()
+                }
+                loaded.set(false)
             }
         }
+    }
+
+    /**
+     * Total bytes currently stored under [assetsDir] based purely on filesystem file lengths.
+     * Never deserializes `manifest.json` or triggers [ensureLoaded].
+     */
+    fun totalBytesOnDisk(): Long = synchronized(diskLock) {
+        val dir = assetsDir
+        if (!dir.isDirectory) return@synchronized 0L
+        val files = dir.listFiles() ?: return@synchronized 0L
+        var total = 0L
+        for (file in files) {
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        total
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes under [assetsDir] for low-disk sweeps:
+     * 1. Deletes uncommitted `.tmp` files first.
+     * 2. Deletes unreferenced orphan `.png` files second.
+     * 3. Evicts least-recently-used persisted `.png` files third, updating in-memory state and
+     *    rewriting `manifest.json` atomically.
+     */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val dir = assetsDir
+        if (!dir.isDirectory) return PurgeResult()
+
+        // Ensure records mirror manifest.json without pre-deleting .tmp/orphan files so we account
+        // for those reclaimed bytes before touching valid persisted textures.
+        if (!loaded.get()) {
+            synchronized(loadLock) {
+                if (!loaded.get()) {
+                    val manifest = File(dir, MANIFEST_FILE_NAME)
+                    val loadedMetas = synchronized(diskLock) {
+                        readManifestLocked(dir, manifest, reconcileOrphans = false)
+                    }
+                    synchronized(lock) {
+                        records.clear()
+                        hydratedCache.clear()
+                        for (meta in loadedMetas) {
+                            records[meta.id] = meta
+                        }
+                        publishLocked()
+                    }
+                    loaded.set(true)
+                }
+            }
+        }
+
+        var filesRemoved = 0
+        var bytesFreed = 0L
+
+        fun deleteFileAccounting(file: File) {
+            if (!file.isFile) return
+            val size = file.length().coerceAtLeast(0L)
+            if (file.delete()) {
+                filesRemoved += 1
+                bytesFreed += size
+            }
+        }
+
+        // 1. Reclaim uncommitted .tmp files first.
+        synchronized(diskLock) {
+            val files = dir.listFiles().orEmpty()
+            for (file in files) {
+                if (bytesFreed >= bytesToFree) break
+                if (file.isFile && file.name.endsWith(".tmp", ignoreCase = true)) {
+                    deleteFileAccounting(file)
+                }
+            }
+        }
+
+        // 2. Reclaim unreferenced orphan .png files second.
+        if (bytesFreed < bytesToFree) {
+            val referencedFileNames = synchronized(lock) {
+                records.values.mapTo(HashSet(records.size)) { it.pngFileName }
+            }
+            synchronized(diskLock) {
+                val files = dir.listFiles().orEmpty()
+                for (file in files) {
+                    if (bytesFreed >= bytesToFree) break
+                    if (file.isFile && file.name.endsWith(".png", ignoreCase = true) && file.name !in referencedFileNames) {
+                        deleteFileAccounting(file)
+                    }
+                }
+            }
+        }
+
+        // 3. Evict least-recently-used persisted PNGs if more space is still needed.
+        if (bytesFreed < bytesToFree) {
+            val lruCandidates = synchronized(lock) {
+                records.values.sortedWith(LRU_DISK_COMPARATOR)
+            }
+            val evictedIds = ArrayList<UUID>()
+            synchronized(diskLock) {
+                for (candidate in lruCandidates) {
+                    if (bytesFreed >= bytesToFree) break
+                    val pngFile = resolveSafePngFile(dir, candidate.pngFileName)
+                    if (pngFile != null && pngFile.isFile) {
+                        deleteFileAccounting(pngFile)
+                    }
+                    val _ = evictedIds.add(candidate.id)
+                }
+            }
+            if (evictedIds.isNotEmpty()) {
+                val snapshotForDisk = synchronized(lock) {
+                    for (id in evictedIds) {
+                        val _ = records.remove(id)
+                        val _ = hydratedCache.remove(id)
+                    }
+                    publishLocked()
+                    records.values.toList()
+                }
+                val manifest = File(dir, MANIFEST_FILE_NAME)
+                synchronized(diskLock) {
+                    writeManifestLocked(manifest, snapshotForDisk)
+                }
+            }
+        }
+
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     /**
@@ -190,6 +415,7 @@ class StudioLocalAssetStore(
         pngBytes: ByteArray,
         usage: TextureUsage,
     ): Pair<LocalTextureEntry, List<UUID>> {
+        ensureLoaded()
         require(width in 1..LocalTextureRegistry.MAX_DIMENSION && LocalTextureRegistry.isPowerOfTwo(width)) {
             "Local texture width must be a power of two in 1..${LocalTextureRegistry.MAX_DIMENSION} (got $width)"
         }
@@ -253,17 +479,30 @@ class StudioLocalAssetStore(
             hasAlpha = hasAlpha,
             createdAtMs = createdAtMs,
             pngFileName = pngFileName,
+            fileSizeBytes = persistedPngBytes.size.toLong(),
+            lastAccessedAtMs = createdAtMs,
+            lastAccessSeq = accessSequence.getAndIncrement(),
         )
 
         val dir = assetsDir
         val targetPng = File(dir, pngFileName)
         val manifest = File(dir, MANIFEST_FILE_NAME)
 
+        synchronized(diskLock) {
+            writeBytesAtomically(targetPng, persistedPngBytes)
+        }
+
         val snapshotForDisk: List<StoredMeta>
+        val evictedFromDisk: List<StoredMeta>
         val evictedFromRam: List<UUID>
         synchronized(lock) {
             records[syntheticId] = meta
             hydratedCache[syntheticId] = textureData
+            evictedFromDisk = evictDiskQuotaLocked(
+                targetMaxDiskEntries = _maxDiskEntries,
+                targetMaxDiskBytes = _maxDiskBytes,
+                protectedId = syntheticId,
+            )
             evictedFromRam = evictLruLocked(
                 targetMaxEntries = _maxEntries,
                 targetMaxBytes = _maxTotalBytes,
@@ -273,9 +512,18 @@ class StudioLocalAssetStore(
             publishLocked()
         }
 
-        synchronized(diskLock) {
-            writeBytesAtomically(targetPng, persistedPngBytes)
-            writeManifestLocked(manifest, snapshotForDisk)
+        val extraDroppedForManifest = synchronized(diskLock) {
+            deleteStoredPngsLocked(dir, evictedFromDisk)
+            writeManifestBoundedLocked(dir, manifest, snapshotForDisk, protectedId = syntheticId)
+        }
+        if (extraDroppedForManifest.isNotEmpty()) {
+            synchronized(lock) {
+                for (dropped in extraDroppedForManifest) {
+                    val _ = records.remove(dropped.id)
+                    val _ = hydratedCache.remove(dropped.id)
+                }
+                publishLocked()
+            }
         }
 
         val entry = LocalTextureEntry(
@@ -288,14 +536,32 @@ class StudioLocalAssetStore(
             pngBytes = ByteArray(0),
             createdAtMs = createdAtMs,
         )
-        return entry to evictedFromRam
+        val allEvicted = if (evictedFromDisk.isEmpty() && extraDroppedForManifest.isEmpty()) {
+            evictedFromRam
+        } else {
+            LinkedHashSet<UUID>(evictedFromRam.size + evictedFromDisk.size + extraDroppedForManifest.size).apply {
+                val _ = addAll(evictedFromRam)
+                for (evictedMeta in evictedFromDisk) {
+                    val _ = add(evictedMeta.id)
+                }
+                for (droppedMeta in extraDroppedForManifest) {
+                    val _ = add(droppedMeta.id)
+                }
+            }.toList()
+        }
+        return entry to allEvicted
     }
 
     /** Look up metadata (and resident [TextureData] if hydrated) for [id]. */
     override fun get(id: UUID): LocalTextureEntry? = synchronized(lock) {
         val meta = records[id] ?: return null
-        val data = hydratedCache[id] ?: metadataOnlyTextureData(meta)
-        toEntry(meta, data)
+        val touched = meta.copy(
+            lastAccessedAtMs = clockMs(),
+            lastAccessSeq = accessSequence.getAndIncrement(),
+        )
+        records[id] = touched
+        val data = hydratedCache[id] ?: metadataOnlyTextureData(touched)
+        toEntry(touched, data)
     }
 
     /**
@@ -306,8 +572,17 @@ class StudioLocalAssetStore(
         if (!LocalTextureRegistry.isLocalTextureId(id)) return null
         val meta: StoredMeta
         synchronized(lock) {
-            hydratedCache[id]?.let { return it }
-            meta = records[id] ?: return null
+            val currentMeta = records[id]
+            hydratedCache[id]?.let { cached ->
+                if (currentMeta != null) {
+                    records[id] = currentMeta.copy(
+                        lastAccessedAtMs = clockMs(),
+                        lastAccessSeq = accessSequence.getAndIncrement(),
+                    )
+                }
+                return cached
+            }
+            meta = currentMeta ?: return null
         }
 
         val activeMaxDim = _maxDimension
@@ -348,7 +623,11 @@ class StudioLocalAssetStore(
         )
 
         synchronized(lock) {
-            if (!records.containsKey(id)) return null
+            val latestMeta = records[id] ?: return null
+            records[id] = latestMeta.copy(
+                lastAccessedAtMs = clockMs(),
+                lastAccessSeq = accessSequence.getAndIncrement(),
+            )
             hydratedCache[id] = hydrated
             val _ = evictLruLocked(
                 targetMaxEntries = _maxEntries,
@@ -366,7 +645,15 @@ class StudioLocalAssetStore(
      */
     override fun readPngBytes(id: UUID): ByteArray? {
         if (!LocalTextureRegistry.isLocalTextureId(id)) return null
-        val meta = synchronized(lock) { records[id] } ?: return null
+        val meta = synchronized(lock) {
+            val existing = records[id] ?: return null
+            val touched = existing.copy(
+                lastAccessedAtMs = clockMs(),
+                lastAccessSeq = accessSequence.getAndIncrement(),
+            )
+            records[id] = touched
+            touched
+        }
         val pngFile = resolveSafePngFile(assetsDir, meta.pngFileName) ?: return null
         val maxInputBytes = maxInputBytesForDimension(_maxDimension)
         return synchronized(diskLock) {
@@ -379,6 +666,9 @@ class StudioLocalAssetStore(
      * PNG file on disk).
      */
     override fun removeTexture(localTextureId: UUID): List<LocalTextureFaceRestore> {
+        if (LocalTextureRegistry.isLocalTextureId(localTextureId)) {
+            ensureLoaded()
+        }
         val removedMeta: StoredMeta?
         val snapshotForDisk: List<StoredMeta>
         synchronized(lock) {
@@ -404,30 +694,87 @@ class StudioLocalAssetStore(
     }
 
     /**
-     * Reconfigure active dimension, resident entry-count, and resident-byte budgets. Evicts
-     * coldest hydrated mip chains from RAM to respect the new caps without deleting disk files.
+     * Reconfigure active dimension, resident entry-count, and resident-byte budgets while keeping
+     * the current on-disk entry and byte quotas.
      */
     override fun updateBudget(
         maxDimension: Int,
         maxEntries: Int,
         maxTotalBytes: Long,
+    ): LocalTextureTrimResult = updateBudget(
+        maxDimension = maxDimension,
+        maxEntries = maxEntries,
+        maxTotalBytes = maxTotalBytes,
+        maxDiskEntries = _maxDiskEntries,
+        maxDiskBytes = _maxDiskBytes,
+    )
+
+    /**
+     * Reconfigure active dimension, RAM cache caps, and on-disk entry/byte quotas.
+     *
+     * Evicts coldest hydrated mip chains from RAM to respect [maxEntries]/[maxTotalBytes] and,
+     * when the store is loaded, evicts least-recently-used persisted PNG files from disk to
+     * respect [maxDiskEntries]/[maxDiskBytes].
+     */
+    fun updateBudget(
+        maxDimension: Int,
+        maxEntries: Int,
+        maxTotalBytes: Long,
+        maxDiskEntries: Int,
+        maxDiskBytes: Long,
     ): LocalTextureTrimResult {
         val clampedDim = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
         val clampedEntries = maxEntries.coerceAtLeast(1)
         val clampedBytes = maxTotalBytes.coerceAtLeast(1L)
-        val evictedIds = synchronized(lock) {
+        val clampedDiskEntries = maxDiskEntries.coerceAtLeast(1)
+        val clampedDiskBytes = maxDiskBytes.coerceAtLeast(1L)
+        val isStoreLoaded = loaded.get()
+
+        val evictedFromDisk: List<StoredMeta>
+        val evictedFromRam: List<UUID>
+        val snapshotForDisk: List<StoredMeta>
+        synchronized(lock) {
             _maxDimension = clampedDim
             _maxEntries = clampedEntries
             _maxTotalBytes = clampedBytes
-            val evicted = evictLruLocked(
+            _maxDiskEntries = clampedDiskEntries
+            _maxDiskBytes = clampedDiskBytes
+            evictedFromDisk = if (isStoreLoaded) {
+                evictDiskQuotaLocked(
+                    targetMaxDiskEntries = clampedDiskEntries,
+                    targetMaxDiskBytes = clampedDiskBytes,
+                    protectedId = null,
+                )
+            } else {
+                emptyList()
+            }
+            evictedFromRam = evictLruLocked(
                 targetMaxEntries = clampedEntries,
                 targetMaxBytes = clampedBytes,
                 protectedId = null,
             )
-            if (evicted.isNotEmpty()) {
+            snapshotForDisk = if (evictedFromDisk.isNotEmpty()) records.values.toList() else emptyList()
+            if (evictedFromRam.isNotEmpty() || evictedFromDisk.isNotEmpty()) {
                 publishLocked()
             }
-            evicted
+        }
+        if (evictedFromDisk.isNotEmpty()) {
+            val dir = assetsDir
+            val manifest = File(dir, MANIFEST_FILE_NAME)
+            synchronized(diskLock) {
+                deleteStoredPngsLocked(dir, evictedFromDisk)
+                writeManifestLocked(manifest, snapshotForDisk)
+            }
+        }
+        val evictedIds = if (evictedFromDisk.isEmpty()) {
+            evictedFromRam
+        } else {
+            LinkedHashSet<UUID>(evictedFromRam.size + evictedFromDisk.size).apply {
+                val _ = addAll(evictedFromRam)
+                for (meta in evictedFromDisk) {
+                    val _ = add(meta.id)
+                }
+            }.toList()
         }
         return LocalTextureTrimResult(evictedTextureIds = evictedIds, faceRestores = emptyList())
     }
@@ -457,6 +804,51 @@ class StudioLocalAssetStore(
             publishLocked()
         }
         LocalTextureTrimResult(evictedTextureIds = evictedIds, faceRestores = emptyList())
+    }
+
+    private fun evictDiskQuotaLocked(
+        targetMaxDiskEntries: Int,
+        targetMaxDiskBytes: Long,
+        protectedId: UUID?,
+    ): List<StoredMeta> {
+        var totalBytes = records.values.sumOf { it.fileSizeBytes.coerceAtLeast(0L) }
+        if (records.size <= targetMaxDiskEntries && totalBytes <= targetMaxDiskBytes) {
+            return emptyList()
+        }
+        val candidates = records.values.sortedWith(LRU_DISK_COMPARATOR)
+        val evicted = ArrayList<StoredMeta>()
+        for (candidate in candidates) {
+            if (records.size <= targetMaxDiskEntries && totalBytes <= targetMaxDiskBytes) break
+            if (candidate.id == protectedId) continue
+            val _ = records.remove(candidate.id)
+            val _ = hydratedCache.remove(candidate.id)
+            totalBytes = (totalBytes - candidate.fileSizeBytes.coerceAtLeast(0L)).coerceAtLeast(0L)
+            val _ = evicted.add(candidate)
+        }
+        return evicted
+    }
+
+    private fun deleteStoredPngsLocked(dir: File, metas: List<StoredMeta>) {
+        for (meta in metas) {
+            val pngFile = resolveSafePngFile(dir, meta.pngFileName)
+            if (pngFile != null && pngFile.exists()) {
+                val _ = pngFile.delete()
+            }
+        }
+    }
+
+    private fun deleteOrphanFilesLocked(dir: File, referencedFileNames: Set<String>) {
+        if (!dir.isDirectory) return
+        val files = dir.listFiles() ?: return
+        for (file in files) {
+            if (!file.isFile) continue
+            val name = file.name
+            if (name.endsWith(".tmp", ignoreCase = true) ||
+                (name.endsWith(".png", ignoreCase = true) && name !in referencedFileNames)
+            ) {
+                val _ = file.delete()
+            }
+        }
     }
 
     private fun evictLruLocked(
@@ -517,12 +909,36 @@ class StudioLocalAssetStore(
         isTopDown = false,
     )
 
-    private fun readManifestLocked(dir: File, manifestFile: File): List<StoredMeta> {
-        if (!manifestFile.isFile) return emptyList()
-        val rawBytes = readBoundedFileBytes(manifestFile, MAX_MANIFEST_BYTES) ?: return emptyList()
-        val parsed = runCatching {
-            manifestJson.decodeFromString<Manifest>(rawBytes.toString(Charsets.UTF_8))
-        }.getOrNull() ?: return emptyList()
+    private fun readManifestLocked(
+        dir: File,
+        manifestFile: File,
+        reconcileOrphans: Boolean,
+    ): List<StoredMeta> {
+        if (!manifestFile.isFile) {
+            if (reconcileOrphans) {
+                deleteOrphanFilesLocked(dir, emptySet())
+            }
+            return emptyList()
+        }
+        val rawBytes = readBoundedFileBytes(manifestFile, MAX_MANIFEST_BYTES)
+        val parsed = if (rawBytes != null) {
+            runCatching {
+                manifestJson.decodeFromString<Manifest>(rawBytes.toString(Charsets.UTF_8))
+            }.getOrNull()
+        } else {
+            null
+        }
+        if (parsed == null) {
+            if (reconcileOrphans) {
+                deleteOrphanFilesLocked(dir, emptySet())
+                runCatching {
+                    writeManifestLocked(manifestFile, emptyList())
+                }.onFailure {
+                    val _ = manifestFile.delete()
+                }
+            }
+            return emptyList()
+        }
 
         val result = ArrayList<StoredMeta>(parsed.entries.size)
         val seenIds = HashSet<UUID>(parsed.entries.size)
@@ -535,6 +951,8 @@ class StudioLocalAssetStore(
             val safeFile = resolveSafePngFile(dir, record.pngFileName) ?: continue
             if (!safeFile.isFile) continue
             val cleanName = record.displayName.trim().ifBlank { "Local Texture" }.take(63)
+            val actualSize = safeFile.length().coerceAtLeast(0L)
+            val resolvedLastAccess = record.lastAccessedAtMs ?: record.createdAtMs
             val _ = result.add(
                 StoredMeta(
                     id = uuid,
@@ -544,13 +962,20 @@ class StudioLocalAssetStore(
                     hasAlpha = record.hasAlpha,
                     createdAtMs = record.createdAtMs,
                     pngFileName = safeFile.name,
+                    fileSizeBytes = actualSize,
+                    lastAccessedAtMs = resolvedLastAccess,
+                    lastAccessSeq = accessSequence.getAndIncrement(),
                 ),
             )
+        }
+        if (reconcileOrphans) {
+            val referenced = result.mapTo(HashSet(result.size)) { it.pngFileName }
+            deleteOrphanFilesLocked(dir, referenced)
         }
         return result
     }
 
-    private fun writeManifestLocked(manifestFile: File, metas: List<StoredMeta>) {
+    private fun encodeManifestBytes(metas: List<StoredMeta>): ByteArray {
         val payload = Manifest(
             version = MANIFEST_VERSION,
             entries = metas.map { meta ->
@@ -562,11 +987,44 @@ class StudioLocalAssetStore(
                     hasAlpha = meta.hasAlpha,
                     createdAtMs = meta.createdAtMs,
                     pngFileName = meta.pngFileName,
+                    fileSizeBytes = meta.fileSizeBytes,
+                    lastAccessedAtMs = meta.lastAccessedAtMs,
                 )
             },
         )
-        val encoded = manifestJson.encodeToString(Manifest.serializer(), payload).toByteArray(Charsets.UTF_8)
+        return manifestJson.encodeToString(Manifest.serializer(), payload).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun writeManifestLocked(manifestFile: File, metas: List<StoredMeta>) {
+        val encoded = encodeManifestBytes(metas)
         writeBytesAtomically(manifestFile, encoded)
+    }
+
+    private fun writeManifestBoundedLocked(
+        dir: File,
+        manifestFile: File,
+        metas: List<StoredMeta>,
+        protectedId: UUID?,
+    ): List<StoredMeta> {
+        val retained = ArrayList(metas)
+        val dropped = ArrayList<StoredMeta>()
+        var encoded = encodeManifestBytes(retained)
+        while (encoded.size.toLong() > MAX_MANIFEST_BYTES && retained.size > 1) {
+            val victim = retained
+                .asSequence()
+                .filter { it.id != protectedId }
+                .minWithOrNull(LRU_DISK_COMPARATOR)
+                ?: break
+            val _ = retained.remove(victim)
+            val _ = dropped.add(victim)
+            val pngFile = resolveSafePngFile(dir, victim.pngFileName)
+            if (pngFile != null && pngFile.exists()) {
+                val _ = pngFile.delete()
+            }
+            encoded = encodeManifestBytes(retained)
+        }
+        writeBytesAtomically(manifestFile, encoded)
+        return dropped
     }
 
     private fun writeBytesAtomically(target: File, bytes: ByteArray) {
@@ -636,6 +1094,9 @@ class StudioLocalAssetStore(
 
         private const val MAX_MANIFEST_BYTES: Long = 2L * 1024L * 1024L
 
+        private val LRU_DISK_COMPARATOR: Comparator<StoredMeta> =
+            compareBy<StoredMeta>({ it.lastAccessedAtMs }, { it.lastAccessSeq })
+
         private val manifestJson = Json {
             ignoreUnknownKeys = true
             prettyPrint = false
@@ -653,6 +1114,7 @@ class StudioLocalAssetStore(
             projectDir: File,
             deviceTier: DeviceTier,
             maxTotalBytesCap: Long = Long.MAX_VALUE,
+            maxDiskBytesCap: Long = Long.MAX_VALUE,
             pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
             clockMs: () -> Long = System::currentTimeMillis,
             autoLoad: Boolean = true,
@@ -663,6 +1125,8 @@ class StudioLocalAssetStore(
                 maxEntries = budget.maxEntries,
                 maxTotalBytes = minOf(budget.maxTotalBytes, maxTotalBytesCap.coerceAtLeast(1L)),
                 maxDimension = budget.maxDimension,
+                maxDiskEntries = budget.maxDiskEntries,
+                maxDiskBytes = minOf(budget.maxDiskBytes, maxDiskBytesCap.coerceAtLeast(1L)),
                 pngCodec = pngCodec,
                 clockMs = clockMs,
                 autoLoad = autoLoad,

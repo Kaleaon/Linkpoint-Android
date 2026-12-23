@@ -1,52 +1,38 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Resources
-import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.model.ObjectInspectInfo
-import app.linkpoint.core.model.ObjectPermissionsLogic
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
-import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
-import java.util.UUID
 
 internal fun executeBuildStudioAlign(
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     resources: Resources,
     effectiveSelectedIds: List<Long>,
-    propsMap: Map<UUID, ObjectInspectInfo>,
-    activeGroupId: UUID?,
     mode: AlignMode,
     axis: AlignAxis,
     edge: AlignEdge,
     anchorToRoot: Boolean,
-    disconnectedMsg: String,
     batchPositionHistory: BuildBatchPositionHistory,
     onReject: () -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onBatchApplied: (Map<Long, Vec3>) -> Unit,
 ) {
-    val result = PrimAlignSolver.solve(
-        scene = session.scene,
+    val axisDescriptor = formatAlignAxisDescriptor(resources, mode, axis, edge)
+    val result = backend.applyAlign(
         selectedLocalIds = effectiveSelectedIds,
         mode = mode,
         axis = axis,
         edge = edge,
         anchorToLastRoot = anchorToRoot,
-        isMovable = { root ->
-            val props = root.fullId?.let { propsMap[it] }
-            val locked = ObjectPermissionsLogic.isObjectLocked(props?.ownerMask ?: 0L)
-            val modifiable = ObjectPermissionsLogic.canModifyObject(
-                props,
-                session.selfId,
-                activeGroupId,
-            )
-            !locked && modifiable
+        label = axisDescriptor,
+        onError = {
+            onReject()
+            onStatus(it, true)
         },
-    )
+    ) ?: return
     if (result.moves.isEmpty()) {
         if (result.skippedLockedCount > 0 && result.eligibleLinksetCount == 0) {
             onReject()
@@ -72,28 +58,8 @@ internal fun executeBuildStudioAlign(
         }
         return
     }
-    val updates = result.moves.map { move ->
-        Messages.ObjectTransformUpdate(
-            localId = move.localId,
-            position = move.targetPosition,
-        )
-    }
-    if (!runConnectedSessionAction(
-            session = session,
-            disconnectedMessage = disconnectedMsg,
-            onDisconnected = {
-                onReject()
-                onStatus(it, true)
-            },
-        ) {
-            session.editObjectTransformsBatch(updates)
-        }
-    ) {
-        return
-    }
     val beforeMap = result.moves.associate { it.localId to it.previousPosition }
     val afterMap = result.moves.associate { it.localId to it.targetPosition }
-    val axisDescriptor = formatAlignAxisDescriptor(resources, mode, axis, edge)
     batchPositionHistory.record(
         BuildBatchPositionTransition(
             label = axisDescriptor,
@@ -114,35 +80,31 @@ internal fun executeBuildStudioAlign(
 
 internal fun replayBuildStudioBatchHistory(
     isRedo: Boolean,
-    isConnected: Boolean,
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     resources: Resources,
-    disconnectedMsg: String,
     batchPositionHistory: BuildBatchPositionHistory,
     onReject: () -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onApplied: (Map<Long, Vec3>) -> Unit,
 ) {
-    if (!isConnected) {
+    if (!backend.canMutate) {
         onReject()
-        onStatus(disconnectedMsg, true)
+        onStatus(backend.disconnectedMessage, true)
         return
     }
     val transition = (if (isRedo) batchPositionHistory.redo() else batchPositionHistory.undo()) ?: return
     val targetPositions = if (isRedo) transition.afterPositions else transition.beforePositions
     val updates = targetPositions.map { (id, pos) ->
-        Messages.ObjectTransformUpdate(localId = id, position = pos)
+        BuildTransformUpdate(localId = id, position = pos)
     }
-    if (runConnectedSessionAction(
-            session = session,
-            disconnectedMessage = disconnectedMsg,
-            onDisconnected = {
+    if (backend.editObjectTransformsBatch(
+            updates = updates,
+            label = transition.label,
+            onError = {
                 onReject()
                 onStatus(it, true)
             },
-        ) {
-            session.editObjectTransformsBatch(updates)
-        }
+        )
     ) {
         onApplied(targetPositions)
         val pluralRes = if (isRedo) {

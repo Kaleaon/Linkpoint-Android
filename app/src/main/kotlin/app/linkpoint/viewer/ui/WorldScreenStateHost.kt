@@ -67,6 +67,10 @@ import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
+import app.linkpoint.viewer.world.ArCoreAvailabilityProber
+import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
+import app.linkpoint.viewer.world.ArCoreFallbackReason
+import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -473,6 +477,10 @@ internal class WorldScreenState(
     var passthroughCameraError by mutableStateOf<String?>(null)
     var passthroughNoticeOverride by mutableStateOf<String?>(null)
     var passthroughPreviewViewRef by mutableStateOf<PreviewView?>(null)
+    var arCoreAvailability by mutableStateOf(ArCoreAvailabilityStatus.UNKNOWN)
+    var arCoreTrackingStatus by mutableStateOf(ArCoreTrackingStatus.INACTIVE)
+    var arCoreSessionFailed by mutableStateOf(false)
+    var liveLightMatchRequested by mutableStateOf(true)
     var requestCameraPassthroughPermission: () -> Unit = {}
     var liveFaceState by mutableStateOf(LiveFacePuppeteerState())
     var onToggleLiveFace: () -> Unit = {}
@@ -673,6 +681,10 @@ internal class WorldScreenState(
             isInPip = isInPip,
             externalDisplayOnlyMode = hidePrimarySurfaceForExternal,
             lens = passthroughLens,
+            arCoreAvailability = arCoreAvailability,
+            arCoreSessionFailed = arCoreSessionFailed,
+            arCoreTrackingStatus = arCoreTrackingStatus,
+            liveLightMatchRequested = liveLightMatchRequested,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
@@ -690,7 +702,21 @@ internal class WorldScreenState(
                 CameraPassthroughUnavailableReason.THERMAL_THROTTLED ->
                     ctx.getString(R.string.world_phototools_passthrough_paused_thermal)
 
-                CameraPassthroughUnavailableReason.NONE -> null
+                CameraPassthroughUnavailableReason.NONE -> when (cameraPassthroughState.arCoreFallbackReason) {
+                    ArCoreFallbackReason.FRONT_CAMERA ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_front_camera)
+
+                    ArCoreFallbackReason.ARCORE_UNSUPPORTED ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_unsupported)
+
+                    ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_install_required)
+
+                    ArCoreFallbackReason.ARCORE_SESSION_FAILED ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_session_failed)
+
+                    ArCoreFallbackReason.NONE -> null
+                }
             }
 
     fun selectStudioBackdrop(backdrop: StudioBackdropMode) {
@@ -731,6 +757,7 @@ internal class WorldScreenState(
     fun toggleCameraPassthroughLens() {
         performHaptic(HapticEffect.CHIP_TAP)
         passthroughCameraError = null
+        arCoreSessionFailed = false
         passthroughLens = passthroughLens.toggled()
     }
 
@@ -738,6 +765,47 @@ internal class WorldScreenState(
         performHaptic(HapticEffect.CHIP_TAP)
         renderer.cameraRig.recenterPassthroughFraming()
         gyroViewfinder.recenter()
+    }
+
+    fun resetArCoreAnchor() {
+        performHaptic(HapticEffect.CHIP_TAP)
+        renderer.resetArCoreAnchor()
+    }
+
+    fun toggleLiveLightMatch() {
+        performHaptic(HapticEffect.CHIP_TAP)
+        liveLightMatchRequested = !liveLightMatchRequested
+    }
+
+    fun exitCameraPassthrough() {
+        performHaptic(HapticEffect.CHIP_TAP)
+        arCoreSessionFailed = false
+        arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+        selectStudioBackdrop(StudioBackdropMode.WORLD)
+    }
+
+    fun triggerArPassthroughShutter() {
+        val useVideo = renderer.supportsViewportVideoRecording &&
+            phototoolsCaptureMode == PhototoolsCaptureMode.VIDEO
+        if (!useVideo) {
+            trigger2dSnapshot()
+            return
+        }
+        performHaptic(HapticEffect.CHIP_TAP)
+        if (renderer.videoRecordingState.value.isRecording) {
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        } else {
+            val started = renderer.startVideoRecording(
+                resolution = selectedVideoResolution,
+                metadata = currentSnapshotMetadata(),
+                audioMode = selectedVideoAudioMode,
+            )
+            if (started) {
+                setFreezeFrameEnabled(false)
+            } else {
+                performHaptic(HapticEffect.REJECT)
+            }
+        }
     }
 
     val phototoolsGyroViewfinderActive: Boolean get() = activeTool == ActiveWorldTool.PHOTOTOOLS &&
@@ -1153,7 +1221,7 @@ internal class WorldScreenState(
                 if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
                 }
-                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.active) {
+                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
                     { passthroughPreviewViewRef?.bitmap }
                 } else {
                     null
@@ -1703,6 +1771,24 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
             host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
         }
     }
+    LaunchedEffect(cinematicLook.studioBackdrop.isTransparentPassthrough, isWorldResumed) {
+        if (cinematicLook.studioBackdrop.isTransparentPassthrough && isWorldResumed) {
+            arCoreAvailability = ArCoreAvailabilityProber.probe(ctx)
+        } else if (!cinematicLook.studioBackdrop.isTransparentPassthrough) {
+            arCoreSessionFailed = false
+            arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+        }
+    }
+    LaunchedEffect(
+        renderer,
+        cameraPassthroughState.isArCoreActive,
+        cameraPassthroughState.liveLightMatchEnabled,
+    ) {
+        renderer.setArCorePassthroughConfig(
+            enabled = cameraPassthroughState.isArCoreActive,
+            liveLightMatchEnabled = cameraPassthroughState.liveLightMatchEnabled,
+        )
+    }
     LaunchedEffect(renderer, hudLoupeModeEnabled, hudMacroRecordModeEnabled) {
         renderer.hudLoupeModeEnabled = hudLoupeModeEnabled || hudMacroRecordModeEnabled
     }
@@ -1781,12 +1867,24 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
             renderer.onCameraPassthroughRecenter = {
                 gyroViewfinder.recenter()
             }
+            renderer.onArCoreTrackingStatusChanged = { status ->
+                arCoreTrackingStatus = status
+            }
+            renderer.onArCoreSessionError = {
+                arCoreSessionFailed = true
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+            }
         } else {
             renderer.onCameraPassthroughRecenter = null
+            renderer.onArCoreTrackingStatusChanged = null
+            renderer.onArCoreSessionError = null
+            arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
             renderer.cameraRig.resetPassthroughFraming()
         }
         onDispose {
             renderer.onCameraPassthroughRecenter = null
+            renderer.onArCoreTrackingStatusChanged = null
+            renderer.onArCoreSessionError = null
             if (!cameraPassthroughState.active) {
                 renderer.cameraRig.resetPassthroughFraming()
             }

@@ -16,7 +16,6 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -58,111 +57,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
-
-/**
- * Dedicated Android notification channels for background Linkpoint events.
- *
- * Intentionally separate from [ViewerService]'s ongoing `"connection"` channel (ID `1`,
- * `IMPORTANCE_LOW`) so residents can tune private IMs, group chat, local chat, and world alerts
- * independently in Android system notification settings.
- */
-enum class BackgroundNotificationChannel(
-    val channelId: String,
-    val displayName: String,
-    val description: String,
-    @param:StringRes val displayNameRes: Int,
-    @param:StringRes val descriptionRes: Int,
-    val importance: Int,
-    val showBadge: Boolean = true,
-    val bypassDnd: Boolean = false,
-) {
-    PRIVATE_IM(
-        channelId = "private_im",
-        displayName = "Private IMs",
-        description = "Direct instant messages and scripted object IMs while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_private_im_name,
-        descriptionRes = R.string.notif_channel_private_im_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    VIP_FRIEND_IM(
-        channelId = "vip_friend_im",
-        displayName = "VIP Friend IMs",
-        description = "Direct instant messages from starred VIP friends that can break through Do Not Disturb",
-        displayNameRes = R.string.notif_channel_vip_friend_im_name,
-        descriptionRes = R.string.notif_channel_vip_friend_im_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-        bypassDnd = true,
-    ),
-    GROUP_CHAT(
-        channelId = "group_chat",
-        displayName = "Group Chat & Notices",
-        description = "Incoming group chat messages and group notices while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_group_chat_name,
-        descriptionRes = R.string.notif_channel_group_chat_desc,
-        importance = NotificationManager.IMPORTANCE_DEFAULT,
-    ),
-    LOCAL_CHAT(
-        channelId = "local_chat",
-        displayName = "Local Chat",
-        description = "Nearby local chat messages while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_local_chat_name,
-        descriptionRes = R.string.notif_channel_local_chat_desc,
-        importance = NotificationManager.IMPORTANCE_DEFAULT,
-    ),
-    INVENTORY_OFFERS(
-        channelId = "inventory_offers",
-        displayName = "Inventory Offers",
-        description = "Incoming inventory items, objects, and landmark offers while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_inventory_offers_name,
-        descriptionRes = R.string.notif_channel_inventory_offers_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    WORLD_ALERTS(
-        channelId = "world_alerts",
-        displayName = "World Alerts",
-        description = "Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_world_alerts_name,
-        descriptionRes = R.string.notif_channel_world_alerts_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    RADAR_ALERTS(
-        channelId = "radar_alerts",
-        displayName = "Radar Presence",
-        description = "Avatar arrivals and departures detected by Radar while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_radar_alerts_name,
-        descriptionRes = R.string.notif_channel_radar_alerts_desc,
-        importance = NotificationManager.IMPORTANCE_DEFAULT,
-        showBadge = false,
-    ),
-    KEYWORD_ALERTS(
-        channelId = "keyword_alerts",
-        displayName = "Keyword Alerts",
-        description = "High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_keyword_alerts_name,
-        descriptionRes = R.string.notif_channel_keyword_alerts_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    MCP_APPROVALS(
-        channelId = "mcp_approvals",
-        displayName = "MCP Approvals",
-        description = "High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture",
-        displayNameRes = R.string.notif_channel_mcp_approvals_name,
-        descriptionRes = R.string.notif_channel_mcp_approvals_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    EVENT_REMINDERS(
-        channelId = "event_reminders",
-        displayName = "Event Reminders",
-        description = "Scheduled teleport reminders for upcoming Second Life events",
-        displayNameRes = R.string.notif_channel_event_reminders_name,
-        descriptionRes = R.string.notif_channel_event_reminders_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    ;
-
-    /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
-    fun versionedChannelId(revision: Int): String = "${channelId}_v${revision.coerceAtLeast(1)}"
-}
 
 /** Per-category Android notification channel revision and custom tone URI configuration. */
 data class BackgroundNotificationChannelConfig(
@@ -1106,12 +1000,8 @@ internal class AndroidBackgroundNotificationPoster(
                 enableLights(sourceChannel.shouldShowLights())
                 lockscreenVisibility = sourceChannel.lockscreenVisibility
                 setShowBadge(sourceChannel.canShowBadge())
-                setBypassDnd(sourceChannel.canBypassDnd())
             } else {
                 setShowBadge(channel.showBadge)
-                if (channel.bypassDnd) {
-                    setBypassDnd(true)
-                }
             }
             if (existingChannel != null) {
                 setSound(existingChannel.sound, existingChannel.audioAttributes)

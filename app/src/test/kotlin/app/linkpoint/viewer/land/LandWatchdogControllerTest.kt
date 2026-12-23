@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -16,8 +17,10 @@ import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
@@ -32,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.util.UUID
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 class LandWatchdogControllerTest {
@@ -222,5 +226,49 @@ class LandWatchdogControllerTest {
 
         controller.dismissPendingLease()
         assertNull(controller.pendingLeasePrompt.value)
+    }
+
+    @Test
+    fun clearGridDeletesPersistedLeasesSynchronouslyAndResetsMatchingActiveAccount() {
+        val isolatedRoot = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME)
+        val _ = isolatedRoot.deleteRecursively()
+        val isolatedStore = RentLeaseStore(isolatedRoot)
+        val osgridAccount = "osgrid_org_${AccountKey.of("osgrid_org", "bob.resident")}"
+        val agniAccount = "secondlife_agni_${AccountKey.of("secondlife_agni", "alice.resident")}"
+        val osgridLease = RentLeaseRecord(
+            id = "lease-sync-osgrid",
+            rentBoxName = "OSGrid Rental",
+            gridScope = "osgrid_org",
+            expiryTimeUtcMs = nowMs + 7L * RentLeaseRecord.MS_PER_DAY,
+        )
+        val agniLease = osgridLease.copy(
+            id = "lease-sync-agni",
+            rentBoxName = "Agni Rental",
+            gridScope = "secondlife_agni",
+        )
+        val _ = isolatedStore.upsert(osgridAccount, osgridLease)
+        val _ = isolatedStore.upsert(agniAccount, agniLease)
+        assertTrue((isolatedStore.perGridBytesOnDisk()["osgrid_org"] ?: 0L) > 0L)
+
+        var asyncDispatchCount = 0
+        val rejectingDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                asyncDispatchCount += 1
+            }
+        }
+        val controller = LandWatchdogController(
+            context = app,
+            store = isolatedStore,
+            scope = testScope,
+            ioDispatcher = rejectingDispatcher,
+            clock = { nowMs },
+        )
+
+        // clearGrid must delete persisted lease files synchronously without launching on ioDispatcher.
+        controller.clearGrid("osgrid_org")
+        assertEquals(0, asyncDispatchCount)
+        assertTrue(isolatedStore.loadAll(osgridAccount).isEmpty())
+        assertEquals(null, isolatedStore.perGridBytesOnDisk()["osgrid_org"])
+        assertEquals(listOf(agniLease), isolatedStore.loadAll(agniAccount))
     }
 }

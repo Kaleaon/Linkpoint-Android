@@ -87,9 +87,24 @@
     <string name="chat_ai_thread_resume">Reprendre l\'aide IA dans ce chat</string>
     <string name="chat_ai_tier_aicore">Résumé IA sur l\'appareil</string>
     <string name="chat_ai_tier_extractive">Points clés sur l\'appareil</string>
+    <string name="chat_conference_add_participant">Ajouter un participant</string>
+    <string name="chat_conference_add_participants">Ajouter des participants</string>
+    <string name="chat_conference_add_participants_subtitle">Inviter des résidents à cette conférence</string>
+    <string name="chat_conference_add_to_conference">Ajouter à une conférence</string>
     <string name="chat_conference_decline">Refuser</string>
     <string name="chat_conference_empty_transcript">Aucun message dans cette conférence pour le moment.</string>
+    <string name="chat_conference_escalate_note">Démarre une nouvelle conférence avec %1$s et les résidents sélectionnés. Votre MI 1:1 reste intact.</string>
+    <string name="chat_conference_escalate_start_failed">Impossible de démarrer la conférence pour le moment.</string>
+    <string name="chat_conference_escalate_subtitle">Démarrer une nouvelle conférence avec %1$s</string>
+    <string name="chat_conference_invite_action">Inviter</string>
+    <string name="chat_conference_invite_action_count">Inviter (%1$d)</string>
+    <string name="chat_conference_invite_failed">Impossible d\'inviter les participants sélectionnés.</string>
     <string name="chat_conference_invite_from">Invité par %1$s</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="one">%1$d participant invité</item>
+        <item quantity="many">%1$d participants invités</item>
+        <item quantity="other">%1$d participants invités</item>
+    </plurals>
     <string name="chat_conference_invite_title">Invitation à une conférence</string>
     <string name="chat_conference_join">Rejoindre</string>
     <string name="chat_conference_leave">Quitter</string>
@@ -98,10 +113,16 @@
         <item quantity="many">%1$d participants</item>
         <item quantity="other">%1$d participants</item>
     </plurals>
+    <string name="chat_conference_picker_empty">Aucun résident correspondant trouvé.</string>
+    <string name="chat_conference_picker_empty_initial">Aucun résident proche ou ami éligible disponible.</string>
+    <string name="chat_conference_picker_remove_chip_cd">Retirer %1$s</string>
+    <string name="chat_conference_picker_search_placeholder">Rechercher amis, proximité ou annuaire</string>
     <string name="chat_conference_roster">Participants</string>
     <string name="chat_conference_roster_empty">Aucun participant répertorié pour le moment.</string>
     <string name="chat_conference_roster_title">Participants à la conférence</string>
     <string name="chat_conference_session_ended">Cette session de conférence est terminée.</string>
+    <string name="chat_conference_start_action">Démarrer la conférence</string>
+    <string name="chat_conference_start_action_count">Démarrer la conférence (%1$d)</string>
     <string name="chat_conference_tap_to_open">Appuyez pour ouvrir la conférence</string>
     <string name="chat_group_empty">Pas encore de groupe. Rejoignez un groupe ou attendez que la grille envoie votre liste de groupe.</string>
     <plurals name="chat_group_notice_count">
@@ -372,7 +393,7 @@
     <string name="notif_channel_local_chat_name">Chat local</string>
     <string name="notif_channel_private_im_desc">Messages instantanés directs et d\'objets scriptés lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_private_im_name">Messages privés</string>
-    <string name="notif_channel_vip_friend_im_desc">Messages instantanés directs des amis VIP favoris pouvant contourner Ne pas déranger</string>
+    <string name="notif_channel_vip_friend_im_desc">Messages instantanés directs des amis VIP favoris. Activez Ignorer Ne pas déranger dans les paramètres de canal Android pour contourner Ne pas déranger.</string>
     <string name="notif_channel_vip_friend_im_name">MI d\'amis VIP</string>
     <string name="notif_channel_world_alerts_desc">Invitations de téléportation, demandes d\'ami, invitations de groupe, dialogues de script et alertes du simulateur lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_world_alerts_name">Alertes du monde</string>

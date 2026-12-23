@@ -18,11 +18,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
@@ -310,6 +312,106 @@ class KeypadModeComposeRobolectricTest {
 
         assertTrue(app.host.keypadModeOverrideEnabled.value)
         app.host.setKeypadModeOverrideEnabled(false)
+    }
+
+    @Test
+    fun developerSettingsReportsHardwareKeypadStatusWhenOverrideIsOff() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setKeypadModeOverrideEnabled(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                    developerOverrideEnabled = false,
+                ),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    DeveloperSettingsScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Keypad Hardware: ON").assertIsDisplayed()
+
+        val panel = composeRule.onNodeWithTag("dev_settings_keypad_mode_panel")
+        val _ = panel.performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_dev_keypad_mode_hardware_subtitle))
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_dev_keypad_mode_hardware_summary))
+            .assertIsDisplayed()
+
+        // Switch remains bound to keypadModeOverrideEnabled.
+        val _ = composeRule.onNodeWithTag("dev_settings_keypad_mode_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(app.host.keypadModeOverrideEnabled.value)
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_dev_keypad_mode_enabled_summary))
+            .assertIsDisplayed()
+        app.host.setKeypadModeOverrideEnabled(false)
+    }
+
+    @Test
+    fun compactLandscape640x360dpKeepsBottomTabsAndOmitsStartRailInKeypadMode() {
+        RuntimeEnvironment.setQualifiers("w640dp-h360dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val softKeyHost = SoftKeyHost()
+        val compactPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.COMPACT_DOCK }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = compactPack,
+                ) {
+                    val snack = remember { SnackbarHostState() }
+                    val chromeState = ShellChromeState(
+                        title = "Linkpoint",
+                        subtitle = "Flip Landscape",
+                        balance = "L$0",
+                        isWide = false,
+                        isCompactHeight = true,
+                        viewportWidthDp = 640.dp,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = compactPack,
+                        look = LocalLinkpointLook.current,
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = compactPack.navChrome,
+                        state = chromeState,
+                    ) {
+                        Text("Landscape Keypad Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
     }
 
     @Test

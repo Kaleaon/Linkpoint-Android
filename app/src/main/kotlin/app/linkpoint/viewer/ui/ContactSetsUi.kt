@@ -49,7 +49,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.net.truncateUtf8Bytes
@@ -655,7 +655,7 @@ internal fun HostTeleportMessageDialog(
     onConfirm: (message: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val presence by host.session.presenceConfig.collectAsState()
+    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     TeleportMessageDialog(
         recipientName = prompt.recipientName,
         mode = prompt.mode,
@@ -826,6 +826,7 @@ internal fun ContactSetsManagerContent(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
                             .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -1123,6 +1124,7 @@ internal fun ContactSetsManagerContent(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
                             .heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {

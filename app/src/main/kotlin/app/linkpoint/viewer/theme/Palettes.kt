@@ -124,10 +124,47 @@ class PaletteDef(
 )
 
 object Palettes {
+    /** Sentinel key for Android 12+ (API 31+) Material You dynamic wallpaper colors. */
+    const val MATERIAL_YOU_KEY: String = "material_you"
+
+    /** Static dark fallback palette used for [MATERIAL_YOU_KEY] on API 29-30 and baseline extra tokens. */
+    const val MATERIAL_YOU_DARK_FALLBACK_KEY: String = "material_design_dark"
+
+    /** Static light fallback palette used for [MATERIAL_YOU_KEY] on API 29-30 and baseline extra tokens. */
+    const val MATERIAL_YOU_LIGHT_FALLBACK_KEY: String = "material_design"
+
     /** All 64 canonical palettes from linkpoint-design. */
     val ALL: List<PaletteDef> = CanonicalPalettes.ALL
 
-    private val byKeyMap: Map<String, PaletteDef> = ALL.associateBy { it.key }
+    private val materialDesignDarkBaseline: PaletteDef =
+        ALL.firstOrNull { it.key == MATERIAL_YOU_DARK_FALLBACK_KEY } ?: ALL.first()
+
+    /**
+     * First-class sentinel palette for Android 12+ Material You dynamic wallpaper colors.
+     *
+     * Intentionally excluded from [ALL] and [CANONICAL_KEYS] so the 64 generated canonical
+     * palettes remain untouched, while [resolveKey], [byKey], and [requireByKey] recognize it.
+     * Seeded with [MATERIAL_YOU_DARK_FALLBACK_KEY] tokens so any generic [PaletteDef] consumer
+     * reads complete, contrast-valid fallback colors.
+     */
+    val MATERIAL_YOU: PaletteDef = PaletteDef(
+        key = MATERIAL_YOU_KEY,
+        name = "Material You",
+        light = false,
+        note = "Dynamic wallpaper colors (Android 12+) following system dark mode",
+        c = materialDesignDarkBaseline.c,
+        surfaceDim = materialDesignDarkBaseline.surfaceDim,
+        surfaceContainerLowest = materialDesignDarkBaseline.surfaceContainerLowest,
+        surfaceContainerLow = materialDesignDarkBaseline.surfaceContainerLow,
+        surfaceContainer = materialDesignDarkBaseline.surfaceContainer,
+        surfaceContainerHigh = materialDesignDarkBaseline.surfaceContainerHigh,
+        surfaceContainerHighest = materialDesignDarkBaseline.surfaceContainerHighest,
+        surfaceBright = materialDesignDarkBaseline.surfaceBright,
+        effects = materialDesignDarkBaseline.effects,
+        desktopAdaptation = materialDesignDarkBaseline.desktopAdaptation,
+    )
+
+    private val byKeyMap: Map<String, PaletteDef> = (ALL + MATERIAL_YOU).associateBy { it.key }
 
     /** Canonical palette keys sourced from linkpoint-design. */
     val CANONICAL_KEYS: Set<String> = CanonicalPalettes.CANONICAL_KEYS
@@ -140,9 +177,18 @@ object Palettes {
         return resolved in CANONICAL_KEYS
     }
 
+    /** Returns true when [key] resolves to the dynamic Material You sentinel palette. */
+    fun isDynamic(key: String?): Boolean = resolveKey(key) == MATERIAL_YOU_KEY
+
+    /** Returns the static Material Design baseline palette for [darkTheme] (`material_design_dark` or `material_design`). */
+    fun dynamicFallbackFor(darkTheme: Boolean): PaletteDef = byKey(
+        if (darkTheme) MATERIAL_YOU_DARK_FALLBACK_KEY else MATERIAL_YOU_LIGHT_FALLBACK_KEY,
+    )
+
     /** Resolves a palette key or canonical alias to a registered Android palette key, or null if unknown. */
     fun resolveKey(key: String?): String? {
         val raw = key?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        if (raw == MATERIAL_YOU_KEY || raw == "material-you") return MATERIAL_YOU_KEY
         val mapped = ALIASES[raw] ?: raw
         return mapped.takeIf { byKeyMap.containsKey(it) }
     }
@@ -159,6 +205,9 @@ object Palettes {
         return byKeyMap.getValue(resolved)
     }
 }
+
+/** Returns true when this [PaletteDef] is the Android 12+ Material You dynamic sentinel palette. */
+fun PaletteDef.isDynamicPalette(): Boolean = key == Palettes.MATERIAL_YOU_KEY
 
 /**
  * Alpha at which map label scrims (region name, north indicator) are drawn

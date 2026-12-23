@@ -45,7 +45,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
-import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.BuildGridSettings
@@ -68,7 +67,6 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -133,7 +131,7 @@ internal fun TransformSectionHeader(
 
 @Composable
 internal fun BuildStudioSizeSection(
-    host: ViewerHost,
+    host: ViewerHost? = null,
     transformFields: BuildStudioTransformFields,
     gridSettings: BuildGridSettings,
     decimals: Int,
@@ -145,6 +143,14 @@ internal fun BuildStudioSizeSection(
     pastedSizeStatus: String,
     sizeRatioLockedStatus: String,
     sizeRatioUnlockedStatus: String,
+    onCopySize: (Vec3) -> Unit = { size ->
+        host?.buildTransformClipboard?.let { clipboard ->
+            clipboard.value = clipboard.value.copy(size = size)
+        }
+    },
+    onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit = { transform ->
+        host?.updateBuildGridSettings(transform)
+    },
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -276,10 +282,7 @@ internal fun BuildStudioSizeSection(
             if (parsedSx == null || parsedSy == null || parsedSz == null) {
                 onStatus(fixInvalidNumbersStatus, true)
             } else {
-                host.buildTransformClipboard.value =
-                    host.buildTransformClipboard.value.copy(
-                        size = Vec3(parsedSx, parsedSy, parsedSz),
-                    )
+                onCopySize(Vec3(parsedSx, parsedSy, parsedSz))
                 onStatus(copiedSizeStatus, false)
             }
         },
@@ -298,10 +301,10 @@ internal fun BuildStudioSizeSection(
         stretchTextures = gridSettings.stretchTextures,
         enabled = !isObjectLocked,
         onToggleBothSides = { enabled ->
-            host.updateBuildGridSettings { it.copy(stretchBothSides = enabled) }
+            onUpdateGridSettings { it.copy(stretchBothSides = enabled) }
         },
         onToggleStretchTextures = { enabled ->
-            host.updateBuildGridSettings { it.copy(stretchTextures = enabled) }
+            onUpdateGridSettings { it.copy(stretchTextures = enabled) }
         },
     )
     val snapStepOption = if (gridSettings.snapEnabled) {
@@ -407,7 +410,7 @@ private fun initialBuildStudioShapeParams(
     baselineObject: SimObject?,
 ): PrimParams = restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams()
 
-private fun createBuildStudioExtendedFields(
+internal fun createBuildStudioExtendedFields(
     restoredSnapshot: BuildObjectSnapshot?,
     baselineObject: SimObject?,
     inspectInfo: ObjectInspectInfo?,
@@ -523,6 +526,9 @@ fun BuildStudioSheet(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val backend = remember(session, disconnectedMsg) {
+        LiveSessionBuildBackend(session = session, disconnectedMessage = disconnectedMsg)
+    }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val groups by session.groups.collectAsStateWithLifecycle()
@@ -585,6 +591,8 @@ fun BuildStudioSheet(
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
     var showRezStudioPlanWizard by remember { mutableStateOf(false) }
+    var showOxpImportWizard by remember { mutableStateOf(false) }
+    var showBackupObjectDialog by remember(selectedObjectId) { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
@@ -874,10 +882,8 @@ fun BuildStudioSheet(
         if (undoRedoUi.preferBatchUndo) {
             replayBuildStudioBatchHistory(
                 isRedo = false,
-                isConnected = session.state.value == ConnectionState.CONNECTED,
-                session = session,
+                backend = backend,
                 resources = resources,
-                disconnectedMsg = disconnectedMsg,
                 batchPositionHistory = batchPositionHistory,
                 onReject = { performHaptic(HapticEffect.REJECT) },
                 onStatus = { msg, isError -> setStatus(msg, isError = isError) },
@@ -891,7 +897,7 @@ fun BuildStudioSheet(
         val obj = selectedObject ?: return
         val history = activeHistory ?: return
         if (!history.canUndo) return
-        if (session.state.value != ConnectionState.CONNECTED) {
+        if (!backend.canMutate) {
             performHaptic(HapticEffect.REJECT)
             setStatus(disconnectedMsg, isError = true)
             return
@@ -899,12 +905,11 @@ fun BuildStudioSheet(
         val leaving = history.current ?: return
         val target = history.undo() ?: return
         if (replayBuildSnapshotToSimulator(
-                session = session,
+                backend = backend,
                 localId = obj.localId,
                 replayKind = leaving.kind,
                 from = leaving,
                 target = target,
-                disconnectedMsg = disconnectedMsg,
                 onDisconnected = {
                     performHaptic(HapticEffect.REJECT)
                     setStatus(it, isError = true)
@@ -923,10 +928,8 @@ fun BuildStudioSheet(
         if (undoRedoUi.preferBatchRedo) {
             replayBuildStudioBatchHistory(
                 isRedo = true,
-                isConnected = session.state.value == ConnectionState.CONNECTED,
-                session = session,
+                backend = backend,
                 resources = resources,
-                disconnectedMsg = disconnectedMsg,
                 batchPositionHistory = batchPositionHistory,
                 onReject = { performHaptic(HapticEffect.REJECT) },
                 onStatus = { msg, isError -> setStatus(msg, isError = isError) },
@@ -940,7 +943,7 @@ fun BuildStudioSheet(
         val obj = selectedObject ?: return
         val history = activeHistory ?: return
         if (!history.canRedo) return
-        if (session.state.value != ConnectionState.CONNECTED) {
+        if (!backend.canMutate) {
             performHaptic(HapticEffect.REJECT)
             setStatus(disconnectedMsg, isError = true)
             return
@@ -948,12 +951,11 @@ fun BuildStudioSheet(
         val from = history.current ?: return
         val target = history.redo() ?: return
         if (replayBuildSnapshotToSimulator(
-                session = session,
+                backend = backend,
                 localId = obj.localId,
                 replayKind = target.kind,
                 from = from,
                 target = target,
-                disconnectedMsg = disconnectedMsg,
                 onDisconnected = {
                     performHaptic(HapticEffect.REJECT)
                     setStatus(it, isError = true)
@@ -1174,14 +1176,10 @@ fun BuildStudioSheet(
                         ThemedButton(
                             enabled = isConnected && canLink,
                             onClick = {
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        onLinkSelected()
-                                    }
-                                ) {
+                                if (!backend.canMutate) {
+                                    setStatus(disconnectedMsg, isError = true)
+                                } else {
+                                    onLinkSelected()
                                     setStatus(
                                         resources.getQuantityString(
                                             R.plurals.world_build_studio_linked_prims,
@@ -1208,14 +1206,7 @@ fun BuildStudioSheet(
                                         )
                                     }
                                 if (ids.isNotEmpty()) {
-                                    if (runConnectedSessionAction(
-                                            session = session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { setStatus(it, isError = true) },
-                                        ) {
-                                            session.delinkObjects(ids)
-                                        }
-                                    ) {
+                                    if (backend.delinkObjects(ids) { setStatus(it, isError = true) }) {
                                         setStatus(resources.getString(R.string.world_build_studio_status_delink_requested))
                                     }
                                 }
@@ -1224,6 +1215,18 @@ fun BuildStudioSheet(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.world_build_studio_delink))
+                        }
+                        if (selectedObject != null) {
+                            ThemedButton(
+                                enabled = isConnected,
+                                onClick = { showBackupObjectDialog = true },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("build_bar_backup_object"),
+                            ) {
+                                Text(stringResource(R.string.world_action_backup_object_chip))
+                            }
                         }
                     },
                 )
@@ -1250,11 +1253,9 @@ fun BuildStudioSheet(
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
                     BuildStudioCreateTab(
-                        session = session,
+                        backend = backend,
                         selectedObject = selectedObject,
-                        isConnected = isConnected,
                         rlvaAllowsRez = rlvaAllowsRez,
-                        disconnectedMsg = disconnectedMsg,
                         multiSelectEnabled = multiSelectEnabled,
                         canLink = canLink,
                         effectiveSelectedIds = effectiveSelectedIds,
@@ -1264,6 +1265,7 @@ fun BuildStudioSheet(
                         onLinkSelected = onLinkSelected,
                         onRequestDelete = { showDeleteConfirm = true },
                         onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
+                        onOpenImportOxp = { showOxpImportWizard = true },
                         onStatus = ::setStatus,
                     )
                 }
@@ -1271,8 +1273,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.OBJECT -> {
                     if (selectedObject != null) {
                         BuildStudioObjectTab(
-                            host = host,
-                            session = session,
+                            backend = backend,
                             selectedObject = selectedObject,
                             liveSelectedObject = liveSelectedObject,
                             effectiveSelectedIds = effectiveSelectedIds,
@@ -1281,15 +1282,14 @@ fun BuildStudioSheet(
                             gridSettings = gridSettings,
                             posSizeDecimals = posSizeDecimals,
                             rotDecimals = rotDecimals,
-                            isConnected = isConnected,
                             isChildPrim = isChildPrim,
                             isObjectLocked = isObjectLocked,
-                            disconnectedMsg = disconnectedMsg,
                             transformFields = transformFields,
                             extendedFields = extendedFields,
                             onSelectTab = onSelectTab,
                             onRecordEditTransition = ::recordEditTransition,
                             onStatus = ::setStatus,
+                            host = host,
                         )
                     }
                 }
@@ -1297,13 +1297,11 @@ fun BuildStudioSheet(
                 BuildStudioTab.PERMISSIONS -> {
                     if (selectedObject != null) {
                         BuildStudioPermissionsTab(
-                            session = session,
+                            backend = backend,
                             selectedObject = selectedObject,
                             inspectInfo = inspectInfo,
                             groups = groups,
                             knownNames = knownNames,
-                            isConnected = isConnected,
-                            disconnectedMsg = disconnectedMsg,
                             onOpenGroupPicker = { showGroupPickerState.value = true },
                             onOpenDeedConfirm = { showDeedConfirmState.value = true },
                             onStatus = ::setStatus,
@@ -1313,102 +1311,25 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.SHAPE -> {
                     if (selectedObject != null) {
-                        ThemedSectionTitle(stringResource(R.string.world_build_section_prim_type_preset))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            for (preset in PrimPreset.entries) {
-                                ThemedChip(
-                                    selected =
-                                    shapeParams.pathCurve == preset.pathCurve &&
-                                        (shapeParams.profileCurve and 0x0F) == preset.profileCurve,
-                                    enabled = isConnected,
-                                    onClick = {
-                                        val nextParams =
-                                            shapeParams.copy(
-                                                pathCurve = preset.pathCurve,
-                                                profileCurve = preset.profileCurve,
-                                                pathScaleX = (200 - preset.pathScaleX) * 0.01f,
-                                                pathScaleY = (200 - preset.pathScaleY) * 0.01f,
-                                            )
-                                        if (runConnectedSessionAction(
-                                                session = session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { setStatus(it, isError = true) },
-                                            ) {
-                                                session.updateObjectShape(selectedObject.localId, nextParams)
-                                            }
-                                        ) {
-                                            recordEditTransition(BuildEditKind.SHAPE) { base ->
-                                                base.copy(params = nextParams)
-                                            }
-                                            shapeParams = nextParams
-                                            setStatus(resources.getString(R.string.world_build_studio_status_changed_shape, preset.label))
-                                        }
-                                    },
-                                    label = { Text(stringResource(preset.labelRes())) },
-                                )
-                            }
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_hollow), shapeParams.profileHollow, 0f..0.95f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(profileHollow = it)
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_path_cut_begin), shapeParams.pathBegin, 0f..0.95f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f))
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_path_cut_end), shapeParams.pathEnd, 0.05f..1f, defaultValue = 1f, host = host) {
-                            shapeParams = shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f))
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_profile_cut_begin), shapeParams.profileBegin, 0f..0.95f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f))
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_profile_cut_end), shapeParams.profileEnd, 0.05f..1f, defaultValue = 1f, host = host) {
-                            shapeParams = shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f))
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_twist), shapeParams.twist, -1f..1f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(twist = it)
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_twist_begin), shapeParams.twistBegin, -1f..1f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(twistBegin = it)
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_taper_x), shapeParams.taperX, -1f..1f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(taperX = it)
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_taper_y), shapeParams.taperY, -1f..1f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(taperY = it)
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_top_shear_x), shapeParams.shearX, -0.5f..0.5f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(shearX = it)
-                        }
-                        ShapeSlider(stringResource(R.string.world_build_studio_top_shear_y), shapeParams.shearY, -0.5f..0.5f, defaultValue = 0f, host = host) {
-                            shapeParams = shapeParams.copy(shearY = it)
-                        }
-                        ThemedButton(
-                            enabled = isConnected,
-                            onClick = {
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.updateObjectShape(selectedObject.localId, shapeParams)
-                                    }
-                                ) {
-                                    recordEditTransition(BuildEditKind.SHAPE) { base ->
-                                        base.copy(params = shapeParams)
-                                    }
-                                    setStatus(resources.getString(R.string.world_build_studio_status_sent_shape_update))
+                        BuildStudioShapeTab(
+                            backend = backend,
+                            selectedObject = selectedObject,
+                            shapeParams = shapeParams,
+                            onShapeParamsChange = { shapeParams = it },
+                            onRecordShapeEdit = { nextParams ->
+                                recordEditTransition(BuildEditKind.SHAPE) { base ->
+                                    base.copy(params = nextParams)
                                 }
                             },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_shape"),
-                        ) { Text(stringResource(R.string.world_build_studio_apply_shape_parameters)) }
+                            onStatus = ::setStatus,
+                            host = host,
+                        )
                     }
                 }
 
                 BuildStudioTab.TEXTURE -> if (selectedObject != null) {
                     BuildStudioTextureTab(
-                        host = host,
+                        backend = backend,
                         selectedObject = selectedObject,
                         effectiveSelectedIds = effectiveSelectedIds,
                         isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
@@ -1419,9 +1340,7 @@ fun BuildStudioSheet(
                         onCopiedFaceChange = { copiedFace = it },
                         capabilities = capabilities,
                         assetDisplayNames = assetDisplayNames,
-                        isConnected = isConnected,
                         canModifyObject = canModifyObject,
-                        disconnectedMsg = disconnectedMsg,
                         readOnlyMsg = readOnlyObjectMsg,
                         onOpenAssetPicker = { assetType, title, onPicked ->
                             activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
@@ -1435,6 +1354,7 @@ fun BuildStudioSheet(
                         },
                         onStatus = { msg, isError -> setStatus(msg, isError) },
                         onClose = onClose,
+                        host = host,
                         colorSampler = rememberBuildStudioColorSamplerState(
                             onCaptureViewportBitmap = onCaptureViewportBitmap,
                             onStatus = { msg, isError -> setStatus(msg, isError) },
@@ -1457,17 +1377,16 @@ fun BuildStudioSheet(
                             )
                         }
                         BuildStudioFeaturesTab(
-                            host = host,
+                            backend = backend,
                             selectedObject = effectiveFeaturesObject,
                             inspectInfo = inspectInfo,
                             assetDisplayNames = assetDisplayNames,
                             capabilities = capabilities,
-                            isConnected = isConnected,
-                            disconnectedMsg = disconnectedMsg,
                             onOpenAssetPicker = { assetType, title, onPicked ->
                                 activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
                             },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
+                            host = host,
                             onRecordFeatureEdit = { beforeFeatures, afterFeatures ->
                                 extendedFields.featuresSnapshot = afterFeatures
                                 recordEditTransition(
@@ -1488,14 +1407,13 @@ fun BuildStudioSheet(
                 BuildStudioTab.CONTENTS -> {
                     if (selectedObject != null) {
                         BuildStudioContentsTab(
-                            host = host,
+                            backend = backend,
                             selectedObject = selectedObject,
                             inspectInfo = inspectInfo,
                             items = objId?.let { taskInventories[it] },
                             loadState = objId?.let { taskInventoryStates[it] },
                             scriptStatusMap = scriptStatusMap,
-                            isConnected = isConnected,
-                            disconnectedMsg = disconnectedMsg,
+                            host = host,
                             copyingContents = copyingContents,
                             copyWearFeedback = copyWearFeedback,
                             onClearCopyWearError = { localCopyWearError = null },
@@ -1516,16 +1434,13 @@ fun BuildStudioSheet(
                         isConnected = isConnected,
                         onExecuteAlign = { mode, axis, edge, anchorToRoot ->
                             executeBuildStudioAlign(
-                                session = session,
+                                backend = backend,
                                 resources = resources,
                                 effectiveSelectedIds = effectiveSelectedIds,
-                                propsMap = propsMap,
-                                activeGroupId = activeGroupId,
                                 mode = mode,
                                 axis = axis,
                                 edge = edge,
                                 anchorToRoot = anchorToRoot,
-                                disconnectedMsg = disconnectedMsg,
                                 batchPositionHistory = batchPositionHistory,
                                 onReject = { performHaptic(HapticEffect.REJECT) },
                                 onStatus = { msg, isError -> setStatus(msg, isError = isError) },
@@ -1568,14 +1483,7 @@ fun BuildStudioSheet(
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 showDeleteConfirm = false
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { setStatus(it, isError = true) },
-                    ) {
-                        session.deleteObject(selectedObject.localId)
-                    }
-                ) {
+                if (backend.deleteObject(selectedObject.localId) { setStatus(it, isError = true) }) {
                     onClose()
                 }
             },
@@ -1593,14 +1501,32 @@ fun BuildStudioSheet(
         )
     }
 
+    if (showOxpImportWizard) {
+        OxpImportWizardDialog(
+            session = session,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = { showOxpImportWizard = false },
+            onStatus = ::setStatus,
+        )
+    }
+
+    val backupTarget = selectedObject
+    if (showBackupObjectDialog && backupTarget != null) {
+        ObjectBackupExportDialog(
+            session = session,
+            targetLocalId = backupTarget.localId,
+            fallbackName = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "#${backupTarget.localId}",
+            onDismiss = { showBackupObjectDialog = false },
+            onStatus = ::setStatus,
+        )
+    }
+
     BuildStudioGroupDeedDialogs(
-        session = session,
+        backend = backend,
         selectedObject = selectedObject,
         inspectInfo = inspectInfo,
         groups = groups,
         knownNames = knownNames,
-        isConnected = isConnected,
-        disconnectedMsg = disconnectedMsg,
         showGroupPickerState = showGroupPickerState,
         showDeedConfirmState = showDeedConfirmState,
         onStatus = ::setStatus,
@@ -1638,19 +1564,11 @@ fun BuildStudioSheet(
                         if (!canModifyObject) {
                             setStatus(readOnlyObjectMsg, isError = true)
                         } else {
-                            try {
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
-                                    }
-                                ) {
-                                    setStatus(resources.getString(R.string.world_build_studio_status_removed_item, deleteTarget.name))
+                            if (backend.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId) {
+                                    setStatus(it, isError = true)
                                 }
-                            } catch (e: IllegalArgumentException) {
-                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
+                            ) {
+                                setStatus(resources.getString(R.string.world_build_studio_status_removed_item, deleteTarget.name))
                             }
                         }
                         pendingDeleteItem = null
@@ -1716,14 +1634,13 @@ fun BuildStudioSheet(
     if (showAddItemDialog && selectedObject != null) {
         BuildStudioAddItemDialog(
             host = host,
-            session = session,
+            backend = backend,
             selectedObject = selectedObject,
             inventoryState = inventoryState,
             isCrawling = crawlProgress.isCrawling,
             canMutateContents = canMutateContents,
             canModifyObject = canModifyObject,
             readOnlyObjectMsg = readOnlyObjectMsg,
-            disconnectedMsg = disconnectedMsg,
             onDismiss = { showAddItemDialog = false },
             onRequestNoCopyMove = { invItem ->
                 pendingNoCopyAddItem = invItem
@@ -1754,19 +1671,11 @@ fun BuildStudioSheet(
                         if (!canModifyObject) {
                             setStatus(readOnlyObjectMsg, isError = true)
                         } else {
-                            try {
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
-                                    }
-                                ) {
-                                    setStatus(resources.getString(R.string.world_build_studio_status_moved_item, noCopyTarget.name))
+                            if (backend.copyInventoryToTask(selectedObject.localId, noCopyTarget) {
+                                    setStatus(it, isError = true)
                                 }
-                            } catch (e: IllegalArgumentException) {
-                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
+                            ) {
+                                setStatus(resources.getString(R.string.world_build_studio_status_moved_item, noCopyTarget.name))
                             }
                         }
                         pendingNoCopyAddItem = null
