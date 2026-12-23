@@ -9,12 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +30,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -197,7 +194,7 @@ internal fun SavedOutfitLookbookCard(
                             add(
                                 OutfitFolderOverflowAction(
                                     label = editTagsLabel,
-                                    icon = Icons.Filled.LocalOffer,
+                                    icon = LinkpointIcons.Inventory.Tag,
                                     testTag = "outfit_edit_tags_${folder.id}",
                                     onClick = onEditTags,
                                 ),
@@ -206,7 +203,7 @@ internal fun SavedOutfitLookbookCard(
                         add(
                             OutfitFolderOverflowAction(
                                 label = refreshThumbLabel,
-                                icon = Icons.Filled.PhotoCamera,
+                                icon = LinkpointIcons.Media.Camera,
                                 testTag = "outfit_refresh_thumb_${folder.id}",
                                 onClick = onRefreshThumbnail,
                             ),
@@ -214,7 +211,7 @@ internal fun SavedOutfitLookbookCard(
                         add(
                             OutfitFolderOverflowAction(
                                 label = renameLabel,
-                                icon = Icons.Filled.Edit,
+                                icon = LinkpointIcons.Action.Edit,
                                 testTag = "outfit_rename_${folder.id}",
                                 enabled = isConnected && !isOutfitSwapBusy,
                                 onClick = onRename,
@@ -223,7 +220,7 @@ internal fun SavedOutfitLookbookCard(
                         add(
                             OutfitFolderOverflowAction(
                                 label = deleteLabel,
-                                icon = Icons.Filled.Delete,
+                                icon = LinkpointIcons.Action.Trash,
                                 testTag = "outfit_delete_${folder.id}",
                                 enabled = isConnected && !isOutfitSwapBusy,
                                 isDestructive = true,
