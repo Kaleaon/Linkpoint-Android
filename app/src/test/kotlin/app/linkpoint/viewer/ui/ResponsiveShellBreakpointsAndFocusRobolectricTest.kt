@@ -3754,6 +3754,90 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dp_fontScaleFoldsBalancePillIntoOverflowAt150And200PercentWhilePreserving100PercentInline() {
+        assertFalse(
+            "360dp at 1.0x font scale must keep balance pill inline",
+            shouldFoldBalanceIntoOverflow(360, fontScale = 1.0f),
+        )
+        assertFalse(
+            "360dp at 1.3x font scale must keep balance pill inline",
+            shouldFoldBalanceIntoOverflow(360, fontScale = 1.3f),
+        )
+        assertTrue(
+            "360dp at 1.5x font scale must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(360, fontScale = 1.5f),
+        )
+        assertTrue(
+            "360dp at 2.0x font scale must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(360, fontScale = 2.0f),
+        )
+        assertFalse(
+            "1024dp tablet at 2.0x font scale must keep balance pill inline",
+            shouldFoldBalanceIntoOverflow(1024, fontScale = 2.0f),
+        )
+
+        var fontScaleOverride by mutableStateOf(1.0f)
+        var balanceClicks = 0
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    LinkpointNavChromeShell(
+                        navChrome = LayoutPacks.POLISHED.navChrome,
+                        state = makeState(
+                            isWide = false,
+                            isCompactHeight = false,
+                            isUltraCompactWidth = false,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ).copy(
+                            onOpenBalance = { balanceClicks++ },
+                        ),
+                    ) {
+                        Text("Compact phone body")
+                    }
+                }
+            }
+        }
+
+        // 1.0x font scale: balance pill stays inline alongside mute and overflow buttons.
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+
+        // 1.5x and 2.0x font scale: balance pill folds into ThemedOverflowActionMenu as topbar_balance_menu_item.
+        for (scale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnUiThread {
+                fontScaleOverride = scale
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            assertTrue("Mute button width ${muteBounds.width} >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
+            assertTrue("Mute button height ${muteBounds.height} >= 48.dp at ${scale}x", muteBounds.height >= 47.5.dp)
+            assertTrue("Overflow button width ${moreBounds.width} >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
+
+            val clicksBefore = balanceClicks
+            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Tapping folded topbar_balance_menu_item at ${scale}x must invoke onOpenBalance",
+                clicksBefore + 1,
+                balanceClicks,
+            )
+        }
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun terminalWideRail_usesTextOnlyWidthAndBudgetsMergedHeaderOnStandardAndCompactLandscapeViewports() {
         var viewportWidth by mutableStateOf(840.dp)
