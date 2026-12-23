@@ -1675,8 +1675,12 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">웹 링크</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">텔레메트리 숨기기</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, 신호 세기 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_show">텔레메트리 표시</string>
     <string name="shell_pipboy_telemetry_unavailable">사용 불가</string>
+    <string name="shell_rail_scroll_down">탐색 레일 아래로 스크롤</string>
+    <string name="shell_rail_scroll_up">탐색 레일 위로 스크롤</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
