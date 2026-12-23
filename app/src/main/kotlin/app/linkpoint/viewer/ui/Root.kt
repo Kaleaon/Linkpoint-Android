@@ -357,7 +357,9 @@ fun LinkpointApp(
                         )
                         LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
                             if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
-                                DesktopOverlayModalContainer {
+                                DesktopOverlayModalContainer(
+                                    paneTitle = stringResource(R.string.desktop_overlay_login_pane_title),
+                                ) {
                                     LoginScreen(host)
                                 }
                             } else {

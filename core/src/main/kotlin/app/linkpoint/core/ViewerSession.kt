@@ -17548,16 +17548,20 @@ class ViewerSession(
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
         val preResolvedWearables = LinkedHashMap<UUID, LLWearable?>(parsedWearablesSeed)
-        if (visualParamsOverride == null || visualParamsOverride.isEmpty()) {
-            val paramOwningTypes = WearableType.entries.filter { wType ->
-                VisualParams.wireIndicesFor(wType).isNotEmpty() &&
-                    !wearablesSnapshot[wType].isNullOrEmpty()
+        if ((visualParamsOverride == null || visualParamsOverride.isEmpty()) &&
+            wearablesSnapshot.values.any { it.isNotEmpty() }
+        ) {
+            val allParamOwningTypes = WearableType.entries.filter { wType ->
+                VisualParams.wireIndicesFor(wType).isNotEmpty()
             }
-            if (paramOwningTypes.isNotEmpty()) {
+            val wornParamOwningTypes = allParamOwningTypes.filter { wType ->
+                !wearablesSnapshot[wType].isNullOrEmpty()
+            }
+            if (wornParamOwningTypes.isNotEmpty()) {
                 coroutineScope {
                     val fetchScope = this
                     val pendingFetches = LinkedHashMap<UUID, Deferred<LLWearable?>>()
-                    for (wType in paramOwningTypes) {
+                    for (wType in wornParamOwningTypes) {
                         for (worn in wearablesSnapshot[wType].orEmpty()) {
                             if (worn.assetId == Messages.NULL_UUID) continue
                             if (!preResolvedWearables.containsKey(worn.assetId) &&
@@ -17574,39 +17578,56 @@ class ViewerSession(
                         preResolvedWearables[assetId] = deferred.await()
                     }
                 }
+            }
 
-                val hasExistingParams = existingParams != null && existingParams.isNotEmpty()
-                if (!hasExistingParams) {
-                    val failedShape = wearablesSnapshot[WearableType.SHAPE].orEmpty().any { worn ->
-                        worn.assetId != Messages.NULL_UUID && preResolvedWearables[worn.assetId] == null
-                    }
-                    if (failedShape) {
-                        throw java.io.IOException("Failed to fetch worn shape wearable parameters before legacy bake.")
-                    }
+            val hasExistingParams = existingParams != null && existingParams.isNotEmpty()
+            if (!hasExistingParams) {
+                val failedShape = wearablesSnapshot[WearableType.SHAPE].orEmpty().any { worn ->
+                    worn.assetId != Messages.NULL_UUID && preResolvedWearables[worn.assetId] == null
                 }
+                if (failedShape) {
+                    throw java.io.IOException("Failed to fetch worn shape wearable parameters before legacy bake.")
+                }
+            }
 
-                var appliedAnyWearable = false
-                for (wType in paramOwningTypes) {
-                    for (worn in wearablesSnapshot[wType].orEmpty()) {
-                        if (worn.assetId == Messages.NULL_UUID) continue
+            var updatedParams = false
+            for (wType in allParamOwningTypes) {
+                val nonNullWorn = wearablesSnapshot[wType].orEmpty().filter { it.assetId != Messages.NULL_UUID }
+                if (nonNullWorn.isEmpty()) {
+                    if (!wType.isMandatoryBodyPart) {
+                        params = VisualParams.resetWearableSlotToDefaults(params, wType)
+                        updatedParams = true
+                    }
+                    continue
+                }
+                val allResolved = nonNullWorn.all { preResolvedWearables[it.assetId] != null }
+                if (allResolved) {
+                    params = VisualParams.resetWearableSlotToDefaults(params, wType)
+                    updatedParams = true
+                    for (worn in nonNullWorn) {
                         val wearable = preResolvedWearables[worn.assetId] ?: continue
                         params = wearable.applyToVisualParams(params)
-                        appliedAnyWearable = true
+                    }
+                } else if (!hasExistingParams) {
+                    for (worn in nonNullWorn) {
+                        val wearable = preResolvedWearables[worn.assetId] ?: continue
+                        params = wearable.applyToVisualParams(params)
+                        updatedParams = true
                     }
                 }
+            }
 
-                if (appliedAnyWearable) {
-                    val myId = selfId
-                    if (myId != null) {
-                        scene.commitPersistedVisualParams(
+            if (updatedParams) {
+                val myId = selfId
+                if (myId != null) {
+                    scene.commitPersistedVisualParams(
+                        avatarId = myId,
+                        persistedVisualParams = params,
+                        previewVisualParams = resolveSelfPreviewVisualParams(
                             avatarId = myId,
-                            persistedVisualParams = params,
-                            previewVisualParams = resolveSelfPreviewVisualParams(
-                                avatarId = myId,
-                                incoming = params,
-                            ),
-                        )
-                    }
+                            incoming = params,
+                        ),
+                    )
                 }
             }
         }

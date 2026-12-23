@@ -454,4 +454,139 @@ class MeshSkinnerTest {
             }
         }
     }
+
+    @Test
+    fun singlePassNormalMatricesMatchAvatarBodyMeshSkinForAcrossAllMotionPoses() {
+        val compacted = AvatarBodyMesh.COMPACTED_MESH
+        val morph = AvatarShapeMorph(
+            jointScales = mapOf(
+                "CHEST" to Vec3(1.30f, 0.85f, 1.15f),
+                "PELVIS" to Vec3(1.15f, 1.25f, 0.95f),
+                "L_UPPER_ARM" to Vec3(1.20f, 0.90f, 1.05f),
+            ),
+            hasVisualParams = true,
+        )
+        val scratch = MeshSkinner.CpuSkinScratch()
+        var flatPal: FloatArray? = null
+        var warmedPosRef: FloatArray? = null
+        var warmedNrmRef: FloatArray? = null
+        var warmedNrmMatRef: FloatArray? = null
+        var warmedPalRef: FloatArray? = null
+
+        for ((poseIdx, motion) in AvatarMotionPose.entries.withIndex()) {
+            val pose = AvatarRig.computePose(
+                avatarScaleZ = 1.92f,
+                motion = motion,
+                phaseSeconds = 0.2f + poseIdx * 0.13f,
+                shapeMorph = morph,
+            )
+            val fullArrayPal = MeshSkinner.palette(AvatarBodyMesh.SKIN, pose)
+            val uncompactedFaces = AvatarBodyMesh.FACES.map { MeshSkinner.skinFace(it, AvatarBodyMesh.SKIN, pose, fullArrayPal) }
+            val skinForFaces = AvatarBodyMesh.skinFor(pose)
+
+            flatPal = MeshSkinner.paletteCompactedInto(AvatarBodyMesh.SKIN, pose, compacted.activeJointIndices, flatPal)
+            val passesBefore = scratch.normalMatrixPasses
+            val inversionsBefore = scratch.normalMatrixInversions
+            val preparedJoints = MeshSkinner.prepareNormalMatrices(flatPal, scratch, compacted.boneCount)
+            assertEquals(compacted.boneCount, preparedJoints)
+
+            assertEquals(uncompactedFaces.size, skinForFaces.size)
+            assertEquals(uncompactedFaces.size, compacted.faces.size)
+            for (i in compacted.faces.indices) {
+                val written = MeshSkinner.skinFaceInto(
+                    face = compacted.faces[i],
+                    skin = AvatarBodyMesh.SKIN,
+                    pose = pose,
+                    flatPalette = flatPal,
+                    scratch = scratch,
+                    paletteJointCount = compacted.boneCount,
+                    normalMatricesPrepared = true,
+                )
+                assertEquals(uncompactedFaces[i].vertexCount, written)
+                assertEquals(uncompactedFaces[i].vertexCount, skinForFaces[i].vertexCount)
+                for (k in 0 until written * 3) {
+                    assertEquals(
+                        "skinFor position mismatch for $motion face $i float $k",
+                        uncompactedFaces[i].positions[k],
+                        skinForFaces[i].positions[k],
+                        1e-5f,
+                    )
+                    assertEquals(
+                        "skinFor normal mismatch for $motion face $i float $k",
+                        uncompactedFaces[i].normals[k],
+                        skinForFaces[i].normals[k],
+                        1e-5f,
+                    )
+                    assertEquals(
+                        "single-pass position bit mismatch for $motion face $i float $k",
+                        skinForFaces[i].positions[k].toBits(),
+                        scratch.positions[k].toBits(),
+                    )
+                    assertEquals(
+                        "single-pass normal bit mismatch for $motion face $i float $k",
+                        skinForFaces[i].normals[k].toBits(),
+                        scratch.normals[k].toBits(),
+                    )
+                }
+            }
+
+            assertEquals(
+                "Single-pass skinning for $motion must compute normal matrices exactly once across all faces",
+                passesBefore + 1,
+                scratch.normalMatrixPasses,
+            )
+            assertEquals(
+                "Single-pass skinning for $motion must invert only compacted active joints",
+                inversionsBefore + compacted.boneCount,
+                scratch.normalMatrixInversions,
+            )
+
+            if (poseIdx == 0) {
+                warmedPosRef = scratch.positions
+                warmedNrmRef = scratch.normals
+                warmedNrmMatRef = scratch.normalMatrices
+                warmedPalRef = flatPal
+            } else {
+                assertSame("positions scratch must be reused across poses", warmedPosRef, scratch.positions)
+                assertSame("normals scratch must be reused across poses", warmedNrmRef, scratch.normals)
+                assertSame("normalMatrices scratch must be reused across poses", warmedNrmMatRef, scratch.normalMatrices)
+                assertSame("compacted palette scratch must be reused across poses", warmedPalRef, flatPal)
+            }
+        }
+    }
+
+    @Test
+    fun avatarBodyMeshSkinForUsesCompactedJointsAndSingleNormalMatrixPass() {
+        val compacted = AvatarBodyMesh.COMPACTED_MESH
+        val pose = AvatarRig.computePose(avatarScaleZ = 1.85f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.35f)
+        val scratch = MeshSkinner.CpuSkinScratch()
+
+        val skinned = AvatarBodyMesh.skinFor(pose, scratch)
+
+        assertEquals(AvatarBodyMesh.FACES.size, skinned.size)
+        assertEquals(
+            "AvatarBodyMesh.skinFor must compute normal matrices once per pose instead of per face",
+            1,
+            scratch.normalMatrixPasses,
+        )
+        assertEquals(
+            "AvatarBodyMesh.skinFor must evaluate only compacted active joints",
+            compacted.boneCount,
+            scratch.normalMatrixInversions,
+        )
+        assertEquals(compacted.boneCount * 9, scratch.normalMatrices.size)
+        assertTrue(
+            "Compacted active joint count (${compacted.boneCount}) must be smaller than full skin (${AvatarBodyMesh.SKIN.jointNames.size})",
+            compacted.boneCount < AvatarBodyMesh.SKIN.jointNames.size,
+        )
+        for (i in AvatarBodyMesh.FACES.indices) {
+            val orig = AvatarBodyMesh.FACES[i]
+            val out = skinned[i]
+            assertEquals(orig.faceIndex, out.faceIndex)
+            assertSame(orig.uvs, out.uvs)
+            assertSame(orig.indices, out.indices)
+            assertSame(orig.skinJoints, out.skinJoints)
+            assertSame(orig.skinWeights, out.skinWeights)
+        }
+    }
 }
