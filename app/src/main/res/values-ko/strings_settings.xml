@@ -24,7 +24,9 @@
     <string name="avatar_render_settings_always_show_friends_title">항상 친구를 정상 표시</string>
     <string name="avatar_render_settings_clear_all">모두 지우기</string>
     <string name="avatar_render_settings_clear_all_confirm">모두 지우기</string>
-    <string name="avatar_render_settings_clear_all_message">이 그리드에 저장된 거주자별 렌더링 재정의 %1$d개를 모두 삭제할까요?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="other">이 그리드에 저장된 거주민별 렌더링 재정의 %1$d개를 모두 제거하시겠습니까?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">모든 아바타 렌더링 재정의를 지울까요?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">다른 이름, UUID 또는 필터를 시도해 보세요.</string>
     <string name="avatar_render_settings_empty_filtered_title">일치하는 거주자가 없습니다</string>
@@ -39,7 +41,9 @@
     <string name="avatar_render_settings_open_button">아바타 렌더링 설정</string>
     <string name="avatar_render_settings_open_button_with_count">아바타 렌더링 설정 (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">거주자 이름 또는 UUID 검색</string>
-    <string name="avatar_render_settings_updated_days_ago">%1$d일 전 업데이트됨</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="other">%1$d일 전 업데이트됨</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">지난주 업데이트됨</string>
     <string name="avatar_render_settings_updated_on">%1$s에 업데이트됨</string>
     <string name="avatar_render_settings_updated_today">오늘 업데이트됨</string>

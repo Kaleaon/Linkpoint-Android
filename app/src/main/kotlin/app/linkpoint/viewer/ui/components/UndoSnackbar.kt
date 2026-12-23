@@ -23,14 +23,24 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -41,12 +51,19 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
+import app.linkpoint.viewer.ui.DevicePostureKind
+import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
+import app.linkpoint.viewer.ui.LocalWindowPosture
+import app.linkpoint.viewer.ui.resolveHingeSafeOverlayPane
+import app.linkpoint.viewer.ui.resolveMinHingeGapDp
 import app.linkpoint.viewer.ui.safeSnackbarInsets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.WeakHashMap
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.AccessibilityManager as ComposeAccessibilityManager
 
 /** Default 5-second Undo window for local state resets and reversible removals. */
@@ -362,80 +379,150 @@ fun LinkpointSnackbarHost(
     val cs = MaterialTheme.colorScheme
     val style = resolveLinkpointSnackbarStyle(look, cs)
 
+    val posture = LocalWindowPosture.current
+    val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val windowContainerSize = LocalWindowInfo.current.containerSize
+    var hostOriginX by remember { mutableIntStateOf(0) }
+    var hostWidthPx by remember { mutableIntStateOf(0) }
+    var hasHostBounds by remember { mutableStateOf(false) }
+
+    val effectiveContainerWidthPx = if (hasHostBounds && hostWidthPx > 0) {
+        hostWidthPx.toFloat()
+    } else {
+        windowContainerSize.width.toFloat()
+    }
+    val effectiveOriginX = if (hasHostBounds) hostOriginX.toFloat() else 0f
+
+    val safePane = remember(
+        posture,
+        effectiveContainerWidthPx,
+        windowContainerSize.height,
+        layoutDirection,
+        density,
+        effectiveOriginX,
+    ) {
+        val minHingeGapPx = with(density) { resolveMinHingeGapDp(posture).dp.toPx() }
+        val minPaneSizePx = with(density) { DEFAULT_MIN_PANE_SIZE_DP.dp.toPx() }
+        resolveHingeSafeOverlayPane(
+            posture = posture,
+            containerWidthPx = effectiveContainerWidthPx,
+            containerHeightPx = windowContainerSize.height.toFloat().coerceAtLeast(1f),
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            layoutDirection = layoutDirection,
+            density = density.density,
+            minHingeGapPx = minHingeGapPx,
+            minPaneSizePx = minPaneSizePx,
+            containerOriginX = effectiveOriginX,
+            containerOriginY = 0f,
+        )
+    }
+    val constrainToBookPane = safePane.isConstrained && safePane.postureKind == DevicePostureKind.BOOK
+
     SnackbarHost(
         hostState = hostState,
         modifier = modifier
+            .fillMaxWidth()
             .windowInsetsPadding(windowInsets)
-            .consumeWindowInsets(windowInsets),
+            .consumeWindowInsets(windowInsets)
+            .onGloballyPositioned { coords ->
+                val nextOriginX = coords.positionInWindow().x.roundToInt()
+                val nextWidthPx = coords.size.width
+                if (!hasHostBounds || nextOriginX != hostOriginX || nextWidthPx != hostWidthPx) {
+                    hostOriginX = nextOriginX
+                    hostWidthPx = nextWidthPx
+                    hasHostBounds = true
+                }
+            },
     ) { data ->
         val actionLabel = data.visuals.actionLabel
         val hasTrailingControls = actionLabel != null || data.visuals.withDismissAction
-        ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
-            shape = style.shape,
-            containerColor = style.containerColor,
-            contentColor = style.contentColor,
-            border = style.border,
-            useDefaultBorder = style.border != null,
-            tonalElevation = style.elevation,
-            shadowElevation = style.elevation,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
-                .testTag("linkpoint_snackbar_surface"),
-        ) {
-            Row(
+        val snackbarCard: @Composable () -> Unit = {
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = style.shape,
+                containerColor = style.containerColor,
+                contentColor = style.contentColor,
+                border = style.border,
+                useDefaultBorder = style.border != null,
+                tonalElevation = style.elevation,
+                shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        start = 16.dp,
-                        end = if (hasTrailingControls) 8.dp else 16.dp,
-                        top = 4.dp,
-                        bottom = 4.dp,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(12.dp)
+                    .testTag("linkpoint_snackbar_surface"),
             ) {
-                Text(
-                    text = data.visuals.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = style.contentColor,
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 10.dp),
-                )
-                if (actionLabel != null) {
-                    ThemedButton(
-                        onClick = { data.performAction() },
-                        variant = ThemedButtonVariant.TEXT,
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = style.actionContentColor,
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = if (hasTrailingControls) 8.dp else 16.dp,
+                            top = 4.dp,
+                            bottom = 4.dp,
                         ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = data.visuals.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = style.contentColor,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("undo_snackbar_action"),
-                    ) {
-                        Text(
-                            text = actionLabel,
-                            color = style.actionContentColor,
-                        )
+                            .weight(1f)
+                            .padding(vertical = 10.dp),
+                    )
+                    if (actionLabel != null) {
+                        ThemedButton(
+                            onClick = { data.performAction() },
+                            variant = ThemedButtonVariant.TEXT,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = style.actionContentColor,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("undo_snackbar_action"),
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                color = style.actionContentColor,
+                            )
+                        }
                     }
-                }
-                if (data.visuals.withDismissAction) {
-                    ThemedIconButton(
-                        onClick = { data.dismiss() },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("undo_snackbar_dismiss"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.shell_notification_center_dismiss),
-                            tint = style.contentColor,
-                        )
+                    if (data.visuals.withDismissAction) {
+                        ThemedIconButton(
+                            onClick = { data.dismiss() },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("undo_snackbar_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.shell_notification_center_dismiss),
+                                tint = style.contentColor,
+                            )
+                        }
                     }
                 }
             }
+        }
+        if (constrainToBookPane) {
+            Layout(
+                content = snackbarCard,
+                modifier = Modifier.fillMaxWidth(),
+            ) { measurables, constraints ->
+                val maxW = constraints.maxWidth
+                val paneWidth = safePane.widthPx.roundToInt().coerceIn(0, maxW)
+                val paneLeft = safePane.leftPx.roundToInt().coerceIn(0, (maxW - paneWidth).coerceAtLeast(0))
+                val placeable = measurables.first().measure(
+                    constraints.copy(minWidth = paneWidth, maxWidth = paneWidth),
+                )
+                layout(maxW, placeable.height) {
+                    placeable.place(x = paneLeft, y = 0)
+                }
+            }
+        } else {
+            snackbarCard()
         }
     }
 }

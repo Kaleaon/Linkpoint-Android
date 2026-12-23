@@ -3288,6 +3288,432 @@ jobs:
             self.assertEqual(rc, 1)
             self.assertIn("identical copied (median, p95)", stderr_buf.getvalue())
 
+    def test_extract_spread_rerun_suites_respects_threshold_overrides_and_opt_out(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuiteClean::m1": {
+                    "suite": "SuiteClean",
+                    "metric": "m1",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 1.0,
+                    "p95": 1.5,
+                },
+                "SuiteBimodal::m1": {
+                    "suite": "SuiteBimodal",
+                    "metric": "m1",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 60,
+                    "median": 1.0,
+                    "p95": 2.0,
+                },
+                "SuiteBimodal::m2": {
+                    "suite": "SuiteBimodal",
+                    "metric": "m2",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 60,
+                    "median": 1.0,
+                    "p95": 2.0,
+                },
+                "SuiteOptOut::m1": {
+                    "suite": "SuiteOptOut",
+                    "metric": "m1",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 1.0,
+                    "p95": 5.5,
+                    "allowBimodalSpread": True,
+                },
+                "SuiteOverride::m1": {
+                    "suite": "SuiteOverride",
+                    "metric": "m1",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 1.0,
+                    "p95": 4.2,
+                    "maxP95ToMedianRatio": 5.0,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            rerun_file = os.path.join(tmp, "spread_rerun.txt")
+            summary_file = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, baseline)
+
+            _write_json(
+                os.path.join(results_dir, "SuiteClean.json"),
+                _suite_envelope("SuiteClean", [{
+                    "metric": "m1",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 1.0,
+                    "p95": 3.9,  # 3.9x <= 4.0x
+                }]),
+            )
+            _write_json(
+                os.path.join(results_dir, "SuiteBimodal.json"),
+                _suite_envelope("SuiteBimodal", [
+                    {
+                        "metric": "m1",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 60,
+                        "median": 0.4458,
+                        "p95": 2.3361,  # 5.24x > 4.0x
+                    },
+                    {
+                        "metric": "m2",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 60,
+                        "median": 0.5,
+                        "p95": 2.5,  # 5.0x > 4.0x (same suite -> deduplicated)
+                    },
+                ]),
+            )
+            _write_json(
+                os.path.join(results_dir, "SuiteOptOut.json"),
+                _suite_envelope("SuiteOptOut", [{
+                    "metric": "m1",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 1.0,
+                    "p95": 6.0,  # 6.0x but allowBimodalSpread=True -> excluded
+                }]),
+            )
+            _write_json(
+                os.path.join(results_dir, "SuiteOverride.json"),
+                _suite_envelope("SuiteOverride", [{
+                    "metric": "m1",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 1.0,
+                    "p95": 4.5,  # 4.5x <= per-metric 5.0x -> excluded
+                }]),
+            )
+            _write_json(
+                os.path.join(results_dir, "SuiteAlpha.json"),
+                _suite_envelope("SuiteAlpha", [{
+                    "metric": "new_metric",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 0.7069,
+                    "p95": 3.2423,  # 4.59x > 4.0x -> included and sorted first
+                }]),
+            )
+
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--write-spread-rerun-suites", rerun_file,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_file,
+                ])
+            self.assertEqual(rc, 0)
+            with open(rerun_file, encoding="utf-8") as fh:
+                self.assertEqual(fh.read().splitlines(), ["SuiteAlpha", "SuiteBimodal"])
+
+            # Upstream failure writes an empty rerun file.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_fail = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--write-spread-rerun-suites", rerun_file,
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_file,
+                ])
+            self.assertEqual(rc_fail, 0)
+            with open(rerun_file, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "")
+
+            # Clean pass writes an empty rerun file.
+            clean_dir = os.path.join(tmp, "clean")
+            os.makedirs(clean_dir)
+            _write_json(
+                os.path.join(clean_dir, "SuiteClean.json"),
+                _suite_envelope("SuiteClean", [{
+                    "metric": "m1",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 1.0,
+                    "p95": 2.0,
+                }]),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_clean = report_benchmarks.main([
+                    "--results-dir", clean_dir,
+                    "--baseline", baseline_path,
+                    "--write-spread-rerun-suites", rerun_file,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_file,
+                ])
+            self.assertEqual(rc_clean, 0)
+            with open(rerun_file, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "")
+
+    def test_merge_results_dir_replaces_only_targeted_suites_and_validates_candidate(self) -> None:
+        commit_sha = "0123456789abcdef0123456789abcdef01234567"
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": commit_sha, "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuiteStable::m_stable": {
+                    "suite": "SuiteStable",
+                    "metric": "m_stable",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 2.0,
+                    "p95": 2.5,
+                },
+                "SuiteFlaky::m_flaky": {
+                    "suite": "SuiteFlaky",
+                    "metric": "m_flaky",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 60,
+                    "median": 0.5,
+                    "p95": 0.9,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            pass1_dir = os.path.join(tmp, "pass1")
+            rerun_dir = os.path.join(tmp, "rerun")
+            os.makedirs(pass1_dir)
+            os.makedirs(rerun_dir)
+            candidate_path = os.path.join(tmp, "candidate.json")
+            rerun_file = os.path.join(tmp, "spread_rerun.txt")
+            summary_file = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, baseline)
+
+            _write_json(
+                os.path.join(pass1_dir, "SuiteStable.json"),
+                _suite_envelope("SuiteStable", [{
+                    "metric": "m_stable",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 2.1,
+                    "p95": 2.6,
+                }]),
+            )
+            _write_json(
+                os.path.join(pass1_dir, "SuiteFlaky.json"),
+                _suite_envelope("SuiteFlaky", [{
+                    "metric": "m_flaky",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 60,
+                    "median": 0.4458,
+                    "p95": 2.3361,  # 5.24x spread breach
+                }]),
+            )
+
+            env_patch = {"GITHUB_SHA": commit_sha}
+            # Pass 1 extracts SuiteFlaky and writes a candidate that fails strict validation.
+            with mock.patch.dict(os.environ, env_patch, clear=False), mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_pass1 = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", candidate_path,
+                    "--write-spread-rerun-suites", rerun_file,
+                    "--provenance-workflow", "Benchmark Baseline Refresh",
+                    "--provenance-run-id", "51272407688",
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_file,
+                ])
+            self.assertEqual(rc_pass1, 0)
+            with open(rerun_file, encoding="utf-8") as fh:
+                self.assertEqual(fh.read().splitlines(), ["SuiteFlaky"])
+            with mock.patch.object(sys, "stderr", io.StringIO()):
+                self.assertEqual(
+                    report_benchmarks.main([
+                        "--validate-baseline", candidate_path,
+                        "--require-commit",
+                        "--require-run-provenance",
+                    ]),
+                    1,
+                )
+
+            # Targeted rerun clears spread for SuiteFlaky; merge replaces only SuiteFlaky and passes validation.
+            _write_json(
+                os.path.join(rerun_dir, "SuiteFlaky.json"),
+                _suite_envelope("SuiteFlaky", [{
+                    "metric": "m_flaky",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 80,
+                    "median": 0.48,
+                    "p95": 0.72,  # 1.50x <= 4.0x
+                }]),
+            )
+            with mock.patch.dict(os.environ, env_patch, clear=False), mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_merge = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--merge-results-dir", rerun_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", candidate_path,
+                    "--provenance-workflow", "Benchmark Baseline Refresh",
+                    "--provenance-run-id", "51272407688",
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_file,
+                ])
+            self.assertEqual(rc_merge, 0)
+            with open(candidate_path, encoding="utf-8") as fh:
+                merged_doc = json.load(fh)
+            # Untouched pass-1 suite preserved verbatim
+            self.assertEqual(merged_doc["benchmarks"]["SuiteStable::m_stable"]["median"], 2.1)
+            self.assertEqual(merged_doc["benchmarks"]["SuiteStable::m_stable"]["p95"], 2.6)
+            # Targeted rerun suite replaced
+            self.assertEqual(merged_doc["benchmarks"]["SuiteFlaky::m_flaky"]["sampleCount"], 80)
+            self.assertEqual(merged_doc["benchmarks"]["SuiteFlaky::m_flaky"]["median"], 0.48)
+            self.assertEqual(merged_doc["benchmarks"]["SuiteFlaky::m_flaky"]["p95"], 0.72)
+            self.assertEqual(merged_doc["commit"]["workflow"], "Benchmark Baseline Refresh")
+            self.assertEqual(merged_doc["commit"]["runId"], "51272407688")
+
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(
+                    report_benchmarks.main([
+                        "--validate-baseline", candidate_path,
+                        "--require-commit",
+                        "--require-run-provenance",
+                    ]),
+                    0,
+                )
+
+    def test_persistent_spread_after_targeted_rerun_still_fails_validation(self) -> None:
+        commit_sha = "0123456789abcdef0123456789abcdef01234567"
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": commit_sha, "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuitePersistent::m_bad": {
+                    "suite": "SuitePersistent",
+                    "metric": "m_bad",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 40,
+                    "median": 0.7,
+                    "p95": 1.2,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            pass1_dir = os.path.join(tmp, "pass1")
+            rerun_dir = os.path.join(tmp, "rerun")
+            os.makedirs(pass1_dir)
+            os.makedirs(rerun_dir)
+            candidate_path = os.path.join(tmp, "candidate.json")
+            summary_file = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, baseline)
+
+            _write_json(
+                os.path.join(pass1_dir, "SuitePersistent.json"),
+                _suite_envelope("SuitePersistent", [{
+                    "metric": "m_bad",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 40,
+                    "median": 0.7,
+                    "p95": 3.5,  # 5.0x
+                }]),
+            )
+            _write_json(
+                os.path.join(rerun_dir, "SuitePersistent.json"),
+                _suite_envelope("SuitePersistent", [{
+                    "metric": "m_bad",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 40,
+                    "median": 0.7,
+                    "p95": 3.22,  # 4.60x — still exceeds 4.0x
+                }]),
+            )
+
+            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+                sys, "stdout", io.StringIO()
+            ):
+                rc_merge = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--merge-results-dir", rerun_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", candidate_path,
+                    "--provenance-workflow", "Benchmark Baseline Refresh",
+                    "--provenance-run-id", "51272407688",
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_file,
+                ])
+            self.assertEqual(rc_merge, 0)
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_val = report_benchmarks.main([
+                    "--validate-baseline", candidate_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                ])
+            self.assertEqual(rc_val, 1)
+            self.assertIn("SuitePersistent::m_bad", stderr_buf.getvalue())
+            self.assertIn("4.60x", stderr_buf.getvalue())
+
+    def test_benchmark_baseline_refresh_workflow_wires_single_targeted_spread_rerun(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
+        with open(workflow_path, encoding="utf-8") as fh:
+            wf_text = fh.read()
+        self.assertIn("--write-spread-rerun-suites", wf_text)
+        self.assertIn("--merge-results-dir build/reports/benchmarks-spread-rerun", wf_text)
+        self.assertIn("build/reports/benchmarks-pass1/**/*.json", wf_text)
+        self.assertIn("build/reports/benchmarks-spread-rerun/**/*.json", wf_text)
+        self.assertIn("--require-commit", wf_text)
+        self.assertIn("--require-run-provenance", wf_text)
+
 
 if __name__ == "__main__":
     unittest.main()
