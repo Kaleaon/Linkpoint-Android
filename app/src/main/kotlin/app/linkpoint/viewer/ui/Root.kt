@@ -169,6 +169,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -1280,6 +1281,7 @@ internal fun Main(
         }
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
+        var moreSubscreenHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
 
         Box(Modifier.fillMaxSize()) {
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
@@ -1463,6 +1465,16 @@ internal fun Main(
                             dispatchDesktopMenuAction(action)
                         },
                     )
+                    val effectiveNavChrome = resolveEffectiveNavChrome(
+                        requested = layout.navChrome,
+                        keypadActive = keypadActive,
+                    )
+                    val isDesktopShellActive = isWide &&
+                        shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
+                        desktopChrome.enabled
+                    val hostMoreHeaderInShell = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
+                        !isDesktopShellActive &&
+                        !zenMode
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -1494,6 +1506,11 @@ internal fun Main(
                                 isDesktopHudViewport(maxWidth, shellHeight)
                             ) {
                                 host::toggleDesktopCameraHudVisible
+                            } else {
+                                null
+                            },
+                            subscreenHeader = if (hostMoreHeaderInShell && destination == NavDestination.MORE) {
+                                moreSubscreenHeader
                             } else {
                                 null
                             },
@@ -1535,6 +1552,11 @@ internal fun Main(
                     )
                     CompositionLocalProvider(
                         LocalShellTopOverlayInsetReporter provides { shellTopOverlayInsetDp = it },
+                        LocalMoreSubscreenHeaderHost provides if (hostMoreHeaderInShell) {
+                            { header -> moreSubscreenHeader = header }
+                        } else {
+                            null
+                        },
                     ) {
                         LinkpointNavChromeShell(
                             navChrome = layout.navChrome,
@@ -2065,7 +2087,7 @@ internal fun RootDestinationBody(
 
             NavDestination.OBJECTS -> {
                 ResponsiveScreenContainer(
-                    contentPadding = PaddingValues(12.dp).withAddedBottom(
+                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withAddedBottom(
                         LocalShellOverlayInsets.current.calculateBottomPadding(),
                     ),
                 ) {
@@ -3529,12 +3551,49 @@ private fun PolishedGlassShell(
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainer,
                 ) {
+                    val subscreenHeader = state.subscreenHeader
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
                             state = state,
+                            titleText = subscreenHeader?.title ?: state.title,
+                            subtitleText = if (subscreenHeader != null) "" else state.subtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = cs.onSurface,
-                            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                            leadingContent = if (subscreenHeader != null) {
+                                {
+                                    ThemedIconButton(
+                                        onClick = subscreenHeader.onBack,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_back_button"),
+                                    ) {
+                                        Icon(
+                                            LinkpointIcons.Nav.Back,
+                                            stringResource(R.string.shell_more_back_cd),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            trailingActions = {
+                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+                                    ThemedChip(
+                                        onClick = subscreenHeader.onReturnToTab,
+                                        label = { Text(subscreenHeader.returnToTabLabel) },
+                                        respectLookChips = true,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_return_tab_chip"),
+                                    )
+                                } else {
+                                    HeaderActionIcons(state)
+                                }
+                            },
+                            modifier = Modifier.padding(
+                                start = if (subscreenHeader != null) 4.dp else 12.dp,
+                                end = 4.dp,
+                            ),
                         )
                     } else {
                         TopAppBar(
@@ -3544,15 +3603,31 @@ private fun PolishedGlassShell(
                             TopAppBarDefaults.topAppBarColors(
                                 containerColor = Color.Transparent,
                                 titleContentColor = cs.onSurface,
+                                navigationIconContentColor = cs.onSurface,
                                 actionIconContentColor = cs.onSurface,
                             ),
+                            navigationIcon = {
+                                if (subscreenHeader != null) {
+                                    ThemedIconButton(
+                                        onClick = subscreenHeader.onBack,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_back_button"),
+                                    ) {
+                                        Icon(
+                                            LinkpointIcons.Nav.Back,
+                                            stringResource(R.string.shell_more_back_cd),
+                                        )
+                                    }
+                                }
+                            },
                             title = {
                                 Column {
                                     ShellTitleHeading(
-                                        text = state.title,
+                                        text = subscreenHeader?.title ?: state.title,
                                         style = MaterialTheme.typography.titleMedium,
                                     )
-                                    if (state.subtitle.isNotBlank()) {
+                                    if (subscreenHeader == null && state.subtitle.isNotBlank()) {
                                         Text(
                                             state.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
@@ -3563,7 +3638,20 @@ private fun PolishedGlassShell(
                                     }
                                 }
                             },
-                            actions = { HeaderActionIcons(state) },
+                            actions = {
+                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+                                    ThemedChip(
+                                        onClick = subscreenHeader.onReturnToTab,
+                                        label = { Text(subscreenHeader.returnToTabLabel) },
+                                        respectLookChips = true,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_return_tab_chip"),
+                                    )
+                                } else {
+                                    HeaderActionIcons(state)
+                                }
+                            },
                         )
                     }
                 }

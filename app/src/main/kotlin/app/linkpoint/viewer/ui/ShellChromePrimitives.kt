@@ -63,6 +63,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -1206,6 +1207,26 @@ internal fun rememberShellTelemetrySummary(
 }
 
 /**
+ * Active More subscreen header metadata lifted into shells that host subscreen navigation
+ * inside their top app bar (such as [PolishedGlassShell]).
+ */
+@Immutable
+internal data class ShellSubscreenHeader(
+    val title: String,
+    val onBack: () -> Unit,
+    val returnToTabLabel: String? = null,
+    val onReturnToTab: (() -> Unit)? = null,
+)
+
+/**
+ * Callback provided by shells that host active [MoreScreen] subscreen navigation in their
+ * top app bar. When non-null, [MoreScreen] publishes its active subscreen header metadata
+ * here and suppresses its inline back bar and divider.
+ */
+internal val LocalMoreSubscreenHeaderHost =
+    compositionLocalOf<((ShellSubscreenHeader?) -> Unit)?> { null }
+
+/**
  * Shared navigation and chrome state passed from [Main] to all 21 Linkpoint layout-pack shells.
  */
 internal data class ShellChromeState(
@@ -1234,6 +1255,7 @@ internal data class ShellChromeState(
     val viewportWidthDp: Dp? = null,
     val desktopCameraHudVisible: Boolean = true,
     val onToggleDesktopCameraHud: (() -> Unit)? = null,
+    val subscreenHeader: ShellSubscreenHeader? = null,
 ) {
     val isDesktopMode: Boolean
         get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled

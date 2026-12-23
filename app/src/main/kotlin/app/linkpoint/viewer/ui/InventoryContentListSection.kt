@@ -129,12 +129,13 @@ internal fun ColumnScope.InventoryContentListSection(
                 )
             }
         } else if (layoutMode == InventoryLayoutMode.GRID) {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 136.dp),
                 state = gridState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
