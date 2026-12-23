@@ -1,0 +1,395 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.audio.MediaDomainDecision
+import app.linkpoint.core.audio.MediaFilterPromptRequest
+import app.linkpoint.core.audio.MediaFilterSnapshot
+import app.linkpoint.core.audio.MediaFilterSource
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedTextField
+
+/**
+ * Unknown-host consent dialog for Linkpoint's Firestorm-parity media domain filter.
+ *
+ * Displays the media source badge (Parcel Music, Parcel Media, or Shared Media), normalized domain,
+ * IP exposure warning, and four full-width actions (Always Allow Domain, Allow Once, Deny Once,
+ * Always Block Domain).
+ */
+@Composable
+fun MediaFilterConsentDialog(
+    prompt: MediaFilterPromptRequest,
+    onDecision: (MediaDomainDecision) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val (sourceLabelRes, sourceIcon) = when (prompt.source) {
+        MediaFilterSource.PARCEL_MUSIC -> R.string.world_media_filter_source_parcel_music to Icons.Filled.Radio
+        MediaFilterSource.PARCEL_MEDIA -> R.string.world_media_filter_source_parcel_media to Icons.Filled.PlayArrow
+        MediaFilterSource.SHARED_MEDIA -> R.string.world_media_filter_source_shared_media to Icons.Filled.Public
+    }
+
+    ThemedDialog(
+        title = stringResource(R.string.world_media_filter_prompt_title),
+        onDismissRequest = { onDecision(MediaDomainDecision.DENY_ONCE) },
+        maxWidth = 380.dp,
+        closeTestTag = "media_filter_consent_close",
+        modifier = Modifier.testTag("media_filter_consent_dialog"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .background(cs.surfaceContainerHighest)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("media_filter_source_badge"),
+            ) {
+                Icon(
+                    imageVector = sourceIcon,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(sourceLabelRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(cs.surfaceContainerLowest)
+                    .padding(densityTokens.cardContentPadding)
+                    .testTag("media_filter_domain_card"),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+            ) {
+                Text(
+                    text = prompt.domain,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("media_filter_prompt_domain"),
+                )
+                Text(
+                    text = stringResource(R.string.world_media_filter_ip_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                ThemedButton(
+                    onClick = { onDecision(MediaDomainDecision.ALWAYS_ALLOW) },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("media_filter_always_allow"),
+                ) {
+                    Text(stringResource(R.string.world_media_filter_action_always_allow))
+                }
+                ThemedButton(
+                    onClick = { onDecision(MediaDomainDecision.ALLOW_ONCE) },
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("media_filter_allow_once"),
+                ) {
+                    Text(stringResource(R.string.world_media_filter_action_allow_once))
+                }
+                ThemedButton(
+                    onClick = { onDecision(MediaDomainDecision.DENY_ONCE) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("media_filter_deny_once"),
+                ) {
+                    Text(stringResource(R.string.world_media_filter_action_deny_once))
+                }
+                ThemedButton(
+                    onClick = { onDecision(MediaDomainDecision.ALWAYS_BLOCK) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("media_filter_always_block"),
+                ) {
+                    Text(stringResource(R.string.world_media_filter_action_always_block))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Per-account Allowed Domains and Blocked Domains manager modeled after Firestorm's
+ * `Manage Media Sites` (`FloaterMediaLists`).
+ */
+@Composable
+fun ManageMediaSitesDialog(
+    snapshot: MediaFilterSnapshot,
+    onAddAllowed: (String) -> Boolean,
+    onAddBlocked: (String) -> Boolean,
+    onRemoveAllowed: (String) -> Boolean,
+    onRemoveBlocked: (String) -> Boolean,
+    onClearSessionDecisions: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var domainInput by remember { mutableStateOf("") }
+    var invalidInput by remember { mutableStateOf(false) }
+
+    val invalidErrorMsg = stringResource(R.string.world_media_filter_invalid_domain_error)
+    val activeDomains = if (selectedTab == 0) snapshot.allowedDomains else snapshot.blockedDomains
+
+    fun submitDomain() {
+        val trimmed = domainInput.trim()
+        if (trimmed.isEmpty()) {
+            invalidInput = true
+            return
+        }
+        val added = if (selectedTab == 0) onAddAllowed(trimmed) else onAddBlocked(trimmed)
+        if (added) {
+            domainInput = ""
+            invalidInput = false
+        } else {
+            invalidInput = true
+        }
+    }
+
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedDialog(
+        title = stringResource(R.string.world_media_filter_manage_title),
+        subtitle = stringResource(
+            R.string.world_media_filter_counts_summary,
+            snapshot.allowedDomains.size,
+            snapshot.blockedDomains.size,
+        ),
+        onDismissRequest = onDismiss,
+        closeTestTag = "media_filter_manage_close",
+        modifier = Modifier.testTag("media_filter_manage_dialog"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(
+                        R.string.world_media_filter_tab_allowed,
+                        snapshot.allowedDomains.size,
+                    ),
+                    icon = Icons.Filled.MusicNote,
+                    selected = selectedTab == 0,
+                    onClick = {
+                        selectedTab = 0
+                        invalidInput = false
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("media_filter_tab_allowed"),
+                )
+                ThemedHudChip(
+                    label = stringResource(
+                        R.string.world_media_filter_tab_blocked,
+                        snapshot.blockedDomains.size,
+                    ),
+                    selected = selectedTab == 1,
+                    onClick = {
+                        selectedTab = 1
+                        invalidInput = false
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("media_filter_tab_blocked"),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ThemedTextField(
+                    value = domainInput,
+                    onValueChange = {
+                        domainInput = it
+                        if (invalidInput) invalidInput = false
+                    },
+                    label = { Text(stringResource(R.string.world_media_filter_domain_input_label)) },
+                    placeholder = { Text(stringResource(R.string.world_media_filter_domain_input_placeholder)) },
+                    singleLine = true,
+                    isError = invalidInput,
+                    errorMessage = if (invalidInput) invalidErrorMsg else null,
+                    supportingText = if (invalidInput) {
+                        { Text(invalidErrorMsg) }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submitDomain() }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("media_filter_domain_input"),
+                )
+                ThemedButton(
+                    onClick = { submitDomain() },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("media_filter_add_domain_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.world_media_filter_action_add))
+                }
+            }
+
+            ThemedHorizontalDivider()
+
+            if (activeDomains.isEmpty()) {
+                Text(
+                    text = if (selectedTab == 0) {
+                        stringResource(R.string.world_media_filter_empty_allowed)
+                    } else {
+                        stringResource(R.string.world_media_filter_empty_blocked)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .testTag("media_filter_empty_list"),
+                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+                ) {
+                    activeDomains.forEach { domain ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.small)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                                .testTag("media_filter_row_$domain"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = domain,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ThemedIconButton(
+                                onClick = {
+                                    val _ = if (selectedTab == 0) {
+                                        onRemoveAllowed(domain)
+                                    } else {
+                                        onRemoveBlocked(domain)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("media_filter_remove_$domain"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.world_media_filter_remove_domain_cd, domain),
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (snapshot.hasSessionDecisions) {
+                ThemedHorizontalDivider()
+                ThemedButton(
+                    onClick = onClearSessionDecisions,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("media_filter_clear_session_button"),
+                ) {
+                    Text(stringResource(R.string.world_media_filter_clear_session_decisions))
+                }
+            }
+        }
+    }
+}

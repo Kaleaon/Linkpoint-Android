@@ -6,11 +6,12 @@
 vec3 atmosphereColor(vec3 dir) {
     // Position on the (notional) dome, lifted 50 m so the horizon is not degenerate, then
     // clamped to the maximum atmosphere height as the viewer does.
-    vec3 rel = dir * 15000.0 + vec3(0.0, 0.0, 50.0);
+    highp vec3 relDir = dir;
+    highp vec3 rel = relDir * 15000.0 + vec3(0.0, 0.0, 50.0);
     if (rel.z > 0.0) rel *= materialParams.uMaxY / rel.z;
     if (rel.z < 0.0) rel *= -32000.0 / rel.z;
-    vec3 relNorm = normalize(rel);
-    float relLen = length(rel);
+    highp vec3 relNorm = normalize(rel);
+    highp float relLen = length(rel);
     float lightDot = dot(relNorm, materialParams.uLightNorm);
 
     // The viewer's sky shader (class1/deferred/skyF.glsl:262, cf58687):
@@ -30,7 +31,7 @@ vec3 atmosphereColor(vec3 dir) {
     float offAxis = 1.0 / max(1e-6, max(0.0, relNorm.z) + materialParams.uLightNorm.z);
     sunlight *= exp(-lightAtten * offAxis);
 
-    float densityDist = relLen * materialParams.uDensityMultiplier;
+    highp float densityDist = relLen * materialParams.uDensityMultiplier;
     combinedHaze = exp(-combinedHaze * densityDist);
 
     // haze glow around the light, brightest toward it
