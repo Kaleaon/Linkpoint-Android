@@ -912,4 +912,20 @@ class DeviceTierTest {
         assertEquals(DeviceTierDefaults.DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS, highEnd.bulkUploadMaxQueueItems)
         assertTrue(constrained.bulkUploadMaxQueueItems in 2 until standard.bulkUploadMaxQueueItems)
     }
+
+    @Test
+    fun `environmental acoustics and binaural source limits are gated by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertFalse(constrained.environmentAcousticsEnabled)
+        assertEquals(8, constrained.maxBinauralAudioSources)
+
+        assertTrue(standard.environmentAcousticsEnabled)
+        assertEquals(16, standard.maxBinauralAudioSources)
+
+        assertTrue(highEnd.environmentAcousticsEnabled)
+        assertEquals(16, highEnd.maxBinauralAudioSources)
+    }
 }

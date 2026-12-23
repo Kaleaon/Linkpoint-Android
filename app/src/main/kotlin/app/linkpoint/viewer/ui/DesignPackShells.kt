@@ -1660,6 +1660,10 @@ internal fun M3ExpressiveShell(
     val chromeTonalElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardTonalElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
     val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+    val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onPrimaryContainer,
+        cs.primaryContainer,
+    )
     val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
 
@@ -1719,6 +1723,8 @@ internal fun M3ExpressiveShell(
                             unselectedTextColor = cs.onSurfaceVariant,
                         ),
                         indicatorColor = cs.primaryContainer,
+                        selectedIndicatorContentColor = selectedCompressedRailTextColor,
+                        indicatorShape = navShape,
                         selectedTextColor = selectedRailTextColor,
                         unselectedTextColor = cs.onSurfaceVariant,
                         interactionSource = interactionSource,

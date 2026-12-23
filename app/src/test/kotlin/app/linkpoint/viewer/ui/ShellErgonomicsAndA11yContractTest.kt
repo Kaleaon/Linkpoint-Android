@@ -1094,6 +1094,16 @@ class ShellErgonomicsAndA11yContractTest {
                 railRatio >= ColorContrast.WCAG_AA_TEXT,
             )
 
+            val compressedRailLabel = resolveM3ExpressiveSelectedNavLabelColor(
+                cs.onPrimaryContainer,
+                cs.primaryContainer,
+            )
+            val compressedRailRatio = ColorContrast.contrastRatio(compressedRailLabel, cs.primaryContainer)
+            assertTrue(
+                "Palette ${palette.key} compressed rail selected label contrast $compressedRailRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                compressedRailRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+
             val barLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
             val barRatio = ColorContrast.contrastRatio(barLabel, cs.surfaceContainerHigh)
             assertTrue(
@@ -1104,6 +1114,13 @@ class ShellErgonomicsAndA11yContractTest {
 
         assertTrue("Expected bauhaus palette in audit", "bauhaus" in auditedKeys)
         assertTrue("Expected metro_magenta palette in audit", "metro_magenta" in auditedKeys)
+        assertTrue("Expected lcars_tng palette in audit", "lcars_tng" in auditedKeys)
+        assertTrue("Expected retro_os palette in audit", "retro_os" in auditedKeys)
+        assertTrue("Expected paper palette in audit", "paper" in auditedKeys)
+        assertTrue("Expected deep palette in audit", "deep" in auditedKeys)
+        assertTrue("Expected charcoal palette in audit", "charcoal" in auditedKeys)
+
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.navIndicatorShapeFor(m3Layout))
 
         // Synthetic low-contrast custom palette pair must still be lifted to WCAG AA 4.5:1.
         val syntheticBg = Color(0xFF444444)

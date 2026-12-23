@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
  * Pure visibility gate for the auto-fading nearby chat overlay strip.
@@ -58,7 +59,8 @@ internal fun resolveWorldChatBarSurfaceConfig(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
-    val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
+    val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
+    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
         isFrostedGlassBarActive -> CircleShape
@@ -67,7 +69,16 @@ internal fun resolveWorldChatBarSurfaceConfig(
     }
     val containerColor = when {
         isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
+
         navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
+
+        (
+            isFrostedGlassChrome ||
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) && !glassEnabled ->
+            look.panelSurface.copy(alpha = 1f)
+
         else -> look.panelSurface.copy(alpha = 0.90f)
     }
     val border = when {
