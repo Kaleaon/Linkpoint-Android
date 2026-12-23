@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.view.SurfaceView
+import android.view.TextureView
+import android.widget.FrameLayout
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.view.PreviewView
@@ -16,6 +21,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -24,6 +30,9 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.CameraPassthroughLens
+import app.linkpoint.viewer.world.SnapshotCapture
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -129,7 +138,7 @@ class WorldCameraPassthroughComposeRobolectricTest {
         assertEquals(0, disposeCalls.get())
         val pv = capturedPreviewView
         assertNotNull(pv)
-        assertEquals(PreviewView.ImplementationMode.COMPATIBLE, pv?.implementationMode)
+        assertEquals(PreviewView.ImplementationMode.PERFORMANCE, pv?.implementationMode)
         assertEquals(PreviewView.ScaleType.FILL_CENTER, pv?.scaleType)
 
         // Trigger multiple parent recompositions with fresh inline lambdas.
@@ -306,5 +315,138 @@ class WorldCameraPassthroughComposeRobolectricTest {
         assertEquals(listOf<String?>("Concurrent camera limit exceeded"), errors)
         dispose()
         assertFalse(fakeProvider.unboundPreviews.isNotEmpty())
+    }
+
+    @Test
+    fun capturePassthroughPreviewBitmapUsesSuspendingSurfaceCopyWhenSurfaceViewChildPresent() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previewView = PreviewView(app)
+        val childSurfaceView = SurfaceView(app)
+        previewView.addView(childSurfaceView)
+        val expectedBitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(10, 90, 180))
+        }
+        var copiedSurfaceView: SurfaceView? = null
+        var fallbackCalls = 0
+
+        val captured = capturePassthroughPreviewBitmap(
+            previewView = previewView,
+            captureSurface = { sv ->
+                yield()
+                copiedSurfaceView = sv
+                expectedBitmap
+            },
+            fallbackTextureBitmap = {
+                fallbackCalls++
+                null
+            },
+        )
+        try {
+            assertSame(childSurfaceView, copiedSurfaceView)
+            assertSame(expectedBitmap, captured)
+            assertEquals("TextureView fallback must not be called when SurfaceView child exists", 0, fallbackCalls)
+        } finally {
+            if (!expectedBitmap.isRecycled) expectedBitmap.recycle()
+        }
+    }
+
+    @Test
+    fun capturePassthroughPreviewBitmapReturnsNullWithoutTextureFallbackWhenSurfaceCopyFails() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previewView = PreviewView(app)
+        previewView.addView(SurfaceView(app))
+        var captureSurfaceCalls = 0
+        var fallbackCalls = 0
+
+        val captured = capturePassthroughPreviewBitmap(
+            previewView = previewView,
+            captureSurface = {
+                yield()
+                captureSurfaceCalls++
+                null
+            },
+            fallbackTextureBitmap = {
+                fallbackCalls++
+                createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+            },
+        )
+
+        assertNull(captured)
+        assertEquals(1, captureSurfaceCalls)
+        assertEquals("Failed SurfaceView PixelCopy must not fall back to PreviewView.bitmap", 0, fallbackCalls)
+    }
+
+    @Test
+    fun capturePassthroughPreviewBitmapFallsBackToTextureViewBitmapWhenNoSurfaceViewChildPresent() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previewView = PreviewView(app)
+        previewView.addView(TextureView(app))
+        val fallbackBitmap = createBitmap(24, 24, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(40, 160, 80))
+        }
+        var captureSurfaceCalls = 0
+        var fallbackPreviewArg: PreviewView? = null
+
+        val captured = capturePassthroughPreviewBitmap(
+            previewView = previewView,
+            captureSurface = {
+                captureSurfaceCalls++
+                null
+            },
+            fallbackTextureBitmap = { pv ->
+                fallbackPreviewArg = pv
+                fallbackBitmap
+            },
+        )
+        try {
+            assertEquals(0, captureSurfaceCalls)
+            assertSame(previewView, fallbackPreviewArg)
+            assertSame(fallbackBitmap, captured)
+        } finally {
+            if (!fallbackBitmap.isRecycled) fallbackBitmap.recycle()
+        }
+    }
+
+    @Test
+    fun capturePassthroughPreviewBitmapFindsNestedSurfaceViewChild() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previewView = PreviewView(app)
+        val container = FrameLayout(app)
+        val nestedSurfaceView = SurfaceView(app)
+        container.addView(nestedSurfaceView)
+        previewView.addView(container)
+        var copiedSurfaceView: SurfaceView? = null
+
+        val captured = capturePassthroughPreviewBitmap(
+            previewView = previewView,
+            captureSurface = { sv ->
+                copiedSurfaceView = sv
+                null
+            },
+            fallbackTextureBitmap = { null },
+        )
+
+        assertNull(captured)
+        assertSame(nestedSurfaceView, copiedSurfaceView)
+    }
+
+    @Test
+    fun capturePassthroughCompositeBitmapRecyclesSuspendingCameraFrameWhenOverlaySurfaceUnavailable() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val overlaySurfaceView = SurfaceView(app)
+        val cameraFrame = createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(25, 75, 125))
+        }
+
+        val result = SnapshotCapture.capturePassthroughCompositeBitmap(
+            surfaceView = overlaySurfaceView,
+            cameraBackgroundProvider = {
+                yield()
+                cameraFrame
+            },
+        )
+
+        assertNull(result)
+        assertTrue("Camera background bitmap must be recycled when 3D overlay capture returns null", cameraFrame.isRecycled)
     }
 }

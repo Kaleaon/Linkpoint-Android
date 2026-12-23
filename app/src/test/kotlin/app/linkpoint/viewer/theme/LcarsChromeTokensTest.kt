@@ -69,7 +69,7 @@ class LcarsChromeTokensTest {
 
             assertEquals(
                 "LCARS panelSurface for palette ${palette.key} must derive from colorScheme.background",
-                scheme.background.copy(alpha = 0.94f),
+                scheme.background.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
                 resolved.panelSurface,
             )
         }
@@ -155,6 +155,13 @@ class LcarsChromeTokensTest {
             "wideHeaderMinHeight must preserve >= 48.dp touch target floor even in COMPACT density",
             compact.wideHeaderMinHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
+        assertTrue(
+            "compactHeaderMinHeight must preserve >= 48.dp touch target floor even in COMPACT density",
+            compact.compactHeaderMinHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET,
+        )
+        assertEquals(48.dp, compact.compactHeaderMinHeight)
+        assertEquals(52.dp, standard.compactHeaderMinHeight)
+        assertEquals(59.8.dp, comfortable.compactHeaderMinHeight)
         assertTrue(
             "hudSurfaceBorderWidth must remain >= 1.dp in COMPACT density",
             compact.hudSurfaceBorderWidth >= 1.dp,

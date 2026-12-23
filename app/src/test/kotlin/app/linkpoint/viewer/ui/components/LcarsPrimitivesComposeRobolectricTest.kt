@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -425,6 +426,43 @@ class LcarsPrimitivesComposeRobolectricTest {
             assertTrue("$profile narrow container width must clamp to <= 12.dp", narrowBounds.width <= 12.5.dp)
             assertEquals("$profile narrow container height", 48f, narrowBounds.height.value, 0.5f)
         }
+    }
+
+    @Test
+    fun compactLcarsElbowHeaderRendersLcars47WithoutOverflowOrEllipsis() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                val lcars = LocalLinkpointLook.current.lcars
+                LcarsElbowHeader(
+                    spineWidth = lcars.compactSpineWidth,
+                    barHeight = lcars.compactSweepBarHeight,
+                    outerRadius = lcars.compactElbowOuterRadius,
+                    innerRadius = lcars.compactElbowInnerRadius,
+                    gap = lcars.dragHandleGap,
+                    elbowOverhang = lcars.compactElbowInnerRadius,
+                    minHeight = lcars.compactHeaderMinHeight,
+                    elbowLabel = "LCARS-47",
+                    modifier = Modifier
+                        .width(360.dp)
+                        .testTag("lcars_compact_elbow_47"),
+                ) {
+                    Text("CHAT")
+                }
+            }
+        }
+
+        val node = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected GetTextLayoutResult semantics action on LCARS-47", action != null)
+        assertTrue("Expected TextLayoutResult to populate", action!!.invoke(results))
+        assertTrue("Expected at least one TextLayoutResult", results.isNotEmpty())
+        val layout = results.first()
+        assertFalse("LCARS-47 must not overflow width in compact LCARS spine", layout.didOverflowWidth)
+        assertFalse("LCARS-47 must not have visual overflow or ellipsis in compact LCARS spine", layout.hasVisualOverflow)
     }
 
     @Test
