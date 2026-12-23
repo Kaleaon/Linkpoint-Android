@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而使用相机吸管实时取色。</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">用于颜色吸管的相机权限</string>
     <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
     <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
     <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>
@@ -534,6 +536,11 @@
     <string name="social_chat_block_resident">区块居民</string>
     <string name="social_chat_copy_message">复制信件</string>
     <string name="social_chat_decline">递减</string>
+    <string name="social_chat_group_moderation_capability_unavailable">当前区域不支持群组管理。</string>
+    <string name="social_chat_group_moderation_invalid_target">群组或成员无效。</string>
+    <string name="social_chat_group_moderation_not_connected">未连接到网格。</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">无法在群组中将自己静音。</string>
+    <string name="social_chat_group_moderation_simulator_rejected">模拟器拒绝了群组静音更新。</string>
     <string name="social_chat_group_roster">组 类 名册</string>
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
     <string name="social_chat_group_roster_block_personally_cd">个人屏蔽 %1$s</string>

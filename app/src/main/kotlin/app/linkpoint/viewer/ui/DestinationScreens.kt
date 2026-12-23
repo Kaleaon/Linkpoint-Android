@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
@@ -102,6 +101,7 @@ import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -543,8 +543,11 @@ fun TransactionsScreen(
                     )
                 },
                 onFailure = { err ->
-                    val reason = err.message?.takeIf { it.isNotBlank() }
-                        ?: ctx.getString(R.string.transactions_export_csv_unknown_error)
+                    val reason = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.transactions_export_csv_unknown_error,
+                        logTag = "TransactionsExport",
+                    )
                     TransactionsStatusBanner(
                         message = ctx.getString(R.string.transactions_export_csv_failed, reason),
                         isError = true,
@@ -1051,7 +1054,7 @@ private fun TransactionsHeroCard(
                 val countLabel = stringResource(R.string.transactions_filtered_count)
                 val countValue = LocaleFormatters.formatInteger(filteredCount)
 
-                if (shouldUseFourColumnMetricStrip(maxWidth, LocalDensity.current.fontScale)) {
+                if (shouldUseFourColumnMetricStrip(maxWidth, currentEffectiveFontScale())) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1256,7 +1259,11 @@ fun OfflineGridScreen(
                 onFailure = { err ->
                     oarNotice = ctx.getString(
                         R.string.shell_dest_oar_import_failed,
-                        err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                        err.toUserFacingError(
+                            context = ctx,
+                            fallbackResId = R.string.shell_dest_unknown_error,
+                            logTag = "LocalGridOar",
+                        ),
                     )
                 },
             )
@@ -1297,7 +1304,11 @@ fun OfflineGridScreen(
                 onFailure = { err ->
                     oarNotice = ctx.getString(
                         R.string.shell_dest_oar_export_failed,
-                        err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                        err.toUserFacingError(
+                            context = ctx,
+                            fallbackResId = R.string.shell_dest_unknown_error,
+                            logTag = "LocalGridOar",
+                        ),
                     )
                 },
             )
@@ -1786,7 +1797,11 @@ private fun OfflineGridAccountPanel(
                         onFailure = { err ->
                             accountNotice = ctx.getString(
                                 R.string.shell_dest_account_create_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_invalid_input),
+                                err.toUserFacingError(
+                                    context = ctx,
+                                    fallbackResId = R.string.shell_dest_invalid_input,
+                                    logTag = "LocalGridAccount",
+                                ),
                             )
                         },
                     )
@@ -1908,7 +1923,11 @@ private fun OfflineGridAccountPanel(
                                         onFailure = { err ->
                                             accountNotice = ctx.getString(
                                                 R.string.shell_dest_password_reset_failed,
-                                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                                err.toUserFacingError(
+                                                    context = ctx,
+                                                    fallbackResId = R.string.shell_dest_unknown_error,
+                                                    logTag = "LocalGridAccount",
+                                                ),
                                             )
                                         },
                                     )
@@ -2125,6 +2144,7 @@ internal object GridConsoleLogic {
         formatSuccess: (String) -> String,
         formatFailure: (String) -> String,
         unknownError: String = "Unknown error",
+        mapError: (Throwable) -> String = { unknownError },
     ): String {
         val result = withContext(ioDispatcher) {
             runCatching { export() }
@@ -2134,10 +2154,7 @@ internal object GridConsoleLogic {
         }
         return result.fold(
             onSuccess = { exportedPath -> formatSuccess(exportedPath) },
-            onFailure = { error ->
-                val reason = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName ?: unknownError
-                formatFailure(reason)
-            },
+            onFailure = { error -> formatFailure(mapError(error)) },
         )
     }
 }
@@ -2413,6 +2430,13 @@ fun GridConsoleScreen(
                                             context.getString(R.string.dest_grid_console_download_failed_notice, reason)
                                         },
                                         unknownError = context.getString(R.string.dest_grid_console_export_unknown_error),
+                                        mapError = { err ->
+                                            err.toUserFacingError(
+                                                context = context,
+                                                fallbackResId = R.string.dest_grid_console_export_unknown_error,
+                                                logTag = "GridConsole",
+                                            )
+                                        },
                                     )
                                 }
                             },
