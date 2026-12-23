@@ -5,10 +5,4 @@
 # they reach 0 calls.
 #
 # Format: <repo-relative-path> <max_collect_as_state_calls>
-app/src/main/kotlin/app/linkpoint/viewer/BubbleChatActivity.kt 9
-app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 11
-app/src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt 11
-app/src/main/kotlin/app/linkpoint/viewer/ui/InboundShareDestinationSheet.kt 9
-app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 12
-app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 10

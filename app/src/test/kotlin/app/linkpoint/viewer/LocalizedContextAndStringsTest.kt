@@ -979,6 +979,8 @@ class LocalizedContextAndStringsTest {
             "ui/ExternalTeleportConfirmDialog.kt",
             "ui/UriRoutineTriggerConfirmDialogContent.kt",
             "ui/LoginTopBar.kt",
+            "ui/LoginFailedErrorCard.kt",
+            "ui/LoginModalDialogs.kt",
             "ui/UriGroupInspectorDialog.kt",
             "ui/UriParcelInspectorDialog.kt",
             "ui/ChatScreen.kt",
