@@ -85,6 +85,7 @@ class BenchmarkReporterTest {
         assertEquals("lower_is_better", first["direction"]!!.jsonPrimitive.content)
         assertEquals(10, first["sampleCount"]!!.jsonPrimitive.int)
         assertEquals(11.0, first["median"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(2.9, first["p05"]!!.jsonPrimitive.double, 1e-6)
         assertEquals(19.1, first["p95"]!!.jsonPrimitive.double, 1e-6)
         assertEquals(2.0, first["min"]!!.jsonPrimitive.double, 1e-6)
         assertEquals(20.0, first["max"]!!.jsonPrimitive.double, 1e-6)
@@ -94,6 +95,33 @@ class BenchmarkReporterTest {
         assertEquals("higher_is_better", second["direction"]!!.jsonPrimitive.content)
         assertEquals(1, second["sampleCount"]!!.jsonPrimitive.int)
         assertEquals(4.5, second["median"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(4.5, second["p05"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(4.5, second["p95"]!!.jsonPrimitive.double, 1e-6)
+    }
+
+    @Test
+    fun serializesP05ForHigherIsBetterSampleSeries() {
+        val samples = DoubleArray(20) { idx -> (idx + 1).toDouble() }
+        BenchmarkReporter.recordSamples(
+            suite = "SpeedupSuiteBenchmarkTest",
+            metric = "cold_speedup",
+            unit = "ratio",
+            samples = samples,
+            direction = BenchmarkReporter.Direction.HIGHER_IS_BETTER,
+        )
+
+        val reportFile = File(tempDir, "SpeedupSuiteBenchmarkTest.json")
+        assertTrue("Expected JSON report file to exist", reportFile.isFile)
+        val root = Json.parseToJsonElement(reportFile.readText(Charsets.UTF_8)).jsonObject
+        assertEquals(BenchmarkReporter.SCHEMA_VERSION, root["schemaVersion"]!!.jsonPrimitive.int)
+        val rec = root["cases"]!!.jsonArray[0].jsonObject
+        assertEquals("higher_is_better", rec["direction"]!!.jsonPrimitive.content)
+        assertEquals(20, rec["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(10.5, rec["median"]!!.jsonPrimitive.double, 1e-6)
+        // pos = 0.05 * 19 = 0.95 -> 1.0 + 0.95 * (2.0 - 1.0) = 1.95
+        assertEquals(1.95, rec["p05"]!!.jsonPrimitive.double, 1e-6)
+        // pos = 0.95 * 19 = 18.05 -> 19.0 + 0.05 * (20.0 - 19.0) = 19.05
+        assertEquals(19.05, rec["p95"]!!.jsonPrimitive.double, 1e-6)
     }
 
     @Test

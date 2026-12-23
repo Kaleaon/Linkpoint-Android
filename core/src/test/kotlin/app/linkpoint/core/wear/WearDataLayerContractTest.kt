@@ -314,4 +314,129 @@ class WearDataLayerContractTest {
             ),
         )
     }
+
+    @Test
+    fun `offers snapshot caps to 8 offers, truncates message previews, tracks confirmation requirements, and guards malformed JSON`() {
+        val longMessage = "m".repeat(200)
+        val offers = (1..10).map { i ->
+            WearPendingOfferItem(
+                id = "00000000-0000-0000-0000-0000000000%02d".format(i),
+                kind = when (i) {
+                    1 -> WearOfferKind.LURE
+                    2 -> WearOfferKind.GROUP_INVITE
+                    3 -> WearOfferKind.INVENTORY
+                    4 -> WearOfferKind.FRIEND
+                    5 -> WearOfferKind.TELEPORT_REQUEST
+                    else -> WearOfferKind.CONFERENCE_INVITE
+                },
+                fromName = "Sender $i",
+                messagePreview = if (i == 1) longMessage else "Message $i",
+                detailLabel = if (i == 3) "Object" else null,
+                membershipFee = if (i == 2) 250 else 0,
+            )
+        }
+        val original = WearOffersSnapshot(
+            connected = true,
+            offers = offers,
+            totalCount = 10,
+            updatedAtMs = 42_000L,
+        )
+        val decoded = WearOffersSnapshot.fromPayloadBytes(original.toPayloadBytes())
+
+        assertTrue(decoded.connected)
+        assertEquals(WearSyncBounds.MAX_PENDING_OFFERS, decoded.offers.size)
+        assertEquals(10, decoded.totalCount)
+        assertEquals(42_000L, decoded.updatedAtMs)
+        assertEquals(WearOfferKind.LURE, decoded.offers[0].kind)
+        assertEquals(WearSyncBounds.MAX_OFFER_MESSAGE_CHARS, decoded.offers[0].messagePreview.length)
+        assertTrue(decoded.offers[0].requiresAcceptConfirmation)
+        assertTrue(decoded.offers[1].requiresAcceptConfirmation)
+        assertEquals(250, decoded.offers[1].membershipFee)
+        assertFalse(decoded.offers[2].requiresAcceptConfirmation)
+        assertEquals("Object", decoded.offers[2].detailLabel)
+        assertFalse(decoded.offers[3].requiresAcceptConfirmation)
+
+        assertEquals(WearOffersSnapshot.EMPTY, WearOffersSnapshot.fromJsonString("not-json"))
+        assertEquals(WearOffersSnapshot.EMPTY, WearOffersSnapshot.fromJsonString(null))
+    }
+
+    @Test
+    fun `outfits snapshot caps to 12 saved outfits, preserves active outfit metadata, and guards malformed JSON`() {
+        val longName = "O".repeat(100)
+        val outfits = (1..15).map { i ->
+            WearSavedOutfitItem(
+                folderId = "10000000-0000-0000-0000-0000000000%02d".format(i),
+                name = if (i == 1) longName else "Outfit $i",
+            )
+        }
+        val activeId = "10000000-0000-0000-0000-000000000002"
+        val original = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = activeId,
+            activeOutfitTitle = "Formal Gala",
+            outfits = outfits,
+            updatedAtMs = 88_000L,
+        )
+        val decoded = WearOutfitsSnapshot.fromPayloadBytes(original.toPayloadBytes())
+
+        assertTrue(decoded.connected)
+        assertEquals(activeId, decoded.activeOutfitId)
+        assertEquals("Formal Gala", decoded.activeOutfitTitle)
+        assertEquals(WearSyncBounds.MAX_SAVED_OUTFITS, decoded.outfits.size)
+        assertEquals(WearSyncBounds.MAX_OUTFIT_NAME_CHARS, decoded.outfits.first().name.length)
+        assertEquals(88_000L, decoded.updatedAtMs)
+        assertEquals(WearOutfitsSnapshot.EMPTY, WearOutfitsSnapshot.fromJsonString("{broken"))
+    }
+
+    @Test
+    fun `respond to offer and wear saved outfit commands round-trip and reject invalid UUIDs`() {
+        val validUuid = "11111111-2222-3333-4444-555555555555"
+        val commands = listOf(
+            WearCommand.RespondToOffer(offerId = validUuid, accept = true),
+            WearCommand.RespondToOffer(offerId = validUuid, accept = false),
+            WearCommand.WearSavedOutfit(folderId = validUuid, replace = true),
+            WearCommand.WearSavedOutfit(folderId = validUuid, replace = false),
+        )
+        for (command in commands) {
+            val (path, payload) = command.toPathAndPayload()
+            assertEquals(command, WearCommand.fromPathAndPayload(path, payload))
+        }
+
+        // Omitting replace defaults to true for WearSavedOutfit.
+        assertEquals(
+            WearCommand.WearSavedOutfit(folderId = validUuid, replace = true),
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_WEAR_SAVED_OUTFIT,
+                """{"folderId":"$validUuid"}""".toByteArray(),
+            ),
+        )
+
+        // Invalid UUIDs and malformed payloads must return null.
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_RESPOND_TO_OFFER, null))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_RESPOND_TO_OFFER,
+                """{"offerId":"not-a-uuid","accept":true}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_RESPOND_TO_OFFER,
+                """{"offerId":"$validUuid"}""".toByteArray(),
+            ),
+        )
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_WEAR_SAVED_OUTFIT, null))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_WEAR_SAVED_OUTFIT,
+                """{"folderId":"bad-uuid","replace":true}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_WEAR_SAVED_OUTFIT,
+                """{"folderId":"$validUuid","replace":"yes"}""".toByteArray(),
+            ),
+        )
+    }
 }

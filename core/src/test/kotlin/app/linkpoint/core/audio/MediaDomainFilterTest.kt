@@ -175,4 +175,43 @@ class MediaDomainFilterTest {
         assertEquals(listOf("radio.example.org"), decoded.allowedDomains)
         assertEquals(listOf("ads.example.net", "stream.somafm.com"), decoded.blockedDomains)
     }
+
+    @Test
+    fun clearAllEmptiesPersistentRulesSessionDecisionsAndPendingPromptsIdempotently() {
+        val store = MediaDomainFilterStore(
+            MediaFilterRules(
+                allowedDomains = listOf("stream.somafm.com"),
+                blockedDomains = listOf("ads.example.net"),
+            ),
+        )
+        val _ = store.resolvePrompt("once-allow.example.org", MediaDomainDecision.ALLOW_ONCE)
+        val _ = store.resolvePrompt("once-deny.example.org", MediaDomainDecision.DENY_ONCE)
+        val _ = store.requestPrompt("https://pending.example.com/stream", MediaFilterSource.PARCEL_MUSIC, parcelKey = "Region:1")
+
+        val populated = store.state.value
+        assertTrue(populated.allowedDomains.isNotEmpty())
+        assertTrue(populated.blockedDomains.isNotEmpty())
+        assertTrue(populated.sessionAllowedDomains.isNotEmpty())
+        assertTrue(populated.sessionDeniedDomains.isNotEmpty())
+        assertTrue(populated.pendingPrompts.isNotEmpty())
+
+        store.clearAll()
+
+        assertEquals(MediaFilterSnapshot.EMPTY, store.state.value)
+        assertTrue(store.state.value.allowedDomains.isEmpty())
+        assertTrue(store.state.value.blockedDomains.isEmpty())
+        assertTrue(store.state.value.sessionAllowedDomains.isEmpty())
+        assertTrue(store.state.value.sessionDeniedDomains.isEmpty())
+        assertTrue(store.state.value.pendingPrompts.isEmpty())
+        assertFalse(store.state.value.hasSessionDecisions)
+        assertNull(store.state.value.activePrompt)
+        assertEquals(
+            MediaDomainEvaluation.PROMPT_REQUIRED,
+            store.evaluateUrl("https://stream.somafm.com/live", filterEnabled = true),
+        )
+
+        // Calling clearAll() again when already empty is a no-op and remains empty.
+        store.clearAll()
+        assertEquals(MediaFilterSnapshot.EMPTY, store.state.value)
+    }
 }

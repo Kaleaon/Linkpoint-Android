@@ -216,6 +216,53 @@ class StudioProjectStoreTest {
         assertEquals(primaryBytes, store.totalBytesOnDisk())
     }
 
+    @Test
+    fun concurrentSaveAtomicAndReclaimBytesAcrossDistinctInstancesNeverCorruptsActiveSave() {
+        val dir = tempFolder.newFolder("studio-concurrent-lock")
+        val writerStore = StudioProjectStore(projectDir = dir, maxBackups = 2)
+        val reclaimerStore = StudioProjectStore(projectDir = java.io.File(dir, "."), maxBackups = 2)
+        val _ = writerStore.saveAtomic(sampleProject("Initial", x = 1f))
+
+        val startLatch = java.util.concurrent.CountDownLatch(1)
+        val doneLatch = java.util.concurrent.CountDownLatch(2)
+        val errors = java.util.Collections.synchronizedList(ArrayList<Throwable>())
+
+        val writerThread = Thread {
+            try {
+                startLatch.await()
+                for (i in 1..25) {
+                    val _ = writerStore.saveAtomic(sampleProject("Version $i", x = i.toFloat()))
+                }
+            } catch (t: Throwable) {
+                val _ = errors.add(t)
+            } finally {
+                doneLatch.countDown()
+            }
+        }
+        val reclaimerThread = Thread {
+            try {
+                startLatch.await()
+                for (i in 1..25) {
+                    val _ = reclaimerStore.reclaimBytes(Long.MAX_VALUE)
+                }
+            } catch (t: Throwable) {
+                val _ = errors.add(t)
+            } finally {
+                doneLatch.countDown()
+            }
+        }
+
+        writerThread.start()
+        reclaimerThread.start()
+        startLatch.countDown()
+        assertTrue("Concurrent save/reclaim threads timed out", doneLatch.await(30, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("Unexpected errors during concurrent save/reclaim: $errors", errors.isEmpty())
+        assertTrue("Primary project.pfs must remain intact", writerStore.projectFile.isFile)
+        val recovered = writerStore.openWithRecovery()
+        assertNotNull("Primary project.pfs must remain readable", recovered.project)
+        assertEquals("Version 25", recovered.project!!.manifest.projectName)
+    }
+
     private fun sampleProject(name: String, x: Float): PrimforgeProject = PrimforgeProject(
         manifest = PfsManifest(projectName = name),
         regionName = "Studio Region",

@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -918,7 +920,17 @@ class WorldPresentationAndCockpitTest {
             assertEquals("Gamepad motion on $nonTrackpadTab must not move avatar", 0f, input.axes.value.moveForward, 0.0001f)
         }
 
-        // Switching back to TRACKPAD restores overlayOpen=anyOverlayOpen so gamepad locomotion resumes immediately.
+        // Switching back to TRACKPAD restores overlayOpen=anyOverlayOpen and viewportFocused=true so gamepad locomotion resumes immediately.
+        val restoredFocus = resolveViewportHoldsFocus(
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+            composeHudFocused = false,
+            surfaceHasViewFocus = false,
+            anyOverlayOpen = false,
+            textInputFocused = false,
+            imeVisible = false,
+        )
+        assertTrue("Returning to TRACKPAD without focused cockpit controls must restore viewport focus", restoredFocus)
         val restoredOverlay = resolveWorldInputOverlaySuppressed(
             anyOverlayOpen = false,
             theaterCockpitActive = true,
@@ -926,6 +938,7 @@ class WorldPresentationAndCockpitTest {
         )
         assertFalse("Returning to TRACKPAD without modal overlay must clear overlay suppression", restoredOverlay)
         input.overlayOpen = restoredOverlay
+        input.viewportFocused = restoredFocus
         assertTrue(
             "Gamepad buttons must resume immediately on TRACKPAD",
             input.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true),
@@ -1182,20 +1195,25 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertTrue("Pressing Enter on focused Orbit Left button must activate it", cameraRig.yaw > yawBeforeButtonEnter)
 
-        // Focusing CameraTrackpadPane sets worldKeyboardFocusActive=false so arrow keys orbit and +/- zoom.
+        // Focusing CameraTrackpadPane sets worldKeyboardFocusActive=false so arrow keys and controller D-pad orbit and +/- zoom.
         val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
         val _ = trackpad.requestFocus()
         composeRule.waitForIdle()
         assertTrue("Focusing CameraTrackpadPane must keep composeHudFocused=true", composeHudFocused)
         assertFalse("Focusing CameraTrackpadPane must drop WorldInput.viewportFocused", input.viewportFocused)
+        assertFalse(
+            "WorldInput must pass controller D-pad through when CameraTrackpadPane holds focus",
+            input.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = true, isGamepad = true),
+        )
+        assertEquals(0f, input.axes.value.turnYaw, 1e-4f)
 
         val yawBeforeTrackpadOrbit = cameraRig.yaw
         val _ = trackpad.performKeyInput {
-            pressKey(Key.DirectionCenter)
+            pressKey(Key.ButtonA)
             pressKey(Key.DirectionRight)
         }
         composeRule.waitForIdle()
-        assertTrue("Arrow key on focused CameraTrackpadPane must orbit camera", cameraRig.yaw < yawBeforeTrackpadOrbit)
+        assertTrue("Arrow/controller D-pad key on focused CameraTrackpadPane must orbit camera", cameraRig.yaw < yawBeforeTrackpadOrbit)
 
         val distanceBeforeZoom = cameraRig.distance
         val _ = trackpad.performKeyInput { pressKey(Key.Equals) }
@@ -1207,16 +1225,18 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertTrue("Minus key on focused CameraTrackpadPane must zoom camera out", cameraRig.distance > distanceBeforeZoomOut)
 
-        // First Escape exits D-pad capture mode; second Escape clears Compose focus and restores hardware WASD movement.
+        // First ButtonB exits D-pad capture mode; second ButtonB clears Compose focus and restores hardware movement.
         val _ = trackpad.performKeyInput {
-            pressKey(Key.Escape)
-            pressKey(Key.Escape)
+            pressKey(Key.ButtonB)
+            pressKey(Key.ButtonB)
         }
         composeRule.waitForIdle()
-        assertFalse("Escape must clear composeHudFocused on TRACKPAD", composeHudFocused)
-        assertTrue("Escape must restore WorldInput.viewportFocused on TRACKPAD", input.viewportFocused)
-        assertTrue("Hardware W key must resume after Escape", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
-        assertTrue("Hardware W key must drive forward axis after Escape", input.axes.value.moveForward > 0.5f)
+        assertFalse("ButtonB must clear composeHudFocused on TRACKPAD", composeHudFocused)
+        assertTrue("ButtonB must restore WorldInput.viewportFocused on TRACKPAD", input.viewportFocused)
+        assertTrue("Hardware W key must resume after ButtonB", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue("Hardware W key must drive forward axis after ButtonB", input.axes.value.moveForward > 0.5f)
+        assertTrue("Gamepad left stick must resume after ButtonB", input.dispatchMotionDirect(rawLeftY = -1f))
+        assertTrue("Gamepad left stick must drive forward axis after ButtonB", input.axes.value.moveForward > 0.5f)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -2073,5 +2093,139 @@ class WorldPresentationAndCockpitTest {
             cancelsBeforeClick,
             verticalCancels,
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `CameraTrackpadPane gates buttons gestures TalkBack actions and D-pad capture on inputEnabled`() {
+        val cameraRig = CameraRig()
+        var driveState by mutableStateOf(TouchCockpitDriveState(inputEnabled = true))
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    worldKeyboardFocusActive = false,
+                    driveState = driveState,
+                )
+            }
+        }
+
+        val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
+        val cameraButtonTags = listOf(
+            "world_touch_cockpit_orbit_left",
+            "world_touch_cockpit_orbit_right",
+            "world_touch_cockpit_orbit_up",
+            "world_touch_cockpit_orbit_down",
+            "world_touch_cockpit_zoom_in",
+            "world_touch_cockpit_zoom_out",
+            "world_touch_cockpit_preset_behind",
+            "world_touch_cockpit_preset_front",
+            "world_touch_cockpit_preset_overhead",
+            "world_touch_cockpit_preset_reset",
+        )
+
+        // While inputEnabled = true, TalkBack actions are present and D-pad capture orbits the camera.
+        val enabledCustomActions = trackpad.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue("Trackpad should expose TalkBack custom actions when enabled", enabledCustomActions.isNotEmpty())
+        val _ = trackpad.requestFocus()
+        composeRule.waitForIdle()
+        val yawBeforeCaptureOrbit = cameraRig.yaw
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        assertTrue("D-pad capture should orbit camera while inputEnabled=true", cameraRig.yaw < yawBeforeCaptureOrbit)
+        assertTrue(
+            "Trackpad should be in active D-pad capture mode before overlay opens",
+            trackpad.fetchSemanticsNode().config[DpadCaptureActiveKey],
+        )
+
+        // Opening an overlay sets driveState.inputEnabled = false (even with worldKeyboardFocusActive = false).
+        driveState = driveState.copy(inputEnabled = false)
+        composeRule.waitForIdle()
+
+        // Active D-pad capture must exit cleanly, trackpad semantics must be disabled with no TalkBack actions.
+        val disabledTrackpadNode = trackpad.assertIsNotEnabled().fetchSemanticsNode()
+        assertFalse(
+            "Opening an overlay must exit active D-pad capture",
+            disabledTrackpadNode.config[DpadCaptureActiveKey],
+        )
+        assertFalse(
+            "Trackpad TalkBack custom actions must be omitted when inputEnabled=false",
+            SemanticsActions.CustomActions in disabledTrackpadNode.config,
+        )
+
+        // All 10 Theater trackpad camera buttons must be disabled and ignore clicks.
+        val yawWhileDisabled = cameraRig.yaw
+        val pitchWhileDisabled = cameraRig.pitch
+        val distanceWhileDisabled = cameraRig.distance
+        for (tag in cameraButtonTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsNotEnabled().performClick()
+        }
+        composeRule.waitForIdle()
+        assertEquals(yawWhileDisabled, cameraRig.yaw, 0.0001f)
+        assertEquals(pitchWhileDisabled, cameraRig.pitch, 0.0001f)
+        assertEquals(distanceWhileDisabled, cameraRig.distance, 0.0001f)
+
+        // Drag and pinch gestures on the trackpad surface must be blocked when inputEnabled = false.
+        val _ = trackpad.performTouchInput {
+            swipe(
+                start = center,
+                end = Offset(center.x + 120f, center.y + 80f),
+            )
+            pinch(
+                start0 = Offset(center.x - 40f, center.y),
+                end0 = Offset(center.x - 10f, center.y),
+                start1 = Offset(center.x + 40f, center.y),
+                end1 = Offset(center.x + 10f, center.y),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(yawWhileDisabled, cameraRig.yaw, 0.0001f)
+        assertEquals(pitchWhileDisabled, cameraRig.pitch, 0.0001f)
+        assertEquals(distanceWhileDisabled, cameraRig.distance, 0.0001f)
+
+        // D-pad capture cannot be re-entered and arrow/+/- keys do not move the camera while inputEnabled = false.
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.Equals)
+            pressKey(Key.Minus)
+        }
+        composeRule.waitForIdle()
+        assertFalse(
+            "D-pad capture must remain inactive while inputEnabled=false",
+            trackpad.fetchSemanticsNode().config[DpadCaptureActiveKey],
+        )
+        assertEquals(yawWhileDisabled, cameraRig.yaw, 0.0001f)
+        assertEquals(distanceWhileDisabled, cameraRig.distance, 0.0001f)
+
+        // Closing the overlay re-enables all 10 camera buttons and TalkBack actions.
+        driveState = driveState.copy(inputEnabled = true)
+        composeRule.waitForIdle()
+        for (tag in cameraButtonTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsEnabled()
+        }
+        val restoredCustomActions = trackpad.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue("Trackpad TalkBack actions must be restored when inputEnabled=true", restoredCustomActions.isNotEmpty())
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_orbit_left").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Orbit Left button must orbit camera again after inputEnabled=true", cameraRig.yaw > yawWhileDisabled)
     }
 }
