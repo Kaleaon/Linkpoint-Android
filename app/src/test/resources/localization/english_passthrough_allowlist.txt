@@ -224,6 +224,7 @@ string:settings_theme_palette_vaporwave_name
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
+string:tab_chat_compact
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 string:commerce_grid_search_maturity_general
@@ -339,6 +340,7 @@ string:settings_theme_palette_vaporwave_name
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
+string:tab_chat_compact
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 plurals:inventory_clipboard_count[one]
@@ -494,6 +496,7 @@ string:offline_build_edit_kind_rotation
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
+string:tab_chat_compact
 string:world_map_item_type_infohub
 plurals:blacklist_summary_permanent_count[one]
 plurals:chat_ai_catchup_questions[many]
@@ -980,6 +983,7 @@ string:sound_ui_preview_teleport
 string:tab_chat
 string:tab_chat
 string:tab_chat
+string:tab_chat_compact
 string:tab_inventory_rail
 string:tab_inventory_rail
 string:tab_outfits
@@ -1102,6 +1106,7 @@ plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
 string:shell_classic_winamp_status_online
+string:tab_chat_compact
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 plurals:settings_settings_theme_style_preset_count_badge[many]

@@ -82,9 +82,16 @@ class FontScaleAdaptiveShellTest {
     }
 
     @Test
-    fun navDestinationCompactShortLabel_usesShortInventoryOnlyOnNarrowNonScrollableBars() {
+    fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
+        assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
+        assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
         assertEquals(R.string.tab_inventory_rail, NavDestination.INVENTORY.compactShortLabelRes)
-        NavDestination.entries.filter { it != NavDestination.INVENTORY }.forEach { dest ->
+        val destinationsWithCompactShortLabel = setOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.INVENTORY,
+        )
+        NavDestination.entries.filter { it !in destinationsWithCompactShortLabel }.forEach { dest ->
             assertEquals(
                 "Expected ${dest.name} compactShortLabelRes to default to labelRes",
                 dest.labelRes,
@@ -99,11 +106,65 @@ class FontScaleAdaptiveShellTest {
             R.string.tab_inventory_rail,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = true),
         )
+        assertEquals(
+            R.string.tab_people_compact,
+            resolveTabLabelRes(NavDestination.FRIENDS, useRailLabel = false, useCompactShortLabel = true),
+        )
+        assertEquals(
+            R.string.tab_chat_compact,
+            resolveTabLabelRes(NavDestination.CHAT, useRailLabel = false, useCompactShortLabel = true),
+        )
 
-        // Scrollable compact bars, >= 400.dp compact bars, and wide rails preserve full / rail labels
+        // Scrollable compact bars, >= 400.dp non-monospace compact bars, and wide rails preserve full / rail labels
         assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = true))
         assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 400.dp, isScrollable = false))
         assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false, useRailLabel = true))
+
+        // Monospace / Terminal compact bars keep short labels active below 480.dp
+        assertTrue(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 400.dp,
+                isScrollable = false,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertTrue(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 412.dp,
+                isScrollable = false,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertTrue(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 479.dp,
+                isScrollable = false,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 480.dp,
+                isScrollable = false,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 412.dp,
+                isScrollable = true,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 412.dp,
+                isScrollable = false,
+                useRailLabel = true,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+
         assertEquals(
             R.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = false),
