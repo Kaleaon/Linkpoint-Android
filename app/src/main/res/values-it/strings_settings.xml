@@ -26,7 +26,11 @@
     <string name="avatar_render_settings_always_show_friends_title">Mostra sempre gli amici normalmente</string>
     <string name="avatar_render_settings_clear_all">Cancella tutto</string>
     <string name="avatar_render_settings_clear_all_confirm">Cancella tutto</string>
-    <string name="avatar_render_settings_clear_all_message">Rimuovere tutte le %1$d eccezioni di rendering per residente salvate per questa grid?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">Rimuovere %1$d eccezione di rendering per residente salvata per questa grid?</item>
+        <item quantity="many">Rimuovere tutte le %1$d eccezioni di rendering per residente salvate per questa grid?</item>
+        <item quantity="other">Rimuovere tutte le %1$d eccezioni di rendering per residente salvate per questa grid?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">Cancellare tutte le eccezioni di rendering avatar?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Prova un altro nome, UUID o filtro.</string>
     <string name="avatar_render_settings_empty_filtered_title">Nessun residente corrispondente</string>
@@ -41,7 +45,11 @@
     <string name="avatar_render_settings_open_button">Impostazioni rendering avatar</string>
     <string name="avatar_render_settings_open_button_with_count">Impostazioni rendering avatar (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Cerca nome residente o UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Aggiornato %1$d giorni fa</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Aggiornato %1$d giorno fa</item>
+        <item quantity="many">Aggiornato %1$d giorni fa</item>
+        <item quantity="other">Aggiornato %1$d giorni fa</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Aggiornato la scorsa settimana</string>
     <string name="avatar_render_settings_updated_on">Aggiornato il %1$s</string>
     <string name="avatar_render_settings_updated_today">Aggiornato oggi</string>
@@ -1605,6 +1613,21 @@
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Batteria: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Proprietari attendibili (%1$d)</string>
     <string name="settings_lovense_unreachable">non raggiungibile</string>
+    <string name="settings_lsl_preproc_clear_folder">Rimuovi cartella</string>
+    <string name="settings_lsl_preproc_enable_summary">Espandi #include, macro e sintassi Firestorm durante anteprima, compilazione o ricompilazione in blocco degli script LSL.</string>
+    <string name="settings_lsl_preproc_enable_title">Attiva preprocessore LSL</string>
+    <string name="settings_lsl_preproc_lazy_lists_summary">Converti letture e assegnazioni list[index] in chiamate di lista LSL standard.</string>
+    <string name="settings_lsl_preproc_lazy_lists_title">Liste lazy</string>
+    <string name="settings_lsl_preproc_local_folder_not_set">Non impostata (risoluzione solo dall\'inventario)</string>
+    <string name="settings_lsl_preproc_local_folder_title">Cartella #include locale</string>
+    <string name="settings_lsl_preproc_optimizer_summary">Rimuovi variabili globali e funzioni utente inutilizzate prima del caricamento.</string>
+    <string name="settings_lsl_preproc_optimizer_title">Ottimizzatore codice morto</string>
+    <string name="settings_lsl_preproc_panel_title">Costruzione e preprocessore LSL</string>
+    <string name="settings_lsl_preproc_pick_folder">Scegli cartella</string>
+    <string name="settings_lsl_preproc_subtitle_disabled">Disattivato</string>
+    <string name="settings_lsl_preproc_subtitle_enabled">Attivato</string>
+    <string name="settings_lsl_preproc_switch_summary">Converti i blocchi switch() di Firestorm in condizioni LSL standard.</string>
+    <string name="settings_lsl_preproc_switch_title">Istruzione switch()</string>
     <string name="settings_manage_auto_replace_lists_button">Gestisci elenchi sostituzione automatica (%1$d)</string>
     <string name="settings_maturity_desc_adult">Regioni e risultati di ricerca Generale, Moderato e Adulti.</string>
     <string name="settings_maturity_desc_general">Solo regioni, parcelle e risultati di ricerca con classificazione Generale.</string>
@@ -2233,6 +2256,7 @@
     <string name="settings_search_keywords_language">lingua impostazioni locali traduzione regione italiano</string>
     <string name="settings_search_keywords_local_region">regione locale simulatore host rete griglia</string>
     <string name="settings_search_keywords_lovense">aptico giocattolo bluetooth intensità impulso rete locale</string>
+    <string name="settings_search_keywords_lsl_preprocessor">costruzione script preprocessore inclusione liste ottimizzatore</string>
     <string name="settings_search_keywords_maturity">maturità classificazione generale moderato adulto account teletrasporto età</string>
     <string name="settings_search_keywords_notifications">notifiche avvisi messaggi gruppo voce fumetti suono radar canali</string>
     <string name="settings_search_keywords_security">sicurezza biometria impronta pagamento sblocca account</string>

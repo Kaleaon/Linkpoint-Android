@@ -2605,6 +2605,27 @@
     <string name="world_live_face_paused_battery">Live face camera paused while Battery Saver is active. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_privacy">Live face camera paused while Privacy Shield is active. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_thermal">Live face camera paused due to device heat. Voice lip-sync remains active.</string>
+    <string name="world_lsl_preproc_button">Preprocessor</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Lazy lists</string>
+    <string name="world_lsl_preproc_chip_optimizer">Optimizer</string>
+    <string name="world_lsl_preproc_chip_switch" translatable="false">switch()</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d include resolved</item>
+        <item quantity="other">%1$d includes resolved</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">Enable LSL preprocessor</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Hide options bar</string>
+    <string name="world_lsl_preproc_menu_show_bar">Show options bar</string>
+    <string name="world_lsl_preproc_read_only_short" translatable="false">RO</string>
+    <string name="world_lsl_preproc_running">Preprocessing script…</string>
+    <string name="world_lsl_preproc_status_clean">Preprocessed cleanly · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Preprocessor disabled</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d preprocessor error</item>
+        <item quantity="other">%1$d preprocessor errors</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Preprocessed</string>
+    <string name="world_lsl_preproc_tab_source">Source</string>
     <string name="world_lsl_script_editor_close">Close script editor</string>
     <string name="world_lsl_script_editor_close_search">Close Find and Replace</string>
     <string name="world_lsl_script_editor_dictate_listening">Listening for script dictation…</string>
@@ -3045,11 +3066,11 @@
     <string name="world_oxp_backup_badge_partial">Partial Export (Restricted Excluded)</string>
     <string name="world_oxp_backup_blocked_banner">No prims in this linkset pass grid export permission rules.</string>
     <string name="world_oxp_backup_cancel_button">Cancel</string>
-    <string name="world_oxp_backup_cancelled_summary">Export cancelled (%1$d of %2$d assets downloaded).</string>
+    <string name="world_oxp_backup_cancelled_summary" tools:ignore="PluralsCandidate">Export cancelled (%1$d of %2$d assets downloaded).</string>
     <string name="world_oxp_backup_checklist_section">Permission Audit</string>
     <string name="world_oxp_backup_close_button">Close</string>
-    <string name="world_oxp_backup_completed_summary">Saved %1$d prims, %2$d assets, and %3$d contents to .oxp archive.</string>
-    <string name="world_oxp_backup_completed_with_skips">Excluded %1$d restricted assets and %2$d restricted content items.</string>
+    <string name="world_oxp_backup_completed_summary" tools:ignore="PluralsCandidate">Saved %1$d prims, %2$d assets, and %3$d contents to .oxp archive.</string>
+    <string name="world_oxp_backup_completed_with_skips" tools:ignore="PluralsCandidate">Excluded %1$d restricted assets and %2$d restricted content items.</string>
     <string name="world_oxp_backup_deny_missing_export_perm">Missing OpenSim Export permission</string>
     <string name="world_oxp_backup_deny_missing_full_perms">Missing full Modify/Copy/Transfer permissions</string>
     <string name="world_oxp_backup_deny_missing_metadata">Object permissions not loaded</string>
@@ -3057,10 +3078,10 @@
     <string name="world_oxp_backup_deny_not_owner">Not owned by you</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
-    <string name="world_oxp_backup_failed_summary">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
+    <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Bundle permitted scripts, notecards, sounds, and animations</string>
     <string name="world_oxp_backup_include_contents_title">Include object contents</string>
-    <string name="world_oxp_backup_interrupted_summary">Disconnected during export (%1$d of %2$d assets downloaded).</string>
+    <string name="world_oxp_backup_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during export (%1$d of %2$d assets downloaded).</string>
     <string name="world_oxp_backup_item_permitted">Permitted</string>
     <string name="world_oxp_backup_open_output_error">Could not open destination file for writing.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecting prims: %1$s</string>
@@ -3069,7 +3090,7 @@
     <string name="world_oxp_backup_phase_writing">Compressing .oxp v2 archive…</string>
     <string name="world_oxp_backup_restricted_section">Excluded Restricted Items</string>
     <string name="world_oxp_backup_subtitle">Export permitted linkset prims, assets, and contents to Firestorm .oxp v2</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d prims · %3$d/%4$d assets · %5$d/%6$d contents permitted</string>
+    <string name="world_oxp_backup_summary_counts" tools:ignore="PluralsCandidate">%1$d/%2$d prims · %3$d/%4$d assets · %5$d/%6$d contents permitted</string>
     <string name="world_oxp_backup_title">Backup Object (.oxp)</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d PBR Material</item>
@@ -3098,18 +3119,18 @@
     <string name="world_oxp_import_archive_section">Archive Summary</string>
     <string name="world_oxp_import_badge_full_permitted">Full Export Permitted</string>
     <string name="world_oxp_import_cancel_button">Cancel</string>
-    <string name="world_oxp_import_cancelled_summary">Import cancelled after %1$d prims, %2$d uploads, and %3$d items.</string>
+    <string name="world_oxp_import_cancelled_summary" tools:ignore="PluralsCandidate">Import cancelled after %1$d prims, %2$d uploads, and %3$d items.</string>
     <string name="world_oxp_import_capacity_label">Prim capacity:</string>
-    <string name="world_oxp_import_capacity_needed">%1$d needed</string>
-    <string name="world_oxp_import_capacity_remaining"> / %1$d remaining</string>
+    <string name="world_oxp_import_capacity_needed" tools:ignore="PluralsCandidate">%1$d needed</string>
+    <string name="world_oxp_import_capacity_remaining" tools:ignore="PluralsCandidate"> / %1$d remaining</string>
     <string name="world_oxp_import_capacity_remaining_unknown"> / — remaining</string>
     <string name="world_oxp_import_change_file">Change File</string>
     <string name="world_oxp_import_close_button">Close</string>
-    <string name="world_oxp_import_completed_linked">Imported %1$d linked prims (%2$d assets uploaded, %3$d items restored).</string>
-    <string name="world_oxp_import_completed_unlinked">Imported %1$d prims (%2$d assets uploaded, %3$d items restored).</string>
+    <string name="world_oxp_import_completed_linked" tools:ignore="PluralsCandidate">Imported %1$d linked prims (%2$d assets uploaded, %3$d items restored).</string>
+    <string name="world_oxp_import_completed_unlinked" tools:ignore="PluralsCandidate">Imported %1$d prims (%2$d assets uploaded, %3$d items restored).</string>
     <string name="world_oxp_import_confirm_fee_accept">Confirm L$ %1$d &amp; Import</string>
     <string name="world_oxp_import_confirm_fee_cancel">Back</string>
-    <string name="world_oxp_import_confirm_fee_message">Uploading %1$d bundled assets to this grid is quoted at L$ %2$d. Confirm to begin uploading assets and rezzing %3$d prims.</string>
+    <string name="world_oxp_import_confirm_fee_message" tools:ignore="PluralsCandidate">Uploading %1$d bundled assets to this grid is quoted at L$ %2$d. Confirm to begin uploading assets and rezzing %3$d prims.</string>
     <string name="world_oxp_import_confirm_fee_title">Confirm Upload Fee</string>
     <string name="world_oxp_import_cross_grid_section">Cross-Grid Assets</string>
     <string name="world_oxp_import_empty_hint">Select a Firestorm .oxp v2 linkset archive to preview prims, assets, and upload fees.</string>
@@ -3123,8 +3144,11 @@
     <string name="world_oxp_import_estimated_fee_label">Estimated upload fee:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Not quoted</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Import failed after %1$d prims: %2$s</string>
-    <string name="world_oxp_import_interrupted_summary">Disconnected after %1$d prims, %2$d uploads, and %3$d items.</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Import failed after %1$d prim: %2$s</item>
+        <item quantity="other">Import failed after %1$d prims: %2$s</item>
+    </plurals>
+    <string name="world_oxp_import_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected after %1$d prims, %2$d uploads, and %3$d items.</string>
     <string name="world_oxp_import_load_error">Could not load .oxp archive: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcel: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Object creation: Allowed</string>
@@ -3735,6 +3759,8 @@
     <string name="world_snapshot_360_saved">Saved 360° panorama: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360° stitch failed</string>
     <string name="world_snapshot_360_stitching">Stitching 360° panorama…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Move</string>
     <string name="world_sound_3d_ambient_summary">Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.</string>
     <string name="world_sound_3d_volume_label">3D object and ambient sound volume</string>
     <string name="world_sound_bookmark_delete_cd">Delete %1$s</string>
