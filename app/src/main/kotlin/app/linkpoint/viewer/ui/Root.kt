@@ -5424,16 +5424,35 @@ private fun RuleAndRailShell(
                                 active = active,
                             )
                             Spacer(Modifier.height(if (isCompressed) 2.dp else 3.dp))
-                            Text(
-                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) cs.onSurface else cs.onSurfaceVariant,
-                                maxLines = if (isCompressed) 1 else 2,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
+                            val railTabLabel = localizedTabLabel(
+                                dest,
+                                ShellTabLabelCasing.UPPERCASE,
+                                useRailLabel = true,
                             )
+                            val railTabColor = if (active) cs.onSurface else cs.onSurfaceVariant
+                            if (isCompressed) {
+                                Text(
+                                    text = railTabLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = railTabColor,
+                                    maxLines = 1,
+                                    softWrap = true,
+                                    textAlign = TextAlign.Center,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
+                                )
+                            } else {
+                                Text(
+                                    text = railTabLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = railTabColor,
+                                    maxLines = 2,
+                                    softWrap = true,
+                                    textAlign = TextAlign.Center,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
+                                )
+                            }
                         }
                     }
                 }
