@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -347,6 +348,7 @@ fun SkinSwitchIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val stateTokens = remember(resolved, cs, lp.trackFill) {
         ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
@@ -573,18 +575,30 @@ fun SkinSwitchIndicator(
 
         SwitchControlStyle.AQUA_GEL -> {
             val pillShape = RoundedCornerShape(999.dp)
+            val aquaColors = resolveMacAquaSwitchColors(
+                resolved = resolved,
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
+                checked = checked,
+                glassEnabled = glassEnabled,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 26.dp)
                     .then(
                         if (checked) {
-                            Modifier.macAquaGel(tint = cs.primary, cornerRadius = 13.dp)
+                            Modifier.macAquaGel(
+                                base = aquaColors.checkedTrackGel.base,
+                                highlight = aquaColors.checkedTrackGel.highlight,
+                                cornerRadius = aquaColors.checkedTrackGel.cornerRadius,
+                            )
                         } else {
                             Modifier
                                 .clip(pillShape)
-                                .background(cs.surfaceContainerHighest.copy(alpha = 0.78f))
-                                .border(1.dp, stateTokens.switchUncheckedOutlineColor, pillShape)
+                                .background(aquaColors.uncheckedTrackFill)
+                                .border(1.dp, aquaColors.uncheckedTrackBorder, pillShape)
                         },
                     )
                     .padding(3.dp)
@@ -595,15 +609,24 @@ fun SkinSwitchIndicator(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    lp.specularHighlight,
-                                    cs.surfaceContainerHigh,
-                                ),
-                            ),
-                        )
-                        .border(0.75.dp, lp.specularHighlight.copy(alpha = 0.7f), CircleShape),
+                        .then(
+                            if (glassEnabled) {
+                                Modifier
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                aquaColors.thumbTopFill,
+                                                aquaColors.thumbBottomFill,
+                                            ),
+                                        ),
+                                    )
+                                    .border(0.75.dp, aquaColors.thumbBorder, CircleShape)
+                            } else {
+                                Modifier
+                                    .background(aquaColors.thumbTopFill)
+                                    .border(1.dp, aquaColors.thumbBorder, CircleShape)
+                            },
+                        ),
                 )
             }
         }
@@ -1033,6 +1056,243 @@ private fun FrostedGlassSwitchIndicator(
     }
 }
 
+@Immutable
+internal data class MacAquaSwitchColors(
+    val checkedTrackGel: MacAquaGelStyle,
+    val uncheckedTrackFill: Color,
+    val uncheckedTrackBorder: Color,
+    val thumbTopFill: Color,
+    val thumbBottomFill: Color,
+    val thumbBorder: Color,
+)
+
+@Immutable
+internal data class MacAquaCheckboxColors(
+    val checkedGel: MacAquaGelStyle,
+    val uncheckedFill: Color,
+    val uncheckedBorder: Color,
+    val checkTint: Color,
+)
+
+@Immutable
+internal data class MacAquaRadioColors(
+    val selectedGel: MacAquaGelStyle,
+    val unselectedFill: Color,
+    val unselectedBorder: Color,
+    val dotColor: Color,
+)
+
+@Immutable
+internal data class MacAquaSliderOrbColors(
+    val orbGel: MacAquaGelStyle,
+    val border: Color,
+)
+
+internal fun resolveMacAquaSwitchColors(
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    switchUncheckedOutlineColor: Color,
+    checked: Boolean,
+    glassEnabled: Boolean,
+): MacAquaSwitchColors {
+    val preferredThumbTop = if (glassEnabled) {
+        specularHighlight
+    } else if (checked) {
+        resolved.controlThumbOn
+    } else {
+        resolved.controlThumbOff
+    }
+    val checkedTrackGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = preferredThumbTop,
+        alternateForeground = colorScheme.onPrimary,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 13.dp,
+    )
+    val opaqueUncheckedTrack = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val uncheckedTrackFill = if (glassEnabled) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
+    } else {
+        opaqueUncheckedTrack
+    }
+    val uncheckedTrackBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = switchUncheckedOutlineColor,
+        bg1 = opaqueUncheckedTrack,
+        bg2 = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+
+    val activeTrackBase = if (checked) checkedTrackGel.base.copy(alpha = 1f) else opaqueUncheckedTrack
+    val activeTrackPeak = if (checked && glassEnabled) checkedTrackGel.specularPeakSurface else activeTrackBase
+    val thumbTopFill = if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = preferredThumbTop,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = preferredThumbTop,
+            bg = opaqueUncheckedTrack,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val thumbBottomFill = if (!glassEnabled) {
+        thumbTopFill
+    } else if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = colorScheme.surfaceContainerHigh,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.surfaceContainerHigh,
+            bg = opaqueUncheckedTrack,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val preferredThumbBorder = if (glassEnabled) specularHighlight else resolved.controlBorder
+    val thumbBorder = if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = preferredThumbBorder,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = preferredThumbBorder,
+            bg = opaqueUncheckedTrack,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    return MacAquaSwitchColors(
+        checkedTrackGel = checkedTrackGel,
+        uncheckedTrackFill = uncheckedTrackFill,
+        uncheckedTrackBorder = uncheckedTrackBorder,
+        thumbTopFill = thumbTopFill,
+        thumbBottomFill = thumbBottomFill,
+        thumbBorder = thumbBorder,
+    )
+}
+
+internal fun resolveMacAquaCheckboxColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    glassEnabled: Boolean,
+): MacAquaCheckboxColors {
+    val checkedGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.onPrimary,
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 6.dp,
+    )
+    val opaqueUnchecked = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val uncheckedFill = if (glassEnabled) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+    } else {
+        opaqueUnchecked
+    }
+    val uncheckedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outlineVariant,
+        bg1 = opaqueUnchecked,
+        bg2 = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val checkTint = checkedGel.contentColor ?: ColorContrast.bestOnColor(
+        container = checkedGel.specularPeakSurface,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return MacAquaCheckboxColors(
+        checkedGel = checkedGel,
+        uncheckedFill = uncheckedFill,
+        uncheckedBorder = uncheckedBorder,
+        checkTint = checkTint,
+    )
+}
+
+internal fun resolveMacAquaRadioColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    glassEnabled: Boolean,
+): MacAquaRadioColors {
+    val selectedGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.onPrimary,
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 10.dp,
+    )
+    val opaqueUnselected = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val unselectedFill = if (glassEnabled) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
+    } else {
+        opaqueUnselected
+    }
+    val unselectedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outlineVariant,
+        bg1 = opaqueUnselected,
+        bg2 = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val dotColor = selectedGel.contentColor ?: ColorContrast.bestOnColor(
+        container = selectedGel.specularPeakSurface,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return MacAquaRadioColors(
+        selectedGel = selectedGel,
+        unselectedFill = unselectedFill,
+        unselectedBorder = unselectedBorder,
+        dotColor = dotColor,
+    )
+}
+
+internal fun resolveMacAquaSliderOrbColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    glassEnabled: Boolean,
+): MacAquaSliderOrbColors {
+    val orbGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primaryContainer,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.primary,
+        alternateForeground = colorScheme.onPrimaryContainer,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 10.dp,
+    )
+    val orbPeak = if (glassEnabled) orbGel.specularPeakSurface else orbGel.base.copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.primary,
+        bg1 = orbGel.base.copy(alpha = 1f),
+        bg2 = orbPeak,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return MacAquaSliderOrbColors(
+        orbGel = orbGel,
+        border = border,
+    )
+}
+
 internal data class CyberpunkSwitchColors(
     val track: Color,
     val thumb: Color,
@@ -1224,25 +1484,39 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.AQUA_GEL -> {
+            val aquaColors = resolveMacAquaCheckboxColors(
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                glassEnabled = glassEnabled,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(21.dp)
                     .then(
                         if (checked) {
-                            Modifier.macAquaGel(tint = cs.primary, cornerRadius = 6.dp)
+                            Modifier.macAquaGel(
+                                base = aquaColors.checkedGel.base,
+                                highlight = aquaColors.checkedGel.highlight,
+                                cornerRadius = aquaColors.checkedGel.cornerRadius,
+                            )
                         } else {
                             Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(cs.surfaceContainerHighest.copy(alpha = 0.72f))
-                                .border(1.dp, cs.outlineVariant, RoundedCornerShape(6.dp))
+                                .background(aquaColors.uncheckedFill)
+                                .border(1.dp, aquaColors.uncheckedBorder, RoundedCornerShape(6.dp))
                         },
                     )
                     .testTag("skin_checkbox_glass"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(
+                        LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = aquaColors.checkTint,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
         }
@@ -1714,25 +1988,34 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.AQUA_GEL -> {
+            val aquaColors = resolveMacAquaRadioColors(
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                glassEnabled = glassEnabled,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .then(
                         if (selected) {
-                            Modifier.macAquaGel(tint = cs.primary, cornerRadius = 10.dp)
+                            Modifier.macAquaGel(
+                                base = aquaColors.selectedGel.base,
+                                highlight = aquaColors.selectedGel.highlight,
+                                cornerRadius = aquaColors.selectedGel.cornerRadius,
+                            )
                         } else {
                             Modifier
                                 .clip(CircleShape)
-                                .background(cs.surfaceContainerHighest.copy(alpha = 0.75f))
-                                .border(1.dp, cs.outlineVariant, CircleShape)
+                                .background(aquaColors.unselectedFill)
+                                .border(1.dp, aquaColors.unselectedBorder, CircleShape)
                         },
                     )
                     .testTag("skin_radio_glass"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(cs.onPrimary))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(aquaColors.dotColor))
                 }
             }
         }
@@ -2219,13 +2502,22 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.AQUA_ORB -> {
+                            val orbColors = resolveMacAquaSliderOrbColors(
+                                colorScheme = cs,
+                                specularHighlight = lp.specularHighlight,
+                                glassEnabled = glassEnabled,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                     .clip(CircleShape)
-                                    .macAquaGel(tint = cs.primaryContainer, cornerRadius = 10.dp)
-                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape)
+                                    .macAquaGel(
+                                        base = orbColors.orbGel.base,
+                                        highlight = orbColors.orbGel.highlight,
+                                        cornerRadius = orbColors.orbGel.cornerRadius,
+                                    )
+                                    .border(1.dp, orbColors.border, CircleShape)
                                     .testTag("skin_slider_thumb_aqua"),
                             )
                         }

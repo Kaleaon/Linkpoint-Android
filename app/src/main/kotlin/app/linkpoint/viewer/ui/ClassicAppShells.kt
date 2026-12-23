@@ -369,6 +369,7 @@ internal fun WinampClassicShell(
                         ) {
                             DesktopMenuButtonsRow(
                                 desktopChrome = state.desktopChrome,
+                                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                                 modifier = Modifier.weight(1f),
                             )
                             DesktopMenuTelemetryStrip(state = state)
@@ -763,6 +764,7 @@ internal fun Win95ClassicShell(
                                 if (state.isDesktopMode) {
                                     DesktopMenuButtonsRow(
                                         desktopChrome = state.desktopChrome,
+                                        isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 28.dp),

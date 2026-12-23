@@ -3611,6 +3611,7 @@ object LookResolver {
             CardStyle.CAP -> colorScheme.surfaceContainerLow
             CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerLow else colorScheme.background
             CardStyle.CRT -> colorScheme.background
+            CardStyle.TONAL -> colorScheme.surfaceContainerHighest
             else -> colorScheme.surfaceContainerLowest
         }
         val inputFrostedEnvelope = if (isFrosted) {
