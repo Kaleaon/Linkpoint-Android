@@ -306,19 +306,18 @@ class UnlitHardwareSrgbContractTest {
             "particle_multiply.mat",
             "particle_screen.mat",
         )
+        val conditionalDecodePattern = Regex("""\b(tex|base)\.rgb\s*=\s*srgbToLinear\(\1\.rgb\);""")
+        val unconditionalDecodePattern = Regex("""vec4\(srgbToLinear\((tex|base)\.rgb\),\s*\1\.a\)""")
         for (name in standardUnlitMats) {
             val src = mat(name)
             assertTrue(
                 "$name must conditionally decode RGB565 only when uUseTexture > 1.5",
                 src.contains("if (materialParams.uUseTexture > 1.5)") &&
-                    (
-                        src.contains("tex.rgb = srgbToLinear(tex.rgb);") ||
-                            src.contains("base.rgb = srgbToLinear(base.rgb);")
-                        ),
+                    conditionalDecodePattern.containsMatchIn(src),
             )
             assertFalse(
                 "$name must not unconditionally run srgbToLinear on sampled texture",
-                src.contains("vec4(srgbToLinear(tex.rgb), tex.a)"),
+                unconditionalDecodePattern.containsMatchIn(src),
             )
         }
 

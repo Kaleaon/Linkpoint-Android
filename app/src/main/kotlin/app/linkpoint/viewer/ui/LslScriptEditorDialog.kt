@@ -97,6 +97,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.lsl.LslPreprocessorResult
+import app.linkpoint.core.lsl.LslUnprocessedBlockCodec
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ScriptLanguage
@@ -797,6 +800,21 @@ private fun LslScriptEditorDialogContent(
     var statusIsError by remember(itemId) { mutableStateOf(false) }
     var showDiscardConfirm by remember(itemId) { mutableStateOf(false) }
 
+    val preprocConfig by host.lslPreprocessorConfig.collectAsStateWithLifecycle()
+    val isLslTarget = scriptTarget.language == ScriptLanguage.LSL
+    var activeTab by rememberSaveable(itemId) { mutableStateOf(LslEditorTab.SOURCE) }
+    var showPreprocStrip by rememberSaveable(itemId) { mutableStateOf(false) }
+    var preprocResult by remember(itemId) { mutableStateOf<LslPreprocessorResult?>(null) }
+    var preprocRunning by remember(itemId) { mutableStateOf(false) }
+
+    LaunchedEffect(isLslTarget) {
+        if (!isLslTarget) {
+            activeTab = LslEditorTab.SOURCE
+            preprocResult = null
+            preprocRunning = false
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val dictationTestHooks = LocalComposerDictationTestHooks.current
@@ -857,6 +875,31 @@ private fun LslScriptEditorDialogContent(
     }
     val resolvedMatchIndex = if (searchMatches.isEmpty()) -1 else activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
     val canShowEditorTools = hasLoadedSource && !isRestrictedTaskReadOnly && loadError == null && !loading
+
+    LaunchedEffect(source, preprocConfig, isLslTarget, activeTab, canShowEditorTools) {
+        if (!canShowEditorTools || !isLslTarget) {
+            preprocResult = null
+            preprocRunning = false
+            return@LaunchedEffect
+        }
+        if (activeTab != LslEditorTab.PREPROCESSED && !preprocConfig.enabled) {
+            preprocRunning = false
+            return@LaunchedEffect
+        }
+        preprocRunning = true
+        try {
+            preprocResult = host.session.preprocessLslScript(
+                source = source,
+                scriptName = scriptName,
+                assetId = assetId,
+                config = preprocConfig,
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } finally {
+            preprocRunning = false
+        }
+    }
 
     LaunchedEffect(source, scriptTarget.language, canShowEditorTools) {
         if (!canShowEditorTools) {
@@ -1149,7 +1192,7 @@ private fun LslScriptEditorDialogContent(
                 loading = true
                 loadError = null
                 try {
-                    val text = if (loadMode == LslScriptLoadMode.TASK_TRANSFER) {
+                    val rawText = if (loadMode == LslScriptLoadMode.TASK_TRANSFER) {
                         host.session.fetchTaskAssetText(
                             taskId = requireNotNull(objectId),
                             itemId = itemId,
@@ -1160,17 +1203,24 @@ private fun LslScriptEditorDialogContent(
                     } else {
                         host.session.fetchAssetText(requireNotNull(assetId), assetType = 10)
                     }
+                    val decoded = LslUnprocessedBlockCodec.decode(rawText)
+                    val detectedTarget = LslScriptEditorLogic.detectLikelyTarget(
+                        source = decoded.unprocessedSource,
+                        scriptName = scriptName,
+                        supportsSlua = supportsSlua,
+                        fallback = scriptTarget,
+                    )
+                    val text = if (detectedTarget.language == ScriptLanguage.LSL && decoded.hasUnprocessedBlock) {
+                        decoded.unprocessedSource
+                    } else {
+                        rawText
+                    }
                     source = text
                     initialSource = text
                     editorValue = TextFieldValue(text)
                     editHistory.clear()
                     historyVersion += 1
-                    scriptTarget = LslScriptEditorLogic.detectLikelyTarget(
-                        source = text,
-                        scriptName = scriptName,
-                        supportsSlua = supportsSlua,
-                        fallback = scriptTarget,
-                    )
+                    scriptTarget = detectedTarget
                     hasLoadedSource = true
                     loadError = null
                     statusText = null
@@ -1271,6 +1321,7 @@ private fun LslScriptEditorDialogContent(
         accentColor = if (!isTaskScript || running) cs.primary else cs.error,
         widthFraction = 0.96f,
         maxWidth = 920.dp,
+        applyReadingMeasure = false,
         maxHeight = Dp.Unspecified,
         fillMaxHeight = true,
         scrollableBody = false,
@@ -1378,7 +1429,7 @@ private fun LslScriptEditorDialogContent(
             ScriptEditorToolbar(
                 activeLanguageLabel = activeLanguageLabel,
                 canShowEditorTools = canShowEditorTools,
-                readOnly = readOnly,
+                readOnly = readOnly || activeTab == LslEditorTab.PREPROCESSED,
                 canUndo = canUndo,
                 canRedo = canRedo,
                 availableSnippets = availableSnippets,
@@ -1413,7 +1464,26 @@ private fun LslScriptEditorDialogContent(
                     applyEditorEdit(LslScriptEditorLogic.insertAtCursor(editorValue, snippet.body))
                 },
                 onToggleSearch = { showSearchToolbar = !showSearchToolbar },
+                showPreprocessorControl = canShowEditorTools && isLslTarget,
+                preprocConfig = preprocConfig,
+                preprocStripVisible = showPreprocStrip || activeTab == LslEditorTab.PREPROCESSED,
+                onTogglePreprocStrip = { showPreprocStrip = !showPreprocStrip },
+                onUpdatePreprocConfig = { host.updateLslPreprocessorConfig(it) },
             )
+
+            if (canShowEditorTools && isLslTarget) {
+                LslEditorSegmentedTabs(
+                    activeTab = activeTab,
+                    onSelectTab = { activeTab = it },
+                )
+                AnimatedVisibility(visible = showPreprocStrip || activeTab == LslEditorTab.PREPROCESSED) {
+                    LslPreprocessorSummaryStrip(
+                        config = preprocConfig,
+                        resolvedIncludesCount = preprocResult?.resolvedIncludes?.size ?: 0,
+                        onUpdateConfig = { host.updateLslPreprocessorConfig(it) },
+                    )
+                }
+            }
 
             AnimatedVisibility(visible = showSearchToolbar && canShowEditorTools) {
                 LslSearchAndReplaceToolbar(
@@ -1622,99 +1692,108 @@ private fun LslScriptEditorDialogContent(
                     }
 
                     else -> {
-                        val lineNumbersText = remember(lineCount) {
-                            (1..lineCount).joinToString("\n")
-                        }
-                        val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(vScroll)
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = lineNumbersText,
-                                style = editorCodeStyle.copy(
-                                    fontFeatureSettings = "tnum",
-                                    color = lp.mutedOnSurface,
-                                ),
-                                modifier = Modifier
-                                    .width(44.dp)
-                                    .padding(horizontal = 8.dp),
+                        if (isLslTarget && activeTab == LslEditorTab.PREPROCESSED) {
+                            LslPreprocessedPreviewPane(
+                                config = preprocConfig,
+                                result = preprocResult,
+                                isRunning = preprocRunning,
+                                lslTransformation = lslTransformation,
                             )
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .fillMaxHeight()
-                                    .background(cs.outlineVariant.copy(alpha = 0.4f)),
-                            )
-                            val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
-                            val editorBringIntoViewRequester = remember { BringIntoViewRequester() }
-                            var editorHasFocus by remember { mutableStateOf(false) }
-                            LaunchedEffect(editorHasFocus, editorValue.selection, textLayoutResult) {
-                                if (!editorHasFocus) return@LaunchedEffect
-                                val layout = textLayoutResult
-                                if (layout != null) {
-                                    val cursorOffset = editorValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
-                                    val cursorRect = layout.getCursorRect(cursorOffset)
-                                    editorBringIntoViewRequester.bringIntoView(cursorRect)
-                                } else {
-                                    editorBringIntoViewRequester.bringIntoView()
-                                }
+                        } else {
+                            val lineNumbersText = remember(lineCount) {
+                                (1..lineCount).joinToString("\n")
                             }
-                            BasicTextField(
-                                value = editorValue,
-                                onValueChange = { next ->
-                                    if (!readOnly) {
-                                        applyEditorEdit(next)
-                                    } else {
-                                        editorValue = next.copy(text = source)
-                                    }
-                                },
-                                readOnly = readOnly,
-                                onTextLayout = { textLayoutResult = it },
-                                textStyle = editorCodeStyle.copy(
-                                    color = cs.onSurface,
-                                ),
-                                cursorBrush = SolidColor(cs.primary),
-                                visualTransformation = lslTransformation,
+                            val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                            )
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .horizontalScroll(hScroll)
-                                    .bringIntoViewRequester(editorBringIntoViewRequester)
-                                    .onFocusChanged { focusState ->
-                                        editorHasFocus = focusState.hasFocus
-                                        if (focusState.hasFocus) {
-                                            val _ = scope.launch {
-                                                val layout = textLayoutResult
-                                                if (layout != null) {
-                                                    val cursorOffset = editorValue.selection.end
-                                                        .coerceIn(0, layout.layoutInput.text.length)
-                                                    editorBringIntoViewRequester.bringIntoView(
-                                                        layout.getCursorRect(cursorOffset),
-                                                    )
-                                                } else {
-                                                    editorBringIntoViewRequester.bringIntoView()
+                                    .fillMaxSize()
+                                    .verticalScroll(vScroll)
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = lineNumbersText,
+                                    style = editorCodeStyle.copy(
+                                        fontFeatureSettings = "tnum",
+                                        color = lp.mutedOnSurface,
+                                    ),
+                                    modifier = Modifier
+                                        .width(44.dp)
+                                        .padding(horizontal = 8.dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .fillMaxHeight()
+                                        .background(cs.outlineVariant.copy(alpha = 0.4f)),
+                                )
+                                val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
+                                val editorBringIntoViewRequester = remember { BringIntoViewRequester() }
+                                var editorHasFocus by remember { mutableStateOf(false) }
+                                LaunchedEffect(editorHasFocus, editorValue.selection, textLayoutResult) {
+                                    if (!editorHasFocus) return@LaunchedEffect
+                                    val layout = textLayoutResult
+                                    if (layout != null) {
+                                        val cursorOffset = editorValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
+                                        val cursorRect = layout.getCursorRect(cursorOffset)
+                                        editorBringIntoViewRequester.bringIntoView(cursorRect)
+                                    } else {
+                                        editorBringIntoViewRequester.bringIntoView()
+                                    }
+                                }
+                                BasicTextField(
+                                    value = editorValue,
+                                    onValueChange = { next ->
+                                        if (!readOnly) {
+                                            applyEditorEdit(next)
+                                        } else {
+                                            editorValue = next.copy(text = source)
+                                        }
+                                    },
+                                    readOnly = readOnly,
+                                    onTextLayout = { textLayoutResult = it },
+                                    textStyle = editorCodeStyle.copy(
+                                        color = cs.onSurface,
+                                    ),
+                                    cursorBrush = SolidColor(cs.primary),
+                                    visualTransformation = lslTransformation,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .horizontalScroll(hScroll)
+                                        .bringIntoViewRequester(editorBringIntoViewRequester)
+                                        .onFocusChanged { focusState ->
+                                            editorHasFocus = focusState.hasFocus
+                                            if (focusState.hasFocus) {
+                                                val _ = scope.launch {
+                                                    val layout = textLayoutResult
+                                                    if (layout != null) {
+                                                        val cursorOffset = editorValue.selection.end
+                                                            .coerceIn(0, layout.layoutInput.text.length)
+                                                        editorBringIntoViewRequester.bringIntoView(
+                                                            layout.getCursorRect(cursorOffset),
+                                                        )
+                                                    } else {
+                                                        editorBringIntoViewRequester.bringIntoView()
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                    .padding(horizontal = 10.dp)
-                                    .worldTextInputFocus(host.worldInput)
-                                    .semantics {
-                                        contentDescription = lslSourceCd
-                                    }
-                                    .testTag("lsl_source_input"),
-                            )
+                                        .padding(horizontal = 10.dp)
+                                        .worldTextInputFocus(host.worldInput)
+                                        .semantics {
+                                            contentDescription = lslSourceCd
+                                        }
+                                        .testTag("lsl_source_input"),
+                                )
+                            }
                         }
                     }
                 }
             }
 
             // IME-docked assistant bars (signature hint + autocomplete) & symbol accessory bar
-            if (canShowEditorTools && !readOnly) {
+            if (canShowEditorTools && !readOnly && activeTab == LslEditorTab.SOURCE) {
                 activeSignatureHint?.let { hint ->
                     ScriptSignatureHintBar(hint = hint)
                 }
@@ -1760,12 +1839,18 @@ private fun LslScriptEditorDialogContent(
                                 source = source,
                                 target = scriptTarget,
                                 running = running,
+                                scriptName = scriptName,
+                                preprocess = isLslTarget,
+                                preprocessorConfig = preprocConfig,
                             )
                         } else {
                             host.session.saveAgentScript(
                                 itemId = itemId,
                                 source = source,
                                 target = scriptTarget,
+                                scriptName = scriptName,
+                                preprocess = isLslTarget,
+                                preprocessorConfig = preprocConfig,
                             )
                         }
                         compileErrors = res.errors
@@ -1806,9 +1891,15 @@ private fun LslScriptEditorDialogContent(
                 }
             }
 
-            val showingLocalLint = showLocalLintBanner && lintDiagnostics.isNotEmpty() && compileErrors.isEmpty()
-            if (compileErrors.isNotEmpty() || !statusText.isNullOrBlank() || showingLocalLint) {
-                val hasErrorStatus = statusIsError || compileErrors.isNotEmpty() || showingLocalLint
+            val previewDiagnostics = if (isLslTarget && preprocConfig.enabled && activeTab == LslEditorTab.PREPROCESSED) {
+                preprocResult?.diagnostics.orEmpty().map { it.formatForCompilerBanner() }
+            } else {
+                emptyList()
+            }
+            val displayedErrors = if (compileErrors.isNotEmpty()) compileErrors else previewDiagnostics
+            val showingLocalLint = showLocalLintBanner && lintDiagnostics.isNotEmpty() && displayedErrors.isEmpty()
+            if (displayedErrors.isNotEmpty() || !statusText.isNullOrBlank() || showingLocalLint) {
+                val hasErrorStatus = statusIsError || displayedErrors.isNotEmpty() || showingLocalLint
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
@@ -1855,7 +1946,7 @@ private fun LslScriptEditorDialogContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -1906,6 +1997,7 @@ private fun LslScriptEditorDialogContent(
                                         role = Role.Button,
                                         onClickLabel = jumpLabel,
                                     ) {
+                                        activeTab = LslEditorTab.SOURCE
                                         val offset = LslScriptEditorLogic.lineColToOffset(
                                             source = source,
                                             line = diag.line,
@@ -1916,7 +2008,7 @@ private fun LslScriptEditorDialogContent(
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                                     .testTag("lsl_local_lint_row_$index"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Text(
                                     text = diag.formattedLine,
@@ -1933,7 +2025,7 @@ private fun LslScriptEditorDialogContent(
                             }
                         }
                     }
-                    compileErrors.forEachIndexed { index, err ->
+                    displayedErrors.forEachIndexed { index, err ->
                         val parsedLocation = remember(err) {
                             LslScriptEditorLogic.parseCompileErrorLocation(err)
                         }
@@ -1952,6 +2044,7 @@ private fun LslScriptEditorDialogContent(
                                         role = Role.Button,
                                         onClickLabel = jumpLabel,
                                     ) {
+                                        activeTab = LslEditorTab.SOURCE
                                         val offset = LslScriptEditorLogic.lineColToOffset(
                                             source = source,
                                             line = parsedLocation.line,
@@ -2537,6 +2630,11 @@ private fun ScriptEditorToolbar(
     onRedo: () -> Unit,
     onInsertSnippet: (ScriptSnippet) -> Unit,
     onToggleSearch: () -> Unit,
+    showPreprocessorControl: Boolean = false,
+    preprocConfig: LslPreprocessorConfig = LslPreprocessorConfig(),
+    preprocStripVisible: Boolean = false,
+    onTogglePreprocStrip: () -> Unit = {},
+    onUpdatePreprocConfig: ((LslPreprocessorConfig) -> LslPreprocessorConfig) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     var showSnippetMenu by remember { mutableStateOf(false) }
@@ -2668,6 +2766,14 @@ private fun ScriptEditorToolbar(
                             contentDescription = stringResource(R.string.world_lsl_script_editor_find_toggle),
                         )
                     }
+                }
+                if (showPreprocessorControl) {
+                    LslPreprocessorOptionsControl(
+                        config = preprocConfig,
+                        stripVisible = preprocStripVisible,
+                        onToggleStrip = onTogglePreprocStrip,
+                        onUpdateConfig = onUpdatePreprocConfig,
+                    )
                 }
             }
         }

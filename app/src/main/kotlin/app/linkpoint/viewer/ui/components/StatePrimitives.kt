@@ -24,11 +24,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -74,11 +72,11 @@ object StatePrimitivesDefaults {
     const val SHIMMER_DURATION_MS: Int = 1_050
 
     fun defaultIcon(kind: StateBlockKind): ImageVector = when (kind) {
-        StateBlockKind.EMPTY -> Icons.Filled.Inbox
+        StateBlockKind.EMPTY -> LinkpointIcons.Comms.Inbox
         StateBlockKind.LOADING -> Icons.Filled.HourglassEmpty
         StateBlockKind.ERROR -> Icons.Filled.ErrorOutline
-        StateBlockKind.OFFLINE -> Icons.Filled.CloudOff
-        StateBlockKind.STALE -> Icons.Filled.History
+        StateBlockKind.OFFLINE -> LinkpointIcons.Status.CloudOffline
+        StateBlockKind.STALE -> LinkpointIcons.Nav.History
     }
 
     fun liveRegionMode(kind: StateBlockKind): LiveRegionMode = when (kind) {

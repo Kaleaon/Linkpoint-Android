@@ -768,7 +768,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         stringResource(
                             R.string.settings_controls_settings_desktop_shortcut_conflict,
                             inputDesc,
-                            conflictingDesktop.label,
+                            stringResource(conflictingDesktop.labelRes),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.error,
@@ -823,10 +823,9 @@ private fun BindingRow(
             val primaryKeyCd = stringResource(R.string.settings_controls_primary_key_cd, primaryVisibleLabel, actionText)
             val alternateKeyCd = stringResource(R.string.settings_controls_alternate_key_cd, secondaryVisibleLabel, actionText)
             val gamepadButtonCd = stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel, actionText)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = density.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
                     label = primaryVisibleLabel,
@@ -837,7 +836,6 @@ private fun BindingRow(
                     modifier = run {
                         val rebindPrimaryLabel = stringResource(R.string.settings_controls_rebind_primary_action, actionText)
                         Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .clearAndSetSemantics {
                                 contentDescription = primaryKeyCd
@@ -858,7 +856,6 @@ private fun BindingRow(
                     modifier = run {
                         val rebindAlternateLabel = stringResource(R.string.settings_controls_rebind_alternate_action, actionText)
                         Modifier
-                            .weight(0.85f)
                             .defaultMinSize(minHeight = 48.dp)
                             .clearAndSetSemantics {
                                 contentDescription = alternateKeyCd
@@ -881,7 +878,6 @@ private fun BindingRow(
                     modifier = run {
                         val rebindControllerLabel = stringResource(R.string.settings_controls_rebind_controller_action, actionText)
                         Modifier
-                            .weight(0.95f)
                             .defaultMinSize(minHeight = 48.dp)
                             .clearAndSetSemantics {
                                 contentDescription = gamepadButtonCd
@@ -905,7 +901,7 @@ private fun BindingRow(
                     text = stringResource(
                         R.string.settings_controls_settings_desktop_shortcut_conflict_inline,
                         conflictChord.displayLabel(),
-                        conflictEntry.label,
+                        stringResource(conflictEntry.labelRes),
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,

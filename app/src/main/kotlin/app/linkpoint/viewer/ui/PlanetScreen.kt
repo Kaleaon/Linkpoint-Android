@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +70,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.WorldSession
@@ -302,20 +302,34 @@ fun PlanetScreen(
         )
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
+    val planetSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val planetBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = planetSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = planetBackSoftKeyLabel,
+            onInvoke = { showLeaveConfirm = true },
+        ),
+        enabled = !isInPip,
+    )
     var retryNonce by remember(session) { mutableIntStateOf(0) }
     var rendererErrorDetail by remember(session) { mutableStateOf<String?>(null) }
     var activeRenderer by remember { mutableStateOf<PlanetRenderSurface?>(null) }
 
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
-    val lodFactor by host.lodFactor.collectAsState()
-    val dynamicResolutionEnabled by host.dynamicResolutionEnabled.collectAsState()
-    val antiAliasingMode by host.antiAliasingMode.collectAsState()
-    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
-    val vsyncMode by host.vsyncMode.collectAsState()
-    val frameRateCap by host.frameRateCap.collectAsState()
-    val renderEngineBackend by host.renderEngineBackend.collectAsState()
-    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
+    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
+    val dynamicResolutionEnabled by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
+    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val vsyncMode by host.vsyncMode.collectAsStateWithLifecycle()
+    val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
+    val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
     var probedCapability by remember(session, renderEngineBackend, filamentGraphicsApi, retryNonce) {
         mutableStateOf(
             if (host.renderBackendProbeJob?.isCompleted != false) {
@@ -587,6 +601,39 @@ fun PlanetScreen(
         readoutSnapshot.z,
         groundedLabel,
     )
+    val planetSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
+    val planetSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
+    val planetSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val planetSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+
+    RegisterSoftKeys(
+        left = if (hudControlFocused) {
+            SoftKeyAction(
+                label = planetSoftKeyMoveLabel,
+                onInvoke = { requestViewportFocus(clearComposeFocus = true) },
+            )
+        } else {
+            SoftKeyAction(
+                label = planetSoftKeyHudLabel,
+                onInvoke = { releaseViewportFocusToHud() },
+            )
+        },
+        center = SoftKeyAction(
+            label = planetSoftKeySelectLabel,
+            enabled = false,
+            onInvoke = {},
+        ),
+        right = SoftKeyAction(
+            label = planetSoftKeyBackLabel,
+            onInvoke = { requestLeaveConfirm() },
+        ),
+        enabled = shouldEnablePlanetSoftKeys(
+            isInPip = isInPip,
+            showLeaveConfirm = showLeaveConfirm,
+            textInputFocused = host.worldInput.textInputFocused,
+        ),
+    )
+
     val subtitleText = stringResource(
         R.string.planet_status_subtitle,
         session.displayName,
