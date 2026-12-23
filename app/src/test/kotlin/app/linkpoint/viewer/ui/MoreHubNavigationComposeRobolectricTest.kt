@@ -63,6 +63,11 @@ class MoreHubNavigationComposeRobolectricTest {
         assertEquals(4, moreHubTileColumnsForWidth(1024.dp))
         assertEquals(4, moreHubTileColumnsForWidth(1120.dp))
 
+        assertEquals(2, moreHubTileColumnsForWidth(360.dp, fontScale = 1.49f))
+        assertEquals(1, moreHubTileColumnsForWidth(360.dp, fontScale = 1.5f))
+        assertEquals(1, moreHubTileColumnsForWidth(600.dp, fontScale = 1.5f))
+        assertEquals(1, moreHubTileColumnsForWidth(1024.dp, fontScale = 2.0f))
+
         MoreSection.entries.forEach { section ->
             assertTrue("Expected $section to start expanded by default", defaultMoreSectionExpanded(section))
         }

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,8 +14,15 @@ class DesktopChromeModelTest {
     @Test
     fun menuGroupsMatchSixCanonicalFmenuEntriesAndTwentyViewFloaters() {
         assertEquals(
-            listOf("File", "Edit", "View", "World", "Build", "Help"),
-            DesktopMenuId.entries.map { it.label },
+            listOf(
+                R.string.shell_desktop_menu_file,
+                R.string.shell_desktop_menu_edit,
+                R.string.shell_desktop_menu_view,
+                R.string.shell_desktop_menu_world,
+                R.string.shell_desktop_menu_build,
+                R.string.shell_desktop_menu_help,
+            ),
+            DesktopMenuId.entries.map { it.labelRes },
         )
 
         val floaters = defaultDesktopFloaters()
@@ -23,6 +31,86 @@ class DesktopChromeModelTest {
         val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
         assertEquals(20, viewItems.size)
         assertTrue(viewItems.all { it.action is DesktopMenuAction.ToggleFloater })
+    }
+
+    @Test
+    fun staticMenuItemsCarryLocalizedLabelResources() {
+        val floaters = defaultDesktopFloaters()
+        val staticItems = listOf(
+            DesktopMenuId.FILE,
+            DesktopMenuId.EDIT,
+            DesktopMenuId.WORLD,
+            DesktopMenuId.BUILD,
+            DesktopMenuId.HELP,
+        ).flatMap { buildDesktopMenuItems(it, floaters) }
+        assertEquals(
+            mapOf(
+                "file_upload" to R.string.shell_desktop_menu_item_file_upload,
+                "file_snapshot" to R.string.shell_desktop_menu_item_file_snapshot,
+                "file_preferences" to R.string.shell_desktop_menu_item_file_preferences,
+                "file_appearance" to R.string.shell_desktop_menu_item_file_appearance,
+                "file_logout" to R.string.shell_desktop_menu_item_file_logout,
+                "edit_undo" to R.string.shell_desktop_menu_item_edit_undo,
+                "edit_redo" to R.string.shell_desktop_menu_item_edit_redo,
+                "edit_profile" to R.string.shell_desktop_menu_item_edit_profile,
+                "edit_outfits" to R.string.shell_desktop_menu_item_edit_outfits,
+                "edit_ao" to R.string.shell_desktop_menu_item_edit_ao,
+                "edit_gestures" to R.string.shell_desktop_menu_item_edit_gestures,
+                "world_teleport_home" to R.string.shell_desktop_menu_item_world_teleport_home,
+                "world_map" to R.string.shell_desktop_menu_item_world_map,
+                "world_minimap" to R.string.shell_desktop_menu_item_world_minimap,
+                "world_places" to R.string.shell_desktop_menu_item_world_places,
+                "world_fly" to R.string.shell_desktop_menu_item_world_fly,
+                "world_sit" to R.string.shell_desktop_menu_item_world_sit,
+                "world_environment" to R.string.shell_desktop_menu_item_world_environment,
+                "world_parcel" to R.string.shell_desktop_menu_item_world_parcel,
+                "build_tools" to R.string.shell_desktop_menu_item_build_tools,
+                "build_focus" to R.string.shell_desktop_menu_item_build_focus,
+                "build_move" to R.string.shell_desktop_menu_item_build_move,
+                "build_rotate" to R.string.shell_desktop_menu_item_build_rotate,
+                "build_stretch" to R.string.shell_desktop_menu_item_build_stretch,
+                "build_script_debug" to R.string.shell_desktop_menu_item_build_script_debug,
+                "build_area_search" to R.string.shell_desktop_menu_item_build_area_search,
+                "help_shortcuts" to R.string.shell_desktop_menu_item_help_shortcuts,
+                "help_diagnostics" to R.string.shell_desktop_menu_item_help_diagnostics,
+                "help_avatar_health" to R.string.shell_desktop_menu_item_help_avatar_health,
+                "help_cache" to R.string.shell_desktop_menu_item_help_cache,
+                "help_about" to R.string.shell_desktop_menu_item_help_about,
+            ),
+            staticItems.filter { !it.isSeparator }.associate { it.id to it.labelRes },
+        )
+        assertTrue(staticItems.filter { !it.isSeparator }.all { it.label.isEmpty() })
+        assertTrue(
+            staticItems.filter { it.isSeparator }.all { it.label.isEmpty() && it.labelRes == 0 },
+        )
+        val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
+        assertEquals(
+            mapOf(
+                "view_floater_radar" to R.string.shell_desktop_floater_radar,
+                "view_floater_map" to R.string.shell_desktop_floater_map,
+                "view_floater_teleport" to R.string.shell_desktop_floater_teleport,
+                "view_floater_parcel" to R.string.shell_desktop_floater_parcel,
+                "view_floater_objects" to R.string.shell_desktop_floater_objects,
+                "view_floater_chat" to R.string.shell_desktop_floater_chat,
+                "view_floater_friends" to R.string.shell_desktop_floater_friends,
+                "view_floater_groups" to R.string.shell_desktop_floater_groups,
+                "view_floater_notices" to R.string.shell_desktop_floater_notices,
+                "view_floater_mute_list" to R.string.shell_desktop_floater_mute_list,
+                "view_floater_inventory" to R.string.shell_desktop_floater_inventory,
+                "view_floater_outfits" to R.string.shell_desktop_floater_outfits,
+                "view_floater_profile" to R.string.shell_desktop_floater_profile,
+                "view_floater_transactions" to R.string.shell_desktop_floater_transactions,
+                "view_floater_search" to R.string.shell_desktop_floater_search,
+                "view_floater_settings" to R.string.shell_desktop_floater_settings,
+                "view_floater_cache" to R.string.shell_desktop_floater_cache,
+                "view_floater_diagnostics" to R.string.shell_desktop_floater_diagnostics,
+                "view_floater_offline_grid" to R.string.shell_desktop_floater_offline_grid,
+                "view_floater_grid_console" to R.string.shell_desktop_floater_grid_console,
+            ),
+            viewItems.associate { it.id to it.labelRes },
+        )
+        assertTrue(viewItems.all { it.label.isEmpty() })
+        assertTrue(floaters.all { it.titleRes != 0 })
     }
 
     @Test
@@ -54,6 +142,27 @@ class DesktopChromeModelTest {
         assertTrue(defaults.first { it.id == DesktopDockButtonId.FLY }.active)
         assertTrue(defaults.first { it.id == DesktopDockButtonId.AO }.active)
         assertFalse(defaults.first { it.id == DesktopDockButtonId.SNAP }.active)
+    }
+
+    @Test
+    fun dockButtonsCarryLocalizedLabelAndContentDescriptionResources() {
+        assertEquals(
+            mapOf(
+                "fly" to (R.string.shell_desktop_dock_fly to R.string.shell_desktop_dock_fly_cd),
+                "sit" to (R.string.shell_desktop_dock_sit to R.string.shell_desktop_dock_sit_cd),
+                "snap" to (R.string.shell_desktop_dock_snap to R.string.shell_desktop_dock_snap_cd),
+                "mini" to (R.string.shell_desktop_dock_mini to R.string.shell_desktop_dock_mini_cd),
+                "inv" to (R.string.shell_desktop_dock_inv to R.string.shell_desktop_dock_inv_cd),
+                "home" to (R.string.shell_desktop_dock_home to R.string.shell_desktop_dock_home_cd),
+                "ao" to (R.string.shell_desktop_dock_ao to R.string.shell_desktop_dock_ao_cd),
+                "sun" to (R.string.shell_desktop_dock_sun to R.string.shell_desktop_dock_sun_cd),
+                "build" to (R.string.shell_desktop_dock_build to R.string.shell_desktop_dock_build_cd),
+                "map" to (R.string.shell_desktop_dock_map to R.string.shell_desktop_dock_map_cd),
+                "radar" to (R.string.shell_desktop_dock_radar to R.string.shell_desktop_dock_radar_cd),
+                "voice" to (R.string.shell_desktop_dock_voice to R.string.shell_desktop_dock_voice_cd),
+            ),
+            DesktopDockButtonId.entries.associate { it.id to (it.labelRes to it.contentDescriptionRes) },
+        )
     }
 
     @Test

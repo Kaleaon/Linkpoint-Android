@@ -1,4 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample live colors with the camera eyedropper.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Camera access for color eyedropper</string>
     <string name="camera_permission_recovery_eep_lighting_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Camera access for EEP lighting match</string>
     <string name="camera_permission_recovery_live_face_body">Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.</string>
@@ -571,6 +573,11 @@
     <string name="social_chat_block_resident">Block Resident</string>
     <string name="social_chat_copy_message">Copy Message</string>
     <string name="social_chat_decline">Decline</string>
+    <string name="social_chat_group_moderation_capability_unavailable">Group moderation is unavailable on this region.</string>
+    <string name="social_chat_group_moderation_invalid_target">Invalid group or participant.</string>
+    <string name="social_chat_group_moderation_not_connected">Not connected to the grid.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">You cannot group-mute yourself.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">The simulator rejected the group mute update.</string>
     <string name="social_chat_group_roster">Group Roster</string>
     <string name="social_chat_group_roster_block_personally">Block Personally</string>
     <string name="social_chat_group_roster_block_personally_cd">Block %1$s personally</string>
@@ -1573,7 +1580,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT Ready</string>
     <string name="social_voice_chat_bar_mode_speaking">Speaking</string>
     <string name="social_voice_hardware_ptt_headset_hook">Headset Button</string>
-    <string name="social_voice_hardware_ptt_hint">Active during spatial voice when Push-to-Talk is enabled. The other volume button keeps normal system volume.</string>
+    <string name="social_voice_hardware_ptt_hint">Active during spatial voice when Push-to-Talk is enabled. Headset Button works in the background; Volume Down and Volume Up work in the foreground only, and the other volume button keeps normal system volume.</string>
     <string name="social_voice_hardware_ptt_off">Off</string>
     <string name="social_voice_hardware_ptt_title">Hardware PTT Button</string>
     <string name="social_voice_hardware_ptt_volume_down">Volume Down</string>

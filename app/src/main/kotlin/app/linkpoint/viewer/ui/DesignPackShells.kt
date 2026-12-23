@@ -11,10 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -50,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -70,15 +69,18 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
@@ -215,7 +217,7 @@ internal fun PipBoyConsoleShell(
                     baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
                     baseItemHeight = 48.dp,
                     baseHeaderHeight = 28.dp,
-                    extraFixedHeight = if (dockTelemetryInRail) 96.dp else 0.dp,
+                    extraFixedHeight = if (dockTelemetryInRail) 128.dp else 0.dp,
                     overflowFadeColor = cs.surface,
                 ) {
                     if (compactPolicy.mergeHeaderIntoRail) {
@@ -280,6 +282,7 @@ internal fun PipBoyConsoleShell(
                             color = cs.primary.copy(alpha = 0.7f),
                         )
                         PipBoyRailTelemetryBlock(
+                            positionValue = formatPipBoyCoordinates(agentPosition),
                             status = presence.status,
                             statusLabel = linkStatusLabel,
                             simTelemetry = simTelemetry,
@@ -322,9 +325,8 @@ internal fun PipBoyConsoleShell(
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
                                         borderWidth = chromeRuleWidth,
-                                        modifier = Modifier
-                                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                                            .testTag("shell_pipboy_telemetry_bar"),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                        modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                                     )
                                 }
                                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
@@ -366,7 +368,7 @@ internal fun PipBoyConsoleShell(
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
                                 borderWidth = chromeRuleWidth,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
                             )
                         }
                     } else {
@@ -522,6 +524,16 @@ internal fun stepCompactDestination(
     return items[targetIndex]
 }
 
+internal const val PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD: Float = 1.35f
+internal val PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD: Dp = 360.dp
+private const val PIPBOY_LINK_GAUGE_BAR_COUNT: Int = 8
+
+internal fun shouldUsePipBoyTwoRowTelemetryGrid(
+    maxWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean = effectiveFontScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD ||
+    maxWidth < PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD
+
 @Composable
 private fun PipBoyTelemetryStrip(
     agentPosition: Vec3?,
@@ -532,37 +544,99 @@ private fun PipBoyTelemetryStrip(
     crtEnabled: Boolean,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PipBoyTelemetryCell(
-            label = stringResource(R.string.shell_pipboy_telemetry_pos),
-            value = formatPipBoyCoordinates(agentPosition),
-            borderWidth = borderWidth,
-            modifier = Modifier.weight(1.1f),
-        )
-        PipBoyLinkGaugeCell(
-            status = presenceStatus,
-            statusLabel = presenceStatusLabel,
-            simTelemetry = simTelemetry,
-            borderWidth = borderWidth,
-            modifier = Modifier.weight(1.15f),
-        )
-        PipBoyTelemetryCell(
-            label = "L$",
-            value = formatPipBoyBalanceValue(balance),
-            borderWidth = borderWidth,
-            modifier = Modifier.weight(0.9f),
-        )
-        PipBoyTelemetryCell(
-            label = stringResource(R.string.shell_pipboy_telemetry_crt),
-            value = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off),
-            borderWidth = borderWidth,
-            modifier = Modifier.weight(0.75f),
-        )
+    val scale = effectiveFontScale(
+        fontScale = LocalDensity.current.fontScale,
+        largeTypeEnabled = LocalLargeTypeEnabled.current,
+    )
+    val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
+    val posValue = formatPipBoyCoordinates(agentPosition)
+    val balanceValue = formatPipBoyBalanceValue(balance)
+    val crtLabel = stringResource(R.string.shell_pipboy_telemetry_crt)
+    val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = maxWidth, effectiveFontScale = scale)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PipBoyTelemetryCell(
+                        label = posLabel,
+                        value = posValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyLinkGaugeCell(
+                        status = presenceStatus,
+                        statusLabel = presenceStatusLabel,
+                        simTelemetry = simTelemetry,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PipBoyTelemetryCell(
+                        label = "L$",
+                        value = balanceValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyTelemetryCell(
+                        label = crtLabel,
+                        value = crtValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PipBoyTelemetryCell(
+                    label = posLabel,
+                    value = posValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(1.1f),
+                )
+                PipBoyLinkGaugeCell(
+                    status = presenceStatus,
+                    statusLabel = presenceStatusLabel,
+                    simTelemetry = simTelemetry,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(1.15f),
+                )
+                PipBoyTelemetryCell(
+                    label = "L$",
+                    value = balanceValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(0.9f),
+                )
+                PipBoyTelemetryCell(
+                    label = crtLabel,
+                    value = crtValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(0.75f),
+                )
+            }
+        }
     }
 }
 
@@ -606,6 +680,7 @@ internal fun resolvePipBoyLinkGaugeBars(
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
+    positionValue: String,
     status: PresenceStatus,
     statusLabel: String,
     simTelemetry: SimTelemetry,
@@ -618,6 +693,12 @@ private fun PipBoyRailTelemetryBlock(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        PipBoyTelemetryCell(
+            label = stringResource(R.string.shell_pipboy_telemetry_pos),
+            value = positionValue,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+        )
         PipBoyLinkGaugeCell(
             status = status,
             statusLabel = statusLabel,
@@ -649,10 +730,19 @@ private fun PipBoyTelemetryCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
+    val spokenValue = if (value == "—") {
+        stringResource(R.string.shell_pipboy_telemetry_unavailable)
+    } else {
+        value
+    }
+    val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
     Row(
         modifier = modifier
             .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
             .border(borderWidth, cs.outlineVariant, cellShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = cellDescription
+            }
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -688,11 +778,22 @@ private fun PipBoyLinkGaugeCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
+    val linkLabel = stringResource(R.string.shell_design_pack_link)
     val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
+    val linkDescription = stringResource(
+        R.string.shell_pipboy_telemetry_link_cd,
+        linkLabel,
+        statusLabel,
+        filledBars,
+        PIPBOY_LINK_GAUGE_BAR_COUNT,
+    )
     Column(
         modifier = modifier
             .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
             .border(borderWidth, cs.outlineVariant, cellShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = linkDescription
+            }
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -702,7 +803,7 @@ private fun PipBoyLinkGaugeCell(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.shell_design_pack_link),
+                text = linkLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
@@ -726,7 +827,7 @@ private fun PipBoyLinkGaugeCell(
                 .testTag("shell_pipboy_link_gauge_bars"),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            for (i in 0 until 8) {
+            for (i in 0 until PIPBOY_LINK_GAUGE_BAR_COUNT) {
                 val filled = i < filledBars
                 Box(
                     modifier = Modifier
@@ -945,34 +1046,43 @@ internal fun StargateCommandShell(
                 ) {
                     // 7-chevron telemetry strip + technical coordinate lock readout
                     if (!compactPolicy.collapseHeaderToSingleLine) {
-                        Row(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            StargateChevronStrip(
-                                activeSector = activeSector,
-                                destinationLabel = destinationLabel,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(10.dp),
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.shell_design_pack_chv_0_locked,
-                                    activeSector.chevronNumber,
-                                    sectorLabelUpper,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                                color = stargateColors.labelColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("stargate_chevron_readout"),
-                            )
+                            val rowSpacing = 8.dp
+                            val minStripWidth = minOf(96.dp, maxWidth * 0.35f)
+                            val readoutMaxWidth = (maxWidth - minStripWidth - rowSpacing).coerceAtLeast(0.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                            ) {
+                                StargateChevronStrip(
+                                    activeSector = activeSector,
+                                    destinationLabel = destinationLabel,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(10.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.shell_design_pack_chv_0_locked,
+                                        activeSector.chevronNumber,
+                                        sectorLabelUpper,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp,
+                                    color = stargateColors.labelColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .widthIn(max = readoutMaxWidth)
+                                        .testTag("stargate_chevron_readout"),
+                                )
+                            }
                         }
                     }
                     val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
@@ -1177,38 +1287,50 @@ internal fun StargateChevronStrip(
             onEngagementSnapshot(chevronProgress)
         }
     }
+    val chevronPath = remember { Path() }
     Canvas(
         modifier = modifier
+            .clipToBounds()
             .testTag("stargate_chevron_strip")
             .semantics {
                 stateDescription = stripStateDescription
             },
     ) {
         val count = StargateChevronSector.CHEVRON_COUNT
-        val gap = 6.dp.toPx()
-        val segWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8f)
-        for (i in 0 until count) {
-            val left = i * (segWidth + gap)
+        if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+        val segments = resolveStargateChevronSegments(
+            totalWidth = size.width,
+            count = count,
+            preferredGapPx = 6.dp.toPx(),
+            isRtl = layoutDirection == LayoutDirection.Rtl,
+        )
+        if (segments.isEmpty()) return@Canvas
+        for (segment in segments) {
+            val i = segment.logicalIndex
+            val left = segment.left
+            val segWidth = segment.width
             val color = chevronColors[i]
             val progress = chevronProgress[i].coerceIn(0f, 1f)
             val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
-            val path = Path().apply {
-                moveTo(left + tip, 0f)
-                lineTo(left + segWidth - tip, 0f)
-                lineTo(left + segWidth, size.height)
-                lineTo(left, size.height)
-                close()
-            }
-            drawPath(path = path, color = color)
+            chevronPath.rewind()
+            chevronPath.moveTo(left + tip, 0f)
+            chevronPath.lineTo(left + segWidth - tip, 0f)
+            chevronPath.lineTo(left + segWidth, size.height)
+            chevronPath.lineTo(left, size.height)
+            chevronPath.close()
+            drawPath(path = chevronPath, color = color)
             if (progress > 0.01f) {
-                val insetSpan = (segWidth - tip * 2f).coerceAtLeast(2f) * progress
-                val highlightLeft = left + tip + ((segWidth - tip * 2f).coerceAtLeast(2f) - insetSpan) * 0.5f
-                val highlightHeight = (size.height * 0.28f).coerceAtLeast(1.5f)
-                drawRect(
-                    color = cs.onPrimary.copy(alpha = 0.35f * progress),
-                    topLeft = Offset(highlightLeft, 0f),
-                    size = Size(insetSpan, highlightHeight),
-                )
+                val availableSpan = (segWidth - tip * 2f).coerceAtLeast(0f)
+                val insetSpan = availableSpan * progress
+                val highlightLeft = left + tip + (availableSpan - insetSpan) * 0.5f
+                val highlightHeight = (size.height * 0.28f).coerceIn(0f, size.height)
+                if (insetSpan > 0f && highlightHeight > 0f) {
+                    drawRect(
+                        color = cs.onPrimary.copy(alpha = 0.35f * progress),
+                        topLeft = Offset(highlightLeft, 0f),
+                        size = Size(insetSpan, highlightHeight),
+                    )
+                }
             }
         }
     }
@@ -1636,6 +1758,10 @@ internal fun M3ExpressiveShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
     val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+    val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onPrimaryContainer,
+        cs.primaryContainer,
+    )
     val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
 
@@ -1695,6 +1821,8 @@ internal fun M3ExpressiveShell(
                             unselectedTextColor = cs.onSurfaceVariant,
                         ),
                         indicatorColor = cs.primaryContainer,
+                        selectedIndicatorContentColor = selectedCompressedRailTextColor,
+                        indicatorShape = navShape,
                         selectedTextColor = selectedRailTextColor,
                         unselectedTextColor = cs.onSurfaceVariant,
                         interactionSource = interactionSource,

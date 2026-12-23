@@ -3,7 +3,6 @@ package app.linkpoint.core.image
 import java.util.Arrays
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow

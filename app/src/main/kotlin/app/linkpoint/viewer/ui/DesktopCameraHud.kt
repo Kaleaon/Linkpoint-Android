@@ -127,12 +127,20 @@ internal fun applyDesktopCameraHudAction(
 }
 
 /**
- * Resolves the shadow elevation for [DesktopCameraHud] from its legacy [DesktopCameraHudTokens.shadow].
+ * Resolves the shadow elevation for [DesktopCameraHud] from its legacy [DesktopCameraHudTokens.shadow],
+ * suppressing drop shadow to `0.dp` for flat wireframe packs when [flatOverlayChrome] is true.
  */
-internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopCameraHudTokens): Dp = when (tokens.shadow) {
-    ShadowPolicy.NONE -> 0.dp
-    ShadowPolicy.BEVEL -> 1.dp
-    ShadowPolicy.ELEVATED -> 6.dp
+internal fun resolveDesktopCameraHudShadowElevation(
+    tokens: DesktopCameraHudTokens,
+    flatOverlayChrome: Boolean = false,
+): Dp = if (flatOverlayChrome) {
+    0.dp
+} else {
+    when (tokens.shadow) {
+        ShadowPolicy.NONE -> 0.dp
+        ShadowPolicy.BEVEL -> 1.dp
+        ShadowPolicy.ELEVATED -> 6.dp
+    }
 }
 
 /**
@@ -178,6 +186,7 @@ internal fun DesktopCameraHud(
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
         desktopAdaptation = look.desktopAdaptation,
         isBevel = isBevel,
+        flatOverlayChrome = look.flatOverlayChrome,
     )
     val buttonShape: Shape = hudChrome.buttonShape
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
@@ -191,7 +200,7 @@ internal fun DesktopCameraHud(
     val panelModifier = modifier
         .width(DESKTOP_CAMERA_HUD_WIDTH)
         .then(
-            if (isBevel) {
+            if (isBevel || look.flatOverlayChrome) {
                 Modifier
             } else {
                 Modifier.desktopShadow(spec = hudChrome.shadow, shape = hudChrome.panelShape)
@@ -219,7 +228,7 @@ internal fun DesktopCameraHud(
                         bottom = if (isMacAqua) 4.dp else 0.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (isMacAqua) {
                     MacAquaTrafficLights()
@@ -253,12 +262,12 @@ internal fun DesktopCameraHud(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 8.dp, top = 6.dp, end = 8.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedFilledTonalIconButton(
@@ -326,7 +335,7 @@ internal fun DesktopCameraHud(
                 // Row 2: Orbit Left | Reset View | Orbit Right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedFilledTonalIconButton(
