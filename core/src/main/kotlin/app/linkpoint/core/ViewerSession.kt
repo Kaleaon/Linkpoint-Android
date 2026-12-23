@@ -5559,6 +5559,9 @@ class ViewerSession(
 
     @Volatile private var arrivedAt = 0L
 
+    /** When the current root region last sent RegionHandshake (destination entered, movement may still settle). */
+    @Volatile private var lastRegionHandshakeAt = 0L
+
     /**
      * The teleport request we last sent (by name or home), kept for one automatic retry. OpenSim can accept the teleport
      * (TeleportFinish) and then drop our connection into a region that still holds a stale presence of ours; its
@@ -6215,6 +6218,7 @@ class ViewerSession(
         val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
+        val entryStartedAt = monotonicClock()
         drainCircuitJobs().forEach { it.cancel() }
         val previousLastSentAlwaysRun = lastSentAlwaysRun
         val previousCircuitCode = currentCircuitCode
@@ -6316,7 +6320,28 @@ class ViewerSession(
             null
         }
         try {
-            withTimeout(timeoutMs) { done.await() }
+            // If the destination already sent RegionHandshake we have entered it;
+            // a busy region (welcome areas) may take longer than the shortened
+            // arrival budget to finish movement. Extend once to the full
+            // handshake budget instead of timing out and re-sending the teleport
+            // into a region we are already in (which earns blocked_tport).
+            var deadline = monotonicClock() + timeoutMs
+            var extendedForHandshake = false
+            while (true) {
+                val remaining = deadline - monotonicClock()
+                if (remaining <= 0) withTimeout(0L) { done.await() }
+                try {
+                    withTimeout(remaining) { done.await() }
+                    break
+                } catch (e: TimeoutCancellationException) {
+                    if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
+                        extendedForHandshake = true
+                        deadline = monotonicClock() + handshakeTimeoutMs
+                    } else {
+                        throw e
+                    }
+                }
+            }
         } catch (e: TimeoutCancellationException) {
             fresh.close()
             drainCircuitJobs().forEach { it.cancel() }
@@ -8554,6 +8579,7 @@ class ViewerSession(
             }
 
             is Incoming.RegionHandshake -> {
+                lastRegionHandshakeAt = monotonicClock()
                 val previousRegion = _region.value
                 val selfId = agentIdBacking
                 val sid = sessionIdBacking
