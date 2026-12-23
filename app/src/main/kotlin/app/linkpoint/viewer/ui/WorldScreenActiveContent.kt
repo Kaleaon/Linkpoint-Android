@@ -73,6 +73,7 @@ internal fun WorldScreenActiveContent(
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit,
     desktopCameraHudVisible: Boolean,
+    hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)?,
     onDismissDesktopCameraHud: (() -> Unit)?,
 ) {
@@ -172,6 +173,7 @@ internal fun WorldScreenActiveContent(
     state.viewportFocusReturnNonce = viewportFocusReturnNonce
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
     state.desktopCameraHudVisible = desktopCameraHudVisible
+    state.hasDesktopTaskbar = hasDesktopTaskbar
     state.onToggleDesktopCameraHud = onToggleDesktopCameraHud ?: host::toggleDesktopCameraHudVisible
     state.onDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
         host.setDesktopCameraHudVisible(false)
