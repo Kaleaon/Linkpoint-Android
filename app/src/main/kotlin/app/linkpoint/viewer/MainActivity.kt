@@ -833,18 +833,21 @@ class MainActivity :
     /**
      * Benchmark-only launch hook (`BuildConfig.BUILD_TYPE == "benchmark"`) used by
      * `:macrobenchmark` to select the rendering backend (`filament` / `opengl_es`),
+     * select the Filament graphics API (`auto` / `vulkan` / `opengl_es`),
      * choose the initial destination tab (e.g. `WORLD` for viewport benchmarks),
      * connect to a loopback workload server (`127.0.0.1`), or trigger teleport-churn
      * transitions without altering release user behavior.
      */
     internal fun handleBenchmarkIntent(host: ViewerHost, i: android.content.Intent) {
         val rawBackendExtra = i.getStringExtra("benchmark_backend")?.trim()?.takeIf { it.isNotEmpty() }
+        val rawFilamentApiExtra = i.getStringExtra("benchmark_filament_api")?.trim()?.takeIf { it.isNotEmpty() }
         val explicitTab = i.getStringExtra("benchmark_tab")?.trim()?.takeIf { it.isNotEmpty() }
         val workloadExtra = i.getStringExtra("benchmark_workload")?.trim()?.takeIf { it.isNotEmpty() }
         val teleportRegion = i.getStringExtra("benchmark_teleport_region")?.trim()?.takeIf { it.isNotEmpty() }
         val loginUrl = i.getStringExtra("benchmark_login_url")?.trim()?.takeIf { it.isNotEmpty() }
         val isBenchmarkLaunch = i.getBooleanExtra("benchmark_mode", false) ||
             rawBackendExtra != null ||
+            rawFilamentApiExtra != null ||
             explicitTab != null ||
             workloadExtra != null ||
             teleportRegion != null ||
@@ -857,8 +860,12 @@ class MainActivity :
             val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
             host.setRenderEngineBackend(backend)
         }
-        if (shouldEnablePbrForBenchmarkWorkload(workloadExtra)) {
-            host.setPbrMaterialsEnabled(true)
+        rawFilamentApiExtra?.let { rawFilamentApi ->
+            val filamentApi = app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(rawFilamentApi)
+            host.setFilamentGraphicsApi(filamentApi)
+        }
+        resolveBenchmarkWorkloadPbrEnabled(workloadExtra)?.let { enabled ->
+            host.setPbrMaterialsEnabled(enabled)
         }
         val resolvedTab = explicitTab ?: if (workloadExtra != null) "WORLD" else null
         if (resolvedTab != null) {
@@ -902,13 +909,17 @@ class MainActivity :
     }
 }
 
-internal fun shouldEnablePbrForBenchmarkWorkload(workloadExtra: String?): Boolean {
+internal fun resolveBenchmarkWorkloadPbrEnabled(workloadExtra: String?): Boolean? {
     val normalized = workloadExtra
         ?.trim()
         ?.lowercase()
         ?.replace('_', '-')
-        ?: return false
-    return normalized == "dense-pbr" || normalized == "teleport-churn"
+        ?: return null
+    return when (normalized) {
+        "dense-pbr", "crowded-avatars", "teleport-churn" -> true
+        "sparse-baseline", "local" -> false
+        else -> null
+    }
 }
 
 internal fun resolveApplicationLabel(

@@ -20,13 +20,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -191,7 +186,7 @@ internal fun OutfitLookbookThumbnailBox(
                 modifier = Modifier.padding(8.dp).testTag("outfit_thumb_fallback_${folder.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Checkroom,
+                    imageVector = LinkpointIcons.Avatar.Outfit,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(28.dp),
@@ -409,7 +404,7 @@ fun OutfitLookbookSheet(
         headerActions = {
             ThemedHudChip(
                 label = stringResource(R.string.outfits_save_as),
-                icon = Icons.Filled.PhotoCamera,
+                icon = LinkpointIcons.Media.Camera,
                 enabled = isConnected && !isOutfitMutationBusy,
                 accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
                 onClick = {
@@ -447,7 +442,7 @@ fun OutfitLookbookSheet(
                     .testTag("outfit_lookbook_search_toggle"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = LinkpointIcons.Action.Search,
                     contentDescription = stringResource(R.string.world_outfit_lookbook_search_cd),
                     tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
                 )
@@ -469,7 +464,7 @@ fun OutfitLookbookSheet(
                 placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = LinkpointIcons.Action.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -483,7 +478,7 @@ fun OutfitLookbookSheet(
                                 .testTag("outfit_lookbook_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.outfits_search_clear_cd),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -796,7 +791,7 @@ fun OutfitLookbookSheet(
                                     extraOverflowActions = listOf(
                                         OutfitFolderOverflowAction(
                                             label = editTagsLabel,
-                                            icon = Icons.Filled.LocalOffer,
+                                            icon = LinkpointIcons.Inventory.Tag,
                                             testTag = "lookbook_outfit_edit_tags_${folder.id}",
                                             onClick = { editTagsTarget = folder },
                                         ),

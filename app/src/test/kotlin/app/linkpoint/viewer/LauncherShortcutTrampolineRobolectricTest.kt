@@ -300,6 +300,126 @@ class LauncherShortcutTrampolineRobolectricTest {
     }
 
     @Test
+    fun coldStartTrampolineInitializesHostAndOpensMainActivityForValidShortcut() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must be uninitialized on cold start", app.hostOrNull)
+
+        val intent = Intent(app, LauncherShortcutActivity::class.java).apply {
+            action = LauncherShortcutActions.ACTION_TELEPORT_HOME
+        }
+        val controller = Robolectric.buildActivity(LauncherShortcutActivity::class.java, intent)
+        val activity = controller.create().get()
+        try {
+            assertTrue(activity.isFinishing)
+            val initializedHost = app.hostOrNull
+            assertNotNull("Valid cold-start shortcut must initialize ViewerHost", initializedHost)
+            assertEquals("home", initializedHost!!.prefs.startLocation)
+            assertEquals(PendingShortcutAction.TeleportHome, initializedHost.pendingShortcutAction.value)
+            val nextIntent = Shadows.shadowOf(activity).nextStartedActivity
+            assertNotNull("Trampoline must launch MainActivity on cold start", nextIntent)
+            assertEquals(MainActivity::class.java.name, nextIntent.component?.className)
+            assertNull("MainActivity launch intent must not forward shortcut action", nextIntent.action)
+        } finally {
+            app.hostOrNull?.dismissPendingInboundActions()
+            val _ = controller.destroy()
+        }
+    }
+
+    @Test
+    fun coldStartTrampolineInitializesHostForAppSearchDeepLink() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must be uninitialized on cold start", app.hostOrNull)
+
+        val outfitFolderId = UUID.randomUUID()
+        val outfitIntent = LauncherShortcutPlanner.buildEquipOutfitIntent(
+            context = app,
+            folderId = outfitFolderId,
+            outfitName = "Cold Start Outfit",
+        )
+        val controller = Robolectric.buildActivity(LauncherShortcutActivity::class.java, outfitIntent)
+        val activity = controller.create().get()
+        try {
+            assertTrue(activity.isFinishing)
+            val initializedHost = app.hostOrNull
+            assertNotNull("Valid cold-start AppSearch intent must initialize ViewerHost", initializedHost)
+            assertEquals(
+                PendingShortcutAction.EquipOutfit(
+                    folderId = outfitFolderId,
+                    outfitName = "Cold Start Outfit",
+                ),
+                initializedHost!!.pendingShortcutAction.value,
+            )
+            val nextIntent = Shadows.shadowOf(activity).nextStartedActivity
+            assertNotNull("Trampoline must launch MainActivity on cold start", nextIntent)
+            assertEquals(MainActivity::class.java.name, nextIntent.component?.className)
+            assertNull("MainActivity launch intent must not forward shortcut action", nextIntent.action)
+        } finally {
+            app.hostOrNull?.dismissPendingInboundActions()
+            val _ = controller.destroy()
+        }
+    }
+
+    @Test
+    fun coldStartTrampolineRejectsMalformedShortcutWithoutInitializingHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must be uninitialized on cold start", app.hostOrNull)
+
+        val malformedIntent = Intent(app, LauncherShortcutActivity::class.java).apply {
+            action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK
+            putExtra(LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID, "not-a-uuid")
+        }
+        val controller = Robolectric.buildActivity(LauncherShortcutActivity::class.java, malformedIntent)
+        val activity = controller.create().get()
+        try {
+            assertTrue(activity.isFinishing)
+            assertNull("Malformed cold-start shortcut must not launch MainActivity", Shadows.shadowOf(activity).nextStartedActivity)
+            assertNull("Malformed cold-start shortcut must not initialize ViewerHost", app.hostOrNull)
+        } finally {
+            val _ = controller.destroy()
+        }
+    }
+
+    @Test
+    fun trampolineOnNewIntentWorksOnColdAndWarmProcesses() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must be uninitialized on cold start", app.hostOrNull)
+
+        val emptyIntent = Intent(app, LauncherShortcutActivity::class.java)
+        val controller = Robolectric.buildActivity(LauncherShortcutActivity::class.java, emptyIntent)
+        val activity = controller.create().get()
+        try {
+            assertTrue(activity.isFinishing)
+            assertNull("Empty initial intent must leave ViewerHost uninitialized", app.hostOrNull)
+            assertNull(Shadows.shadowOf(activity).nextStartedActivity)
+
+            val firstIntent = Intent(app, LauncherShortcutActivity::class.java).apply {
+                action = LauncherShortcutActions.ACTION_TELEPORT_HOME
+            }
+            val _ = controller.newIntent(firstIntent)
+            val initializedHost = app.hostOrNull
+            assertNotNull("Valid onNewIntent on cold process must initialize ViewerHost", initializedHost)
+            assertEquals(PendingShortcutAction.TeleportHome, initializedHost!!.pendingShortcutAction.value)
+            val nextIntent = Shadows.shadowOf(activity).nextStartedActivity
+            assertNotNull("Valid onNewIntent must launch MainActivity", nextIntent)
+            assertEquals(MainActivity::class.java.name, nextIntent.component?.className)
+            assertNull(nextIntent.action)
+
+            val secondIntent = Intent(app, LauncherShortcutActivity::class.java).apply {
+                action = LauncherShortcutActions.ACTION_UPLOAD_TEXTURE
+            }
+            val _ = controller.newIntent(secondIntent)
+            assertEquals(
+                "Valid onNewIntent on warm process must dispatch second shortcut action",
+                PendingInboundUpload.OpenTextureMode,
+                initializedHost.pendingInboundUpload.value,
+            )
+        } finally {
+            app.hostOrNull?.dismissPendingInboundActions()
+            val _ = controller.destroy()
+        }
+    }
+
+    @Test
     fun systemSearchIndexingPrivacyTogglePersistsState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

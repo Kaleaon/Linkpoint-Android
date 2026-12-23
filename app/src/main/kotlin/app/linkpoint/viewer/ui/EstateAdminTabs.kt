@@ -228,16 +228,10 @@ fun EstateAdminTabs(
                 ThemedTab(
                     selected = activeTab == tab,
                     onClick = { activeTab = tab },
+                    label = stringResource(tab.labelRes),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(tab.testTag),
-                    text = {
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
                 )
             }
         }

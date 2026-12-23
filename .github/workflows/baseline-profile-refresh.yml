@@ -60,18 +60,17 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (baseline-profile)
         id: restore-config-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/setup-gradle-config-cache
         with:
-          path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          scope: baseline-profile-refresh
 
       - name: Set up and restore ccache (baseline-profile)
         id: restore-ccache
@@ -103,20 +102,22 @@ jobs:
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
 
-      - name: Collect trace-captured baseline-prof.txt candidate
+      - name: Collect trace-captured baseline-prof.txt and startup-prof.txt candidates
         run: |
           set -euo pipefail
           mkdir -p build/reports/baseline-profile
-          PROFILE_FILE="$(find macrobenchmark/build/outputs/managed_device_android_test_additional_output -type f -name '*baseline-prof.txt' | sort | tail -n 1 || true)"
+          PROFILE_FILE="$(find macrobenchmark/build/outputs/managed_device_android_test_additional_output -type f -name '*generateBaselineProfile*baseline-prof.txt' | sort | tail -n 1 || true)"
           if [ -z "${PROFILE_FILE}" ] || [ ! -s "${PROFILE_FILE}" ]; then
-            echo "::error::BaselineProfileGenerator did not produce a non-empty *-baseline-prof.txt file."
+            echo "::error::BaselineProfileGenerator.generateBaselineProfile did not produce a non-empty *generateBaselineProfile*baseline-prof.txt file."
             exit 1
           fi
           cp "${PROFILE_FILE}" build/reports/baseline-profile/baseline-prof.txt
-          STARTUP_FILE="$(find macrobenchmark/build/outputs/managed_device_android_test_additional_output -type f -name '*startup-prof.txt' | sort | tail -n 1 || true)"
-          if [ -n "${STARTUP_FILE}" ] && [ -s "${STARTUP_FILE}" ]; then
-            cp "${STARTUP_FILE}" build/reports/baseline-profile/startup-prof.txt
+          STARTUP_FILE="$(find macrobenchmark/build/outputs/managed_device_android_test_additional_output -type f -name '*generateStartupProfile*startup-prof.txt' | sort | tail -n 1 || true)"
+          if [ -z "${STARTUP_FILE}" ] || [ ! -s "${STARTUP_FILE}" ]; then
+            echo "::error::BaselineProfileGenerator.generateStartupProfile did not produce a non-empty *generateStartupProfile*startup-prof.txt file."
+            exit 1
           fi
+          cp "${STARTUP_FILE}" build/reports/baseline-profile/startup-prof.txt
           RULE_COUNT="$(grep -c -E '^[HSP]*L' build/reports/baseline-profile/baseline-prof.txt || true)"
           if [ "${RULE_COUNT}" -lt 10 ]; then
             echo "::error::Generated baseline-prof.txt contains fewer than 10 ART profile rules (${RULE_COUNT})."
@@ -127,15 +128,27 @@ jobs:
             echo "::error::Generated baseline-prof.txt contains ${WILDCARD_COUNT} wildcard '->**(**)**' rule(s); expected trace-captured ART rules."
             exit 1
           fi
+          STARTUP_RULE_COUNT="$(grep -c -E '^[HSP]*L' build/reports/baseline-profile/startup-prof.txt || true)"
+          if [ "${STARTUP_RULE_COUNT}" -lt 1 ]; then
+            echo "::error::Generated startup-prof.txt contains no ART profile rules (${STARTUP_RULE_COUNT})."
+            exit 1
+          fi
+          STARTUP_WILDCARD_COUNT="$(grep -c -F -- '->**(**)**' build/reports/baseline-profile/startup-prof.txt || true)"
+          if [ "${STARTUP_WILDCARD_COUNT}" -gt 0 ]; then
+            echo "::error::Generated startup-prof.txt contains ${STARTUP_WILDCARD_COUNT} wildcard '->**(**)**' rule(s); expected trace-captured ART rules."
+            exit 1
+          fi
           {
-            echo "## Baseline Profile Refresh Candidate"
+            echo "## Baseline & Startup Profile Refresh Candidates"
             echo ""
-            echo "- Source file: \`${PROFILE_FILE}\`"
-            echo "- Captured ART profile rules: **${RULE_COUNT}**"
-            echo "- Promote into \`app/src/main/baseline-prof.txt\` via a pull request after review."
+            echo "- Baseline source file: \`${PROFILE_FILE}\`"
+            echo "- Captured baseline ART profile rules: **${RULE_COUNT}** (0 wildcards)"
+            echo "- Startup source file: \`${STARTUP_FILE}\`"
+            echo "- Captured startup ART profile rules: **${STARTUP_RULE_COUNT}** (0 wildcards)"
+            echo "- Promote into \`app/src/main/baseline-prof.txt\` and \`app/src/main/startup-prof.txt\` via a pull request after review."
           } >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: Upload trace-captured baseline-prof.txt candidate
+      - name: Upload trace-captured baseline-prof.txt and startup-prof.txt candidates
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -146,15 +159,38 @@ jobs:
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
           if-no-files-found: ignore
 
+      - name: Check local Gradle configuration cache (baseline-profile)
+        id: check-config-cache
+        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (baseline-profile)
-        if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
+      - name: Check local ccache (baseline-profile)
+        id: check-ccache
+        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Save ccache (baseline-profile)
-        if: success() && steps.baseline-profile-generate.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache

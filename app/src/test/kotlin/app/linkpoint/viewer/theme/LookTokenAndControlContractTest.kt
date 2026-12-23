@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
+import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
@@ -1916,12 +1917,25 @@ class LookTokenAndControlContractTest {
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
 
-                assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
-                assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
-                assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
-                assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                if (layout.look.seg == SegStyle.PIVOT) {
+                    assertEquals("$tag pivot tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
+                    assertFalse("$tag pivot tab showDivider must be false", tabRowStyle.showDivider)
+                    assertEquals("$tag pivot tab dividerColor must be transparent", Color.Transparent, tabRowStyle.dividerColor)
+                    assertEquals("$tag pivot tab dividerThickness must be 0.dp", 0.dp, tabRowStyle.dividerThickness)
+                    assertEquals("$tag pivot tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
+                    assertEquals("$tag pivot tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
+                    assertEquals("$tag pivot tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
+                    assertMinContrast("$tag pivot tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag pivot tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                } else {
+                    assertTrue("$tag tab showDivider must be true", tabRowStyle.showDivider)
+                    assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
+                    assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
+                    assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                    assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                }
             }
         }
     }
@@ -1950,6 +1964,8 @@ class LookTokenAndControlContractTest {
                 val single = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SINGLE)
                 assertEquals("$tag SINGLE thickness must match controlBorderWidth", resolved.controlBorderWidth, single.thickness)
                 assertMinContrast("$tag SINGLE divider color", single.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+                val expectEtchedBevel = layout.key == LayoutPacks.WIN95.key || layout.key == LayoutPacks.WINAMP.key
+                assertEquals("$tag SINGLE isEtchedBevel must match retro bevel chrome", expectEtchedBevel, single.isEtchedBevel)
 
                 when (layout.key) {
                     in heavyBorderPacks -> assertEquals("$tag heavy pack SINGLE thickness must be 1.5.dp", 1.5.dp, single.thickness)
@@ -1961,12 +1977,14 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag DOUBLE_EDITORIAL primary thickness must be >= 1.5.dp", editorial.thickness >= 1.5.dp)
                 assertEquals("$tag DOUBLE_EDITORIAL secondary thickness must be 0.5.dp", 0.5.dp, editorial.secondaryThickness)
                 assertEquals("$tag DOUBLE_EDITORIAL gap must be 2.dp", 2.dp, editorial.doubleRuleGap)
+                assertFalse("$tag DOUBLE_EDITORIAL must not use etched bevel groove", editorial.isEtchedBevel)
                 assertMinContrast("$tag DOUBLE_EDITORIAL primary color", editorial.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
 
                 val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
                 assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
                 assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
+                assertFalse("$tag SUBTLE must not use etched bevel groove", subtle.isEtchedBevel)
                 assertMinContrast("$tag SUBTLE divider color", subtle.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
             }
         }
@@ -2376,7 +2394,11 @@ class LookTokenAndControlContractTest {
                 } else {
                     val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
                     assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
-                    assertEquals("$tag non-shader card preserves caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                    if (pack.look.card == CardStyle.RULE) {
+                        assertNull("$tag CardStyle.RULE card routes solid caller border to top rule", explicitBorderPolicy.surfaceBorder)
+                    } else {
+                        assertEquals("$tag non-shader card preserves caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                    }
                 }
 
                 // Frosted rim border color passed to liquidGlassSurface must meet WCAG 2.2 AA chrome contrast (>= 3.0:1)
@@ -2421,7 +2443,11 @@ class LookTokenAndControlContractTest {
                     shadowElevation = 4.dp,
                 )
                 assertFalse("$tag glassEnabled=false must disable useShaderBackdrop", fallbackPolicy.useShaderBackdrop)
-                assertEquals("$tag glassEnabled=false must restore caller border on Surface", callerBorder, fallbackPolicy.surfaceBorder)
+                if (pack.look.card == CardStyle.RULE) {
+                    assertNull("$tag CardStyle.RULE glassEnabled=false routes solid caller border to top rule", fallbackPolicy.surfaceBorder)
+                } else {
+                    assertEquals("$tag glassEnabled=false must restore caller border on Surface", callerBorder, fallbackPolicy.surfaceBorder)
+                }
                 if (look.surfaceTreatment == SurfaceTreatment.FROSTED && look.cardSurface != Color.Transparent) {
                     assertEquals("$tag frosted fallback must be opaque", 1f, fallbackPolicy.surfaceColor.alpha, 0.001f)
                 }
@@ -2478,7 +2504,11 @@ class LookTokenAndControlContractTest {
                     } else {
                         val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
-                        assertEquals("$tag ThemedSurface($role) non-shader preserves caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                        if (role == ThemedSurfaceRole.CARD && pack.look.card == CardStyle.RULE) {
+                            assertNull("$tag CardStyle.RULE ThemedSurface(CARD) routes solid caller border to top rule", explicitSurfacePolicy.surfaceBorder)
+                        } else {
+                            assertEquals("$tag ThemedSurface($role) non-shader preserves caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                        }
                     }
                     val surfaceContrastRef = if (style.containerColor == Color.Transparent) {
                         scheme.surface
@@ -2501,7 +2531,11 @@ class LookTokenAndControlContractTest {
                         shadowElevation = 4.dp,
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
-                    assertEquals("$tag ThemedSurface($role) glassEnabled=false restores caller border", callerBorder, fallbackSurfacePolicy.surfaceBorder)
+                    if (role == ThemedSurfaceRole.CARD && pack.look.card == CardStyle.RULE) {
+                        assertNull("$tag CardStyle.RULE ThemedSurface(CARD) glassEnabled=false routes solid caller border to top rule", fallbackSurfacePolicy.surfaceBorder)
+                    } else {
+                        assertEquals("$tag ThemedSurface($role) glassEnabled=false restores caller border", callerBorder, fallbackSurfacePolicy.surfaceBorder)
+                    }
                     if (look.surfaceTreatment == SurfaceTreatment.FROSTED &&
                         style.containerColor != Color.Transparent &&
                         style.containerColor.alpha >= 0.7f
@@ -3243,6 +3277,14 @@ class LookTokenAndControlContractTest {
         assertEquals(9.dp, resolved.densityTokens.listSpacing)
         assertEquals(9.dp, resolved.listSpacing)
         assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolved))
+        assertTrue("TERMINAL must use wireframe HUD chrome", LookResolver.usesWireframeHudChrome(pack))
+        assertEquals(1.dp, resolved.hudChipActiveBorderWidth)
+        assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(pack.navChrome))
+        assertEquals(1.dp, resolved.hudOverlayBorderWidth)
+        assertEquals(RoundedCornerShape(4.dp), resolved.hudStatusIndicatorShape)
+        assertEquals(0.88f, resolved.hudChipInactiveAlpha, 0.0001f)
+        assertEquals(0.94f, resolved.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(0.9.sp, resolved.hudChipLabelLetterSpacing)
 
         val pipBoyResolved = LookResolver.resolve(
             LayoutPacks.PIP_BOY,
@@ -3255,6 +3297,11 @@ class LookTokenAndControlContractTest {
         assertEquals(10.dp, pipBoyResolved.listSpacing)
         assertEquals(0.dp, resolveSegmentedBlockCornerRadius(pipBoyResolved))
         assertEquals(1.5.dp, pipBoyResolved.controlBorderWidth)
+        assertFalse("PIP_BOY must not use flat wireframe HUD chrome", LookResolver.usesWireframeHudChrome(LayoutPacks.PIP_BOY))
+        assertEquals(2.dp, pipBoyResolved.hudChipActiveBorderWidth)
+        assertEquals(2.dp, LookResolver.hudChipActiveCueThicknessFor(LayoutPacks.PIP_BOY.navChrome))
+        assertEquals(1.5.dp, pipBoyResolved.hudOverlayBorderWidth)
+        assertEquals(CircleShape, pipBoyResolved.hudStatusIndicatorShape)
 
         val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
         val materialDefault = Typography()
@@ -3345,7 +3392,7 @@ class LookTokenAndControlContractTest {
                     )
                 }
 
-                // Explicit border, useDefaultBorder = false, or non-CARD roles suppress hairline rules
+                // SolidColor explicit border routes to top rule in CardStyle.RULE; opt-out and non-RULE layouts suppress rules
                 val withExplicitBorder = resolveThemedSurfaceRuleStyle(
                     look = look,
                     role = ThemedSurfaceRole.CARD,
@@ -3354,8 +3401,31 @@ class LookTokenAndControlContractTest {
                     borderColor = null,
                     colorScheme = scheme,
                 )
-                assertEquals(0.dp, withExplicitBorder.topRuleWidth)
-                assertEquals(0.dp, withExplicitBorder.bottomRuleWidth)
+                if (pack.look.card == CardStyle.RULE) {
+                    assertEquals(1.dp, withExplicitBorder.topRuleWidth)
+                    assertEquals(0.dp, withExplicitBorder.bottomRuleWidth)
+                    assertMinContrast(
+                        "$tag ThemedSurface(CARD) routed explicit border ruleColor vs cardContrastSurface",
+                        withExplicitBorder.ruleColor,
+                        look.cardContrastSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                } else {
+                    assertEquals(0.dp, withExplicitBorder.topRuleWidth)
+                    assertEquals(0.dp, withExplicitBorder.bottomRuleWidth)
+                }
+
+                val withExplicitBorderOptOut = resolveThemedSurfaceRuleStyle(
+                    look = look,
+                    role = ThemedSurfaceRole.CARD,
+                    useDefaultBorder = true,
+                    border = explicitBorder,
+                    borderColor = null,
+                    colorScheme = scheme,
+                    allowRuleBorderRouting = false,
+                )
+                assertEquals(0.dp, withExplicitBorderOptOut.topRuleWidth)
+                assertEquals(0.dp, withExplicitBorderOptOut.bottomRuleWidth)
 
                 val withoutDefaultBorder = resolveThemedSurfaceRuleStyle(
                     look = look,
@@ -3405,7 +3475,7 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag non-rule ThemedCard must preserve borderColor stroke", expectedTintedStroke, tintedThemedCardPolicy.surfaceBorder)
                 }
 
-                // Explicit border is always preserved on both ThemedSurface(CARD) and ThemedCard
+                // SolidColor explicit border routes in CardStyle.RULE unless allowRuleBorderRouting = false; non-RULE preserves 4-sided border
                 val (_, explicitCardSurfacePolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
@@ -3423,8 +3493,35 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                assertEquals("$tag ThemedSurface(CARD) must preserve explicit border", explicitBorder, explicitCardSurfacePolicy.surfaceBorder)
-                assertEquals("$tag ThemedCard must preserve explicit border", explicitBorder, explicitThemedCardPolicy.surfaceBorder)
+                if (pack.look.card == CardStyle.RULE) {
+                    assertNull("$tag CardStyle.RULE ThemedSurface(CARD) must route SolidColor explicit border", explicitCardSurfacePolicy.surfaceBorder)
+                    assertNull("$tag CardStyle.RULE ThemedCard must route SolidColor explicit border", explicitThemedCardPolicy.surfaceBorder)
+                } else {
+                    assertEquals("$tag non-RULE ThemedSurface(CARD) must preserve explicit border", explicitBorder, explicitCardSurfacePolicy.surfaceBorder)
+                    assertEquals("$tag non-RULE ThemedCard must preserve explicit border", explicitBorder, explicitThemedCardPolicy.surfaceBorder)
+                }
+
+                val (_, explicitOptOutSurfacePolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.CARD,
+                    border = explicitBorder,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                    allowRuleBorderRouting = false,
+                )
+                val explicitOptOutCardPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    border = explicitBorder,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                    allowRuleBorderRouting = false,
+                )
+                assertEquals("$tag ThemedSurface(CARD) with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutSurfacePolicy.surfaceBorder)
+                assertEquals("$tag ThemedCard with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutCardPolicy.surfaceBorder)
 
                 for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
                     val nonCardRule = resolveThemedSurfaceRuleStyle(
@@ -3524,9 +3621,32 @@ class LookTokenAndControlContractTest {
                     border = explicitBorder,
                     borderColor = scheme.error,
                 )
-                assertEquals("$tag ThemedCard with explicit border suppresses top rule", 0.dp, themedCardWithExplicitBorder.topRuleWidth)
-                assertEquals("$tag ThemedCard with explicit border suppresses bottom rule", 0.dp, themedCardWithExplicitBorder.bottomRuleWidth)
-                assertEquals("$tag ThemedCard with explicit border clears ruleColor", Color.Transparent, themedCardWithExplicitBorder.ruleColor)
+                if (pack.look.card == CardStyle.RULE) {
+                    assertEquals("$tag CardStyle.RULE ThemedCard routes SolidColor border to top rule", 1.dp, themedCardWithExplicitBorder.topRuleWidth)
+                    assertEquals("$tag CardStyle.RULE ThemedCard has no bottom rule", 0.dp, themedCardWithExplicitBorder.bottomRuleWidth)
+                    assertEquals(
+                        "$tag CardStyle.RULE ThemedCard accentBarColor takes precedence over routed explicit border",
+                        ColorContrast.ensureMinContrast(scheme.error, look.cardContrastSurface, ColorContrast.WCAG_AA_CHROME),
+                        themedCardWithExplicitBorder.ruleColor,
+                    )
+                } else {
+                    assertEquals("$tag non-RULE ThemedCard with explicit border suppresses top rule", 0.dp, themedCardWithExplicitBorder.topRuleWidth)
+                    assertEquals("$tag non-RULE ThemedCard with explicit border suppresses bottom rule", 0.dp, themedCardWithExplicitBorder.bottomRuleWidth)
+                    assertEquals("$tag non-RULE ThemedCard with explicit border clears ruleColor", Color.Transparent, themedCardWithExplicitBorder.ruleColor)
+                }
+
+                val themedCardWithExplicitBorderOptOut = resolveThemedCardRuleStyle(
+                    look = look,
+                    accentBarColor = scheme.error,
+                    colorScheme = scheme,
+                    useDefaultBorder = true,
+                    border = explicitBorder,
+                    borderColor = scheme.error,
+                    allowRuleBorderRouting = false,
+                )
+                assertEquals("$tag ThemedCard with allowRuleBorderRouting=false suppresses top rule", 0.dp, themedCardWithExplicitBorderOptOut.topRuleWidth)
+                assertEquals("$tag ThemedCard with allowRuleBorderRouting=false suppresses bottom rule", 0.dp, themedCardWithExplicitBorderOptOut.bottomRuleWidth)
+                assertEquals("$tag ThemedCard with allowRuleBorderRouting=false clears ruleColor", Color.Transparent, themedCardWithExplicitBorderOptOut.ruleColor)
 
                 val themedCardWithoutDefaultBorder = resolveThemedCardRuleStyle(
                     look = look,
@@ -3635,6 +3755,58 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun moreHubChromeConfigResolvesSwissTopHairlineRuleAndOmitsRulesForNonRulePacks() {
+        val samplePalettes = listOf(Palettes.byKey("ink"), Palettes.ALL.first(), Palettes.ALL.last()).distinctBy { it.key }
+        for (palette in samplePalettes) {
+            for (pack in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val tag = "${palette.key}/${pack.key}"
+
+                for (glassEnabled in listOf(true, false)) {
+                    val config = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                    )
+                    if (pack.look.card == CardStyle.RULE) {
+                        assertNull("$tag (glass=$glassEnabled) CardStyle.RULE must not draw 4-sided section border", config.sectionCardBorder)
+                        assertNull("$tag (glass=$glassEnabled) CardStyle.RULE must not draw 4-sided profile/tile border", config.profileAndTileBorder)
+                        assertEquals("$tag (glass=$glassEnabled) CardStyle.RULE must resolve 1dp top rule", 1.dp, config.topRuleWidth)
+                        assertEquals("$tag (glass=$glassEnabled) CardStyle.RULE top rule must use headerDividerColor", look.headerDividerColor, config.topRuleColor)
+                        assertTrue(
+                            "$tag (glass=$glassEnabled) top rule color must meet WCAG AA chrome contrast",
+                            ColorContrast.contrastRatio(config.topRuleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                    } else {
+                        assertEquals("$tag (glass=$glassEnabled) non-RULE pack must have 0dp top rule", 0.dp, config.topRuleWidth)
+                        assertEquals("$tag (glass=$glassEnabled) non-RULE pack must have transparent top rule color", Color.Transparent, config.topRuleColor)
+                    }
+                }
+            }
+        }
+
+        val swissPalette = Palettes.byKey("ink")
+        val swissLook = LookResolver.resolve(
+            LayoutPacks.SWISS,
+            buildLinkpointColorScheme(swissPalette, LayoutPacks.SWISS),
+            buildLinkpointExtraColors(swissPalette, LayoutPacks.SWISS),
+        )
+        assertEquals(RectangleShape, swissLook.cardShape)
+        assertEquals(0.dp, LayoutPacks.SWISS.cornerMedium)
+        val swissConfig = resolveMoreHubChromeConfig(
+            layout = LayoutPacks.SWISS,
+            look = swissLook,
+            glassEnabled = true,
+        )
+        assertEquals(1.dp, swissConfig.topRuleWidth)
+        assertEquals(swissLook.headerDividerColor, swissConfig.topRuleColor)
+        assertNull(swissConfig.sectionCardBorder)
+        assertNull(swissConfig.profileAndTileBorder)
     }
 
     @Test
@@ -3925,6 +4097,7 @@ class LookTokenAndControlContractTest {
                     }
                     assertEquals(isTitlebarChrome, chrome.isTitlebarChrome)
                     assertEquals(pack.navChrome == NavChrome.STARGATE_COMMAND, chrome.isStargateTacticalFrame)
+                    assertEquals(pack.navChrome == NavChrome.CYBERPUNK, chrome.isCyberpunkCornerTicksFrame)
                     assertEquals(pack.shadowPolicy, chrome.shadowPolicy)
                     assertEquals(wc.titleBarHeight, chrome.titleBarHeight)
                     assertEquals(wc.headerStyle, chrome.headerStyle)
@@ -3975,14 +4148,20 @@ class LookTokenAndControlContractTest {
                                 }
                                 assertEquals("${pack.key} LCARS shape active=$isActive shaded=$isShaded", expectedShape, chrome.shape)
                             } else {
-                                assertEquals(wc.borderWidth.coerceAtLeast(1.dp), chrome.borderWidth)
+                                val expectedBorderWidth = if (pack.look.card == CardStyle.CHAMFER) {
+                                    wc.borderWidth.coerceAtLeast(1.25.dp)
+                                } else {
+                                    wc.borderWidth.coerceAtLeast(1.dp)
+                                }
+                                assertEquals(expectedBorderWidth, chrome.borderWidth)
                                 if (pack.look.card == CardStyle.CHAMFER) {
-                                    val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
-                                    val expectedShape = if (expectedRadius == 0.dp) {
-                                        RectangleShape
-                                    } else {
-                                        CutCornerShape(expectedRadius)
-                                    }
+                                    val expectedShape = CutCornerShape(
+                                        if (isShaded) {
+                                            pack.cornerSmall.coerceAtLeast(4.dp)
+                                        } else {
+                                            pack.cornerMedium.coerceAtLeast(6.dp)
+                                        },
+                                    )
                                     assertEquals("${pack.key} chamfer shape shaded=$isShaded", expectedShape, chrome.shape)
                                 } else if (chrome.isGlassChrome && LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS) {
                                     val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerLarge
@@ -4030,15 +4209,8 @@ class LookTokenAndControlContractTest {
                             wc.cornerStyle == DesktopCornerStyle.SHARP
                         val expectedActionShape = when {
                             chrome.isBevelFrame || isSharpFlatWireframe -> RectangleShape
-
-                            pack.look.card == CardStyle.CHAMFER -> if (pack.cornerSmall == 0.dp) {
-                                RectangleShape
-                            } else {
-                                CutCornerShape(pack.cornerSmall)
-                            }
-
+                            pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall.coerceAtLeast(4.dp))
                             wc.controlRadius <= 0.dp -> RectangleShape
-
                             else -> RoundedCornerShape(wc.controlRadius)
                         }
                         assertEquals("${pack.key} actionButtonShape", expectedActionShape, chrome.actionButtonShape)
@@ -4197,7 +4369,9 @@ class LookTokenAndControlContractTest {
         assertEquals(CutCornerShape(4.dp), shadedInactive.shape)
         for (chrome in listOf(expandedActive, shadedActive, expandedInactive, shadedInactive)) {
             assertEquals(CutCornerShape(4.dp), chrome.actionButtonShape)
+            assertEquals(1.25.dp, chrome.borderWidth)
             assertTrue("Stargate floater must enable tactical frame", chrome.isStargateTacticalFrame)
+            assertFalse("Stargate floater must not enable Cyberpunk corner ticks", chrome.isCyberpunkCornerTicksFrame)
             assertFalse("Stargate floater must not be LCARS sweep desk", chrome.isSweepDesk)
             assertFalse("Stargate floater must not show LCARS elbow badge", chrome.elbowBadge.visible)
             assertFalse("Stargate floater must not be bevel frame", chrome.isBevelFrame)
@@ -4208,10 +4382,16 @@ class LookTokenAndControlContractTest {
         val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra)
         val cyberpunkExpanded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = false)
         val cyberpunkShaded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = true)
-        assertEquals(RectangleShape, cyberpunkExpanded.shape)
-        assertEquals(RectangleShape, cyberpunkShaded.shape)
-        assertEquals(RectangleShape, cyberpunkExpanded.actionButtonShape)
+        assertEquals(CutCornerShape(6.dp), cyberpunkExpanded.shape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkShaded.shape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkExpanded.actionButtonShape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkShaded.actionButtonShape)
+        assertEquals(1.25.dp, cyberpunkExpanded.borderWidth)
+        assertEquals(1.25.dp, cyberpunkShaded.borderWidth)
+        assertTrue(cyberpunkExpanded.isCyberpunkCornerTicksFrame)
+        assertTrue(cyberpunkShaded.isCyberpunkCornerTicksFrame)
         assertFalse(cyberpunkExpanded.isStargateTacticalFrame)
+        assertFalse(cyberpunkShaded.isStargateTacticalFrame)
     }
 
     @Test
@@ -4508,6 +4688,12 @@ class LookTokenAndControlContractTest {
             val expectedFlat = pack.key in expectedFlatWireframeKeys
 
             assertEquals("${pack.key} isFlatWireframeOverlay", expectedFlat, LookResolver.isFlatWireframeOverlay(pack))
+            assertEquals("${pack.key} usesWireframeHudChrome", expectedFlat, LookResolver.usesWireframeHudChrome(pack))
+            assertEquals(
+                "${pack.key} hudChipActiveCueThicknessFor must match resolved hudChipActiveBorderWidth",
+                look.hudChipActiveBorderWidth,
+                LookResolver.hudChipActiveCueThicknessFor(pack.navChrome),
+            )
             assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlat, look.flatOverlayChrome)
             assertEquals(
                 "${pack.key} resolved.overlayShadowPolicy",

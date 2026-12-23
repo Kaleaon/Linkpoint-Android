@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.view.SurfaceView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,18 +20,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -56,6 +55,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -66,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
@@ -76,7 +78,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -91,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import app.linkpoint.viewer.world.DressingRoomAssetAudit
 import app.linkpoint.viewer.world.DressingRoomCameraState
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
@@ -296,155 +301,186 @@ internal fun OfflineDressingRoomSheet(
     }
 
     val effectiveAudit = liveAudit ?: loadState.initialAudit
+    val density = LocalDensity.current
+    val containerSize = LocalWindowInfo.current.containerSize
+    val windowWidthDp = with(density) { containerSize.width.toDp() }
+    val windowHeightDp = with(density) { containerSize.height.toDp() }
+    val isTabletOrDesktop = resolveTabletModalBounds(
+        windowWidthDp = windowWidthDp,
+        windowHeightDp = windowHeightDp,
+    ).isBoundedTabletModal
 
     ThemedModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) { dismiss ->
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .safeAreaChromePadding()
-                .padding(horizontal = 12.dp, vertical = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            ThemedCard(
+        HingeSafeModalFrame(
+            paneContentAlignment = Alignment.Center,
+            fillWindowWhenUnconstrained = isTabletOrDesktop,
+            scrimColor = if (isTabletOrDesktop) MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f) else Color.Unspecified,
+            scrimTestTag = if (isTabletOrDesktop) "offline_dressing_room_scrim" else null,
+            onScrimClick = if (isTabletOrDesktop) dismiss else null,
+            paneTestTag = "hinge_safe_offline_dressing_room_pane",
+        ) { activePane ->
+            val bounds = resolveTabletModalBounds(
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
+                safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
+                safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
+                tabletMaxWidthDp = 600.dp,
+                desktopMaxWidthDp = 680.dp,
+                tabletMaxHeightDp = 760.dp,
+                phoneMaxHeightDp = 760.dp,
+            )
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 760.dp)
-                    .testTag("offline_dressing_room_sheet"),
+                    .safeAreaChromePadding()
+                    .padding(horizontal = if (bounds.isBoundedTabletModal) 24.dp else 12.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(
+                ThemedCard(
                     modifier = Modifier
+                        .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        .heightIn(max = bounds.maxHeight)
+                        .pointerInput(Unit) {
+                            detectTapGestures {}
+                        }
+                        .testTag("offline_dressing_room_sheet"),
                 ) {
-                    DressingRoomHeader(
-                        title = displayTitle,
-                        subtitle = account.displayLabel,
-                        onClose = dismiss,
-                    )
-
-                    DressingRoomStatusBanners(
-                        loadState = loadState,
-                        isFilamentSupported = preFlight.isFilamentSupported,
-                        rendererInitFailed = rendererInitFailed,
-                        audit = effectiveAudit,
-                    )
-
-                    DressingRoomViewport(
-                        loadState = loadState,
-                        displayTitle = displayTitle,
-                        renderer = activeRenderer,
-                        cameraState = cameraState,
-                        onCameraChange = { next ->
-                            cameraState = next
-                            activeRenderer?.updateCamera(next)
-                        },
-                        onResetCamera = {
-                            val reset = DressingRoomCameraState.reset()
-                            cameraState = reset
-                            activeRenderer?.updateCamera(reset)
-                        },
-                        canToggle3d = activeSnapshot != null && preFlight.isFilamentSupported && !rendererInitFailed,
-                        showing2DFallback = activeRenderer == null,
-                        onToggle2DFallback = { force2DFallback = !force2DFallback },
-                    )
-
-                    if (activeSnapshot != null) {
-                        DressingRoomPoseSelector(
-                            selected = posePreset,
-                            onSelect = { next ->
-                                posePreset = next
-                                activeRenderer?.setPosePreset(next)
-                            },
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        DressingRoomHeader(
+                            title = displayTitle,
+                            subtitle = account.displayLabel,
+                            onClose = dismiss,
                         )
 
-                        DressingRoomLightingSelector(
-                            selected = lightingPreset,
-                            onSelect = { next ->
-                                lightingPreset = next
-                                activeRenderer?.setLightingPreset(next)
-                            },
+                        DressingRoomStatusBanners(
+                            loadState = loadState,
+                            isFilamentSupported = preFlight.isFilamentSupported,
+                            rendererInitFailed = rendererInitFailed,
+                            audit = effectiveAudit,
                         )
-                    }
 
-                    statusNotice?.let { notice ->
-                        if (notice.isError) {
-                            ThemedInlineStatusBanner(
-                                message = notice.message,
-                                tone = StatusBadgeTone.ERROR,
-                                icon = Icons.Filled.Warning,
-                                liveRegionMode = LiveRegionMode.Assertive,
-                                modifier = Modifier.testTag("offline_dressing_room_notice"),
+                        DressingRoomViewport(
+                            loadState = loadState,
+                            displayTitle = displayTitle,
+                            renderer = activeRenderer,
+                            cameraState = cameraState,
+                            onCameraChange = { next ->
+                                cameraState = next
+                                activeRenderer?.updateCamera(next)
+                            },
+                            onResetCamera = {
+                                val reset = DressingRoomCameraState.reset()
+                                cameraState = reset
+                                activeRenderer?.updateCamera(reset)
+                            },
+                            canToggle3d = activeSnapshot != null && preFlight.isFilamentSupported && !rendererInitFailed,
+                            showing2DFallback = activeRenderer == null,
+                            onToggle2DFallback = { force2DFallback = !force2DFallback },
+                        )
+
+                        if (activeSnapshot != null) {
+                            DressingRoomPoseSelector(
+                                selected = posePreset,
+                                onSelect = { next ->
+                                    posePreset = next
+                                    activeRenderer?.setPosePreset(next)
+                                },
                             )
-                        } else {
-                            Text(
-                                text = notice.message,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .linkpointPoliteStatus(notice.message)
-                                    .testTag("offline_dressing_room_notice"),
+
+                            DressingRoomLightingSelector(
+                                selected = lightingPreset,
+                                onSelect = { next ->
+                                    lightingPreset = next
+                                    activeRenderer?.setLightingPreset(next)
+                                },
                             )
                         }
-                    }
 
-                    DressingRoomActionBar(
-                        isQueuedForNextLogin = isQueuedForNextLogin,
-                        canSavePortrait = activeRenderer != null && !capturingThumbnail,
-                        onSavePortrait = {
-                            val r = activeRenderer ?: return@DressingRoomActionBar
-                            capturingThumbnail = true
-                            r.capturePortraitBitmap { captured ->
-                                if (captured == null) {
-                                    capturingThumbnail = false
-                                    statusNotice = DressingRoomStatusNotice(
-                                        message = context.getString(R.string.offline_dressing_room_portrait_failed),
-                                        isError = true,
-                                    )
-                                    return@capturePortraitBitmap
-                                }
-                                scope.launch {
-                                    val saved = try {
-                                        withContext(Dispatchers.IO) {
-                                            try {
-                                                host.outfitLookbookStore.saveThumbnail(
-                                                    accountScope = account.canonicalScope,
-                                                    folderId = entry.folderId,
-                                                    source = captured,
-                                                )
-                                            } finally {
-                                                if (!captured.isRecycled) {
-                                                    captured.recycle()
-                                                }
-                                            }
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
-                                        false
-                                    }
-                                    capturingThumbnail = false
-                                    if (saved) {
-                                        thumbnailRefreshTick += 1
-                                        onThumbnailSaved()
-                                        statusNotice = DressingRoomStatusNotice(
-                                            message = context.getString(R.string.offline_dressing_room_portrait_saved),
-                                            isError = false,
-                                        )
-                                    } else {
+                        statusNotice?.let { notice ->
+                            if (notice.isError) {
+                                ThemedInlineStatusBanner(
+                                    message = notice.message,
+                                    tone = StatusBadgeTone.ERROR,
+                                    icon = LinkpointIcons.Status.Warning,
+                                    liveRegionMode = LiveRegionMode.Assertive,
+                                    modifier = Modifier.testTag("offline_dressing_room_notice"),
+                                )
+                            } else {
+                                Text(
+                                    text = notice.message,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .linkpointPoliteStatus(notice.message)
+                                        .testTag("offline_dressing_room_notice"),
+                                )
+                            }
+                        }
+
+                        DressingRoomActionBar(
+                            isQueuedForNextLogin = isQueuedForNextLogin,
+                            canSavePortrait = activeRenderer != null && !capturingThumbnail,
+                            onSavePortrait = {
+                                val r = activeRenderer ?: return@DressingRoomActionBar
+                                capturingThumbnail = true
+                                r.capturePortraitBitmap { captured ->
+                                    if (captured == null) {
+                                        capturingThumbnail = false
                                         statusNotice = DressingRoomStatusNotice(
                                             message = context.getString(R.string.offline_dressing_room_portrait_failed),
                                             isError = true,
                                         )
+                                        return@capturePortraitBitmap
+                                    }
+                                    scope.launch {
+                                        val saved = try {
+                                            withContext(Dispatchers.IO) {
+                                                try {
+                                                    host.outfitLookbookStore.saveThumbnail(
+                                                        accountScope = account.canonicalScope,
+                                                        folderId = entry.folderId,
+                                                        source = captured,
+                                                    )
+                                                } finally {
+                                                    if (!captured.isRecycled) {
+                                                        captured.recycle()
+                                                    }
+                                                }
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            false
+                                        }
+                                        capturingThumbnail = false
+                                        if (saved) {
+                                            thumbnailRefreshTick += 1
+                                            onThumbnailSaved()
+                                            statusNotice = DressingRoomStatusNotice(
+                                                message = context.getString(R.string.offline_dressing_room_portrait_saved),
+                                                isError = false,
+                                            )
+                                        } else {
+                                            statusNotice = DressingRoomStatusNotice(
+                                                message = context.getString(R.string.offline_dressing_room_portrait_failed),
+                                                isError = true,
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                        },
-                        onQueueForNextLogin = onQueueForNextLogin,
-                    )
+                            },
+                            onQueueForNextLogin = onQueueForNextLogin,
+                        )
+                    }
                 }
             }
         }
@@ -489,7 +525,7 @@ private fun DressingRoomHeader(
                 .testTag("offline_dressing_room_close"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.offline_dressing_room_close_cd),
             )
         }
@@ -509,7 +545,7 @@ private fun DressingRoomStatusBanners(
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.offline_dressing_room_no_snapshot_banner),
                 tone = StatusBadgeTone.PRIMARY,
-                icon = Icons.Filled.Info,
+                icon = LinkpointIcons.Status.Info,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_dressing_room_asset_banner"),
             )
@@ -519,7 +555,7 @@ private fun DressingRoomStatusBanners(
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.offline_dressing_room_backend_fallback_banner),
                 tone = StatusBadgeTone.WARNING,
-                icon = Icons.Filled.Warning,
+                icon = LinkpointIcons.Status.Warning,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_dressing_room_asset_banner"),
             )
@@ -544,7 +580,7 @@ private fun DressingRoomStatusBanners(
                     missingTexturesLabel,
                 ),
                 tone = StatusBadgeTone.WARNING,
-                icon = Icons.Filled.Warning,
+                icon = LinkpointIcons.Status.Warning,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_dressing_room_asset_banner"),
             )
@@ -662,7 +698,7 @@ private fun DressingRoomViewport(
 
             else -> {
                 Icon(
-                    imageVector = Icons.Filled.Checkroom,
+                    imageVector = LinkpointIcons.Avatar.Outfit,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier

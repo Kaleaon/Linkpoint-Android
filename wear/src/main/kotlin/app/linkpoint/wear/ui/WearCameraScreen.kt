@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -19,12 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.ListHeader
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TitleCard
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CardDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TitleCard
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
@@ -103,9 +103,11 @@ internal fun WearCameraScreen(
             TitleCard(
                 onClick = {},
                 enabled = false,
-                backgroundPainter = ColorPainter(WearStatusPalette.CardSurface),
-                contentColor = statusColor,
-                titleColor = WearStatusPalette.TextPrimary,
+                colors = CardDefaults.cardColors(
+                    containerColor = WearStatusPalette.CardSurface,
+                    contentColor = statusColor,
+                    titleColor = WearStatusPalette.TextPrimary,
+                ),
                 title = {
                     Text(
                         text = stringResource(R.string.wear_camera_title),
@@ -127,13 +129,13 @@ internal fun WearCameraScreen(
         }
 
         item {
-            Chip(
+            Button(
                 onClick = {
                     localCountdown = 0
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 0))
                 },
                 enabled = !isSending && !isCapturing,
-                colors = ChipDefaults.primaryChipColors(),
+                colors = ButtonDefaults.buttonColors(),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_camera_take_snapshot),
@@ -148,13 +150,13 @@ internal fun WearCameraScreen(
         }
 
         item {
-            Chip(
+            Button(
                 onClick = {
                     localCountdown = 3
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 3))
                 },
                 enabled = !isSending && !isCapturing,
-                colors = ChipDefaults.secondaryChipColors(),
+                colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_camera_timer_3s),
@@ -169,9 +171,9 @@ internal fun WearCameraScreen(
         }
 
         item {
-            CompactChip(
+            CompactButton(
                 onClick = onBack,
-                colors = ChipDefaults.secondaryChipColors(),
+                colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),

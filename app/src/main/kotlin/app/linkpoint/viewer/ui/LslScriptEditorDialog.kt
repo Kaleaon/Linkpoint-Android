@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -108,6 +109,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.script.ScriptAssistantEngine
 import app.linkpoint.core.script.ScriptDictationFormatter
 import app.linkpoint.core.script.ScriptLintDiagnostic
+import app.linkpoint.core.script.ScriptLintReason
 import app.linkpoint.core.script.ScriptLintSeverity
 import app.linkpoint.core.script.ScriptOfflineLinter
 import app.linkpoint.viewer.R
@@ -2011,7 +2013,7 @@ private fun LslScriptEditorDialogContent(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Text(
-                                    text = diag.formattedLine,
+                                    text = formatScriptLintDiagnostic(context, diag),
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                     color = cs.error,
                                     modifier = Modifier.weight(1f),
@@ -3407,4 +3409,94 @@ internal class LslSyntaxTransformation(
             return spans
         }
     }
+}
+
+internal fun formatScriptLintDiagnostic(
+    context: Context,
+    diagnostic: ScriptLintDiagnostic,
+): String {
+    val severityTag = when (diagnostic.severity) {
+        ScriptLintSeverity.ERROR -> context.getString(R.string.world_lsl_script_editor_lint_severity_error)
+        ScriptLintSeverity.WARNING -> context.getString(R.string.world_lsl_script_editor_lint_severity_warning)
+    }
+    val message = when (val reason = diagnostic.reason) {
+        ScriptLintReason.UnterminatedLslBlockComment ->
+            context.getString(R.string.world_lsl_script_editor_lint_unterminated_lsl_comment)
+
+        ScriptLintReason.UnterminatedSluaBlockComment ->
+            context.getString(R.string.world_lsl_script_editor_lint_unterminated_slua_comment)
+
+        ScriptLintReason.UnterminatedMultiLineString ->
+            context.getString(R.string.world_lsl_script_editor_lint_unterminated_multiline_string)
+
+        ScriptLintReason.UnterminatedString ->
+            context.getString(R.string.world_lsl_script_editor_lint_unterminated_string)
+
+        is ScriptLintReason.UnexpectedClosingDelimiter ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_unexpected_closing_delimiter,
+                reason.closer.toString(),
+                reason.expectedOpener.toString(),
+            )
+
+        is ScriptLintReason.MismatchedClosingDelimiter ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_mismatched_closing_delimiter,
+                reason.closer.toString(),
+                reason.expectedCloser.toString(),
+                reason.opener.toString(),
+                reason.openerLine,
+            )
+
+        is ScriptLintReason.UnclosedDelimiter ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_unclosed_delimiter,
+                reason.opener.toString(),
+                reason.expectedCloser.toString(),
+            )
+
+        is ScriptLintReason.UnknownLslFunction ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_unknown_lsl_function,
+                reason.functionName,
+            )
+
+        is ScriptLintReason.UnknownSluaFunction ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_unknown_slua_function,
+                reason.functionName,
+            )
+
+        is ScriptLintReason.WrongArgCount ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_wrong_arg_count,
+                reason.functionName,
+                reason.expectedArgs,
+                reason.actualArgs,
+                reason.signature,
+            )
+
+        ScriptLintReason.MissingSemicolon ->
+            context.getString(R.string.world_lsl_script_editor_lint_missing_semicolon)
+
+        ScriptLintReason.SluaUnexpectedUntil ->
+            context.getString(R.string.world_lsl_script_editor_lint_slua_unexpected_until)
+
+        ScriptLintReason.SluaUnexpectedEnd ->
+            context.getString(R.string.world_lsl_script_editor_lint_slua_unexpected_end)
+
+        is ScriptLintReason.SluaRepeatClosedWithEnd ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_slua_repeat_closed_with_end,
+                reason.repeatLine,
+            )
+
+        is ScriptLintReason.SluaUnclosedBlock ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_slua_unclosed_block,
+                reason.opener,
+                reason.expectedCloser,
+            )
+    }
+    return "(${diagnostic.line}, ${diagnostic.column}) : $severityTag : $message"
 }
