@@ -363,6 +363,7 @@ internal fun ViewportLookCompareOverlay(
         handleTestTag = "viewport_look_compare_handle",
         beforeBadgeTestTag = "viewport_look_compare_before_badge",
         afterBadgeTestTag = "viewport_look_compare_after_badge",
+        applySafeAreaToBadges = true,
         modifier = modifier.fillMaxSize(),
     )
 }
@@ -430,6 +431,7 @@ private fun SplitWipeDividerChrome(
     handleTestTag: String,
     beforeBadgeTestTag: String,
     afterBadgeTestTag: String,
+    applySafeAreaToBadges: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -454,10 +456,16 @@ private fun SplitWipeDividerChrome(
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
+        val badgeSafeAreaModifier = if (applySafeAreaToBadges) {
+            Modifier.viewportOverlayTopSafeAreaPadding()
+        } else {
+            Modifier
+        }
         SplitBadgePill(
             text = beforeLabel,
             modifier = Modifier
                 .align(AbsoluteAlignment.TopLeft)
+                .then(badgeSafeAreaModifier)
                 .padding(8.dp)
                 .testTag(beforeBadgeTestTag),
         )
@@ -465,6 +473,7 @@ private fun SplitWipeDividerChrome(
             text = afterLabel,
             modifier = Modifier
                 .align(AbsoluteAlignment.TopRight)
+                .then(badgeSafeAreaModifier)
                 .padding(8.dp)
                 .testTag(afterBadgeTestTag),
         )
