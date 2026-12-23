@@ -4,10 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -229,11 +225,11 @@ internal fun ImHeaderOverflowMenuItems(
     }
     ThemedDropdownMenuItem(
         text = { Text(autoTranslateLabel) },
-        leadingIcon = { Icon(imageVector = Icons.Filled.Translate, contentDescription = null) },
+        leadingIcon = { Icon(imageVector = LinkpointIcons.System.Locale, contentDescription = null) },
         trailingIcon = if (imAutoTranslate) {
             {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                 )
@@ -267,7 +263,7 @@ internal fun ImHeaderOverflowMenuItems(
     if (onOpenFullLog != null) {
         ThemedDropdownMenuItem(
             text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
-            leadingIcon = { Icon(imageVector = Icons.Filled.History, contentDescription = null) },
+            leadingIcon = { Icon(imageVector = LinkpointIcons.Nav.History, contentDescription = null) },
             onClick = {
                 onDismiss()
                 onOpenFullLog()
@@ -279,7 +275,7 @@ internal fun ImHeaderOverflowMenuItems(
     }
     ThemedDropdownMenuItem(
         text = { Text(stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(openName))) },
-        leadingIcon = { Icon(imageVector = Icons.Filled.Close, contentDescription = null) },
+        leadingIcon = { Icon(imageVector = LinkpointIcons.Action.Close, contentDescription = null) },
         onClick = {
             onDismiss()
             onCloseThread()

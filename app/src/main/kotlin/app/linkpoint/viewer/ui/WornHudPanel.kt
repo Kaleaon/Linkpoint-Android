@@ -16,12 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -267,7 +262,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag(showAllTestTag),
             ) {
-                Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.VisibilityOn, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_show_all))
             }
@@ -279,7 +274,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag(hideAllTestTag),
             ) {
-                Icon(Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_hide_all))
             }
@@ -290,7 +285,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_open_layout_settings"),
             ) {
-                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.System.Sliders, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_menu_scale_padding))
             }
@@ -479,7 +474,7 @@ internal fun WornHudPanel(
                                         .testTag("world_hud_adjust_${option.localId}"),
                                 ) {
                                     Icon(
-                                        Icons.Filled.OpenWith,
+                                        LinkpointIcons.Action.MoveObject,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -730,7 +725,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_reattach_${option.localId}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.Refresh,
+                                    LinkpointIcons.Action.Refresh,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
