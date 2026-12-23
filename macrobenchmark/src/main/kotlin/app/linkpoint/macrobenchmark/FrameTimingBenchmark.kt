@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
@@ -25,6 +26,7 @@ import org.junit.runner.RunWith
  *
  * Filter execution with instrumentation arguments:
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.backend=opengl_es
+ *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.filamentApi=vulkan
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.workload=dense-pbr
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=pr
  */
@@ -57,6 +59,17 @@ class FrameTimingBenchmark {
             backend = BenchmarkBackend.FILAMENT,
             workload = BenchmarkWorkload.LOCAL,
             tier = BenchmarkSuiteTier.PR,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanLocalFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.LOCAL,
+            tier = BenchmarkSuiteTier.PR,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
         )
     }
 
@@ -75,6 +88,17 @@ class FrameTimingBenchmark {
             backend = BenchmarkBackend.FILAMENT,
             workload = BenchmarkWorkload.DENSE_PBR,
             tier = BenchmarkSuiteTier.PR,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanDensePbrFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.PR,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
         )
     }
 
@@ -93,6 +117,17 @@ class FrameTimingBenchmark {
             backend = BenchmarkBackend.FILAMENT,
             workload = BenchmarkWorkload.SPARSE_BASELINE,
             tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanSparseBaselineFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.SPARSE_BASELINE,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
         )
     }
 
@@ -111,6 +146,17 @@ class FrameTimingBenchmark {
             backend = BenchmarkBackend.FILAMENT,
             workload = BenchmarkWorkload.CROWDED_AVATARS,
             tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanCrowdedAvatarsFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.CROWDED_AVATARS,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
         )
     }
 
@@ -129,6 +175,17 @@ class FrameTimingBenchmark {
             backend = BenchmarkBackend.FILAMENT,
             workload = BenchmarkWorkload.TELEPORT_CHURN,
             tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanTeleportChurnFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.TELEPORT_CHURN,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
         )
     }
 
@@ -234,11 +291,37 @@ class FrameTimingBenchmark {
         workload: BenchmarkWorkload,
         tier: BenchmarkSuiteTier,
         compilationMode: CompilationMode = CompilationMode.Partial(),
+        filamentApi: BenchmarkFilamentApi? = null,
     ) {
+        val backendLabel = if (backend == BenchmarkBackend.FILAMENT && filamentApi != null) {
+            "${backend.argValue}-${filamentApi.argValue}"
+        } else {
+            backend.argValue
+        }
         assumeTrue(
-            "Skipping ${backend.argValue}/${workload.argValue} due to suiteTier/backend/workload filter",
-            BenchmarkConfig.shouldRunCase(backend = backend, workload = workload, tier = tier),
+            "Skipping $backendLabel/${workload.argValue} due to suiteTier/backend/filamentApi/workload filter",
+            BenchmarkConfig.shouldRunCase(
+                backend = backend,
+                workload = workload,
+                tier = tier,
+                filamentApi = filamentApi,
+            ),
         )
+        if (backend == BenchmarkBackend.FILAMENT && filamentApi == BenchmarkFilamentApi.VULKAN) {
+            val probe = BenchmarkConfig.probeHardwareVulkan11Support(
+                InstrumentationRegistry.getInstrumentation().targetContext,
+            )
+            assumeTrue(
+                "Skipping Filament Vulkan benchmark on software emulator / swiftshader_indirect",
+                !probe.isSoftwareEmulator,
+            )
+            assumeTrue(
+                "Skipping Filament Vulkan benchmark: hardware Vulkan 1.1+ unavailable or denylisted " +
+                    "(vulkan11=${probe.isVulkan11OrHigher}, hwLevel=${probe.hardwareLevel}, " +
+                    "denylisted=${probe.isDenylisted}, model=${probe.deviceModel}, board=${probe.board})",
+                probe.isHardwareVulkan11Supported,
+            )
+        }
         // GLSurfaceView renders on GLThread, so Choreographer+RenderThread may emit as few as
         // one paired frame per iteration on headless aosp-atd. Enforce at least 5 iterations for
         // OpenGL ES cases so ResilientFrameTimingMetric always meets report_benchmarks.py's
@@ -276,6 +359,7 @@ class FrameTimingBenchmark {
                                 backend = backend,
                                 workload = workload,
                                 loginUrl = server?.loginUrl,
+                                filamentApi = filamentApi ?: BenchmarkFilamentApi.AUTO,
                             )
                         }
                         val ready = if (workload == BenchmarkWorkload.LOCAL) {
@@ -287,14 +371,14 @@ class FrameTimingBenchmark {
                             val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
                                 device = device,
                                 extraContext = buildString {
-                                    append("backend=${backend.argValue}, workload=${workload.argValue}")
+                                    append("backend=$backendLabel, workload=${workload.argValue}")
                                     if (server != null) {
                                         append(", ${server.diagnosticSummary()}")
                                     }
                                 },
                             )
                             assertTrue(
-                                "Expected Linkpoint to connect (${backend.argValue}/${workload.argValue}) " +
+                                "Expected Linkpoint to connect ($backendLabel/${workload.argValue}) " +
                                     "and render world_surface_view ($diagnostics)",
                                 false,
                             )
@@ -307,7 +391,7 @@ class FrameTimingBenchmark {
             ) {
                 BenchmarkConfig.assertTargetAppInForeground(
                     device = device,
-                    context = "${backend.argValue}/${workload.argValue} measureBlock",
+                    context = "$backendLabel/${workload.argValue} measureBlock",
                 )
                 if (workload == BenchmarkWorkload.TELEPORT_CHURN && server != null) {
                     teleportStep += 1
@@ -319,7 +403,7 @@ class FrameTimingBenchmark {
             val rendererFrameCount = frameTimingMetric.totalRendererFrameCount
             assertTrue(
                 "Expected non-zero rendererFrameCount (Linkpoint.Frame slices) during " +
-                    "${backend.argValue}/${workload.argValue} " +
+                    "$backendLabel/${workload.argValue} " +
                     "(rendererFrameCount=$rendererFrameCount, last=${frameTimingMetric.lastRendererFrameCount}, " +
                     "${server?.diagnosticSummary() ?: "local"})",
                 rendererFrameCount > 0,
@@ -327,26 +411,26 @@ class FrameTimingBenchmark {
             if (server != null) {
                 Log.i(
                     "FrameTimingBenchmark",
-                    "Completed ${backend.argValue}/${workload.argValue}: " +
+                    "Completed $backendLabel/${workload.argValue}: " +
                         "rendererFrameCount=$rendererFrameCount, ${server.diagnosticSummary()}",
                 )
                 assertTrue(
-                    "Expected zero HTTP 404 responses for ${backend.argValue}/${workload.argValue} " +
+                    "Expected zero HTTP 404 responses for $backendLabel/${workload.argValue} " +
                         "(${server.diagnosticSummary()})",
                     server.notFoundResponseCount == 0,
                 )
                 assertTrue(
-                    "Expected zero PBR material 404 responses for ${backend.argValue}/${workload.argValue} " +
+                    "Expected zero PBR material 404 responses for $backendLabel/${workload.argValue} " +
                         "(${server.diagnosticSummary()})",
                     server.pbrMaterialNotFoundCount == 0,
                 )
                 assertTrue(
-                    "Expected non-zero textureHits during ${backend.argValue}/${workload.argValue} " +
+                    "Expected non-zero textureHits during $backendLabel/${workload.argValue} " +
                         "(${server.diagnosticSummary()})",
                     server.textureHits > 0,
                 )
                 assertTrue(
-                    "Expected non-zero meshHits during ${backend.argValue}/${workload.argValue} " +
+                    "Expected non-zero meshHits during $backendLabel/${workload.argValue} " +
                         "(${server.diagnosticSummary()})",
                     server.meshHits > 0,
                 )
@@ -356,13 +440,13 @@ class FrameTimingBenchmark {
                 ) {
                     assertTrue(
                         "Expected non-zero ViewerAsset PBR material fetches during " +
-                            "${backend.argValue}/${workload.argValue} (${server.diagnosticSummary()})",
+                            "$backendLabel/${workload.argValue} (${server.diagnosticSummary()})",
                         server.pbrMaterialFetchCount > 0,
                     )
                 }
                 assertTrue(
                     "Expected non-zero RenderMaterials legacy material fetches during " +
-                        "${backend.argValue}/${workload.argValue} (${server.diagnosticSummary()})",
+                        "$backendLabel/${workload.argValue} (${server.diagnosticSummary()})",
                     server.legacyMaterialFetchCount > 0,
                 )
             }
