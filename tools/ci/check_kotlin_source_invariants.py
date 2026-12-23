@@ -261,7 +261,10 @@ _CONTENT_WINDOW_INSETS_ARG_RE = re.compile(r"\bcontentWindowInsets\s*=")
 _COLLECT_AS_STATE_CALL_RE = re.compile(r"\.\s*collectAsState\s*\(")
 
 _THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])ThemedBottomSheet\s*\(")
-_ARCHETYPE_ARG_RE = re.compile(r"\barchetype\s*=")
+_ARCHETYPE_ARG_RE = re.compile(r"\barchetype\s*=\s*([^,]+)")
+_DEFAULT_ARCHETYPE_VALUE_RE = re.compile(
+    r"(?:\bAdaptiveSheetArchetype\s*\.\s*DEFAULT\b|\bDEFAULT\b)"
+)
 
 _PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
 _IMPORT_DECL_RE = re.compile(
@@ -711,7 +714,7 @@ def find_stale_collect_as_state_allowlist_entries(
 
 
 def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: str) -> list[str]:
-    """Find ThemedBottomSheet(...) calls missing an explicit archetype argument."""
+    """Find ThemedBottomSheet(...) calls missing an explicit non-DEFAULT archetype argument."""
     masked = mask_kotlin_strings_and_comments(source)
     violations: list[str] = []
     n = len(masked)
@@ -734,12 +737,20 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
             else masked[open_paren_idx + 1 :]
         )
         top_level_args = _strip_nested_groups(args)
-        if _ARCHETYPE_ARG_RE.search(top_level_args) is None:
+        archetype_match = _ARCHETYPE_ARG_RE.search(top_level_args)
+        if archetype_match is None:
             line = source.count("\n", 0, match.start()) + 1
             violations.append(
                 f"{repo_rel_path}:{line}: "
                 f"ThemedBottomSheet(...) must explicitly set archetype "
                 f"(e.g. AdaptiveSheetArchetype.WORLD_HUD_DRAWER, CONTENT_READER, or CREATIVE_STUDIO)"
+            )
+        elif _DEFAULT_ARCHETYPE_VALUE_RE.search(archetype_match.group(1)) is not None:
+            line = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{repo_rel_path}:{line}: "
+                f"ThemedBottomSheet(...) must not use AdaptiveSheetArchetype.DEFAULT "
+                f"(use WORLD_HUD_DRAWER, CONTENT_READER, or CREATIVE_STUDIO)"
             )
 
     return violations

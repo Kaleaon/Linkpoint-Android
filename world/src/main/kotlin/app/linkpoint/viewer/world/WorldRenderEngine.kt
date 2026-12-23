@@ -481,6 +481,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val supportsCameraPassthrough: Boolean
         get() = false
 
+    /** True when this renderer supports in-Filament ARCore 6DoF passthrough (hardware OpenGL ES + shared EGL context). */
+    val supportsArCorePassthrough: Boolean
+        get() = false
+
     /** Callback invoked on viewport tap-to-recenter while 2D CameraX Passthrough mode is active. */
     var onCameraPassthroughRecenter: (() -> Unit)?
         get() = null

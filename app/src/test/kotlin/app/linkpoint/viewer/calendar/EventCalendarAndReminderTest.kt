@@ -28,6 +28,7 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.MainActivity
@@ -35,9 +36,11 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerUriRouteTarget
 import app.linkpoint.viewer.ViewerUriRouter
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
 import kotlinx.serialization.json.buildJsonArray
@@ -1496,5 +1499,118 @@ class EventCalendarAndReminderTest {
         val rebuilt = EventCalendarIntents.fromReminder(reloaded)
         assertEquals("https://example.com/club-venue", rebuilt.rawLocation)
         assertEquals("https://example.com/club-venue", rebuilt.locationLabel())
+    }
+
+    @Test
+    fun localizedCalendarBuildersFormatLabelsCurrencyAndUtf8FoldedIcsAcrossEnDeJaAr() = kotlinx.coroutines.runBlocking {
+        val start = Instant.parse("2027-07-01T18:00:00Z")
+        val eventInfo = EventDirectoryInfo(
+            eventId = 1234L,
+            creator = "DJ Nova",
+            name = "",
+            category = "Music",
+            description = "Evening set",
+            date = "2027-07-01 18:00:00",
+            dateUtc = start.epochSecond,
+            durationMinutes = 60L,
+            cover = 1L,
+            amount = 1500L,
+            simName = "Jazz Bay",
+            globalX = 256.0 * 1000 + 128.0,
+            globalY = 256.0 * 1000 + 64.0,
+            globalZ = 25.0,
+            eventFlags = 0L,
+        )
+        val lease = RentLeaseRecord(
+            id = "lease-i18n",
+            rentBoxName = "",
+            ownerName = "Landlord Bob",
+            parcelName = "Coral Parcel",
+            slurl = "https://maps.secondlife.com/secondlife/Coral%20Bay/128/64/25",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = start.toEpochMilli(),
+            cycleDurationDays = 14,
+            amountLinden = 2500,
+        )
+        val notice = GroupNotice(
+            id = UUID.fromString("33333333-4444-5555-6666-777777777777"),
+            groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            groupName = "Builders Guild",
+            senderName = "Host Resident",
+            subject = "",
+            body = "2027-07-01 18:00 UTC meetup",
+            timestampMs = start.toEpochMilli(),
+        )
+
+        // English
+        val enCtx = AppLocaleController.createTargetLocaleContext(app, "en")
+        val enEvent = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(eventInfo, context = enCtx))
+        assertEquals("Event #1,234", enEvent.title)
+        assertTrue(enEvent.description.contains("Category: Music"))
+        assertTrue(enEvent.description.contains("Host: DJ Nova"))
+        assertTrue(enEvent.description.contains("Cover: L$1,500"))
+        val enLease = EventCalendarIntents.fromRentLease(lease, context = enCtx)
+        assertEquals("Rent Due: Coral Parcel", enLease.title)
+        assertTrue(enLease.description.contains("Rent: L$2,500"))
+        assertTrue(enLease.description.contains("Cycle: 14d"))
+
+        // German
+        val deCtx = AppLocaleController.createTargetLocaleContext(app, "de")
+        val deEvent = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(eventInfo, context = deCtx))
+        assertEquals("Ereignis #1.234", deEvent.title)
+        assertTrue(deEvent.description.contains("Kategorie: Music"))
+        assertTrue(deEvent.description.contains("Gastgeber: DJ Nova"))
+        assertTrue(deEvent.description.contains("Eintritt: L$1.500"))
+        val deLease = EventCalendarIntents.fromRentLease(lease, context = deCtx)
+        assertEquals("Miete fällig: Coral Parcel", deLease.title)
+        assertTrue(deLease.description.contains("Parzelle: Coral Parcel"))
+        assertTrue(deLease.description.contains("Vermieter: Landlord Bob"))
+        assertTrue(deLease.description.contains("Miete: L$2.500"))
+        assertTrue(deLease.description.contains("Zyklus: 14 T"))
+        val deNotice = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneOffset.UTC, now = start, context = deCtx)
+        assertTrue(deNotice.description.contains("Gruppe: Builders Guild"))
+        assertTrue(deNotice.description.contains("Von: Host Resident"))
+
+        // Japanese
+        val jaCtx = AppLocaleController.createTargetLocaleContext(app, "ja")
+        val jaEvent = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(eventInfo, context = jaCtx))
+        assertEquals("イベント #1,234", jaEvent.title)
+        assertTrue(jaEvent.description.contains("カテゴリ: Music"))
+        assertTrue(jaEvent.description.contains("主催者: DJ Nova"))
+        assertTrue(jaEvent.description.contains("入場料: L$1,500"))
+        val jaNotice = EventCalendarIntents.fromGroupNotice(notice.copy(groupName = "—"), defaultZone = ZoneOffset.UTC, now = start, context = jaCtx)
+        assertEquals("Second Life グループ通知", jaNotice.title)
+        val blankDraft = enEvent.copy(title = "")
+        var jaFallbackIcs: String? = null
+        val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(
+            context = jaCtx,
+            draft = blankDraft,
+            fallbackIcs = { _, _, ics ->
+                jaFallbackIcs = ics
+                Result.success(Unit)
+            },
+        )
+        val jaIcs = requireNotNull(jaFallbackIcs)
+        assertTrue(jaIcs.contains("SUMMARY:Second Life イベント\r\n"))
+        assertTrue(jaIcs.contains("DESCRIPTION:リマインダー\r\n"))
+        assertTrue(jaIcs.trimEnd('\r', '\n').split("\r\n").all { it.toByteArray(Charsets.UTF_8).size <= 75 })
+
+        // Arabic
+        val arCtx = AppLocaleController.createTargetLocaleContext(app, "ar")
+        val arEvent = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(eventInfo, context = arCtx))
+        assertTrue(arEvent.title.startsWith("الفعالية #"))
+        assertTrue(arEvent.description.contains("الفئة: Music"))
+        assertTrue(arEvent.description.contains("المضيف: DJ Nova"))
+        assertTrue(arEvent.description.contains("رسوم الدخول: \u2066L$"))
+        assertTrue(arEvent.description.contains("\u2069"))
+        val arLease = EventCalendarIntents.fromRentLease(lease.copy(parcelName = "", regionName = "", slurl = ""), context = arCtx)
+        assertEquals("استحقاق الإيجار: عقد إيجار", arLease.title)
+        val arIcs = Ics.build(
+            e = blankDraft.toIcsEvent(context = arCtx),
+            labels = EventCalendarIntents.icsLabels(arCtx),
+        )
+        assertTrue(arIcs.contains("SUMMARY:فعالية Second Life\r\n"))
+        assertTrue(arIcs.contains("DESCRIPTION:تذكير\r\n"))
+        assertTrue(arIcs.trimEnd('\r', '\n').split("\r\n").all { it.toByteArray(Charsets.UTF_8).size <= 75 })
     }
 }

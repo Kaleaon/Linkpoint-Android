@@ -4,9 +4,11 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
+import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import java.nio.Buffer
 import kotlin.math.floor
 import kotlin.math.ln
@@ -472,18 +474,67 @@ internal class GlesPlanarMirrorPass(
         /**
          * Populate reusable [out] with opaque draw items eligible for the planar mirror reflection
          * pass, excluding all `isMirror` prims so mirrors never reflect themselves or create a
-         * read/write texture feedback loop.
+         * read/write texture feedback loop. When [frustumCuller] is non-null, static items outside
+         * the reflected mirror frustum are skipped while rigged/unbounded items are kept conservatively.
          */
         fun <T> filterOpaqueDrawItemsForMirrorPass(
             opaqueItems: List<GlesDrawItem<T>>,
             out: MutableList<GlesDrawItem<T>>,
+            frustumCuller: FrustumCuller? = null,
         ): List<GlesDrawItem<T>> {
             out.clear()
             for (i in opaqueItems.indices) {
                 val item = opaqueItems[i]
-                if (!item.isMirror) {
-                    out += item
+                if (item.isMirror) continue
+                if (frustumCuller != null && !item.isRigged) {
+                    val radius = item.worldBoundingRadius
+                    if (radius.isFinite() &&
+                        item.modelMatrix.size >= 15 &&
+                        !frustumCuller.intersectsSphere(
+                            item.modelMatrix[12],
+                            item.modelMatrix[13],
+                            item.modelMatrix[14],
+                            radius,
+                        )
+                    ) {
+                        continue
+                    }
                 }
+                out += item
+            }
+            return out
+        }
+
+        /**
+         * Populate reusable [out] with opaque draw items eligible for the local reflection probe
+         * cubemap pass, excluding all `isMirror` prims and filtering static items against
+         * [probeVolume] when non-null so off-screen water/mirror-only objects outside the probe
+         * capture volume are skipped.
+         */
+        fun <T> filterOpaqueDrawItemsForLocalProbePass(
+            opaqueItems: List<GlesDrawItem<T>>,
+            out: MutableList<GlesDrawItem<T>>,
+            probeVolume: LocalProbeCullingVolume? = null,
+        ): List<GlesDrawItem<T>> {
+            out.clear()
+            for (i in opaqueItems.indices) {
+                val item = opaqueItems[i]
+                if (item.isMirror) continue
+                if (probeVolume != null && !item.isRigged) {
+                    val radius = item.worldBoundingRadius
+                    if (radius.isFinite() &&
+                        item.modelMatrix.size >= 15 &&
+                        !probeVolume.intersectsSphere(
+                            item.modelMatrix[12],
+                            item.modelMatrix[13],
+                            item.modelMatrix[14],
+                            radius,
+                        )
+                    ) {
+                        continue
+                    }
+                }
+                out += item
             }
             return out
         }
