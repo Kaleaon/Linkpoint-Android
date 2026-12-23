@@ -1522,6 +1522,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">لا تسمح هذه القطعة بإنشاء كائنات هنا.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">إنشاء الكائنات مقيد حاليًا بواسطة RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
