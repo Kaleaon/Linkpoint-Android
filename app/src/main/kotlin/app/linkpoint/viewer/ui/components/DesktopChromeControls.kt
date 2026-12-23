@@ -583,6 +583,45 @@ internal fun resolveDesktopTaskbarControlContentColor(
     )
 }
 
+internal data class MacAquaControlGelColors(
+    val base: Color,
+    val highlight: Color,
+    val contentColor: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for Mac OS Aqua liquid-gel active taskbar controls.
+ * Grounds light containers with a 16% primary blend (matching `MacAquaShell`) and guarantees
+ * WCAG 2.2 AA (`>= 4.5:1`) contrast for label and indicator content.
+ */
+internal fun resolveMacAquaControlGelColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+): MacAquaControlGelColors {
+    val isLightContainer = ColorContrast.relativeLuminance(colorScheme.primaryContainer) >= 0.45
+    val groundedBase = if (isLightContainer) {
+        ColorContrast.blend(colorScheme.primaryContainer, colorScheme.primary, 0.16f)
+    } else {
+        colorScheme.primaryContainer
+    }
+    val adjustedHighlight = if (isLightContainer) {
+        specularHighlight.copy(alpha = 0.50f)
+    } else {
+        specularHighlight
+    }
+    val contentColor = ColorContrast.bestOnColor(
+        container = groundedBase,
+        preferred = colorScheme.onPrimaryContainer,
+        alternate = colorScheme.onPrimary,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return MacAquaControlGelColors(
+        base = groundedBase,
+        highlight = adjustedHighlight,
+        contentColor = contentColor,
+    )
+}
+
 /**
  * Shared accessible taskbar window pill exposing [Role.Button], selection state, localized
  * window state description (`Active window`, `Open`, or `Minimized`), and non-color visual cues
@@ -610,11 +649,14 @@ internal fun DesktopTaskbarWindowPill(
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
-    val pillContainerColor = when {
+    val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && frameModifier == null
+    val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val baseContainerColor = when {
         isFocused -> cs.primaryContainer
         isMinimized -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }
+    val pillContainerColor = if (useAquaGel) Color.Transparent else baseContainerColor
     val preferredContentColor = when {
         isFocused -> cs.onPrimaryContainer
         isMinimized -> cs.onSurfaceVariant
@@ -625,8 +667,8 @@ internal fun DesktopTaskbarWindowPill(
         isMinimized -> cs.onSurface
         else -> cs.onBackground
     }
-    val pillContentColor = resolveDesktopTaskbarControlContentColor(
-        containerColor = pillContainerColor,
+    val pillContentColor = aquaGel?.contentColor ?: resolveDesktopTaskbarControlContentColor(
+        containerColor = baseContainerColor,
         preferredContentColor = preferredContentColor,
         alternateContentColor = alternateContentColor,
         colorScheme = cs,
@@ -651,7 +693,19 @@ internal fun DesktopTaskbarWindowPill(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .heightIn(min = height)
             .clip(shape)
-            .then(frameModifier ?: Modifier)
+            .then(
+                when {
+                    frameModifier != null -> frameModifier
+
+                    aquaGel != null -> Modifier.macAquaGel(
+                        base = aquaGel.base,
+                        highlight = aquaGel.highlight,
+                        cornerRadius = 999.dp,
+                    )
+
+                    else -> Modifier
+                },
+            )
             .semantics {
                 selected = isFocused
                 stateDescription = windowStateLabel
@@ -742,9 +796,12 @@ internal fun DesktopTaskbarToggleButton(
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
-    val containerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
-    val contentColor = resolveDesktopTaskbarControlContentColor(
-        containerColor = containerColor,
+    val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && frameModifier == null
+    val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val baseContainerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
+    val containerColor = if (useAquaGel) Color.Transparent else baseContainerColor
+    val contentColor = aquaGel?.contentColor ?: resolveDesktopTaskbarControlContentColor(
+        containerColor = baseContainerColor,
         preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface,
         alternateContentColor = if (active) cs.onSurface else cs.onBackground,
         colorScheme = cs,
@@ -759,7 +816,19 @@ internal fun DesktopTaskbarToggleButton(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .heightIn(min = height)
             .clip(shape)
-            .then(frameModifier ?: Modifier)
+            .then(
+                when {
+                    frameModifier != null -> frameModifier
+
+                    aquaGel != null -> Modifier.macAquaGel(
+                        base = aquaGel.base,
+                        highlight = aquaGel.highlight,
+                        cornerRadius = 999.dp,
+                    )
+
+                    else -> Modifier
+                },
+            )
             .semantics {
                 contentDescription = accessibleLabel
             }
