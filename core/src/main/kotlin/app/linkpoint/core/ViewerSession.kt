@@ -63,6 +63,7 @@ import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
@@ -84,8 +85,10 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
+import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -1131,6 +1134,7 @@ class ViewerSession(
     /** Reactive Second Life Marketplace Direct Delivery merchant status and listings snapshot. */
     val marketplaceListings: StateFlow<MarketplaceListingsState> = _marketplaceListings
     internal var directDeliveryTransportOverride: DirectDeliveryTransport? = null
+    internal var directDeliveryFolderFetcherOverride: (suspend (UUID, Boolean) -> Unit)? = null
     internal val inventoryLock = Any()
     internal val itemParentIndex = HashMap<UUID, UUID>()
     internal val folderChildrenIndex = HashMap<UUID, LinkedHashSet<UUID>>()
@@ -1439,6 +1443,11 @@ class ViewerSession(
             gridCapabilityProfile = { gridCapabilityProfile.value },
             transportOverride = { directDeliveryTransportOverride },
             state = _marketplaceListings,
+            inventoryState = { _inventory.value },
+            fetchInventoryFolder = { folderId, force ->
+                directDeliveryFolderFetcherOverride?.invoke(folderId, force)
+                    ?: fetchInventoryFolder(folderId, force)
+            },
         )
     }
 
@@ -1456,13 +1465,12 @@ class ViewerSession(
         versionFolderId: UUID? = null,
     ): MarketplaceListing = directDeliveryDelegate.setMarketplaceListingActive(listingId, active, listingFolderId, versionFolderId)
 
-    /** Synchronizes a no-copy listing's stock count via `PUT /listing/{id}` and updates state. */
+    /** Synchronizes a no-copy listing's stock count via `PUT /listing/{id}` after hydrating its Stock folder. */
     suspend fun syncMarketplaceListingStock(
         listingId: Int,
-        stockCount: Int,
         listingFolderId: UUID? = null,
         versionFolderId: UUID? = null,
-    ): MarketplaceListing = directDeliveryDelegate.syncMarketplaceListingStock(listingId, stockCount, listingFolderId, versionFolderId)
+    ): MarketplaceListing = directDeliveryDelegate.syncMarketplaceListingStock(listingId, listingFolderId, versionFolderId)
 
     /** Associates an unassociated inventory folder with a numeric Marketplace listing ID via `PUT /associate_inventory/{id}`. */
     suspend fun associateMarketplaceListing(
@@ -3624,6 +3632,7 @@ class ViewerSession(
     internal var udpInventoryUpdateTimeoutMs: Long = 1_500L
     internal var udpInventoryFallbackPollAttempts: Int = 4
     internal var udpInventoryFallbackPollDelayMs: Long = 450L
+    internal var inventoryOfferDeliveryTimeoutMs: Long = 3_500L
     internal var logoutTimeoutMs: Long = logoutTimeoutMs
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
 
@@ -5009,6 +5018,97 @@ class ViewerSession(
         synchronized(jobsLock) {
             jobs += job
         }
+    }
+
+    private fun trackSessionJob(job: Job) {
+        addSessionJob(job)
+        val _ = job.invokeOnCompletion {
+            synchronized(jobsLock) {
+                val _ = jobs.remove(job)
+            }
+        }
+    }
+
+    private fun matchesInventoryDelivery(
+        event: InventoryDeliveryEvent,
+        targetFolders: Set<UUID>,
+        expectedObjectId: UUID?,
+    ): Boolean {
+        if (event.folderIds.any { it in targetFolders }) return true
+        if (event.items.any { it.parentId in targetFolders || (expectedObjectId != null && it.id == expectedObjectId) }) {
+            return true
+        }
+        return event.folders.any {
+            it.id in targetFolders || it.parentId in targetFolders || (expectedObjectId != null && it.id == expectedObjectId)
+        }
+    }
+
+    private fun hasInventoryObjectInCache(objectId: UUID): Boolean {
+        val inv = _inventory.value
+        return inv.findItem(objectId) != null || inv.folders.containsKey(objectId)
+    }
+
+    /**
+     * Subscribes to [inventoryDeliveries] synchronously (via [CoroutineStart.UNDISPATCHED]) before
+     * executing [sendAccept], then awaits a matching live delivery up to [inventoryOfferDeliveryTimeoutMs].
+     * When a matching live delivery arrives in time, the live-merged cache is preserved and no fallback
+     * folder fetch is issued. If the timeout expires without a matching delivery, each folder in
+     * [targetFolders] is refreshed with `fetchInventoryFolder(folderId, force = true)`.
+     *
+     * Both the listener and wait coroutines are tracked as session jobs so [teardown] cancels them
+     * cleanly on disconnect.
+     */
+    private fun sendAcceptAndAwaitInventoryDelivery(
+        targetFolders: List<UUID>,
+        expectedObjectId: UUID? = null,
+        sendAccept: () -> Unit,
+    ) {
+        val normalizedTargetFolders = targetFolders.filter { it != Messages.NULL_UUID }.distinct()
+        if (normalizedTargetFolders.isEmpty()) {
+            sendAccept()
+            return
+        }
+        val expectedId = expectedObjectId?.takeIf { it != Messages.NULL_UUID }
+        val targetFolderSet = normalizedTargetFolders.toSet()
+        val delivered = CompletableDeferred<Unit>()
+        val listenerJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val _ = inventoryDeliveries.first { event ->
+                matchesInventoryDelivery(event, targetFolderSet, expectedId)
+            }
+            val _ = delivered.complete(Unit)
+        }
+        trackSessionJob(listenerJob)
+        try {
+            sendAccept()
+        } catch (t: Throwable) {
+            listenerJob.cancel()
+            throw t
+        }
+        val waitJob = scope.launch {
+            val receivedLiveDelivery = try {
+                if (delivered.isCompleted) {
+                    true
+                } else {
+                    withTimeoutOrNull(inventoryOfferDeliveryTimeoutMs.coerceAtLeast(0L)) {
+                        delivered.await()
+                    } != null
+                }
+            } finally {
+                listenerJob.cancel()
+            }
+            if (receivedLiveDelivery) return@launch
+            markInventoryFolderStale(*normalizedTargetFolders.toTypedArray())
+            for (folderId in normalizedTargetFolders) {
+                try {
+                    fetchInventoryFolder(folderId, force = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort fallback refresh; folder remains stale for UI/manual retry.
+                }
+            }
+        }
+        trackSessionJob(waitJob)
     }
 
     private fun drainSessionJobs(): List<Job> = synchronized(jobsLock) {
@@ -8384,6 +8484,7 @@ class ViewerSession(
                                 null,
                                 false,
                                 nowMs,
+                                ownerId = ownerUuid.takeIf { m.sourceType != 0 },
                             ),
                         )
                     }
@@ -8424,6 +8525,7 @@ class ViewerSession(
                         null,
                         false,
                         chatTimestampMs,
+                        ownerId = m.ownerId.takeIf { m.sourceType != 0 && it != MuteListCodec.NULL_UUID },
                     ),
                 )
             }
@@ -12716,7 +12818,7 @@ class ViewerSession(
         return updatedItem
     }
 
-    private fun requireRlvaCanShare(recipientId: UUID) {
+    private fun requireRlvaCanShare(recipientId: UUID? = null) {
         if (!rlva.canShare(recipientId)) {
             val msg = "Sharing inventory is blocked by RLVa restrictions."
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShareRestricted))
@@ -18817,6 +18919,63 @@ class ViewerSession(
         }
     }
 
+    private fun copyLibraryItemToPersonalInventoryAndThen(
+        resolved: InventoryItem,
+        inv: InventoryState,
+        actionVerb: String,
+        onCopied: (InventoryItem) -> OutfitActionResult,
+    ): OutfitActionResult {
+        if (resolved.isLink) {
+            val msg = "Cannot copy inventory link \"${resolved.name}\"."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(resolved.name)))
+            return OutfitActionResult.Failed(msg)
+        }
+        if (!resolved.canOwnerCopy) {
+            val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(resolved.name)))
+            return OutfitActionResult.Failed(msg)
+        }
+        val targetFolderId = defaultFolderForAssetType(resolved.assetType)
+        if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
+            val msg = "Personal inventory is not ready yet; try again in a moment."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
+            return OutfitActionResult.Failed(msg)
+        }
+        if (!inFlightLibraryItemCopies.add(resolved.id)) {
+            return OutfitActionResult.Success(
+                itemCount = 1,
+                detail = "Already copying \"${resolved.name}\" to My Inventory…",
+            )
+        }
+        scope.launch {
+            try {
+                val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
+                withOutfitMutationLock {
+                    if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                    val latestInv = _inventory.value
+                    val copiedItem = latestInv.findItem(copiedId)
+                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                        val msg = "Could not copy \"${resolved.name}\" to My Inventory."
+                        val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name)))
+                        return@withOutfitMutationLock
+                    }
+                    val _ = onCopied(copiedItem)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not copy \"${resolved.name}\" to My Inventory."
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name, e.message?.takeIf { it.isNotBlank() })))
+            } finally {
+                val _ = inFlightLibraryItemCopies.remove(resolved.id)
+            }
+        }
+        val statusText = "Copying \"${resolved.name}\" to My Inventory to $actionVerb…"
+        system(statusText)
+        return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+    }
+
     private fun wearResolvedItem(
         resolved: InventoryItem,
         replace: Boolean = false,
@@ -18881,55 +19040,13 @@ class ViewerSession(
                 )
                 return OutfitActionResult.Failed(msg)
             }
-            if (resolved.isLink) {
-                val msg = "Cannot copy inventory link \"${resolved.name}\"."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(resolved.name)))
-                return OutfitActionResult.Failed(msg)
+            return copyLibraryItemToPersonalInventoryAndThen(
+                resolved = resolved,
+                inv = inv,
+                actionVerb = "wear",
+            ) { copiedItem ->
+                wearResolvedItem(copiedItem, replace)
             }
-            if (!resolved.canOwnerCopy) {
-                val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(resolved.name)))
-                return OutfitActionResult.Failed(msg)
-            }
-            val targetFolderId = defaultFolderForAssetType(resolved.assetType)
-            if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
-                val msg = "Personal inventory is not ready yet; try again in a moment."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
-                return OutfitActionResult.Failed(msg)
-            }
-            if (!inFlightLibraryItemCopies.add(resolved.id)) {
-                return OutfitActionResult.Success(
-                    itemCount = 1,
-                    detail = "Already copying \"${resolved.name}\" to My Inventory…",
-                )
-            }
-            scope.launch {
-                try {
-                    val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
-                    withOutfitMutationLock {
-                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
-                        val latestInv = _inventory.value
-                        val copiedItem = latestInv.findItem(copiedId)
-                        if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
-                            val msg = "Could not copy \"${resolved.name}\" to My Inventory."
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name)))
-                            return@withOutfitMutationLock
-                        }
-                        val _ = wearResolvedItem(copiedItem, replace)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val msg = e.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not copy \"${resolved.name}\" to My Inventory."
-                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name, e.message?.takeIf { it.isNotBlank() })))
-                } finally {
-                    val _ = inFlightLibraryItemCopies.remove(resolved.id)
-                }
-            }
-            val statusText = "Copying \"${resolved.name}\" to My Inventory to wear…"
-            system(statusText)
-            return OutfitActionResult.Success(itemCount = 1, detail = statusText)
         }
 
         var committedReplacedIds: Set<UUID> = emptySet()
@@ -23460,6 +23577,7 @@ class ViewerSession(
         require(cleanSubject.isNotEmpty()) { "Notice subject must not be empty" }
         val bucket =
             if (attachment != null) {
+                requireRlvaCanShare(null)
                 require(!attachment.isLink) { "Inventory links cannot be attached to a group notice" }
                 require(attachment.canOwnerCopy && attachment.canOwnerTransfer) {
                     "Group notice attachments must have Copy and Transfer permissions"
@@ -23877,56 +23995,13 @@ class ViewerSession(
             return OutfitActionResult.BlockedByRlva(attachDecision.reason)
         }
         if (inv.isLibraryItem(resolved)) {
-            if (resolved.isLink) {
-                val msg = "Cannot copy inventory link \"${resolved.name}\"."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(resolved.name)))
-                return OutfitActionResult.Failed(msg)
+            return copyLibraryItemToPersonalInventoryAndThen(
+                resolved = resolved,
+                inv = inv,
+                actionVerb = if (add) "add" else "attach",
+            ) { copiedItem ->
+                attachInventoryItemResultInternal(copiedItem, attachmentPt = attachmentPt, add = add)
             }
-            if (!resolved.canOwnerCopy) {
-                val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(resolved.name)))
-                return OutfitActionResult.Failed(msg)
-            }
-            val targetFolderId = defaultFolderForAssetType(resolved.assetType)
-            if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
-                val msg = "Personal inventory is not ready yet; try again in a moment."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
-                return OutfitActionResult.Failed(msg)
-            }
-            if (!inFlightLibraryItemCopies.add(resolved.id)) {
-                return OutfitActionResult.Success(
-                    itemCount = 1,
-                    detail = "Already copying \"${resolved.name}\" to My Inventory…",
-                )
-            }
-            scope.launch {
-                try {
-                    val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
-                    withOutfitMutationLock {
-                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
-                        val latestInv = _inventory.value
-                        val copiedItem = latestInv.findItem(copiedId)
-                        if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
-                            val msg = "Could not copy \"${resolved.name}\" to My Inventory."
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name)))
-                            return@withOutfitMutationLock
-                        }
-                        val _ = attachInventoryItemResultInternal(copiedItem, attachmentPt = attachmentPt, add = add)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val msg = e.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not copy \"${resolved.name}\" to My Inventory."
-                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name, e.message?.takeIf { it.isNotBlank() })))
-                } finally {
-                    val _ = inFlightLibraryItemCopies.remove(resolved.id)
-                }
-            }
-            val verb = if (add) "add" else "attach"
-            val statusText = "Copying \"${resolved.name}\" to My Inventory to $verb…"
-            system(statusText)
-            return OutfitActionResult.Success(itemCount = 1, detail = statusText)
         }
         val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
         val effectiveReplacePt = if (!add) {
@@ -28000,11 +28075,20 @@ class ViewerSession(
         val xferId = nextXferId.getAndIncrement()
         val pending = PendingMuteXfer(xferId, cleanFilename)
         val timeoutMs = muteXferTimeoutMs
-        pending.timeoutJob = scope.launch {
+        activeMuteXfers[xferId] = pending
+        val timeoutJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             delay(timeoutMs)
             activeMuteXfers.remove(xferId, pending)
         }
-        activeMuteXfers[xferId] = pending
+        pending.timeoutJob = timeoutJob
+        val _ = timeoutJob.invokeOnCompletion { cause ->
+            if (cause != null) {
+                activeMuteXfers.remove(xferId, pending)
+            }
+        }
+        if (activeMuteXfers[xferId] !== pending) {
+            timeoutJob.cancel()
+        }
         circuit?.send(
             Messages.requestXfer(
                 xferId = xferId,
@@ -29241,7 +29325,14 @@ class ViewerSession(
      * Respects RLVa `@rez=n` restrictions; emits [SessionNoticeReason.RlvaRezRestricted] and
      * returns `false` without transmitting a packet when restricted.
      */
-    fun rezPrim(preset: PrimPreset): Boolean {
+    fun rezPrim(preset: PrimPreset): Boolean = rezPrim(preset = preset, addFlags = 0L) != null
+
+    /**
+     * Rez a prim of [preset] 2 meters ahead of the avatar with [addFlags] (for example
+     * [SimObject.FLAGS_CREATE_SELECTED]) and return the computed world-space rez target,
+     * or `null` without transmitting a packet when RLVa `@rez=n` blocks rezzing.
+     */
+    fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
         requireConnected()
         if (!rlva.canRez()) {
             _notices.tryEmit(
@@ -29250,7 +29341,7 @@ class ViewerSession(
                     typedReason = SessionNoticeReason.RlvaRezRestricted,
                 ),
             )
-            return false
+            return null
         }
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
@@ -29258,12 +29349,14 @@ class ViewerSession(
         val oz = p?.z ?: 30f
         val dx = kotlin.math.cos(bodyYaw) * 2.0f
         val dy = kotlin.math.sin(bodyYaw) * 2.0f
+        val rezTarget = Vec3(ox + dx, oy + dy, oz)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.objectAdd(
                 agentId = agentId,
                 sessionId = sessionId,
                 groupId = activeGroup,
+                addFlags = addFlags,
                 pathCurve = preset.pathCurve,
                 profileCurve = preset.profileCurve,
                 pathScaleX = preset.pathScaleX,
@@ -29272,13 +29365,13 @@ class ViewerSession(
                 rayStartX = ox,
                 rayStartY = oy,
                 rayStartZ = oz + 0.5f,
-                rayEndX = ox + dx,
-                rayEndY = oy + dy,
-                rayEndZ = oz,
+                rayEndX = rezTarget.x,
+                rayEndY = rezTarget.y,
+                rayEndZ = rezTarget.z,
             ),
         )
         system("Rezzed ${preset.label}")
-        return true
+        return rezTarget
     }
 
     fun duplicateObject(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)): Boolean {
@@ -29861,6 +29954,46 @@ class ViewerSession(
                 flexible = params,
             )
         }
+    }
+
+    /**
+     * Enable, update, or clear an object's PBR reflection probe (`ObjectExtraParams`, Low 99,
+     * `PARAMS_REFLECTION_PROBE = 0x90`) and optimistically update [SceneStore].
+     */
+    fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {
+        requireConnected()
+        val payload = params?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = PARAMS_REFLECTION_PROBE,
+                paramInUse = params != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(reflectionProbe = params) }
+    }
+
+    /**
+     * Enable or disable Animated Mesh on an object (`ObjectExtraParams`, Low 99,
+     * `PARAMS_EXTENDED_MESH = 0x70`) and optimistically update [SceneStore].
+     */
+    fun updateObjectAnimesh(localId: Long, enabled: Boolean) {
+        requireConnected()
+        val payload = if (enabled) ExtendedMeshFlags.encode(true) else ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH,
+                paramInUse = enabled,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(isAnimesh = enabled) }
     }
 
     /**
@@ -34091,29 +34224,19 @@ class ViewerSession(
         requireConnected()
         if (!notice.hasAttachment || notice.attachmentState != NoticeAttachmentState.AVAILABLE) return
         val targetFolder = defaultFolderForAssetType(notice.attachmentAssetType ?: -1)
-        circuit!!.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
-                fromName = login!!.fullName,
-                toId = notice.groupId,
-                text = "",
-                dialog = ImDialog.GROUP_NOTICE_INVENTORY_ACCEPTED,
-                sessionIdForIm = notice.id,
-                binaryBucket = Messages.uuidBytes(targetFolder),
-            ),
-        )
-        if (targetFolder != Messages.NULL_UUID) {
-            markInventoryFolderStale(targetFolder)
-            scope.launch {
-                try {
-                    fetchInventoryFolder(targetFolder)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    // Best-effort background refresh; folder remains stale for UI/manual retry.
-                }
-            }
+        sendAcceptAndAwaitInventoryDelivery(targetFolders = listOf(targetFolder)) {
+            circuit!!.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = login!!.fullName,
+                    toId = notice.groupId,
+                    text = "",
+                    dialog = ImDialog.GROUP_NOTICE_INVENTORY_ACCEPTED,
+                    sessionIdForIm = notice.id,
+                    binaryBucket = Messages.uuidBytes(targetFolder),
+                ),
+            )
         }
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.ACCEPTED) else it }
@@ -34489,41 +34612,40 @@ class ViewerSession(
             }
 
             is PendingOffer.InventoryOffer -> {
+                val expectedObjectId = offer.objectId?.takeIf { it != Messages.NULL_UUID }
+                val alreadyInCache = !offer.isTaskOffer && expectedObjectId != null && hasInventoryObjectInCache(expectedObjectId)
                 if (!offer.isTaskOffer) {
                     offer.objectId?.let { forgetIncomingOfferObjectId(it) }
                 }
                 val destFolder = defaultFolderForAssetType(offer.assetType)
                 val dialog = if (offer.isTaskOffer) ImDialog.TASK_INVENTORY_ACCEPTED else ImDialog.INVENTORY_ACCEPTED
-                circuit!!.send(
-                    Messages.instantMessage(
-                        agentId = agentId,
-                        sessionId = sessionId,
-                        fromName = login!!.fullName,
-                        toId = offer.fromId,
-                        text = "",
-                        dialog = dialog,
-                        sessionIdForIm = offer.id,
-                        binaryBucket = Messages.uuidBytes(destFolder),
-                    ),
-                )
                 val foldersToRefresh = if (offer.isTaskOffer) {
                     listOf(destFolder)
                 } else {
                     listOf(destFolder, receivedItemsOrObjectsFolderId())
                 }.filter { it != Messages.NULL_UUID }.distinct()
-                markInventoryFolderStale(*foldersToRefresh.toTypedArray())
-                if (foldersToRefresh.isNotEmpty()) {
-                    scope.launch {
-                        for (folderId in foldersToRefresh) {
-                            try {
-                                fetchInventoryFolder(folderId)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Throwable) {
-                                // Best-effort background refresh; folder remains stale for UI/manual retry.
-                            }
-                        }
-                    }
+                val sendAcceptPacket = {
+                    circuit!!.send(
+                        Messages.instantMessage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            fromName = login!!.fullName,
+                            toId = offer.fromId,
+                            text = "",
+                            dialog = dialog,
+                            sessionIdForIm = offer.id,
+                            binaryBucket = Messages.uuidBytes(destFolder),
+                        ),
+                    )
+                }
+                if (alreadyInCache) {
+                    sendAcceptPacket()
+                } else {
+                    sendAcceptAndAwaitInventoryDelivery(
+                        targetFolders = foldersToRefresh,
+                        expectedObjectId = expectedObjectId,
+                        sendAccept = sendAcceptPacket,
+                    )
                 }
             }
 
@@ -37135,7 +37257,7 @@ class ViewerSession(
             controlFlags = if (enabled) {
                 controlFlags or AgentControl.FLY
             } else {
-                controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+                controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
             }
             _locomotion.update { cur ->
                 cur.copy(
@@ -37409,13 +37531,13 @@ class ViewerSession(
                 pendingFlyState = null
                 pendingFlyUntilMs = 0L
             }
-            controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            controlFlags = controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
             val seated = _isSeated.value
             _locomotion.update { cur ->
-                if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
+                if (!cur.isFlying && !cur.isFlyingSlow && cur.up == 0 && cur.isSeated == seated) {
                     cur
                 } else {
-                    cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+                    cur.copy(isFlying = false, up = 0, isFlyingSlow = false, isSeated = seated)
                 }
             }
             // Publish isFlying last (see applyReconciledFlightStateLocked).
@@ -37429,11 +37551,12 @@ class ViewerSession(
         controlFlags = if (flying) {
             controlFlags or AgentControl.FLY
         } else {
-            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
         }
         _locomotion.update { cur ->
             cur.copy(
                 isFlying = flying,
+                up = if (flying) cur.up else 0,
                 isFlyingSlow = if (flying) cur.isFlyingSlow else false,
                 isFalling = if (flying) false else cur.isFalling,
                 isPreJumping = if (flying) false else cur.isPreJumping,
@@ -37607,10 +37730,11 @@ class ViewerSession(
             return
         }
         val wasActive = hasActiveAgentUpdateInput()
-        if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0 || primaryFire)) {
+        val hasDirectionalInput = forward != 0 || strafe != 0 || up != 0 || turn != 0
+        if (!fromAutoPilot && (hasDirectionalInput || primaryFire)) {
             recordUserActivity()
         }
-        if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
+        if (!fromAutoPilot && hasDirectionalInput) {
             synchronized(autoPilotLock) {
                 if (_autoPilot.value !is AutoPilotState.Idle) {
                     lastAutoPilotEmittedYaw = Float.NaN
@@ -37625,6 +37749,9 @@ class ViewerSession(
         val rlvaCanTempRun = rlva.canTempRun()
         val rlvaCanAlwaysRun = rlva.canAlwaysRun()
         val f = synchronized(autoPilotLock) {
+            if (!fromAutoPilot && _autoPilot.value !is AutoPilotState.Idle && !hasDirectionalInput && !primaryFire) {
+                return
+            }
             val seated = _isSeated.value
             val groundSitting = _isGroundSitting.value
             val effectiveFly = fly && !seated && rlvaCanFly
@@ -38200,6 +38327,8 @@ class ViewerSession(
         private const val DEFAULT_PING_INTERVAL_MS = 5_000L
         private const val PASSIVE_CONTROL_FLAGS_MASK =
             AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
+        private const val FLIGHT_EXIT_CONTROL_FLAGS_MASK =
+            AgentControl.FLY or AgentControl.FAST_UP or AgentControl.UP_POS or AgentControl.UP_NEG
         private const val MAX_CAP_REFRESHES = 4
 
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */

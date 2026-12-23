@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Campaign
@@ -46,6 +45,7 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -244,7 +244,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.group_action_leave),
-                icon = Icons.AutoMirrored.Filled.ExitToApp,
+                icon = LinkpointIcons.System.Logout,
                 accent = cs.error,
                 onClick = { modals.confirmLeave = current },
                 modifier = Modifier.testTag("group_leave_button"),
