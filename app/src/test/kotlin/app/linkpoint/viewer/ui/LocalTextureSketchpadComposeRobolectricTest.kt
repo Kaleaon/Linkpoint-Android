@@ -2,26 +2,38 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -33,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -502,6 +515,343 @@ class LocalTextureSketchpadComposeRobolectricTest {
         }
         assertTrue(extractAttempts.get() >= 3)
         assertTrue(reloadAttempts.get() >= 2)
+        val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun sketchpadSlidersExposeAccessibleDescriptionsAndUpdateState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTextureSketchpadDialog(
+                    host = host,
+                    displayName = "Slider Semantics Test",
+                    onBoundLocalTexture = {},
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sizeLabel = app.getString(R.string.sketchpad_brush_size_label)
+        val opacityLabel = app.getString(R.string.sketchpad_opacity_label)
+
+        composeRule.onNodeWithTag("sketchpad_size_slider")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(sizeLabel)))
+            .assert(
+                SemanticsMatcher("stateDescription ends with px") { node ->
+                    node.config.getOrNull(SemanticsProperties.StateDescription)?.endsWith("px") == true
+                },
+            )
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                val _ = setProgress(24f)
+            }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketchpad_size_slider")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_brush_size_value, 24),
+                ),
+            )
+
+        composeRule.onNodeWithTag("sketchpad_opacity_slider")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(opacityLabel)))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "100%"))
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                val _ = setProgress(0.5f)
+            }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketchpad_opacity_slider")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "50%"))
+
+        val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun sketchpadColorSwatchesExposeRadioSemanticsLocalizedNamesAndEraserSync() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTextureSketchpadDialog(
+                    host = host,
+                    displayName = "Swatch Semantics Test",
+                    onBoundLocalTexture = {},
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedColorNameRes = listOf(
+            R.string.sketchpad_color_jet_black,
+            R.string.sketchpad_color_pure_white,
+            R.string.sketchpad_color_crimson_red,
+            R.string.sketchpad_color_warm_terracotta,
+            R.string.sketchpad_color_gold,
+            R.string.sketchpad_color_teal,
+            R.string.sketchpad_color_cobalt_blue,
+            R.string.sketchpad_color_violet,
+            R.string.sketchpad_color_rose_pink,
+            R.string.sketchpad_color_bronze_brown,
+        )
+
+        expectedColorNameRes.forEachIndexed { index, nameRes ->
+            val expectedCd = app.getString(R.string.sketchpad_color_swatch_cd, app.getString(nameRes))
+            composeRule.onNodeWithTag("sketchpad_color_$index")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(expectedCd)))
+        }
+
+        // First swatch is initially selected.
+        composeRule.onNodeWithTag("sketchpad_color_0").assertIsSelected()
+        composeRule.onNodeWithTag("sketchpad_color_2").assertIsNotSelected()
+
+        // Selecting another swatch moves radio selection.
+        composeRule.onNodeWithTag("sketchpad_color_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_color_0").assertIsNotSelected()
+        composeRule.onNodeWithTag("sketchpad_color_2").assertIsSelected()
+
+        // Enabling eraser clears swatch selection across all swatches.
+        composeRule.onNodeWithTag("sketchpad_eraser_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        for (index in expectedColorNameRes.indices) {
+            composeRule.onNodeWithTag("sketchpad_color_$index").assertIsNotSelected()
+        }
+
+        // Tapping a swatch exits eraser mode and selects that swatch.
+        composeRule.onNodeWithTag("sketchpad_color_5").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_color_5").assertIsSelected()
+        composeRule.onNodeWithTag("sketchpad_canvas")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(
+                        R.string.sketchpad_canvas_state,
+                        100,
+                        app.getString(R.string.sketchpad_tool_brush),
+                    ),
+                ),
+            )
+
+        val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun sketchpadZoomButtonsStepAndClampScaleAndSyncCanvasSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTextureSketchpadDialog(
+                    host = host,
+                    displayName = "Zoom Controls Test",
+                    onBoundLocalTexture = {},
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val brushLabel = app.getString(R.string.sketchpad_tool_brush)
+        val eraserLabel = app.getString(R.string.sketchpad_tool_eraser)
+
+        composeRule.onNodeWithTag("sketchpad_zoom_out_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_zoom_in_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+
+        composeRule.onNodeWithTag("sketchpad_canvas")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.ContentDescription,
+                    listOf(app.getString(R.string.sketchpad_canvas_cd)),
+                ),
+            )
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state, 100, brushLabel),
+                ),
+            )
+
+        // Zoom out once from 100% clamps to 75% and disables Zoom Out.
+        composeRule.onNodeWithTag("sketchpad_zoom_out_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_zoom_out_btn").assertIsNotEnabled()
+        composeRule.onNodeWithTag("sketchpad_zoom_in_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_canvas")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state, 75, brushLabel),
+                ),
+            )
+
+        // Reset View restores 100% and re-enables Zoom Out.
+        composeRule.onNodeWithTag("sketchpad_reset_view_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_zoom_out_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_canvas")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state, 100, brushLabel),
+                ),
+            )
+
+        // Zoom in to max bound (600%) disables Zoom In.
+        repeat(10) {
+            composeRule.onNodeWithTag("sketchpad_zoom_in_btn").performClick()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_zoom_in_btn").assertIsNotEnabled()
+        composeRule.onNodeWithTag("sketchpad_zoom_out_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_canvas")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state, 600, brushLabel),
+                ),
+            )
+
+        // Switching to Eraser reflects active tool in canvas stateDescription.
+        composeRule.onNodeWithTag("sketchpad_eraser_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_canvas")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state, 600, eraserLabel),
+                ),
+            )
+
+        // Reset View restores 100% zoom and re-enables Zoom In while keeping active tool.
+        composeRule.onNodeWithTag("sketchpad_reset_view_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_zoom_in_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_zoom_out_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_canvas")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state, 100, eraserLabel),
+                ),
+            )
+
+        val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun sketchpadToolbarAndSlidersReflowWithoutClippingAtNarrowWidthAndLargeFont() {
+        RuntimeEnvironment.setQualifiers("w320dp-h800dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTextureSketchpadDialog(
+                        host = host,
+                        displayName = "Narrow Reflow Test",
+                        onBoundLocalTexture = {},
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("sketchpad_dialog_root").getBoundsInRoot()
+        val maxRight = rootBounds.right + 1.dp
+
+        val toolbarTags = listOf(
+            "sketchpad_eraser_toggle",
+            "sketchpad_undo_btn",
+            "sketchpad_redo_btn",
+            "sketchpad_clear_btn",
+            "sketchpad_zoom_out_btn",
+            "sketchpad_zoom_in_btn",
+            "sketchpad_reset_view_btn",
+        )
+        val toolbarTops = mutableSetOf<Int>()
+        for (tag in toolbarTags) {
+            val bounds = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            toolbarTops += bounds.top.value.toInt()
+            assertTrue(
+                "$tag right (${bounds.right}) must fit within dialog root ($maxRight)",
+                bounds.right <= maxRight,
+            )
+            assertTrue(
+                "$tag left (${bounds.left}) must stay inside dialog root (${rootBounds.left})",
+                bounds.left >= rootBounds.left - 1.dp,
+            )
+        }
+        assertTrue(
+            "Expected toolbar controls to wrap onto multiple rows at w320dp and 200% font scale, tops=$toolbarTops",
+            toolbarTops.size >= 2,
+        )
+
+        for (labelRes in listOf(R.string.sketchpad_brush_size_label, R.string.sketchpad_opacity_label)) {
+            val labelText = app.getString(labelRes)
+            val bounds = composeRule.onNodeWithText(labelText)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertTrue(
+                "Slider label '$labelText' right (${bounds.right}) must fit within dialog root ($maxRight)",
+                bounds.right <= maxRight,
+            )
+            assertTrue(
+                "Slider label '$labelText' left (${bounds.left}) must stay inside dialog root (${rootBounds.left})",
+                bounds.left >= rootBounds.left - 1.dp,
+            )
+        }
+
+        for (sliderTag in listOf("sketchpad_size_slider", "sketchpad_opacity_slider")) {
+            composeRule.onNodeWithTag(sliderTag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(120.dp)
+        }
+
         val _ = host.session.localTextures.clear()
     }
 }
