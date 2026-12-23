@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -1624,6 +1625,71 @@ class CameraMicLocalTextureComposeRobolectricTest {
             composeRule.onNodeWithTag("camera_capture_tile_grid").assertIsDisplayed()
         } finally {
             if (!sampleBitmap.isRecycled) sampleBitmap.recycle()
+        }
+    }
+
+    @Test
+    fun assetUploadCaptureDialogsForwardsSessionMaxDimensionAndFallsBackWhenHostNull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val constrainedBudget = LocalTextureRegistry.budgetForTier(DeviceTier.CONSTRAINED)
+        val standardBudget = LocalTextureRegistry.budgetForTier(DeviceTier.STANDARD)
+        val observedCaps = mutableListOf<Int>()
+        var activeHost by mutableStateOf<ViewerHost?>(host)
+        var showCamera by mutableStateOf(true)
+
+        val noopBinder: CameraSessionBinder = { _, _, _, _, _, _, _ ->
+            val unbind: () -> Unit = {}
+            unbind
+        }
+
+        val _ = host.session.localTextures.updateBudget(
+            maxDimension = constrainedBudget.maxDimension,
+            maxEntries = constrainedBudget.maxEntries,
+            maxTotalBytes = constrainedBudget.maxTotalBytes,
+        )
+        try {
+            assertEquals(256, host.session.localTextures.maxDimension)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AssetUploadCaptureDialogs(
+                        showCameraCaptureDialog = showCamera,
+                        showMicRecordDialog = false,
+                        host = activeHost,
+                        onCameraCaptured = { _, _ -> },
+                        onDismissCamera = { showCamera = false },
+                        onMicRecorded = { _, _ -> },
+                        onDismissMic = {},
+                        cameraSessionBinderFactory = { maxDim ->
+                            observedCaps.add(maxDim)
+                            noopBinder
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertTrue("Expected constrained session maxDimension to be forwarded", observedCaps.contains(256))
+
+            // Switch to null host and reopen dialog -> falls back to LocalTextureRegistry.MAX_DIMENSION (1024).
+            composeRule.runOnIdle {
+                showCamera = false
+                activeHost = null
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                showCamera = true
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(LocalTextureRegistry.MAX_DIMENSION, observedCaps.last())
+        } finally {
+            val _ = host.session.localTextures.updateBudget(
+                maxDimension = standardBudget.maxDimension,
+                maxEntries = standardBudget.maxEntries,
+                maxTotalBytes = standardBudget.maxTotalBytes,
+            )
         }
     }
 }
