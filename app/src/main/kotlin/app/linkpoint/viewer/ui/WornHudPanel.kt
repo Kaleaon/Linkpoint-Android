@@ -40,6 +40,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -581,77 +582,78 @@ internal fun WornHudPanel(
                             .testTag("world_hud_macro_row_${macro.id}"),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            ThemedChip(
-                                onClick = { onTriggerMacro(macro) },
-                                enabled = canShowHuds,
-                                label = {
-                                    Text(
-                                        text = macro.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                        AdaptiveContentActionRow(
+                            horizontalSpacing = 4.dp,
+                            content = {
+                                ThemedChip(
+                                    onClick = { onTriggerMacro(macro) },
+                                    enabled = canShowHuds,
+                                    label = {
+                                        Text(
+                                            text = macro.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_trigger_${macro.id}"),
+                                )
+                            },
+                            actions = {
+                                ThemedIconButton(
+                                    onClick = { onMoveMacro(macro.id, -1) },
+                                    enabled = idx > 0,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_up_${macro.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                                        contentDescription = moveUpCd,
+                                        modifier = Modifier.size(18.dp),
                                     )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_trigger_${macro.id}"),
-                            )
-                            ThemedIconButton(
-                                onClick = { onMoveMacro(macro.id, -1) },
-                                enabled = idx > 0,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_up_${macro.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronUp,
-                                    contentDescription = moveUpCd,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { onMoveMacro(macro.id, 1) },
-                                enabled = idx < hudTapMacros.lastIndex,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_down_${macro.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronDown,
-                                    contentDescription = moveDownCd,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { renamingMacro = macro },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_rename_${macro.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Edit,
-                                    contentDescription = renameCd,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { onDeleteMacro(macro.id) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_delete_${macro.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Trash,
-                                    contentDescription = deleteCd,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                                }
+                                ThemedIconButton(
+                                    onClick = { onMoveMacro(macro.id, 1) },
+                                    enabled = idx < hudTapMacros.lastIndex,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_down_${macro.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                                        contentDescription = moveDownCd,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { renamingMacro = macro },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_rename_${macro.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Edit,
+                                        contentDescription = renameCd,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { onDeleteMacro(macro.id) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_delete_${macro.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Trash,
+                                        contentDescription = deleteCd,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }

@@ -250,7 +250,10 @@ internal fun AssetBlacklistScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                ) {
                     items(
                         filtered,
                         key = { row -> "${if (row.isPermanent) "perm" else "temp"}:${row.entry.id}" },

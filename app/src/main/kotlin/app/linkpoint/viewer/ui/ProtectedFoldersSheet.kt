@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import java.util.Locale
 
 /**
  * Material 3 modal bottom sheet listing all user-protected personal inventory folders for the
@@ -69,15 +71,18 @@ internal fun ProtectedFoldersSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     var query by rememberSaveable { mutableStateOf("") }
-    val allProtected = remember(inv) {
-        InventoryActionLogic.filterProtectedFolders(inv, query = "")
+    val allProtected = remember(inv, activeLocaleTags, activeLocale) {
+        InventoryActionLogic.filterProtectedFolders(inv, query = "", locale = activeLocale)
     }
-    val filteredEntries = remember(inv, query) {
+    val filteredEntries = remember(inv, query, activeLocaleTags, activeLocale) {
         if (query.isBlank()) {
             allProtected
         } else {
-            InventoryActionLogic.filterProtectedFolders(inv, query = query)
+            InventoryActionLogic.filterProtectedFolders(inv, query = query, locale = activeLocale)
         }
     }
 

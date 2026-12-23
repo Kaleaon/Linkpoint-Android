@@ -494,6 +494,15 @@ class MediaDomainFilterStore(
         }
     }
 
+    /** Clears all persistent domain rules, session-only decisions, and queued prompts. */
+    fun clearAll() {
+        synchronized(lock) {
+            val cur = _state.value
+            if (cur == MediaFilterSnapshot.EMPTY) return
+            _state.value = MediaFilterSnapshot.EMPTY
+        }
+    }
+
     /**
      * Expires stale parcel-scoped prompts whose [MediaFilterPromptRequest.parcelKey] no longer
      * matches [currentParcelKey] (e.g. after teleporting to another parcel or disconnecting).

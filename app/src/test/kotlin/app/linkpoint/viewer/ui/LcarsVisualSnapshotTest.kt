@@ -1,0 +1,612 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PaletteDef
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPreset
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.util.TimeZone
+
+/**
+ * Shared specification for dedicated LCARS Roborazzi visual snapshots enforced by
+ * [CatalogVisualSnapshotCompletenessTest].
+ */
+object LcarsVisualSnapshotSpec {
+    const val SNAPSHOT_PHONE_TNG_SHELL = "lcars_phone_360dp_tng_shell.png"
+    const val SNAPSHOT_PHONE_CLASSIC_SHELL = "lcars_phone_360dp_classic_shell.png"
+    const val SNAPSHOT_PHONE_BLUE_SHELL = "lcars_phone_360dp_blue_shell.png"
+    const val SNAPSHOT_PHONE_PICARD_SHELL = "lcars_phone_360dp_picard_shell.png"
+
+    const val SNAPSHOT_TABLET_TNG_SHELL = "lcars_tablet_1024dp_tng_shell.png"
+    const val SNAPSHOT_TABLET_CLASSIC_SHELL = "lcars_tablet_1024dp_classic_shell.png"
+    const val SNAPSHOT_TABLET_BLUE_SHELL = "lcars_tablet_1024dp_blue_shell.png"
+    const val SNAPSHOT_TABLET_PICARD_SHELL = "lcars_tablet_1024dp_picard_shell.png"
+
+    const val SNAPSHOT_PHONE_TNG_WORLD_GFX_HUD = "lcars_phone_360dp_tng_world_gfx_hud.png"
+    const val SNAPSHOT_TABLET_TNG_WORLD_GFX_HUD = "lcars_tablet_1024dp_tng_world_gfx_hud.png"
+
+    const val SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE = "lcars_tablet_1024dp_tng_desktop_workspace.png"
+    const val SNAPSHOT_PHONE_TNG_LOGIN_HEADER = "lcars_phone_360dp_tng_login_header.png"
+    const val SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150 = "lcars_phone_360dp_tng_shell_font_scale_150.png"
+
+    val REQUIRED_SNAPSHOTS: List<String> = listOf(
+        SNAPSHOT_PHONE_TNG_SHELL,
+        SNAPSHOT_PHONE_CLASSIC_SHELL,
+        SNAPSHOT_PHONE_BLUE_SHELL,
+        SNAPSHOT_PHONE_PICARD_SHELL,
+        SNAPSHOT_TABLET_TNG_SHELL,
+        SNAPSHOT_TABLET_CLASSIC_SHELL,
+        SNAPSHOT_TABLET_BLUE_SHELL,
+        SNAPSHOT_TABLET_PICARD_SHELL,
+        SNAPSHOT_PHONE_TNG_WORLD_GFX_HUD,
+        SNAPSHOT_TABLET_TNG_WORLD_GFX_HUD,
+        SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE,
+        SNAPSHOT_PHONE_TNG_LOGIN_HEADER,
+        SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150,
+    )
+}
+
+/**
+ * Deterministic Roborazzi visual snapshot tests for the LCARS layout pack ([LayoutPacks.LCARS] /
+ * [NavChrome.LCARS_SPLIT_FRAME]) across:
+ * - Compact phone (`w360dp-h800dp`) and tablet (`w1024dp-h768dp-land`) shell chrome in all four
+ *   native LCARS palettes (`lcars_tng`, `lcars`, `lcars_blue`, `lcars_picard`).
+ * - World mode on phone and tablet with [WorldInlineSubViewOverlay] open in GFX mode to guard
+ *   unclipped [WorldInlineGfxReadoutTile] `panelShape` borders.
+ * - LCARS desktop floater workspace ([DesktopWorkspaceShell]) on wide viewport using `lcars_tng`.
+ * - LCARS login header surface ([LoginScreen]) on compact phone using `lcars_tng`.
+ * - LCARS compact phone shell at `1.5x` accessibility font scale using `lcars_tng`.
+ *
+ * Baseline environment:
+ * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
+ *   (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`), UTC timezone, reduced/disabled decorative motion,
+ *   and a 1% perceptual diff threshold (`changeThreshold = 0.01f`).
+ *
+ * Local commands:
+ * - Record / update LCARS golden PNGs under `app/src/test/snapshots/`:
+ *   `./gradlew :app:recordRoborazziDebug --tests "*LcarsVisualSnapshotTest" --dependency-verification=strict`
+ * - Verify against committed golden PNGs:
+ *   `./gradlew :app:verifyRoborazziDebug --tests "*LcarsVisualSnapshotTest" --dependency-verification=strict`
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LcarsVisualSnapshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val lcarsPack by lazy { LayoutPacks.LCARS }
+    private val lcarsTngPalette by lazy { Palettes.byKey("lcars_tng") }
+    private val lcarsClassicPalette by lazy { Palettes.byKey("lcars") }
+    private val lcarsBluePalette by lazy { Palettes.byKey("lcars_blue") }
+    private val lcarsPicardPalette by lazy { Palettes.byKey("lcars_picard") }
+    private lateinit var previousTimeZone: TimeZone
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
+
+    private fun advanceDeterministicFrames(
+        frameCount: Int = 6,
+        settleTimeMs: Long = 0L,
+    ) {
+        if (settleTimeMs > 0L) {
+            composeRule.mainClock.advanceTimeBy(settleTimeMs)
+        }
+        repeat(frameCount) {
+            ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun snapshotOutputPath(fileName: String): String = File(
+        roborazziSystemPropertyOutputDirectory(),
+        fileName,
+    ).path
+
+    private fun captureRootSnapshot(
+        fileName: String,
+        frameCount: Int = 6,
+        settleTimeMs: Long = 0L,
+    ) {
+        advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
+        composeRule.onRoot().captureRoboImage(
+            filePath = snapshotOutputPath(fileName),
+            roborazziOptions = SNAPSHOT_OPTIONS,
+        )
+    }
+
+    @Composable
+    private fun LcarsDeterministicFixture(
+        palette: PaletteDef,
+        fontScale: Float = 1.0f,
+        content: @Composable () -> Unit,
+    ) {
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            LocalDecorativeMotionAllowed provides false,
+            LocalReduceMotionPreference provides true,
+        ) {
+            LinkpointTheme(palette = palette, layout = lcarsPack) {
+                content()
+            }
+        }
+    }
+
+    @Composable
+    private fun LcarsShellFixture(
+        host: ViewerHost,
+        palette: PaletteDef,
+        isWide: Boolean,
+        selectedDestination: NavDestination = NavDestination.CHAT,
+        fontScale: Float = 1.0f,
+        title: String = "Local Chat",
+        subtitle: String = "Sector 001 · 128,128",
+        content: @Composable () -> Unit,
+    ) {
+        LcarsDeterministicFixture(palette = palette, fontScale = fontScale) {
+            val state = ShellChromeState(
+                title = title,
+                subtitle = subtitle,
+                balance = "L$1,250",
+                isWide = isWide,
+                snack = remember { SnackbarHostState() },
+                host = host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selectedDestination,
+                onSelectDestination = {},
+                layout = LocalLinkpointLayout.current,
+                look = LocalLinkpointLook.current,
+                packGeometry = LpLayoutModel.geometryFor("lcars"),
+            )
+            LinkpointNavChromeShell(
+                navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                state = state,
+                content = content,
+            )
+        }
+    }
+
+    @Composable
+    private fun LcarsShellBody(
+        paletteLabel: String,
+        subtitle: String,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedToolPanel(
+                title = "LCARS // $paletteLabel",
+                subtitle = subtitle,
+                onClose = {},
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "SUBSPACE TELEMETRY NOMINAL · REGION AHERN (128, 128, 25)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "SIM FPS: 45.0 · DILATION: 1.00 · PING: 42 MS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun LcarsWorldGfxViewportContent() {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(12.dp),
+        ) {
+            WorldInlineSubViewOverlay(
+                worldSubView = "gfx",
+                camMode = CameraMode.ORBIT,
+                drawDistanceMeters = 128f,
+                qualityPreset = GraphicsPreset.MID,
+                frameRateCap = FrameRateCap.AUTO,
+                shadowDetail = 1,
+                batterySaverEnabled = false,
+                onSelectSubView = {},
+                onSnapFront = {},
+                onSelectOrbit = {},
+                onSelectMouselook = {},
+                onCycleDrawDistance = {},
+                onCycleQuality = {},
+                onCycleFrameRateCap = {},
+                onCycleShadowDetail = {},
+                onToggleBatterySaver = {},
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+
+    private fun seedOnlineHost(): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.networkMonitor.setOnlineStatus(true)
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        return app.host
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = false,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG",
+                    subtitle = "Compact Phone Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsClassicShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsClassicPalette,
+                isWide = false,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS CLASSIC",
+                    subtitle = "Compact Phone Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_CLASSIC_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsBlueShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsBluePalette,
+                isWide = false,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS BLUE",
+                    subtitle = "Compact Phone Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_BLUE_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsPicardShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsPicardPalette,
+                isWide = false,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS PICARD",
+                    subtitle = "Compact Phone Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_PICARD_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = true,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG",
+                    subtitle = "Tablet Wide Rail Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsClassicShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsClassicPalette,
+                isWide = true,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS CLASSIC",
+                    subtitle = "Tablet Wide Rail Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_CLASSIC_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsBlueShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsBluePalette,
+                isWide = true,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS BLUE",
+                    subtitle = "Tablet Wide Rail Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_BLUE_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsPicardShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsPicardPalette,
+                isWide = true,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS PICARD",
+                    subtitle = "Tablet Wide Rail Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_PICARD_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngWorldGfxHud() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = false,
+                selectedDestination = NavDestination.WORLD,
+                title = "Ahern",
+                subtitle = "Ahern · 128,128",
+            ) {
+                LcarsWorldGfxViewportContent()
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_WORLD_GFX_HUD)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngWorldGfxHud() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = true,
+                selectedDestination = NavDestination.WORLD,
+                title = "Ahern",
+                subtitle = "Ahern · 128,128",
+            ) {
+                LcarsWorldGfxViewportContent()
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_WORLD_GFX_HUD)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngDesktopFloaterWorkspace() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDeterministicFixture(palette = lcarsTngPalette) {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 2,500",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = snack,
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("lcars"),
+                    telemetry = ShellTelemetrySummary(
+                        fps = 60,
+                        simStatus = "SIM OK",
+                        regionName = "Ahern",
+                        regionMaturity = "G",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        clockText = "14:25",
+                    ),
+                )
+                DesktopWorkspaceShell(state = state) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "LCARS Desktop Floater // Telemetry",
+                                subtitle = "Ahern · Wide Workspace",
+                                onClose = {},
+                                modifier = Modifier.fillMaxWidth(0.55f),
+                            ) {
+                                Text(
+                                    text = "Menu bar, taskbar, and floating LCARS panel chrome under lcars_tng.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngLoginHeader() {
+        val host = seedOnlineHost()
+        host.setLayout(lcarsPack.key)
+        host.setPalette(lcarsTngPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDeterministicFixture(palette = lcarsTngPalette) {
+                LoginScreen(host = host)
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_LOGIN_HEADER)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngShellFontScale150() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = false,
+                fontScale = 1.5f,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG 1.5X",
+                    subtitle = "Accessibility Font Scaling",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150)
+    }
+
+    private companion object {
+        val SNAPSHOT_OPTIONS = RoborazziOptions(
+            compareOptions = RoborazziOptions.CompareOptions(
+                changeThreshold = 0.01f,
+            ),
+        )
+    }
+}
