@@ -145,6 +145,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LcarsCodeBadge
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -399,18 +400,24 @@ fun LinkpointApp(
                     val outboxSyncing by host.outboxSyncing.collectAsStateWithLifecycle()
                     val outboxSyncNotice by host.outboxSyncNotice.collectAsStateWithLifecycle()
                     if (bannerVisible && pendingOutbox.isNotEmpty() && !sheetOpen) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .safeAreaChromePadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.TopCenter,
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                            paneContentAlignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize(),
+                            paneTestTag = "offline_outbox_banner_overlay_pane",
                         ) {
-                            OfflineOutboxReadyBanner(
-                                pendingCount = pendingOutbox.size,
-                                onReview = { host.openOutboxReviewSheet() },
-                                onDismiss = { host.dismissOutboxReviewBanner() },
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .safeAreaChromePadding()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                OfflineOutboxReadyBanner(
+                                    pendingCount = pendingOutbox.size,
+                                    onReview = { host.openOutboxReviewSheet() },
+                                    onDismiss = { host.dismissOutboxReviewBanner() },
+                                )
+                            }
                         }
                     }
                     if (sheetOpen && pendingOutbox.isNotEmpty()) {
@@ -1537,12 +1544,26 @@ internal fun Main(
                 }
             }
             if (!isInPictureInPictureMode) {
-                TopOverlayStack(
-                    host = host,
-                    privacyShield = privacyShield,
-                    topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                    paneTestTag = "top_overlay_stack_pane",
+                ) { overlayMetrics ->
+                    TopOverlayStack(
+                        host = host,
+                        privacyShield = privacyShield,
+                        topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
+                        maxHeightDp = if (
+                            overlayMetrics.isConstrained &&
+                            overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                        ) {
+                            overlayMetrics.paneHeightDp
+                        } else {
+                            Dp.Unspecified
+                        },
+                    )
+                }
             }
         }
 
@@ -1681,12 +1702,18 @@ private fun BoxScope.RootModalAndStatusOverlays(
         },
         suppressErrorBanner = suppressFloatingTeleportError,
     )
-    RootAutoPilotChipOverlay(
-        isZen = isZen,
-        destination = currentDestination,
-        host = host,
-        modifier = Modifier.align(Alignment.TopCenter),
-    )
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        paneContentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize(),
+        paneTestTag = "autopilot_chip_overlay_pane",
+    ) {
+        RootAutoPilotChipOverlay(
+            isZen = isZen,
+            destination = currentDestination,
+            host = host,
+        )
+    }
     val posture = LocalWindowPosture.current
     SystemDialogSheetHost(
         host = host,
@@ -3001,6 +3028,7 @@ internal fun TopOverlayStack(
     privacyShield: PrivacyShieldState,
     modifier: Modifier = Modifier,
     topChromeInsetDp: Dp = 0.dp,
+    maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
@@ -3028,6 +3056,13 @@ internal fun TopOverlayStack(
 
     Column(
         modifier = modifier
+            .then(
+                if (maxHeightDp != Dp.Unspecified) {
+                    Modifier.heightIn(max = maxHeightDp)
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 if (topChromeInsetDp > 0.dp) {
                     Modifier
