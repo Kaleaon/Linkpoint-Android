@@ -423,17 +423,11 @@ internal fun BuildStudioContentsTab(
                 enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = {
-                                onCopyWearError(it)
-                                onStatus(it, true)
-                            },
-                        ) {
-                            host.unpackRezzedObject(selectedObject, boxName, alsoWear = true, tryOn = true)
-                        }
-                    ) {
+                    if (!backend.canMutate) {
+                        onCopyWearError(disconnectedMsg)
+                        onStatus(disconnectedMsg, true)
+                    } else {
+                        host.unpackRezzedObject(selectedObject, boxName, alsoWear = true, tryOn = true)
                         onStatus(
                             resources.getQuantityString(
                                 R.plurals.world_build_studio_copying_wearing_items,
