@@ -21,6 +21,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -174,6 +175,73 @@ class WinampClassicShellRobolectricTest {
     }
 
     @Test
+    fun resolveWinampRailChromeBudget_budgetsPlaylistHeaderAndMergedCompactChromeAccurately() {
+        val unmerged = resolveWinampRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.5.dp,
+        )
+        assertEquals(20.dp, unmerged.baseHeaderHeight)
+        assertEquals(20.dp, unmerged.minHeaderHeight)
+        assertEquals(0.dp, unmerged.extraFixedHeight)
+
+        // Wide tall tablet viewport (768dp minus 9.6dp vertical padding -> 758.4dp available)
+        // fits without scrolling while preserving the 20dp PLAYLIST header and >= 48dp tabs.
+        val tabletMetrics = computeFitRailMetrics(
+            availableHeight = 758.4.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = unmerged.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = unmerged.minHeaderHeight,
+            extraFixedHeight = unmerged.extraFixedHeight,
+        )
+        assertFalse("Tall wide tablet Winamp rail must fit without scrolling", tabletMetrics.requiresScroll)
+        assertEquals(20.dp, tabletMetrics.headerHeight)
+        assertTrue(
+            "Tall wide tablet Winamp rail tab height ${tabletMetrics.itemHeight} must be >= 48.dp",
+            tabletMetrics.itemHeight >= 48.dp,
+        )
+
+        val merged = resolveWinampRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 1.5.dp,
+        )
+        assertEquals(68.dp, merged.baseHeaderHeight)
+        assertEquals(68.dp, merged.minHeaderHeight)
+        assertEquals(9.5.dp, merged.extraFixedHeight)
+
+        val clampedMerged = resolveWinampRailChromeBudget(
+            baseGap = (-4).dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = (-1.5f).dp,
+        )
+        assertEquals(68.dp, clampedMerged.baseHeaderHeight)
+        assertEquals(68.dp, clampedMerged.minHeaderHeight)
+        assertEquals(0.dp, clampedMerged.extraFixedHeight)
+
+        // Wide compact-height viewport (360dp minus 9.6dp vertical padding -> 350.4dp available)
+        // must hold the 68dp merged header floor (48dp trigger + 20dp PLAYLIST) and 48dp tabs.
+        val compactLandscapeMetrics = computeFitRailMetrics(
+            availableHeight = 350.4.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = merged.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = merged.minHeaderHeight,
+            extraFixedHeight = merged.extraFixedHeight,
+        )
+        assertTrue("Compact landscape 360dp Winamp rail must require scroll", compactLandscapeMetrics.requiresScroll)
+        assertEquals(68.dp, compactLandscapeMetrics.headerHeight)
+        assertEquals(48.dp, compactLandscapeMetrics.itemHeight)
+        assertEquals(
+            48.dp * NavDestination.ALL_ITEMS.size + 68.dp + 2.dp * NavDestination.ALL_ITEMS.size + 9.5.dp,
+            compactLandscapeMetrics.totalHeight,
+        )
+    }
+
+    @Test
     fun shortLandscapeWinampShell_hidesTitlebarEvenWhenWide() {
         RuntimeEnvironment.setQualifiers("w840dp-h360dp-land")
         val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
@@ -195,5 +263,24 @@ class WinampClassicShellRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_winamp_rail").assertExists()
+
+        val compactHeaderHeight = composeRule
+            .onNodeWithTag("shell_compact_rail_header")
+            .getUnclippedBoundsInRoot()
+            .height
+        assertTrue(
+            "Merged compact rail header height $compactHeaderHeight must be >= 48.dp",
+            compactHeaderHeight >= 47.5.dp,
+        )
+
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Short-landscape rail tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+        }
     }
 }

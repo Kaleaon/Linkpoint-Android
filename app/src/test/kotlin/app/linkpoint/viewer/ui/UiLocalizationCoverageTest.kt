@@ -75,6 +75,8 @@ import app.linkpoint.viewer.theme.localizedNameResOrNull
 import app.linkpoint.viewer.theme.localizedNoteResOrNull
 import app.linkpoint.viewer.theme.localizedSubtitleResOrNull
 import app.linkpoint.viewer.ui.components.UiAudioProfile
+import app.linkpoint.viewer.ui.poser.POSER_EMOTE_OPTIONS
+import app.linkpoint.viewer.ui.poser.POSER_HAND_POSE_OPTIONS
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
@@ -873,6 +875,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("AnalogStickCard", setOf("title", "subtitle"), setOf(0, 1)),
         WrapperSpec("PipelineStepPill", setOf("label"), setOf(0)),
         WrapperSpec("TelemetryStatRow", setOf("label", "value"), setOf(0, 1)),
+        WrapperSpec("SettingsAccentBadge", setOf("text"), setOf(0)),
         WrapperSpec("runConnectedSessionAction", setOf("disconnectedMessage"), emptySet()),
     )
 
@@ -1124,6 +1127,7 @@ class UiLocalizationCoverageTest {
             "SubViewEntry" to """SubViewEntry("land", "Land & L${'$'}")""",
             "ShapeSlider" to """ShapeSlider("Height", value = 50, onChange = {})""",
             "TelemetryStatRow" to """TelemetryStatRow("Source Format", "RIFF WAVE (.wav)")""",
+            "SettingsAccentBadge" to """SettingsAccentBadge(text = if (enabled) "3D HUD: ON" else "3D HUD: OFF", accent = Color.Green)""",
             "runConnectedSessionAction" to """runConnectedSessionAction(host, disconnectedMessage = "Not connected to grid.") {}""",
         )
 
@@ -3079,6 +3083,17 @@ class UiLocalizationCoverageTest {
                 record("PoseJointSpec.${joint.boneName}", joint.labelRes())
             }
         }
+        POSER_HAND_POSE_OPTIONS.forEach { opt ->
+            record("POSER_HAND_POSE_OPTIONS.${opt.id}", opt.labelRes)
+        }
+        POSER_EMOTE_OPTIONS.forEach { opt ->
+            record("POSER_EMOTE_OPTIONS.${opt.emoteName.ifEmpty { "none" }}", opt.labelRes)
+        }
+        assertEquals(
+            "POSER_EMOTE_OPTIONS.labelRes entries must be distinct",
+            POSER_EMOTE_OPTIONS.size,
+            POSER_EMOTE_OPTIONS.map { it.labelRes }.toSet().size,
+        )
         LinkService.entries.forEach { record("LinkService.${it.name}", it.labelRes()) }
         assertEquals(
             "LinkService.labelRes() entries must be distinct",
@@ -5080,6 +5095,113 @@ class UiLocalizationCoverageTest {
             "Found variable-count <string> resources that should use <plurals>:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun fiveLocalizedSurfacesAndPoserEmoteOptionsHaveFullTier1CatalogCoverage() {
+        assertEquals(
+            "POSER_EMOTE_OPTIONS must expose all 10 classic emote fallback options",
+            10,
+            POSER_EMOTE_OPTIONS.size,
+        )
+        assertTrue(
+            "Every POSER_EMOTE_OPTIONS entry must use a valid non-zero @StringRes",
+            POSER_EMOTE_OPTIONS.all { it.labelRes != 0 },
+        )
+        assertEquals(
+            "Every POSER_EMOTE_OPTIONS entry must map to a distinct @StringRes",
+            POSER_EMOTE_OPTIONS.size,
+            POSER_EMOTE_OPTIONS.map { it.labelRes }.toSet().size,
+        )
+
+        val positionalBadgeHits = findWrapperAndAccessibilityHardcodedLiterals(
+            """SettingsAccentBadge("Perf Overlay: ON", cs.tertiary)""",
+        )
+        assertTrue(
+            "Positional SettingsAccentBadge hardcoded literal must be flagged, got $positionalBadgeHits",
+            positionalBadgeHits["SettingsAccentBadge"].orEmpty().isNotEmpty(),
+        )
+
+        val requiredSurfaceKeys = mapOf(
+            "strings_settings.xml" to listOf(
+                "settings_controls_capture_slot_primary",
+                "settings_controls_capture_slot_alt",
+                "settings_controls_capture_action_keyboard",
+                "settings_controls_capture_action_controller",
+                "settings_controls_capture_keyboard_prompt",
+                "settings_controls_capture_gamepad_prompt",
+                "settings_developer_badge_3d_hud_on",
+                "settings_developer_badge_3d_hud_off",
+                "settings_developer_badge_file_log_export_on",
+                "settings_developer_badge_file_log_export_off",
+                "settings_developer_badge_perf_overlay_on",
+                "settings_developer_badge_perf_overlay_off",
+                "settings_developer_badge_keypad_hardware_on",
+                "settings_developer_badge_keypad_preview_on",
+                "settings_developer_badge_keypad_preview_off",
+                "settings_outfits_appearance_shape_matches_heading",
+                "settings_outfits_appearance_wearable_copy_name",
+            ),
+            "strings_social.xml" to listOf(
+                "social_group_notice_meta_from",
+                "social_group_notice_meta_group_and_from",
+                "social_info_group_notice_fallback",
+            ),
+            "strings_world.xml" to listOf(
+                "world_poser_publish_emote_none",
+                "world_poser_publish_emote_smile",
+                "world_poser_publish_emote_tooth_smile",
+                "world_poser_publish_emote_laugh",
+                "world_poser_publish_emote_frown",
+                "world_poser_publish_emote_surprise",
+                "world_poser_publish_emote_wink",
+                "world_poser_publish_emote_sad",
+                "world_poser_publish_emote_anger",
+                "world_poser_publish_emote_kiss",
+            ),
+        )
+
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missing = mutableListOf<String>()
+        for (dirName in allLocaleDirs) {
+            for ((xmlName, expectedKeys) in requiredSurfaceKeys) {
+                val xmlFile = File(File(resDir, dirName), xmlName)
+                assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                val present = mutableMapOf<String, String>()
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        present[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                    }
+                }
+                for (key in expectedKeys) {
+                    if (present[key].isNullOrBlank()) {
+                        missing += "$dirName/$xmlName missing or blank <string name=\"$key\">"
+                    }
+                }
+            }
+        }
+        assertEquals(
+            "All five localized surfaces and POSER_EMOTE_OPTIONS keys must exist across all 11 locales",
+            emptyList<String>(),
+            missing,
         )
     }
 }
