@@ -966,6 +966,41 @@ internal fun resolveShellCompactHeightPolicy(
     )
 }
 
+/**
+ * Resolves whether [rememberShellTelemetrySummary] should observe live session and render
+ * telemetry for the active shell chrome and viewport policy.
+ *
+ * Telemetry collection is enabled only when a rendered chrome strip reads
+ * [ShellChromeState.telemetry]:
+ * - [DesktopMenuTelemetryStrip] when desktop floaters mode is active ([desktopModeEnabled]
+ *   and `!keypadActive`).
+ * - [CyberpunkRailTelemetryStrip] when the effective shell is [NavChrome.CYBERPUNK] and
+ *   [ShellCompactHeightPolicy.useStartRail] is true (covering both wide rails and
+ *   compact-height start rails at [SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH] and wider).
+ * - [LiveWinampEqVisualizer] when the effective shell is [NavChrome.WINAMP_CLASSIC].
+ *
+ * When [keypadActive] is true, [resolveEffectiveNavChrome] forces [NavChrome.COMPACT_DOCK],
+ * start-rail switching is suppressed, and desktop mode is inactive, keeping telemetry
+ * collection disabled.
+ */
+internal fun shouldCollectShellTelemetry(
+    navChrome: NavChrome,
+    compactPolicy: ShellCompactHeightPolicy,
+    desktopModeEnabled: Boolean = false,
+    keypadActive: Boolean = false,
+): Boolean {
+    if (desktopModeEnabled && !keypadActive) return true
+    val effectiveNavChrome = resolveEffectiveNavChrome(
+        requested = navChrome,
+        keypadActive = keypadActive,
+    )
+    return when (effectiveNavChrome) {
+        NavChrome.CYBERPUNK -> compactPolicy.useStartRail
+        NavChrome.WINAMP_CLASSIC -> true
+        else -> false
+    }
+}
+
 @Composable
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
