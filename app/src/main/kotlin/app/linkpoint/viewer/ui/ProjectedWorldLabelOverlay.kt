@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
@@ -79,7 +79,7 @@ fun ProjectedWorldLabelOverlay(
 ) {
     if (!visible) return
 
-    val labelsState = labelsFlow.collectAsState()
+    val labelsState = labelsFlow.collectAsStateWithLifecycle()
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current

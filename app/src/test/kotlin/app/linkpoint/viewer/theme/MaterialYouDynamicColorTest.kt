@@ -1,0 +1,416 @@
+package app.linkpoint.viewer.theme
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.layout.LpLayoutModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pure-JVM verification of first-class Material You dynamic color registration,
+ * API 29-30 fallback resolution, and WCAG 2.1 AA contrast & status hue-separation
+ * across synthetic extreme light, dark, monochrome, and low-contrast dynamic schemes.
+ */
+class MaterialYouDynamicColorTest {
+
+    private data class SyntheticDynamicCase(
+        val name: String,
+        val isLight: Boolean,
+        val scheme: ColorScheme,
+    )
+
+    private val syntheticCases: List<SyntheticDynamicCase> = listOf(
+        SyntheticDynamicCase(
+            name = "standard_dark_wallpaper",
+            isLight = false,
+            scheme = darkColorScheme(
+                primary = Color(0xFFD0BCFF),
+                onPrimary = Color(0xFF381E72),
+                primaryContainer = Color(0xFF4F378B),
+                onPrimaryContainer = Color(0xFFEADDFF),
+                secondary = Color(0xFFCCC2DC),
+                onSecondary = Color(0xFF332D41),
+                secondaryContainer = Color(0xFF4A4458),
+                onSecondaryContainer = Color(0xFFE8DEF8),
+                tertiary = Color(0xFFEFB8C8),
+                onTertiary = Color(0xFF492532),
+                tertiaryContainer = Color(0xFF633B48),
+                onTertiaryContainer = Color(0xFFFFD8E4),
+                background = Color(0xFF141218),
+                onBackground = Color(0xFFE6E0E9),
+                surface = Color(0xFF141218),
+                onSurface = Color(0xFFE6E0E9),
+                onSurfaceVariant = Color(0xFFCAC4D0),
+                error = Color(0xFFF2B8B5),
+                onError = Color(0xFF601410),
+                errorContainer = Color(0xFF8C1D18),
+                onErrorContainer = Color(0xFFF9DEDC),
+                outlineVariant = Color(0xFF49454F),
+                surfaceDim = Color(0xFF141218),
+                surfaceBright = Color(0xFF3B383E),
+                surfaceContainerLowest = Color(0xFF0F0D13),
+                surfaceContainerLow = Color(0xFF1D1B20),
+                surfaceContainer = Color(0xFF211F26),
+                surfaceContainerHigh = Color(0xFF2B2930),
+                surfaceContainerHighest = Color(0xFF36343B),
+            ),
+        ),
+        SyntheticDynamicCase(
+            name = "standard_light_wallpaper",
+            isLight = true,
+            scheme = lightColorScheme(
+                primary = Color(0xFF6750A4),
+                onPrimary = Color(0xFFFFFFFF),
+                primaryContainer = Color(0xFFEADDFF),
+                onPrimaryContainer = Color(0xFF21005D),
+                secondary = Color(0xFF625B71),
+                onSecondary = Color(0xFFFFFFFF),
+                secondaryContainer = Color(0xFFE8DEF8),
+                onSecondaryContainer = Color(0xFF1D192B),
+                tertiary = Color(0xFF7D5260),
+                onTertiary = Color(0xFFFFFFFF),
+                tertiaryContainer = Color(0xFFFFD8E4),
+                onTertiaryContainer = Color(0xFF31111D),
+                background = Color(0xFFFEF7FF),
+                onBackground = Color(0xFF1D1B20),
+                surface = Color(0xFFFEF7FF),
+                onSurface = Color(0xFF1D1B20),
+                onSurfaceVariant = Color(0xFF49454F),
+                error = Color(0xFFB3261E),
+                onError = Color(0xFFFFFFFF),
+                errorContainer = Color(0xFFF9DEDC),
+                onErrorContainer = Color(0xFF410E0B),
+                outlineVariant = Color(0xFFCAC4D0),
+                surfaceDim = Color(0xFFDED8E1),
+                surfaceBright = Color(0xFFFEF7FF),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFF7F2FA),
+                surfaceContainer = Color(0xFFF3EDF7),
+                surfaceContainerHigh = Color(0xFFECE6F0),
+                surfaceContainerHighest = Color(0xFFE6E0E9),
+            ),
+        ),
+        SyntheticDynamicCase(
+            name = "extreme_low_contrast_dark",
+            isLight = false,
+            scheme = darkColorScheme(
+                primary = Color(0xFF28282C),
+                onPrimary = Color(0xFF2C2C30),
+                primaryContainer = Color(0xFF242428),
+                onPrimaryContainer = Color(0xFF2A2A2E),
+                secondary = Color(0xFF26262A),
+                onSecondary = Color(0xFF29292D),
+                secondaryContainer = Color(0xFF222226),
+                onSecondaryContainer = Color(0xFF28282C),
+                tertiary = Color(0xFF27272B),
+                onTertiary = Color(0xFF2B2B2F),
+                tertiaryContainer = Color(0xFF232327),
+                onTertiaryContainer = Color(0xFF29292D),
+                background = Color(0xFF101012),
+                onBackground = Color(0xFF222225),
+                surface = Color(0xFF151518),
+                onSurface = Color(0xFF242428),
+                onSurfaceVariant = Color(0xFF202024),
+                error = Color(0xFF28282C),
+                onError = Color(0xFF2C2C30),
+                errorContainer = Color(0xFF262020),
+                onErrorContainer = Color(0xFF2B2323),
+                outlineVariant = Color(0xFF1C1C20),
+                surfaceDim = Color(0xFF0D0D0F),
+                surfaceBright = Color(0xFF2A2A2F),
+                surfaceContainerLowest = Color(0xFF0A0A0C),
+                surfaceContainerLow = Color(0xFF17171B),
+                surfaceContainer = Color(0xFF1B1B20),
+                surfaceContainerHigh = Color(0xFF202026),
+                surfaceContainerHighest = Color(0xFF26262C),
+            ),
+        ),
+        SyntheticDynamicCase(
+            name = "extreme_low_contrast_light",
+            isLight = true,
+            scheme = lightColorScheme(
+                primary = Color(0xFFE4E4E8),
+                onPrimary = Color(0xFFE0E0E4),
+                primaryContainer = Color(0xFFEAEAEF),
+                onPrimaryContainer = Color(0xFFE2E2E6),
+                secondary = Color(0xFFE6E6EA),
+                onSecondary = Color(0xFFE0E0E4),
+                secondaryContainer = Color(0xFFECECF0),
+                onSecondaryContainer = Color(0xFFE4E4E8),
+                tertiary = Color(0xFFE5E5E9),
+                onTertiary = Color(0xFFE0E0E4),
+                tertiaryContainer = Color(0xFFEDEDEF),
+                onTertiaryContainer = Color(0xFFE3E3E7),
+                background = Color(0xFFFFFFFF),
+                onBackground = Color(0xFFDFDFE3),
+                surface = Color(0xFFFAFAFC),
+                onSurface = Color(0xFFDCDCE0),
+                onSurfaceVariant = Color(0xFFE1E1E5),
+                error = Color(0xFFE4E4E8),
+                onError = Color(0xFFE0E0E4),
+                errorContainer = Color(0xFFF4E4E4),
+                onErrorContainer = Color(0xFFE8D8D8),
+                outlineVariant = Color(0xFFE8E8EC),
+                surfaceDim = Color(0xFFDCDCE2),
+                surfaceBright = Color(0xFFFFFFFF),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFF6F6FA),
+                surfaceContainer = Color(0xFFF0F0F5),
+                surfaceContainerHigh = Color(0xFFEAEAF0),
+                surfaceContainerHighest = Color(0xFFE3E3EA),
+            ),
+        ),
+        SyntheticDynamicCase(
+            name = "vibrant_red_collision_dark",
+            isLight = false,
+            scheme = darkColorScheme(
+                primary = Color(0xFFFFB4AB),
+                onPrimary = Color(0xFF690005),
+                primaryContainer = Color(0xFF93000A),
+                onPrimaryContainer = Color(0xFFFFDAD6),
+                secondary = Color(0xFFE7BDB8),
+                onSecondary = Color(0xFF442926),
+                secondaryContainer = Color(0xFF5D3F3C),
+                onSecondaryContainer = Color(0xFFFFDAD6),
+                tertiary = Color(0xFFE0C38C),
+                onTertiary = Color(0xFF3F2E04),
+                tertiaryContainer = Color(0xFF574419),
+                onTertiaryContainer = Color(0xFFFDDFA6),
+                background = Color(0xFF1A1110),
+                onBackground = Color(0xFFF1DFDD),
+                surface = Color(0xFF1A1110),
+                onSurface = Color(0xFFF1DFDD),
+                onSurfaceVariant = Color(0xFFD8C2BF),
+                error = Color(0xFFFFB4AB),
+                onError = Color(0xFF690005),
+                errorContainer = Color(0xFF93000A),
+                onErrorContainer = Color(0xFFFFDAD6),
+                outlineVariant = Color(0xFF534341),
+                surfaceDim = Color(0xFF1A1110),
+                surfaceBright = Color(0xFF423735),
+                surfaceContainerLowest = Color(0xFF140C0B),
+                surfaceContainerLow = Color(0xFF231918),
+                surfaceContainer = Color(0xFF271D1C),
+                surfaceContainerHigh = Color(0xFF322826),
+                surfaceContainerHighest = Color(0xFF3D3231),
+            ),
+        ),
+        SyntheticDynamicCase(
+            name = "vibrant_red_collision_light",
+            isLight = true,
+            scheme = lightColorScheme(
+                primary = Color(0xFFBA1A1A),
+                onPrimary = Color(0xFFFFFFFF),
+                primaryContainer = Color(0xFFFFDAD6),
+                onPrimaryContainer = Color(0xFF410002),
+                secondary = Color(0xFF775652),
+                onSecondary = Color(0xFFFFFFFF),
+                secondaryContainer = Color(0xFFFFDAD6),
+                onSecondaryContainer = Color(0xFF2C1513),
+                tertiary = Color(0xFF715B2E),
+                onTertiary = Color(0xFFFFFFFF),
+                tertiaryContainer = Color(0xFFFDDFA6),
+                onTertiaryContainer = Color(0xFF261900),
+                background = Color(0xFFFFF8F7),
+                onBackground = Color(0xFF231918),
+                surface = Color(0xFFFFF8F7),
+                onSurface = Color(0xFF231918),
+                onSurfaceVariant = Color(0xFF534341),
+                error = Color(0xFFBA1A1A),
+                onError = Color(0xFFFFFFFF),
+                errorContainer = Color(0xFFFFDAD6),
+                onErrorContainer = Color(0xFF410002),
+                outlineVariant = Color(0xFFD8C2BF),
+                surfaceDim = Color(0xFFE8D6D4),
+                surfaceBright = Color(0xFFFFF8F7),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFFFF0EE),
+                surfaceContainer = Color(0xFFFCEAE7),
+                surfaceContainerHigh = Color(0xFFF7E4E2),
+                surfaceContainerHighest = Color(0xFFF1DFDD),
+            ),
+        ),
+    )
+
+    @Test
+    fun sentinelPaletteRegisteredWithoutMutatingCanonicalCatalog() {
+        assertEquals(64, CanonicalPalettes.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(60, Palettes.ALIASES.size)
+        assertFalse(
+            "material_you must not be added to CanonicalPalettes.ALL",
+            Palettes.ALL.any { it.key == Palettes.MATERIAL_YOU_KEY },
+        )
+        assertFalse(
+            "material_you must not be treated as a linkpoint-design canonical palette key",
+            Palettes.isCanonical(Palettes.MATERIAL_YOU_KEY),
+        )
+
+        assertEquals(Palettes.MATERIAL_YOU_KEY, Palettes.resolveKey("material_you"))
+        assertEquals(Palettes.MATERIAL_YOU_KEY, Palettes.resolveKey("material-you"))
+        assertEquals(Palettes.MATERIAL_YOU_KEY, Palettes.resolveKey("  MATERIAL_YOU "))
+        assertEquals(Palettes.MATERIAL_YOU, Palettes.byKey("material_you"))
+        assertEquals(Palettes.MATERIAL_YOU, Palettes.requireByKey("material_you"))
+        assertTrue(Palettes.isDynamic("material_you"))
+        assertTrue(Palettes.MATERIAL_YOU.isDynamicPalette())
+        assertFalse(Palettes.isDynamic("material_design_dark"))
+        assertFalse(Palettes.byKey("ink").isDynamicPalette())
+
+        assertEquals(Palettes.MATERIAL_YOU_DARK_FALLBACK_KEY, Palettes.dynamicFallbackFor(darkTheme = true).key)
+        assertEquals(Palettes.MATERIAL_YOU_LIGHT_FALLBACK_KEY, Palettes.dynamicFallbackFor(darkTheme = false).key)
+
+        assertEquals(
+            Palettes.MATERIAL_YOU_KEY,
+            LpLayoutModel.resolvedPaletteKey(Palettes.MATERIAL_YOU_KEY, "ink"),
+        )
+    }
+
+    @Test
+    fun dynamicColorSdkGuardMatchesApi31Boundary() {
+        assertFalse(isDynamicColorSupported(sdkInt = 29))
+        assertFalse(isDynamicColorSupported(sdkInt = 30))
+        assertTrue(isDynamicColorSupported(sdkInt = 31))
+        assertTrue(isDynamicColorSupported(sdkInt = 35))
+    }
+
+    @Test
+    fun featuredCombosIncludesMaterialYouPairedWithM3Expressive() {
+        val combo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.paletteKey == Palettes.MATERIAL_YOU_KEY }
+        assertNotNull("Expected a Material You featured combo in LayoutPacks.FEATURED_COMBOS", combo)
+        assertEquals(LayoutPacks.M3_EXPRESSIVE.key, combo!!.layoutKey)
+        assertEquals("m3_material_you", combo.id)
+    }
+
+    @Test
+    fun dynamicColorSchemesMeetWcagContrastAndStatusSeparationAcrossAllLayoutPacks() {
+        for (testCase in syntheticCases) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(
+                    dynamicScheme = testCase.scheme,
+                    isLight = testCase.isLight,
+                    layout = layout,
+                )
+                val extra = buildLinkpointExtraColors(
+                    dynamicScheme = testCase.scheme,
+                    isLight = testCase.isLight,
+                    layout = layout,
+                    scheme = scheme,
+                )
+                val label = "${testCase.name} × ${layout.key}"
+
+                // Void background enforcement
+                if (layout.useVoidBackground) {
+                    assertEquals("$label void background must be pure black", Color(0xFF000000), scheme.background)
+                    assertFalse("$label void layout must set extra.isLight = false", extra.isLight)
+                } else {
+                    assertEquals("$label extra.isLight must match dynamic polarity", testCase.isLight, extra.isLight)
+                }
+
+                val textSurfaces = listOf(
+                    scheme.background,
+                    scheme.surface,
+                    scheme.surfaceContainer,
+                    scheme.surfaceContainerHigh,
+                    scheme.surfaceContainerHighest,
+                    scheme.surfaceBright,
+                    scheme.surfaceDim,
+                )
+                val panelSurfaces = listOf(scheme.background, scheme.surface, scheme.surfaceContainerHigh)
+                val borderSurfaces = listOf(
+                    scheme.background,
+                    scheme.surface,
+                    scheme.surfaceContainerHigh,
+                    scheme.surfaceContainerHighest,
+                    scheme.surfaceBright,
+                    scheme.surfaceDim,
+                )
+
+                // Text foregrounds >= WCAG AA (4.5:1)
+                for (bg in textSurfaces) {
+                    assertContrast("$label onSurface", scheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label onSurfaceVariant", scheme.onSurfaceVariant, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label primary", scheme.primary, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label secondary", scheme.secondary, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label tertiary", scheme.tertiary, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label error", scheme.error, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label ok", extra.ok, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label warn", extra.warn, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label info", extra.info, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+
+                // On-container pairs >= WCAG AA (4.5:1)
+                assertContrast("$label onPrimary/primary", scheme.onPrimary, scheme.primary, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onPrimaryContainer/primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onSecondary/secondary", scheme.onSecondary, scheme.secondary, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onSecondaryContainer/secondaryContainer", scheme.onSecondaryContainer, scheme.secondaryContainer, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onTertiary/tertiary", scheme.onTertiary, scheme.tertiary, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onTertiaryContainer/tertiaryContainer", scheme.onTertiaryContainer, scheme.tertiaryContainer, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onError/error", scheme.onError, scheme.error, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onErrorContainer/errorContainer", scheme.onErrorContainer, scheme.errorContainer, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label inverseOnSurface/inverseSurface", scheme.inverseOnSurface, scheme.inverseSurface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label inversePrimary/inverseSurface", scheme.inversePrimary, scheme.inverseSurface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onBadge/badge", extra.onBadge, extra.badge, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onOk/ok", extra.onOk, extra.ok, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onWarn/warn", extra.onWarn, extra.warn, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onInfo/info", extra.onInfo, extra.info, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onOverlayScrim/overlayScrim", extra.onOverlayScrim, extra.overlayScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label mutedTabOnBackground/bg", extra.mutedTabOnBackground, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label mutedOnSurface/surface", extra.mutedOnSurface, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+
+                // Chrome & badge contrast >= 3.15 / 3.0
+                for (bg in borderSurfaces) {
+                    assertContrast("$label outlineVariant", scheme.outlineVariant, bg, 3.15)
+                }
+                for (bg in panelSurfaces) {
+                    assertContrast("$label badge", extra.badge, bg, ColorContrast.WCAG_AA_CHROME)
+                    assertContrast("$label trackOutline", extra.trackOutline, bg, 3.15)
+                }
+
+                // Status hue/luminance separation
+                val errPriHueDist = ColorContrast.hueDistance(
+                    ColorContrast.toHsl(scheme.error).h,
+                    ColorContrast.toHsl(scheme.primary).h,
+                )
+                assertTrue(
+                    "$label error must stay distinct from primary (hueDist=$errPriHueDist)",
+                    errPriHueDist >= ColorContrast.STATUS_ERR_PRIMARY_MIN_HUE_DEG ||
+                        ColorContrast.contrastRatio(scheme.error, scheme.primary) >= ColorContrast.STATUS_LUMINANCE_FALLBACK_RATIO,
+                )
+                assertTrue(
+                    "$label status triad (ok/warn/error) must stay distinct",
+                    ColorContrast.isStatusTriadDistinct(
+                        ok = extra.ok,
+                        warn = extra.warn,
+                        error = scheme.error,
+                    ),
+                )
+
+                // Cartographic palette & LookResolver integration
+                val mapPalette = extra.mapCartographicPalette()
+                assertContrast("$label map overlayInk", mapPalette.overlayInk, mapPalette.overlayScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label map waterChromeAccent", mapPalette.waterChromeAccent, mapPalette.water, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label map badgeForeground", mapPalette.badgeForeground, mapPalette.badgeBackground, ColorContrast.WCAG_AA_TEXT)
+
+                val resolvedLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = scheme,
+                    extra = extra,
+                )
+                assertNotNull(resolvedLook)
+            }
+        }
+    }
+
+    private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {
+        val ratio = ColorContrast.contrastRatio(fg, bg)
+        assertTrue(
+            "$label contrast ratio ${"%.2f".format(ratio)} < required ${"%.2f".format(minRatio)}",
+            ratio + 1e-6 >= minRatio,
+        )
+    }
+}

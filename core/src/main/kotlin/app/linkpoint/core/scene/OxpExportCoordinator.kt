@@ -1,0 +1,699 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.net.GridPlatform
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import java.io.OutputStream
+import java.time.Instant
+import java.util.UUID
+
+/** Export eligibility audit record for one prim in the linkset. */
+data class OxpPrimAuditEntry(
+    val prim: SimObject,
+    val linkNumber: Int,
+    val isRoot: Boolean,
+    val name: String,
+    val properties: ObjectInspectInfo?,
+    val eligibility: ObjectPermissionsLogic.ExportEligibility,
+)
+
+/** Export eligibility audit record for one referenced texture or PBR material asset. */
+data class OxpAssetAuditEntry(
+    val assetId: UUID,
+    val assetType: Int,
+    val label: String,
+    val eligibility: ObjectPermissionsLogic.ExportEligibility,
+)
+
+/** Export eligibility audit record for one task inventory item inside a prim. */
+data class OxpContentAuditEntry(
+    val primLocalId: Long,
+    val primFullId: UUID?,
+    val primName: String,
+    val item: TaskInventoryItem,
+    val eligibility: ObjectPermissionsLogic.ExportEligibility,
+)
+
+/** Complete pre-export permission audit summary for a selected linkset. */
+data class OxpExportAuditReport(
+    val rootName: String,
+    val gridPlatform: GridPlatform,
+    val gridName: String,
+    val primEntries: List<OxpPrimAuditEntry>,
+    val assetEntries: List<OxpAssetAuditEntry>,
+    val contentEntries: List<OxpContentAuditEntry>,
+) {
+    val permittedPrims: List<OxpPrimAuditEntry> get() = primEntries.filter { it.eligibility.allowed }
+    val blockedPrims: List<OxpPrimAuditEntry> get() = primEntries.filterNot { it.eligibility.allowed }
+    val permittedAssets: List<OxpAssetAuditEntry> get() = assetEntries.filter { it.eligibility.allowed }
+    val blockedAssets: List<OxpAssetAuditEntry> get() = assetEntries.filterNot { it.eligibility.allowed }
+    val permittedContents: List<OxpContentAuditEntry> get() = contentEntries.filter { it.eligibility.allowed }
+    val blockedContents: List<OxpContentAuditEntry> get() = contentEntries.filterNot { it.eligibility.allowed }
+
+    val canExportAnything: Boolean get() = permittedPrims.isNotEmpty()
+    val isFullyPermitted: Boolean
+        get() = canExportAnything && blockedPrims.isEmpty() && blockedAssets.isEmpty() && blockedContents.isEmpty()
+}
+
+/** Phases emitted during `.oxp` export. */
+enum class OxpExportPhase {
+    AUDITING_PROPERTIES,
+    FETCHING_INVENTORY,
+    DOWNLOADING_ASSETS,
+    WRITING_ARCHIVE,
+}
+
+/** Live progress snapshot emitted by [OxpExportCoordinator]. */
+data class OxpExportProgress(
+    val phase: OxpExportPhase,
+    val currentStep: Int,
+    val totalSteps: Int,
+    val activeLabel: String,
+    val downloadedAssetsCount: Int = 0,
+    val totalAssetsCount: Int = 0,
+)
+
+/** Terminal outcome of [OxpExportCoordinator.exportLinkset]. */
+sealed interface OxpExportOutcome {
+    data class Completed(
+        val writeResult: OxpWriteResult,
+        val skippedAssetsCount: Int,
+        val skippedContentsCount: Int,
+    ) : OxpExportOutcome
+
+    data class Blocked(
+        val audit: OxpExportAuditReport,
+    ) : OxpExportOutcome
+
+    data class Cancelled(
+        val downloadedAssetsCount: Int,
+        val totalAssetsCount: Int,
+    ) : OxpExportOutcome
+
+    data class Interrupted(
+        val downloadedAssetsCount: Int,
+        val totalAssetsCount: Int,
+        val reason: String,
+    ) : OxpExportOutcome
+
+    data class Failed(
+        val downloadedAssetsCount: Int,
+        val totalAssetsCount: Int,
+        val cause: Throwable,
+    ) : OxpExportOutcome
+}
+
+/**
+ * Minimal session contract required by [OxpExportCoordinator], backed by [ViewerSession] via
+ * [ViewerSessionOxpExportAdapter].
+ */
+interface OxpExportSession {
+    val state: StateFlow<ConnectionState>
+    val selfId: UUID?
+    val gridPlatform: GridPlatform
+    val gridName: String
+    val scene: SceneStore
+    val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>>
+    val taskInventories: StateFlow<Map<UUID, List<TaskInventoryItem>>>
+    val taskInventoryStates: StateFlow<Map<UUID, TaskInventoryLoadState>>
+    val inventory: StateFlow<InventoryState>
+
+    fun requestObjectProperties(localId: Long, fullId: UUID? = null, force: Boolean = false)
+    fun requestTaskInventory(localId: Long)
+    suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray?
+    suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray?
+    suspend fun fetchTaskAssetBytes(
+        taskId: UUID,
+        itemId: UUID,
+        assetType: Int,
+        ownerId: UUID?,
+        assetId: UUID?,
+    ): ByteArray?
+}
+
+/** Direct adapter from a live [ViewerSession] to [OxpExportSession]. */
+class ViewerSessionOxpExportAdapter(
+    private val session: ViewerSession,
+) : OxpExportSession {
+    override val state: StateFlow<ConnectionState> get() = session.state
+    override val selfId: UUID? get() = session.selfId
+    override val gridPlatform: GridPlatform get() = session.gridCapabilityProfile.value.platform
+    override val gridName: String get() = session.gridCapabilityProfile.value.gridCacheKey.ifBlank { session.region.value?.name.orEmpty() }
+    override val scene: SceneStore get() = session.scene
+    override val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>> get() = session.objectProperties
+    override val taskInventories: StateFlow<Map<UUID, List<TaskInventoryItem>>> get() = session.taskInventories
+    override val taskInventoryStates: StateFlow<Map<UUID, TaskInventoryLoadState>> get() = session.taskInventoryStates
+    override val inventory: StateFlow<InventoryState> get() = session.inventory
+
+    override fun requestObjectProperties(localId: Long, fullId: UUID?, force: Boolean) {
+        session.requestObjectProperties(localId = localId, fullId = fullId, force = force)
+    }
+
+    override fun requestTaskInventory(localId: Long) {
+        session.requestTaskInventory(localId)
+    }
+
+    override suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray? = session.fetchRawTextureBytesForExport(textureId)
+
+    override suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray? = session.fetchRawAssetBytesForExport(assetId, assetType)
+
+    override suspend fun fetchTaskAssetBytes(
+        taskId: UUID,
+        itemId: UUID,
+        assetType: Int,
+        ownerId: UUID?,
+        assetId: UUID?,
+    ): ByteArray? = try {
+        session.fetchTaskAssetBytes(
+            taskId = taskId,
+            itemId = itemId,
+            assetType = assetType,
+            ownerId = ownerId,
+            assetId = assetId,
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/**
+ * Asynchronous Firestorm `.oxp` v2 linkset export coordinator.
+ *
+ * Inspects `session.scene.linksetMembers`, fetches object properties and task inventories,
+ * enforces Second Life / OpenSim export permissions via [ObjectPermissionsLogic], downloads
+ * permitted textures/materials/contents, and writes a compressed `.oxp` v2 LLSD ZIP archive.
+ */
+class OxpExportCoordinator(
+    private val session: OxpExportSession,
+    private val metadataTimeoutMs: Long = DEFAULT_METADATA_TIMEOUT_MS,
+) {
+    /** Inspect the linkset containing [targetLocalId] and evaluate per-prim, per-asset, and per-content export permissions. */
+    suspend fun auditLinkset(
+        targetLocalId: Long,
+        includeContents: Boolean = true,
+        onProgress: (OxpExportProgress) -> Unit = {},
+    ): OxpExportAuditReport {
+        val target = session.scene.get(targetLocalId)
+            ?: return OxpExportAuditReport(
+                rootName = "Object",
+                gridPlatform = session.gridPlatform,
+                gridName = session.gridName,
+                primEntries = emptyList(),
+                assetEntries = emptyList(),
+                contentEntries = emptyList(),
+            )
+
+        val rawMembers = session.scene.linksetMembers(target).ifEmpty { listOf(target) }
+        val rootObj = rawMembers.firstOrNull { it.parentId == 0L } ?: rawMembers.first()
+        val orderedMembers = buildList {
+            add(rootObj)
+            for (member in rawMembers) {
+                if (member.localId != rootObj.localId) add(member)
+            }
+        }
+
+        // Step 1: Ensure object properties are loaded for every member.
+        val propsByFullId = LinkedHashMap<UUID, ObjectInspectInfo>()
+        for ((index, member) in orderedMembers.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            onProgress(
+                OxpExportProgress(
+                    phase = OxpExportPhase.AUDITING_PROPERTIES,
+                    currentStep = index + 1,
+                    totalSteps = orderedMembers.size,
+                    activeLabel = member.fullId?.let { session.objectProperties.value[it]?.name }?.ifBlank { null }
+                        ?: "Prim ${index + 1}",
+                ),
+            )
+            val fullId = member.fullId
+            var info = fullId?.let { session.objectProperties.value[it] }
+            if (info == null && session.state.value == ConnectionState.CONNECTED) {
+                session.requestObjectProperties(member.localId, fullId, force = false)
+                if (fullId != null) {
+                    info = awaitObjectProperties(fullId)
+                }
+            }
+            if (fullId != null && info != null) {
+                propsByFullId[fullId] = info
+            }
+        }
+
+        val platform = session.gridPlatform
+        val agentId = session.selfId
+        val inventoryByAssetId = indexInventoryByAssetId(session.inventory.value)
+
+        // Step 2: Evaluate per-prim export permissions.
+        val primEntries = orderedMembers.mapIndexed { idx, member ->
+            val info = member.fullId?.let { propsByFullId[it] }
+            val name = info?.name?.takeIf { it.isNotBlank() } ?: if (idx == 0) "Object" else "Prim ${idx + 1}"
+            val eligibility = ObjectPermissionsLogic.evaluateObjectExportEligibility(
+                inspectInfo = info,
+                agentId = agentId,
+                gridPlatform = platform,
+            )
+            OxpPrimAuditEntry(
+                prim = member,
+                linkNumber = idx + 1,
+                isRoot = idx == 0,
+                name = name,
+                properties = info,
+                eligibility = eligibility,
+            )
+        }
+
+        // Step 3: Collect referenced textures and PBR materials across the linkset and audit permissions.
+        val seenAssets = LinkedHashMap<UUID, OxpAssetAuditEntry>()
+        for (entry in primEntries) {
+            val prim = entry.prim
+            val textures = collectReferencedTextures(prim)
+            for (texId in textures) {
+                if (texId == Llsd.NIL_UUID || texId in seenAssets) continue
+                val invItem = inventoryByAssetId[texId]
+                val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+                    primEligibility = entry.eligibility,
+                    matchingInventoryItem = invItem,
+                    agentId = agentId,
+                    gridPlatform = platform,
+                )
+                seenAssets[texId] = OxpAssetAuditEntry(
+                    assetId = texId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                    label = invItem?.name?.takeIf { it.isNotBlank() } ?: "Texture ${texId.toString().take(8)}",
+                    eligibility = elig,
+                )
+            }
+            for (matId in prim.materialIds) {
+                if (matId == Llsd.NIL_UUID || matId in seenAssets) continue
+                val invItem = inventoryByAssetId[matId]
+                val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+                    primEligibility = entry.eligibility,
+                    matchingInventoryItem = invItem,
+                    agentId = agentId,
+                    gridPlatform = platform,
+                )
+                seenAssets[matId] = OxpAssetAuditEntry(
+                    assetId = matId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                    label = invItem?.name?.takeIf { it.isNotBlank() } ?: "Material ${matId.toString().take(8)}",
+                    eligibility = elig,
+                )
+            }
+        }
+
+        // Step 4: Optionally fetch task inventory and evaluate per-item export permissions.
+        val contentEntries = ArrayList<OxpContentAuditEntry>()
+        if (includeContents) {
+            for ((idx, entry) in primEntries.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val fullId = entry.prim.fullId ?: continue
+                onProgress(
+                    OxpExportProgress(
+                        phase = OxpExportPhase.FETCHING_INVENTORY,
+                        currentStep = idx + 1,
+                        totalSteps = primEntries.size,
+                        activeLabel = entry.name,
+                    ),
+                )
+                val items = loadTaskInventory(entry.prim.localId, fullId)
+                for (item in items) {
+                    val itemInvMatch = item.assetId?.let { inventoryByAssetId[it] }
+                    val elig = ObjectPermissionsLogic.evaluateTaskItemExportEligibility(
+                        item = item,
+                        parentObjectProperties = entry.properties,
+                        agentId = agentId,
+                        gridPlatform = platform,
+                        itemCreatorId = itemInvMatch?.creatorId,
+                    )
+                    contentEntries += OxpContentAuditEntry(
+                        primLocalId = entry.prim.localId,
+                        primFullId = fullId,
+                        primName = entry.name,
+                        item = item,
+                        eligibility = elig,
+                    )
+                }
+            }
+        }
+
+        val rootName = primEntries.firstOrNull()?.name?.ifBlank { "Object" } ?: "Object"
+        return OxpExportAuditReport(
+            rootName = rootName,
+            gridPlatform = platform,
+            gridName = session.gridName,
+            primEntries = primEntries,
+            assetEntries = seenAssets.values.toList(),
+            contentEntries = contentEntries,
+        )
+    }
+
+    /**
+     * Download permitted assets and contents for [audit] and write a compressed `.oxp` v2 archive
+     * to [output]. Restricted prims, textures, materials, and inventory items are strictly excluded.
+     */
+    suspend fun exportLinkset(
+        audit: OxpExportAuditReport,
+        includeContents: Boolean,
+        output: OutputStream,
+        onProgress: (OxpExportProgress) -> Unit = {},
+    ): OxpExportOutcome {
+        if (!audit.canExportAnything) {
+            return OxpExportOutcome.Blocked(audit)
+        }
+
+        val permittedAssets = audit.permittedAssets
+        val permittedContents = if (includeContents) audit.permittedContents else emptyList()
+        val totalDownloads = permittedAssets.size + permittedContents.size
+        val totalSteps = totalDownloads + 1
+        var downloadedCount = 0
+
+        return try {
+            val bundledAssets = LinkedHashMap<UUID, OxpBundledAsset>()
+
+            // Download permitted textures & PBR materials.
+            for (assetEntry in permittedAssets) {
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return OxpExportOutcome.Interrupted(
+                        downloadedAssetsCount = downloadedCount,
+                        totalAssetsCount = totalDownloads,
+                        reason = "Disconnected while downloading ${assetEntry.label}",
+                    )
+                }
+                onProgress(
+                    OxpExportProgress(
+                        phase = OxpExportPhase.DOWNLOADING_ASSETS,
+                        currentStep = downloadedCount + 1,
+                        totalSteps = totalSteps,
+                        activeLabel = assetEntry.label,
+                        downloadedAssetsCount = downloadedCount,
+                        totalAssetsCount = totalDownloads,
+                    ),
+                )
+                val bytes = if (assetEntry.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE) {
+                    session.fetchRawTextureBytes(assetEntry.assetId)
+                } else {
+                    session.fetchRawAssetBytes(assetEntry.assetId, assetEntry.assetType)
+                }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    bundledAssets[assetEntry.assetId] = OxpBundledAsset(
+                        assetId = assetEntry.assetId,
+                        assetType = assetEntry.assetType,
+                        name = assetEntry.label,
+                        extension = OxpArchiveCodec.defaultExtensionForAssetType(assetEntry.assetType),
+                        bytes = bytes,
+                    )
+                }
+                downloadedCount++
+            }
+
+            // Download permitted task inventory payloads and group by prim.
+            val contentsByPrimLocalId = LinkedHashMap<Long, MutableList<OxpInventoryItem>>()
+            for (contentEntry in permittedContents) {
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return OxpExportOutcome.Interrupted(
+                        downloadedAssetsCount = downloadedCount,
+                        totalAssetsCount = totalDownloads,
+                        reason = "Disconnected while downloading ${contentEntry.item.name}",
+                    )
+                }
+                onProgress(
+                    OxpExportProgress(
+                        phase = OxpExportPhase.DOWNLOADING_ASSETS,
+                        currentStep = downloadedCount + 1,
+                        totalSteps = totalSteps,
+                        activeLabel = contentEntry.item.name,
+                        downloadedAssetsCount = downloadedCount,
+                        totalAssetsCount = totalDownloads,
+                    ),
+                )
+                val item = contentEntry.item
+                val effectiveAssetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: item.itemId
+                val bytes = fetchContentBytes(contentEntry)
+                if (bytes != null && bytes.isNotEmpty()) {
+                    bundledAssets[effectiveAssetId] = OxpBundledAsset(
+                        assetId = effectiveAssetId,
+                        assetType = item.assetType,
+                        name = item.name,
+                        extension = OxpArchiveCodec.defaultExtensionForAssetType(item.assetType),
+                        bytes = bytes,
+                    )
+                }
+                contentsByPrimLocalId.getOrPut(contentEntry.primLocalId) { ArrayList() } += OxpInventoryItem(
+                    itemId = item.itemId,
+                    assetId = effectiveAssetId,
+                    name = item.name,
+                    description = item.description,
+                    assetType = item.assetType,
+                    invType = item.invType,
+                    flags = item.flags,
+                    permissions = OxpPermissionsMetadata(
+                        ownerId = item.ownerId ?: Llsd.NIL_UUID,
+                        groupId = item.groupId ?: Llsd.NIL_UUID,
+                        baseMask = item.baseMask,
+                        ownerMask = item.ownerMask,
+                        groupMask = item.groupMask,
+                        everyoneMask = item.everyoneMask,
+                        nextOwnerMask = item.nextOwnerMask,
+                    ),
+                )
+                downloadedCount++
+            }
+
+            // Build sanitized OxpPrim list containing ONLY permitted prims, permitted texture/material UUIDs, and permitted contents.
+            val permittedAssetIds = audit.permittedAssets.map { it.assetId }.toHashSet()
+            val oxpPrims = audit.permittedPrims.mapIndexed { idx, entry ->
+                val prim = entry.prim
+                val props = entry.properties
+                val sanitizedTextures = prim.textures?.let { te ->
+                    sanitizeTextureEntryForExport(te, permittedAssetIds)
+                }
+                val sanitizedMaterials = prim.materialIds.map { matId ->
+                    if (matId in permittedAssetIds) matId else Llsd.NIL_UUID
+                }
+                val sanitizedLightImage = prim.lightImage?.let { li ->
+                    if (li.texture in permittedAssetIds) li else li.copy(texture = Llsd.NIL_UUID)
+                }
+                val flags = StudioPlanFlags(
+                    usePhysics = (prim.updateFlags and FLAG_USE_PHYSICS) != 0L,
+                    isTemporary = (prim.updateFlags and FLAG_TEMPORARY) != 0L,
+                    isPhantom = (prim.updateFlags and FLAG_PHANTOM) != 0L,
+                    castShadows = (prim.updateFlags and FLAG_CAST_SHADOWS) != 0L,
+                )
+                OxpPrim(
+                    linkNumber = idx + 1,
+                    isRoot = idx == 0,
+                    name = entry.name,
+                    description = props?.description.orEmpty(),
+                    pcode = prim.pcode,
+                    clickAction = prim.clickAction,
+                    position = prim.position,
+                    rotation = prim.rotation,
+                    scale = prim.scale,
+                    params = prim.params,
+                    flags = flags,
+                    sculpt = prim.sculpt?.takeIf { it.kind != SculptKind.MESH && it.assetId in permittedAssetIds },
+                    flexible = prim.flexible,
+                    light = prim.light,
+                    lightImage = sanitizedLightImage,
+                    particles = prim.particles,
+                    physics = prim.physicsData,
+                    textures = sanitizedTextures,
+                    pbrMaterialIds = sanitizedMaterials,
+                    permissions = OxpPermissionsMetadata(
+                        creatorId = props?.creatorId ?: Llsd.NIL_UUID,
+                        ownerId = props?.ownerId ?: Llsd.NIL_UUID,
+                        groupId = props?.groupId ?: Llsd.NIL_UUID,
+                        baseMask = props?.baseMask ?: ObjectPermissionsLogic.PERM_ALL,
+                        ownerMask = props?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL,
+                        groupMask = props?.groupMask ?: 0L,
+                        everyoneMask = props?.everyoneMask ?: 0L,
+                        nextOwnerMask = props?.nextOwnerMask ?: ObjectPermissionsLogic.PERM_ALL,
+                    ),
+                    contents = contentsByPrimLocalId[prim.localId].orEmpty(),
+                    hoverText = prim.text,
+                    hoverTextColor = if (!prim.text.isNullOrEmpty()) prim.textColor else null,
+                )
+            }
+
+            currentCoroutineContext().ensureActive()
+            onProgress(
+                OxpExportProgress(
+                    phase = OxpExportPhase.WRITING_ARCHIVE,
+                    currentStep = totalSteps,
+                    totalSteps = totalSteps,
+                    activeLabel = audit.rootName,
+                    downloadedAssetsCount = downloadedCount,
+                    totalAssetsCount = totalDownloads,
+                ),
+            )
+
+            val archive = OxpArchive(
+                formatVersion = OxpArchiveCodec.OXP_FORMAT_VERSION,
+                name = audit.rootName,
+                description = audit.permittedPrims.firstOrNull()?.properties?.description.orEmpty(),
+                author = session.selfId?.toString().orEmpty(),
+                gridName = audit.gridName,
+                creationDateIso = Instant.now().toString(),
+                linkset = oxpPrims,
+                assets = bundledAssets,
+            )
+            val writeResult = OxpArchiveCodec.write(archive, output)
+            OxpExportOutcome.Completed(
+                writeResult = writeResult,
+                skippedAssetsCount = audit.blockedAssets.size,
+                skippedContentsCount = if (includeContents) audit.blockedContents.size else 0,
+            )
+        } catch (_: CancellationException) {
+            OxpExportOutcome.Cancelled(
+                downloadedAssetsCount = downloadedCount,
+                totalAssetsCount = totalDownloads,
+            )
+        } catch (e: Exception) {
+            if (session.state.value != ConnectionState.CONNECTED) {
+                OxpExportOutcome.Interrupted(
+                    downloadedAssetsCount = downloadedCount,
+                    totalAssetsCount = totalDownloads,
+                    reason = e.message ?: "Connection lost",
+                )
+            } else {
+                OxpExportOutcome.Failed(
+                    downloadedAssetsCount = downloadedCount,
+                    totalAssetsCount = totalDownloads,
+                    cause = e,
+                )
+            }
+        }
+    }
+
+    private suspend fun fetchContentBytes(entry: OxpContentAuditEntry): ByteArray? {
+        val item = entry.item
+        val taskId = entry.primFullId
+        if (taskId != null && (item.assetId == null || item.assetId == Llsd.NIL_UUID || item.isScript || item.isNotecard)) {
+            session.fetchTaskAssetBytes(
+                taskId = taskId,
+                itemId = item.itemId,
+                assetType = item.assetType,
+                ownerId = item.ownerId,
+                assetId = item.assetId,
+            )?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        val assetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
+        return session.fetchRawAssetBytes(assetId, item.assetType)
+    }
+
+    private suspend fun awaitObjectProperties(fullId: UUID): ObjectInspectInfo? {
+        session.objectProperties.value[fullId]?.let { return it }
+        return try {
+            withTimeout(metadataTimeoutMs) {
+                session.objectProperties.first { fullId in it }[fullId]
+            }
+        } catch (_: TimeoutCancellationException) {
+            session.objectProperties.value[fullId]
+        }
+    }
+
+    private suspend fun loadTaskInventory(localId: Long, fullId: UUID): List<TaskInventoryItem> {
+        val existingState = session.taskInventoryStates.value[fullId]
+        if (existingState is TaskInventoryLoadState.Loaded) {
+            return existingState.items
+        }
+        val cached = session.taskInventories.value[fullId]
+        if (cached != null) {
+            return cached
+        }
+        if (session.state.value != ConnectionState.CONNECTED) {
+            return emptyList()
+        }
+        session.requestTaskInventory(localId)
+        return try {
+            withTimeout(metadataTimeoutMs) {
+                val state = session.taskInventoryStates.first { map ->
+                    val s = map[fullId]
+                    s is TaskInventoryLoadState.Loaded || s is TaskInventoryLoadState.Failed
+                }[fullId]
+                (state as? TaskInventoryLoadState.Loaded)?.items ?: session.taskInventories.value[fullId].orEmpty()
+            }
+        } catch (_: TimeoutCancellationException) {
+            session.taskInventories.value[fullId].orEmpty()
+        }
+    }
+
+    private fun collectReferencedTextures(prim: SimObject): List<UUID> {
+        val out = LinkedHashSet<UUID>()
+        prim.textures?.let { te ->
+            if (te.default.textureId != Llsd.NIL_UUID) out += te.default.textureId
+            for (faceIdx in te.explicitFaces) {
+                val tex = te.face(faceIdx).textureId
+                if (tex != Llsd.NIL_UUID) out += tex
+            }
+        }
+        prim.lightImage?.texture?.takeIf { it != Llsd.NIL_UUID }?.let { out += it }
+        prim.sculpt?.takeIf { it.kind == SculptKind.SCULPT && it.assetId != Llsd.NIL_UUID }?.let { out += it.assetId }
+        return out.toList()
+    }
+
+    private fun sanitizeTextureEntryForExport(
+        entry: TextureEntry,
+        permittedAssetIds: Set<UUID>,
+    ): TextureEntry {
+        val defaultTex = if (entry.default.textureId in permittedAssetIds) {
+            entry.default.textureId
+        } else {
+            FaceAppearance.BLANK_ID
+        }
+        val sanitizedDefault = if (defaultTex != entry.default.textureId) {
+            entry.default.copy(textureId = defaultTex)
+        } else {
+            entry.default
+        }
+        val sanitizedFaces = HashMap<Int, FaceAppearance>(entry.explicitFaces.size)
+        for (faceIdx in entry.explicitFaces) {
+            val face = entry.face(faceIdx)
+            val safeTex = if (face.textureId in permittedAssetIds) {
+                face.textureId
+            } else {
+                FaceAppearance.BLANK_ID
+            }
+            sanitizedFaces[faceIdx] = if (safeTex != face.textureId) face.copy(textureId = safeTex) else face
+        }
+        return TextureEntry(default = sanitizedDefault, faces = sanitizedFaces)
+    }
+
+    private fun indexInventoryByAssetId(state: InventoryState): Map<UUID, InventoryItem> {
+        val map = HashMap<UUID, InventoryItem>()
+        for (folderItems in state.items.values) {
+            for (item in folderItems) {
+                val assetId = item.assetId ?: continue
+                if (assetId != Llsd.NIL_UUID && assetId !in map) {
+                    map[assetId] = item
+                }
+            }
+        }
+        return map
+    }
+
+    companion object {
+        const val DEFAULT_METADATA_TIMEOUT_MS: Long = 3_000L
+        private const val FLAG_USE_PHYSICS: Long = 0x00000001L
+        private const val FLAG_PHANTOM: Long = 0x00000400L
+        private const val FLAG_TEMPORARY: Long = 0x00000800L
+        private const val FLAG_CAST_SHADOWS: Long = 0x00800000L
+    }
+}
