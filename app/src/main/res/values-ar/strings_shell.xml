@@ -1565,6 +1565,10 @@
         <item quantity="many">تم استيراد %1$d مجسمًا (%2$d إدخال أرشيف) من %3$s.</item>
         <item quantity="other">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">يتجاوز الأرشيف حد هذا الجهاز البالغ %1$s عنصرًا.</string>
+    <string name="shell_dest_oar_limit_entry_size">يتجاوز أحد عناصر الأرشيف حد حجم الملف لهذا الجهاز البالغ %1$s.</string>
+    <string name="shell_dest_oar_limit_prims">يتجاوز الأرشيف حد هذا الجهاز البالغ %1$s مجسمًا.</string>
+    <string name="shell_dest_oar_limit_total_size">يتجاوز الأرشيف حد الحجم بعد فك الضغط لهذا الجهاز البالغ %1$s.</string>
     <string name="shell_dest_oar_open_failed">تعذر فتح ملف OAR الوجهة</string>
     <string name="shell_dest_password_reset_failed">فشل إعادة تعيين كلمة المرور: %1$s</string>
     <string name="shell_dest_password_updated">تم تحديث كلمة المرور لـ %1$s.</string>

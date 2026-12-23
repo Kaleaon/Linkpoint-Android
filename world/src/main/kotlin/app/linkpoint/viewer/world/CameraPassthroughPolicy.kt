@@ -186,6 +186,8 @@ object CameraPassthroughPolicy {
         isSevereAdaptiveBudget: Boolean = false,
         rendererSupportsArCore: Boolean = true,
         stereoPreviewEnabled: Boolean = false,
+        batterySaver: Boolean = false,
+        isThermalThrottling: Boolean = false,
     ): CameraPassthroughState {
         if (!backdrop.isTransparentPassthrough) {
             return CameraPassthroughState(
@@ -305,7 +307,7 @@ object CameraPassthroughPolicy {
                 arCoreAvailability = arCoreAvailability,
                 arCoreTrackingStatus = resolvedTracking,
                 arCoreFallbackReason = ArCoreFallbackReason.NONE,
-                liveLightMatchEnabled = liveLightMatchRequested,
+                liveLightMatchEnabled = liveLightMatchRequested && !batterySaver && !isThermalThrottling,
             )
         }
 

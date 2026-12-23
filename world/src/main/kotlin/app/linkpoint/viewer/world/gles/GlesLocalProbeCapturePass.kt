@@ -7,7 +7,6 @@ import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.Vec3
-import java.nio.Buffer
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -197,43 +196,7 @@ void main() {
 internal class GlesLocalProbeCapturePass(
     private val isEs3: Boolean,
     private val enableGgxPrefilter: Boolean = true,
-    private val glBindFramebuffer: (target: Int, framebuffer: Int) -> Unit = GLES20::glBindFramebuffer,
-    private val glViewport: (x: Int, y: Int, width: Int, height: Int) -> Unit = GLES20::glViewport,
-    private val glInvalidateFramebuffer: (target: Int, attachments: IntArray) -> Unit = { target, attachments ->
-        if (attachments.isNotEmpty()) {
-            GLES30.glInvalidateFramebuffer(target, attachments.size, attachments, 0)
-        }
-    },
-    private val glGenFramebuffers: (n: Int, framebuffers: IntArray, offset: Int) -> Unit = GLES20::glGenFramebuffers,
-    private val glDeleteFramebuffers: (n: Int, framebuffers: IntArray, offset: Int) -> Unit = GLES20::glDeleteFramebuffers,
-    private val glGenTextures: (n: Int, textures: IntArray, offset: Int) -> Unit = GLES20::glGenTextures,
-    private val glDeleteTextures: (n: Int, textures: IntArray, offset: Int) -> Unit = GLES20::glDeleteTextures,
-    private val glGenRenderbuffers: (n: Int, renderbuffers: IntArray, offset: Int) -> Unit = GLES20::glGenRenderbuffers,
-    private val glDeleteRenderbuffers: (n: Int, renderbuffers: IntArray, offset: Int) -> Unit = GLES20::glDeleteRenderbuffers,
-    private val glFramebufferTexture2D: (target: Int, attachment: Int, textarget: Int, texture: Int, level: Int) -> Unit =
-        GLES20::glFramebufferTexture2D,
-    private val glCheckFramebufferStatus: (target: Int) -> Int = GLES20::glCheckFramebufferStatus,
-    private val glGetError: () -> Int = GLES20::glGetError,
-    private val glBindRenderbuffer: (target: Int, renderbuffer: Int) -> Unit = GLES20::glBindRenderbuffer,
-    private val glRenderbufferStorage: (target: Int, internalformat: Int, width: Int, height: Int) -> Unit =
-        GLES20::glRenderbufferStorage,
-    private val glFramebufferRenderbuffer: (target: Int, attachment: Int, renderbuffertarget: Int, renderbuffer: Int) -> Unit =
-        GLES20::glFramebufferRenderbuffer,
-    private val glActiveTexture: (texture: Int) -> Unit = GLES20::glActiveTexture,
-    private val glBindTexture: (target: Int, texture: Int) -> Unit = GLES20::glBindTexture,
-    private val glTexParameteri: (target: Int, pname: Int, param: Int) -> Unit = GLES20::glTexParameteri,
-    private val glTexImage2D: (
-        target: Int,
-        level: Int,
-        internalformat: Int,
-        width: Int,
-        height: Int,
-        border: Int,
-        format: Int,
-        type: Int,
-        pixels: Buffer?,
-    ) -> Unit = GLES20::glTexImage2D,
-    private val glGenerateMipmap: (target: Int) -> Unit = GLES20::glGenerateMipmap,
+    private val gl: GlesOffscreenGlHooks = GlesOffscreenGlHooks(),
     private val prefilterRenderer: GlesCubemapGgxPrefilterRenderer? = null,
 ) {
     /**
@@ -374,14 +337,14 @@ internal class GlesLocalProbeCapturePass(
                 if (!ensureCaptureResources(wantHdrColorTarget, restoreFbo)) {
                     releaseTargets()
                     broken = true
-                    glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
-                    glViewport(
+                    gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
+                    gl.glViewport(
                         restoreViewportX,
                         restoreViewportY,
                         restoreWidth.coerceAtLeast(1),
                         restoreHeight.coerceAtLeast(1),
                     )
-                    glActiveTexture(GLES20.GL_TEXTURE0)
+                    gl.glActiveTexture(GLES20.GL_TEXTURE0)
                     return 0
                 }
                 if (action.isFirstFace || stagingCubemapTex == 0) {
@@ -392,27 +355,27 @@ internal class GlesLocalProbeCapturePass(
                 if (cubemap == 0) {
                     releaseTargets()
                     broken = true
-                    glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
-                    glViewport(
+                    gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
+                    gl.glViewport(
                         restoreViewportX,
                         restoreViewportY,
                         restoreWidth.coerceAtLeast(1),
                         restoreHeight.coerceAtLeast(1),
                     )
-                    glActiveTexture(GLES20.GL_TEXTURE0)
+                    gl.glActiveTexture(GLES20.GL_TEXTURE0)
                     return 0
                 }
 
                 val faceTarget = GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X + action.faceIndex
-                glBindFramebuffer(GLES20.GL_FRAMEBUFFER, captureFbo)
-                glFramebufferTexture2D(
+                gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, captureFbo)
+                gl.glFramebufferTexture2D(
                     GLES20.GL_FRAMEBUFFER,
                     GLES20.GL_COLOR_ATTACHMENT0,
                     faceTarget,
                     cubemap,
                     0,
                 )
-                glViewport(0, 0, cubemapSize, cubemapSize)
+                gl.glViewport(0, 0, cubemapSize, cubemapSize)
 
                 val near = max(params.clipDistance, cameraNear).coerceAtLeast(MIN_CAPTURE_NEAR)
                 val far = max(cameraFar, near + 1f)
@@ -432,19 +395,19 @@ internal class GlesLocalProbeCapturePass(
 
                 renderFaceScene(faceViewProjMat, faceSkyViewProjMat, faceCamPos)
 
-                glInvalidateFramebuffer(
+                gl.glInvalidateFramebuffer(
                     GLES20.GL_FRAMEBUFFER,
                     GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = true),
                 )
-                glFramebufferTexture2D(
+                gl.glFramebufferTexture2D(
                     GLES20.GL_FRAMEBUFFER,
                     GLES20.GL_COLOR_ATTACHMENT0,
                     faceTarget,
                     0,
                     0,
                 )
-                glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
-                glViewport(
+                gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
+                gl.glViewport(
                     restoreViewportX,
                     restoreViewportY,
                     restoreWidth.coerceAtLeast(1),
@@ -453,10 +416,10 @@ internal class GlesLocalProbeCapturePass(
 
                 val isLastFace = action.faceIndex == LocalProbeCaptureScheduler.FACE_COUNT - 1
                 if (isLastFace) {
-                    glActiveTexture(GLES20.GL_TEXTURE0)
-                    glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, cubemap)
-                    glGenerateMipmap(GLES20.GL_TEXTURE_CUBE_MAP)
-                    glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
+                    gl.glActiveTexture(GLES20.GL_TEXTURE0)
+                    gl.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, cubemap)
+                    gl.glGenerateMipmap(GLES20.GL_TEXTURE_CUBE_MAP)
+                    gl.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
                     stagingCubemapTex = 0
 
                     if (beginPrefilterStaging(action.probeLocalId, cubemap, restoreFbo)) {
@@ -465,7 +428,7 @@ internal class GlesLocalProbeCapturePass(
                             faceIndex = action.faceIndex,
                             promotedTexture = null,
                         )
-                        glActiveTexture(GLES20.GL_TEXTURE0)
+                        gl.glActiveTexture(GLES20.GL_TEXTURE0)
                         return action.currentReadyTexture ?: 0
                     }
                     // Fallback: GGX prefilter unavailable -> promote hardware-mipped cubemap directly.
@@ -474,7 +437,7 @@ internal class GlesLocalProbeCapturePass(
                         faceIndex = action.faceIndex,
                         promotedTexture = cubemap,
                     )
-                    glActiveTexture(GLES20.GL_TEXTURE0)
+                    gl.glActiveTexture(GLES20.GL_TEXTURE0)
                     return scheduler.readyTextureFor(action.probeLocalId) ?: 0
                 } else {
                     val _ = scheduler.onFaceRendered(
@@ -482,7 +445,7 @@ internal class GlesLocalProbeCapturePass(
                         faceIndex = action.faceIndex,
                         promotedTexture = null,
                     )
-                    glActiveTexture(GLES20.GL_TEXTURE0)
+                    gl.glActiveTexture(GLES20.GL_TEXTURE0)
                     return action.currentReadyTexture ?: 0
                 }
             }
@@ -509,10 +472,10 @@ internal class GlesLocalProbeCapturePass(
                     prefilterDestTex = 0
                     prefilterProbeLocalId = null
                     if (failedDest != 0) {
-                        glDeleteTextures(1, intArrayOf(failedDest), 0)
+                        gl.glDeleteTextures(1, intArrayOf(failedDest), 0)
                     }
                     val _ = scheduler.onPrefilterFallback(action.probeLocalId, fallbackSource)
-                    glActiveTexture(GLES20.GL_TEXTURE0)
+                    gl.glActiveTexture(GLES20.GL_TEXTURE0)
                     return scheduler.readyTextureFor(action.probeLocalId) ?: 0
                 }
                 if (action.isLastMip) {
@@ -522,14 +485,14 @@ internal class GlesLocalProbeCapturePass(
                     prefilterDestTex = 0
                     prefilterProbeLocalId = null
                     if (sourceToDelete != 0 && sourceToDelete != promoted) {
-                        glDeleteTextures(1, intArrayOf(sourceToDelete), 0)
+                        gl.glDeleteTextures(1, intArrayOf(sourceToDelete), 0)
                     }
                     val _ = scheduler.onPrefilterMipRendered(
                         probeLocalId = action.probeLocalId,
                         mipLevel = action.mipLevel,
                         promotedTexture = promoted,
                     )
-                    glActiveTexture(GLES20.GL_TEXTURE0)
+                    gl.glActiveTexture(GLES20.GL_TEXTURE0)
                     return scheduler.readyTextureFor(action.probeLocalId) ?: 0
                 } else {
                     val _ = scheduler.onPrefilterMipRendered(
@@ -537,7 +500,7 @@ internal class GlesLocalProbeCapturePass(
                         mipLevel = action.mipLevel,
                         promotedTexture = null,
                     )
-                    glActiveTexture(GLES20.GL_TEXTURE0)
+                    gl.glActiveTexture(GLES20.GL_TEXTURE0)
                     return action.currentReadyTexture ?: 0
                 }
             }
@@ -552,7 +515,7 @@ internal class GlesLocalProbeCapturePass(
         val retired = scheduler.drainRetired()
         if (retired.isEmpty()) return
         val ids = IntArray(retired.size) { retired[it] }
-        glDeleteTextures(ids.size, ids, 0)
+        gl.glDeleteTextures(ids.size, ids, 0)
     }
 
     /**
@@ -565,18 +528,18 @@ internal class GlesLocalProbeCapturePass(
         val cached = scheduler.clearAll()
         if (cached.isNotEmpty()) {
             val ids = IntArray(cached.size) { cached[it] }
-            glDeleteTextures(ids.size, ids, 0)
+            gl.glDeleteTextures(ids.size, ids, 0)
         }
         if (captureFbo != 0) {
-            glDeleteFramebuffers(1, intArrayOf(captureFbo), 0)
+            gl.glDeleteFramebuffers(1, intArrayOf(captureFbo), 0)
             captureFbo = 0
         }
         if (prefilterFbo != 0) {
-            glDeleteFramebuffers(1, intArrayOf(prefilterFbo), 0)
+            gl.glDeleteFramebuffers(1, intArrayOf(prefilterFbo), 0)
             prefilterFbo = 0
         }
         if (depthRb != 0) {
-            glDeleteRenderbuffers(1, intArrayOf(depthRb), 0)
+            gl.glDeleteRenderbuffers(1, intArrayOf(depthRb), 0)
             depthRb = 0
         }
         depthBytesPerPixel = 0
@@ -617,18 +580,18 @@ internal class GlesLocalProbeCapturePass(
 
     private fun destroyStagingCubemap() {
         if (stagingCubemapTex != 0) {
-            glDeleteTextures(1, intArrayOf(stagingCubemapTex), 0)
+            gl.glDeleteTextures(1, intArrayOf(stagingCubemapTex), 0)
             stagingCubemapTex = 0
         }
     }
 
     private fun abortPrefilterStaging() {
         if (prefilterSourceTex != 0) {
-            glDeleteTextures(1, intArrayOf(prefilterSourceTex), 0)
+            gl.glDeleteTextures(1, intArrayOf(prefilterSourceTex), 0)
             prefilterSourceTex = 0
         }
         if (prefilterDestTex != 0) {
-            glDeleteTextures(1, intArrayOf(prefilterDestTex), 0)
+            gl.glDeleteTextures(1, intArrayOf(prefilterDestTex), 0)
             prefilterDestTex = 0
         }
         prefilterProbeLocalId = null
@@ -645,45 +608,34 @@ internal class GlesLocalProbeCapturePass(
             releaseTargets()
         }
         val fbos = IntArray(1)
-        glGenFramebuffers(1, fbos, 0)
+        gl.glGenFramebuffers(1, fbos, 0)
         captureFbo = fbos[0]
         if (captureFbo == 0) return false
 
         val rbs = IntArray(1)
-        glGenRenderbuffers(1, rbs, 0)
+        gl.glGenRenderbuffers(1, rbs, 0)
         depthRb = rbs[0]
         if (depthRb == 0) return false
 
-        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, captureFbo)
+        gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, captureFbo)
         var chosenSpec: GlesColorTargetSpec? = null
         var chosenDepthFormat: Int? = null
         for (spec in probeColorTargetCandidates(isEs3 = true, requireHdr = wantHdrColorTarget)) {
             val probeTex = allocateCubemap(spec)
             if (probeTex == 0) continue
-            glFramebufferTexture2D(
+            gl.glFramebufferTexture2D(
                 GLES20.GL_FRAMEBUFFER,
                 GLES20.GL_COLOR_ATTACHMENT0,
                 GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X,
                 probeTex,
                 0,
             )
-            val depthFmt = GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3 = true) { fmt ->
-                if (!GlesWaterPlanarReflectionPass.drainGlErrors(getError = glGetError)) {
-                    return@selectDepthRenderbufferFormat false
-                }
-                glBindRenderbuffer(GLES20.GL_RENDERBUFFER, depthRb)
-                glRenderbufferStorage(GLES20.GL_RENDERBUFFER, fmt, cubemapSize, cubemapSize)
-                glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
-                if (glGetError() != GLES20.GL_NO_ERROR) return@selectDepthRenderbufferFormat false
-                glFramebufferRenderbuffer(
-                    GLES20.GL_FRAMEBUFFER,
-                    GLES20.GL_DEPTH_ATTACHMENT,
-                    GLES20.GL_RENDERBUFFER,
-                    depthRb,
-                )
-                glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
-            }
-            glFramebufferTexture2D(
+            val depthFmt = gl.selectDepthRenderbufferFormat(
+                depthRb = depthRb,
+                width = cubemapSize,
+                height = cubemapSize,
+            )
+            gl.glFramebufferTexture2D(
                 GLES20.GL_FRAMEBUFFER,
                 GLES20.GL_COLOR_ATTACHMENT0,
                 GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X,
@@ -696,9 +648,9 @@ internal class GlesLocalProbeCapturePass(
                 stagingCubemapTex = probeTex
                 break
             }
-            glDeleteTextures(1, intArrayOf(probeTex), 0)
+            gl.glDeleteTextures(1, intArrayOf(probeTex), 0)
         }
-        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
+        gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
         if (chosenSpec == null || chosenDepthFormat == null) {
             return false
         }
@@ -710,29 +662,29 @@ internal class GlesLocalProbeCapturePass(
 
     private fun allocateCubemap(spec: GlesColorTargetSpec): Int {
         val ids = IntArray(1)
-        glGenTextures(1, ids, 0)
+        gl.glGenTextures(1, ids, 0)
         val tex = ids[0]
         if (tex == 0) return 0
 
-        glActiveTexture(GLES20.GL_TEXTURE0)
-        glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, tex)
-        glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
-        glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_R, GLES20.GL_CLAMP_TO_EDGE)
-        glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_BASE_LEVEL, 0)
-        glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAX_LEVEL, cubemapLevels - 1)
+        gl.glActiveTexture(GLES20.GL_TEXTURE0)
+        gl.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, tex)
+        gl.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+        gl.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        gl.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        gl.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        gl.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_R, GLES20.GL_CLAMP_TO_EDGE)
+        gl.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_BASE_LEVEL, 0)
+        gl.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAX_LEVEL, cubemapLevels - 1)
 
-        if (!GlesWaterPlanarReflectionPass.drainGlErrors(getError = glGetError)) {
-            glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
-            glDeleteTextures(1, intArrayOf(tex), 0)
+        if (!gl.drainGlErrors()) {
+            gl.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
+            gl.glDeleteTextures(1, intArrayOf(tex), 0)
             return 0
         }
         for (level in 0 until cubemapLevels) {
             val edge = (cubemapSize shr level).coerceAtLeast(1)
             for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
-                glTexImage2D(
+                gl.glTexImage2D(
                     GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
                     level,
                     spec.internalFormat,
@@ -745,10 +697,10 @@ internal class GlesLocalProbeCapturePass(
                 )
             }
         }
-        val failed = glGetError() != GLES20.GL_NO_ERROR
-        glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
+        val failed = gl.glGetError() != GLES20.GL_NO_ERROR
+        gl.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
         if (failed) {
-            glDeleteTextures(1, intArrayOf(tex), 0)
+            gl.glDeleteTextures(1, intArrayOf(tex), 0)
             return 0
         }
         return tex
@@ -769,32 +721,32 @@ internal class GlesLocalProbeCapturePass(
         if (!renderer.ensureReady()) return false
         if (prefilterFbo == 0) {
             val fbos = IntArray(1)
-            glGenFramebuffers(1, fbos, 0)
+            gl.glGenFramebuffers(1, fbos, 0)
             prefilterFbo = fbos[0]
             if (prefilterFbo == 0) return false
         }
         val dest = allocateCubemap(activeColorTarget)
         if (dest == 0) return false
 
-        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, prefilterFbo)
-        glFramebufferTexture2D(
+        gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, prefilterFbo)
+        gl.glFramebufferTexture2D(
             GLES20.GL_FRAMEBUFFER,
             GLES20.GL_COLOR_ATTACHMENT0,
             GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X,
             dest,
             0,
         )
-        val complete = glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
-        glFramebufferTexture2D(
+        val complete = gl.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
+        gl.glFramebufferTexture2D(
             GLES20.GL_FRAMEBUFFER,
             GLES20.GL_COLOR_ATTACHMENT0,
             GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X,
             0,
             0,
         )
-        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
+        gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
         if (!complete) {
-            glDeleteTextures(1, intArrayOf(dest), 0)
+            gl.glDeleteTextures(1, intArrayOf(dest), 0)
             return false
         }
         prefilterSourceTex = sourceCubemap
@@ -818,19 +770,19 @@ internal class GlesLocalProbeCapturePass(
         val edge = (cubemapSize shr mipLevel).coerceAtLeast(1)
         val roughness = mipLevel.toFloat() / (cubemapLevels - 1).coerceAtLeast(1).toFloat()
 
-        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, prefilterFbo)
-        glViewport(0, 0, edge, edge)
+        gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, prefilterFbo)
+        gl.glViewport(0, 0, edge, edge)
         var ok = true
         for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
             val target = GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face
-            glFramebufferTexture2D(
+            gl.glFramebufferTexture2D(
                 GLES20.GL_FRAMEBUFFER,
                 GLES20.GL_COLOR_ATTACHMENT0,
                 target,
                 destTex,
                 mipLevel,
             )
-            if (glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            if (gl.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
                 ok = false
                 break
             }
@@ -841,21 +793,21 @@ internal class GlesLocalProbeCapturePass(
                 sourceSize = cubemapSize.toFloat(),
             )
         }
-        glFramebufferTexture2D(
+        gl.glFramebufferTexture2D(
             GLES20.GL_FRAMEBUFFER,
             GLES20.GL_COLOR_ATTACHMENT0,
             GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X,
             0,
             0,
         )
-        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
-        glViewport(
+        gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
+        gl.glViewport(
             restoreViewportX,
             restoreViewportY,
             restoreWidth.coerceAtLeast(1),
             restoreHeight.coerceAtLeast(1),
         )
-        glActiveTexture(GLES20.GL_TEXTURE0)
+        gl.glActiveTexture(GLES20.GL_TEXTURE0)
         return ok
     }
 

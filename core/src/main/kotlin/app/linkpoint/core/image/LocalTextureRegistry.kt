@@ -1019,9 +1019,9 @@ class LocalTextureRegistry(
     }
 
     /**
-     * Clear only transient online prim-face bindings without deleting registered texture entries
-     * (used on logout or region change when textures are backed by [StudioLocalAssetStore]).
-     * Returns all synthetic UUIDs that had active face bindings.
+     * Clear only transient online prim-face and BoM channel bindings without deleting registered
+     * texture entries (used on logout or region change when textures are backed by
+     * [StudioLocalAssetStore]). Returns all synthetic UUIDs that had active face or BoM bindings.
      */
     fun clearFaceBindings(): Set<UUID> = synchronized(lock) {
         val boundIds = faceBindings.values.mapTo(LinkedHashSet()) { it.localTextureId }
@@ -1031,9 +1031,13 @@ class LocalTextureRegistry(
                 val _ = boundIds.addAll(mat.textureIds)
             }
         }
-        if (faceBindings.isNotEmpty() || pbrFaceBindings.isNotEmpty()) {
+        for (binding in bomBindings.values) {
+            val _ = boundIds.add(binding.localTextureId)
+        }
+        if (faceBindings.isNotEmpty() || pbrFaceBindings.isNotEmpty() || bomBindings.isNotEmpty()) {
             faceBindings.clear()
             pbrFaceBindings.clear()
+            bomBindings.clear()
             publishLocked()
         }
         boundIds
@@ -1044,9 +1048,12 @@ class LocalTextureRegistry(
      * or region change). Returns all cleared synthetic UUIDs so renderers can evict GPU memory.
      */
     fun clear(): Set<UUID> = synchronized(lock) {
-        val cleared = LinkedHashSet<UUID>(entries.size + faceBindings.size)
+        val cleared = LinkedHashSet<UUID>(entries.size + faceBindings.size + bomBindings.size)
         val _ = cleared.addAll(entries.keys)
         for (binding in faceBindings.values) {
+            val _ = cleared.add(binding.localTextureId)
+        }
+        for (binding in bomBindings.values) {
             val _ = cleared.add(binding.localTextureId)
         }
         entries.clear()
