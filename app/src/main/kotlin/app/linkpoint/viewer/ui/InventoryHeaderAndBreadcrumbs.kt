@@ -31,6 +31,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -810,37 +811,44 @@ internal fun ClassicInventoryStickyToolbar(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(look.densityTokens.listSpacing))
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            if (filterQuery.isEmpty()) {
-                                Text(
-                                    text = placeholderText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            BasicTextField(
-                                value = filterQuery,
-                                onValueChange = {
-                                    clearActiveSelection()
-                                    onFilterQueryChange(it)
-                                },
-                                enabled = !mutationBusy,
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                                cursorBrush = SolidColor(cs.primary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .linkpointFieldLabel(placeholderText)
-                                    .worldTextInputFocus(host.worldInput)
-                                    .testTag("inventory_search_input"),
-                            )
-                        }
+                        BasicTextField(
+                            value = filterQuery,
+                            onValueChange = {
+                                clearActiveSelection()
+                                onFilterQueryChange(it)
+                            },
+                            enabled = !mutationBusy,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                            cursorBrush = SolidColor(cs.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .linkpointFieldLabel(placeholderText)
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("inventory_search_input"),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (filterQuery.isEmpty()) {
+                                        Text(
+                                            text = placeholderText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.clearAndSetSemantics {},
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                        )
                         if (filterQuery.isNotEmpty()) {
                             ThemedIconButton(
                                 onClick = { clearSearchAndFilters() },

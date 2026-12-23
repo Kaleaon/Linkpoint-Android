@@ -3668,8 +3668,10 @@
     <string name="world_perf_overlay_thermal">الحرارة: %1$s · %2$s (هامش %3$s) · وضع %4$s · حمل GPU %5$s</string>
     <string name="world_phototools_aperture_label">فتحة العدسة (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">إنهاء عرض الكاميرا المباشر</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">استخدام التمرير ثنائي الأبعاد للحفاظ على أداء الجهاز.</string>
     <string name="world_phototools_arcore_fallback_front_camera">استخدام التمرير ثنائي الأبعاد للكاميرا الأمامية.</string>
     <string name="world_phototools_arcore_fallback_install_required">ثبّت خدمات Google Play للواقع المعزز للتتبع 6DoF؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">استخدام التمرير ثنائي الأبعاد أثناء تقليص ميزانية الإطارات.</string>
     <string name="world_phototools_arcore_fallback_session_failed">تتبع ARCore غير متاح؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore غير مدعوم على هذا الجهاز؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
     <string name="world_phototools_arcore_hint">انقر على سطح للتثبيت، اسحب للتدوير، قرّب للتكبير.</string>

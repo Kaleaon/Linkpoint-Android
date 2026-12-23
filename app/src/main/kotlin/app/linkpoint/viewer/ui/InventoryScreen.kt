@@ -52,6 +52,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
+private val INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT = 460.dp
+
 private val UuidListSaver = listSaver<List<UUID>, String>(
     save = { list -> list.map(UUID::toString) },
     restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
@@ -553,6 +555,12 @@ fun InventoryScreen(
         }
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+        var scrollStickyToolbarInsideList by remember { mutableStateOf(false) }
+        if (isPipBoyTerminal) {
+            SideEffect {
+                scrollStickyToolbarInsideList = false
+            }
+        }
         val unpackProgressState by host.unpackProgress.collectAsStateWithLifecycle()
         val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
         val quickRecentsCutoffSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec)
@@ -618,6 +626,7 @@ fun InventoryScreen(
             classicInventoryLeadingHeaderItemCount(
                 hasStatusBanners = hasStatusBanners,
                 hasQuickRecents = quickRecentItems.isNotEmpty(),
+                scrollStickyToolbarInsideList = scrollStickyToolbarInsideList,
             )
         }
 
@@ -653,7 +662,6 @@ fun InventoryScreen(
             leadingHeaderItemCount = leadingHeaderItemCount,
             defaultLoadError = defaultLoadError,
         )
-
         PredictiveBackContentHost(
             enabled = inventoryBackEnabled,
             previewEnabled = !mutationBusy,
@@ -775,6 +783,7 @@ fun InventoryScreen(
                             runBulkOperation(verb = verb, pastTense = pastTense, block = block)
                         },
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
+                        onScrollableHeaderChange = { scrollStickyToolbarInsideList = it },
                     )
                 }
                 if (hostSnack == null) {
@@ -816,7 +825,9 @@ fun InventoryScreen(
 internal fun classicInventoryLeadingHeaderItemCount(
     hasStatusBanners: Boolean,
     hasQuickRecents: Boolean,
+    scrollStickyToolbarInsideList: Boolean = false,
 ): Int {
+    if (scrollStickyToolbarInsideList) return 1
     var count = 2
     if (hasStatusBanners) count++
     if (hasQuickRecents) count++
@@ -877,6 +888,7 @@ private fun ClassicInventoryBody(
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
+    onScrollableHeaderChange: (Boolean) -> Unit = {},
 ) {
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
@@ -884,177 +896,204 @@ private fun ClassicInventoryBody(
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            if (filterState.tab == InventoryTab.MARKETPLACE) {
-                MarketplaceListingsView(host, inv, isConnected, filterQuery, onFilterQueryChange, uiScope, snack)
-            } else {
-                ClassicInventoryStickyToolbar(
-                    host = host,
-                    uiState = uiState,
-                    inv = inv,
-                    crawlProgress = crawlProgress,
-                    path = path,
-                    libraryPath = libraryPath,
-                    onPathChange = onPathChange,
-                    onLibraryPathChange = onLibraryPathChange,
-                    filterQuery = filterQuery,
-                    onFilterQueryChange = onFilterQueryChange,
-                    isLibraryTab = isLibraryTab,
-                    filterState = filterState,
-                    hasActiveSearch = hasActiveSearch,
-                    clearActiveSelection = clearActiveSelection,
-                    clearSearchAndFilters = clearSearchAndFilters,
-                    activePath = activePath,
-                    tabContext = tabContext,
-                    folders = folders,
-                    items = items,
-                    triggerManualRefresh = triggerManualRefresh,
-                )
-                val headerHorizontalPadding = if (uiState.layoutMode == InventoryLayoutMode.GRID && (folders.isNotEmpty() || items.isNotEmpty())) {
-                    0.dp
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val keypadActive = LocalKeypadMode.current.isKeypadActive
+            val scrollStickyToolbarInsideList = filterState.tab != InventoryTab.MARKETPLACE &&
+                (maxHeight < INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT || keypadActive)
+            SideEffect {
+                onScrollableHeaderChange(scrollStickyToolbarInsideList)
+            }
+            Column(Modifier.fillMaxSize()) {
+                if (filterState.tab == InventoryTab.MARKETPLACE) {
+                    MarketplaceListingsView(host, inv, isConnected, filterQuery, onFilterQueryChange, uiScope, snack)
                 } else {
-                    12.dp
-                }
-                val leadingHeaderItems = buildList {
-                    add(
-                        InventoryScrollHeaderItem(key = "classic_header_folder_breadcrumbs") {
-                            ClassicInventoryFolderHeaderAndBreadcrumbs(
+                    val stickyToolbar: @Composable () -> Unit = {
+                        ClassicInventoryStickyToolbar(
+                            host = host,
+                            uiState = uiState,
+                            inv = inv,
+                            crawlProgress = crawlProgress,
+                            path = path,
+                            libraryPath = libraryPath,
+                            onPathChange = onPathChange,
+                            onLibraryPathChange = onLibraryPathChange,
+                            filterQuery = filterQuery,
+                            onFilterQueryChange = onFilterQueryChange,
+                            isLibraryTab = isLibraryTab,
+                            filterState = filterState,
+                            hasActiveSearch = hasActiveSearch,
+                            clearActiveSelection = clearActiveSelection,
+                            clearSearchAndFilters = clearSearchAndFilters,
+                            activePath = activePath,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                    }
+                    if (!scrollStickyToolbarInsideList) {
+                        stickyToolbar()
+                    }
+                    val headerHorizontalPadding = if (uiState.layoutMode == InventoryLayoutMode.GRID && (folders.isNotEmpty() || items.isNotEmpty())) {
+                        0.dp
+                    } else {
+                        12.dp
+                    }
+                    val folderBreadcrumbsSection: @Composable () -> Unit = {
+                        ClassicInventoryFolderHeaderAndBreadcrumbs(
+                            uiState = uiState,
+                            inv = inv,
+                            crawlProgress = crawlProgress,
+                            path = path,
+                            onPathChange = onPathChange,
+                            onLibraryPathChange = onLibraryPathChange,
+                            filterQuery = filterQuery,
+                            isLibraryTab = isLibraryTab,
+                            filterState = filterState,
+                            hasActiveSearch = hasActiveSearch,
+                            clearActiveSelection = clearActiveSelection,
+                            clearSearchAndFilters = clearSearchAndFilters,
+                            libraryMissing = libraryMissing,
+                            current = current,
+                            currentFolder = currentFolder,
+                            visible = visible,
+                            totalCount = totalCount,
+                            indexedCount = indexedCount,
+                            isLoaded = isLoaded,
+                            horizontalPadding = headerHorizontalPadding,
+                        )
+                    }
+                    val utilityRowSection: @Composable () -> Unit = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            InventoryUtilityChipRow(
                                 uiState = uiState,
                                 inv = inv,
-                                crawlProgress = crawlProgress,
-                                path = path,
-                                onPathChange = onPathChange,
-                                onLibraryPathChange = onLibraryPathChange,
-                                filterQuery = filterQuery,
-                                isLibraryTab = isLibraryTab,
+                                isConnected = isConnected,
                                 filterState = filterState,
-                                hasActiveSearch = hasActiveSearch,
                                 clearActiveSelection = clearActiveSelection,
                                 clearSearchAndFilters = clearSearchAndFilters,
-                                libraryMissing = libraryMissing,
-                                current = current,
-                                currentFolder = currentFolder,
                                 visible = visible,
-                                totalCount = totalCount,
-                                indexedCount = indexedCount,
-                                isLoaded = isLoaded,
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
                                 horizontalPadding = headerHorizontalPadding,
                             )
-                        },
-                    )
-                    add(
-                        InventoryScrollHeaderItem(key = "classic_header_utility_row") {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                InventoryUtilityChipRow(
-                                    uiState = uiState,
-                                    inv = inv,
-                                    isConnected = isConnected,
-                                    filterState = filterState,
-                                    clearActiveSelection = clearActiveSelection,
-                                    clearSearchAndFilters = clearSearchAndFilters,
-                                    visible = visible,
-                                    wornWearables = wornWearables,
-                                    wornAttachmentIds = wornAttachmentIds,
-                                    horizontalPadding = headerHorizontalPadding,
-                                )
-                                if (!hasStatusBanners && quickRecentItems.isEmpty()) {
-                                    ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
-                                }
+                            if (!hasStatusBanners && quickRecentItems.isEmpty()) {
+                                ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
                             }
-                        },
-                    )
-                    if (hasStatusBanners) {
-                        add(
-                            InventoryScrollHeaderItem(key = "classic_header_status_banners") {
+                        }
+                    }
+                    val statusBannersSection: @Composable () -> Unit = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            InventorySearchAndStatusSection(
+                                host = host,
+                                ctx = ctx,
+                                uiState = uiState,
+                                inv = inv,
+                                activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                                isOutfitSwapBusy = isOutfitSwapBusy,
+                                isConnected = isConnected,
+                                crawlProgress = crawlProgress,
+                                uiScope = uiScope,
+                                filterQuery = filterQuery,
+                                onFilterQueryChange = onFilterQueryChange,
+                                filterState = filterState,
+                                clearActiveSelection = clearActiveSelection,
+                                clearSearchAndFilters = clearSearchAndFilters,
+                                current = current,
+                                visible = visible,
+                                tabContext = tabContext,
+                                items = items,
+                                inventoryClipboard = inventoryClipboard,
+                                onPasteClipboard = onPasteClipboard,
+                                onPasteClipboardAsLink = onPasteClipboardAsLink,
+                                onClearClipboard = onClearClipboard,
+                                triggerManualRefresh = triggerManualRefresh,
+                                triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
+                                showSearchAndUtility = false,
+                                showDivider = false,
+                            )
+                            if (quickRecentItems.isEmpty()) {
+                                ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                    val quickRecentsSection: @Composable () -> Unit = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            InventoryQuickRecentsStrip(
+                                host = host,
+                                inv = inv,
+                                recentItems = quickRecentItems,
+                                collapsed = uiState.recentsStripCollapsed,
+                                busy = uiState.mutationBusy,
+                                onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
+                                onItemTap = handlePrimaryItemTap,
+                                horizontalPadding = headerHorizontalPadding,
+                            )
+                            ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                    val leadingHeaderItems = if (scrollStickyToolbarInsideList) {
+                        listOf(
+                            InventoryScrollHeaderItem(key = "classic_header_compact_group") {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    InventorySearchAndStatusSection(
-                                        host = host,
-                                        ctx = ctx,
-                                        uiState = uiState,
-                                        inv = inv,
-                                        activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                                        isOutfitSwapBusy = isOutfitSwapBusy,
-                                        isConnected = isConnected,
-                                        crawlProgress = crawlProgress,
-                                        uiScope = uiScope,
-                                        filterQuery = filterQuery,
-                                        onFilterQueryChange = onFilterQueryChange,
-                                        filterState = filterState,
-                                        clearActiveSelection = clearActiveSelection,
-                                        clearSearchAndFilters = clearSearchAndFilters,
-                                        current = current,
-                                        visible = visible,
-                                        tabContext = tabContext,
-                                        items = items,
-                                        inventoryClipboard = inventoryClipboard,
-                                        onPasteClipboard = onPasteClipboard,
-                                        onPasteClipboardAsLink = onPasteClipboardAsLink,
-                                        onClearClipboard = onClearClipboard,
-                                        triggerManualRefresh = triggerManualRefresh,
-                                        triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
-                                        wornWearables = wornWearables,
-                                        wornAttachmentIds = wornAttachmentIds,
-                                        showSearchAndUtility = false,
-                                        showDivider = false,
-                                    )
-                                    if (quickRecentItems.isEmpty()) {
-                                        ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                                    stickyToolbar()
+                                    folderBreadcrumbsSection()
+                                    utilityRowSection()
+                                    if (hasStatusBanners) {
+                                        statusBannersSection()
+                                    }
+                                    if (quickRecentItems.isNotEmpty()) {
+                                        quickRecentsSection()
                                     }
                                 }
                             },
                         )
+                    } else {
+                        buildList {
+                            add(InventoryScrollHeaderItem(key = "classic_header_folder_breadcrumbs", content = folderBreadcrumbsSection))
+                            add(InventoryScrollHeaderItem(key = "classic_header_utility_row", content = utilityRowSection))
+                            if (hasStatusBanners) {
+                                add(InventoryScrollHeaderItem(key = "classic_header_status_banners", content = statusBannersSection))
+                            }
+                            if (quickRecentItems.isNotEmpty()) {
+                                add(InventoryScrollHeaderItem(key = "classic_header_quick_recents", content = quickRecentsSection))
+                            }
+                        }
                     }
-                    if (quickRecentItems.isNotEmpty()) {
-                        add(
-                            InventoryScrollHeaderItem(key = "classic_header_quick_recents") {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    InventoryQuickRecentsStrip(
-                                        host = host,
-                                        inv = inv,
-                                        recentItems = quickRecentItems,
-                                        collapsed = uiState.recentsStripCollapsed,
-                                        busy = uiState.mutationBusy,
-                                        onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
-                                        onItemTap = handlePrimaryItemTap,
-                                        horizontalPadding = headerHorizontalPadding,
-                                    )
-                                    ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
-                                }
-                            },
-                        )
-                    }
+                    InventoryContentListSection(
+                        host = host,
+                        uiState = uiState,
+                        enableCrossPaneDrag = enableCrossPaneDrag,
+                        inv = inv,
+                        wornWearables = wornWearables,
+                        wornAttachmentIds = wornAttachmentIds,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        listState = listState,
+                        gridState = gridState,
+                        path = path,
+                        libraryPath = libraryPath,
+                        onPathChange = onPathChange,
+                        onLibraryPathChange = onLibraryPathChange,
+                        filterQuery = filterQuery,
+                        onFilterQueryChange = onFilterQueryChange,
+                        nowEpochSec = nowEpochSec,
+                        isLibraryTab = isLibraryTab,
+                        filterState = filterState,
+                        libraryRoot = libraryRoot,
+                        clearActiveSelection = clearActiveSelection,
+                        clearSearchAndFilters = clearSearchAndFilters,
+                        selectedTargets = selectedTargets,
+                        bulkCaps = bulkCaps,
+                        runBulkOperation = runBulkOperation,
+                        visible = visible,
+                        folders = folders,
+                        items = items,
+                        handlePrimaryItemTap = handlePrimaryItemTap,
+                        leadingHeaderItems = leadingHeaderItems,
+                    )
                 }
-                InventoryContentListSection(
-                    host = host,
-                    uiState = uiState,
-                    enableCrossPaneDrag = enableCrossPaneDrag,
-                    inv = inv,
-                    wornWearables = wornWearables,
-                    wornAttachmentIds = wornAttachmentIds,
-                    isOutfitMutationBusy = isOutfitMutationBusy,
-                    listState = listState,
-                    gridState = gridState,
-                    path = path,
-                    libraryPath = libraryPath,
-                    onPathChange = onPathChange,
-                    onLibraryPathChange = onLibraryPathChange,
-                    filterQuery = filterQuery,
-                    onFilterQueryChange = onFilterQueryChange,
-                    nowEpochSec = nowEpochSec,
-                    isLibraryTab = isLibraryTab,
-                    filterState = filterState,
-                    libraryRoot = libraryRoot,
-                    clearActiveSelection = clearActiveSelection,
-                    clearSearchAndFilters = clearSearchAndFilters,
-                    selectedTargets = selectedTargets,
-                    bulkCaps = bulkCaps,
-                    runBulkOperation = runBulkOperation,
-                    visible = visible,
-                    folders = folders,
-                    items = items,
-                    handlePrimaryItemTap = handlePrimaryItemTap,
-                    leadingHeaderItems = leadingHeaderItems,
-                )
             }
         }
     }
