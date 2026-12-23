@@ -2146,6 +2146,15 @@
     <string name="sound_notif_channel_world_alerts_desc">テレポート招待、フレンド申請、ダイアログ</string>
     <string name="sound_notif_channel_world_alerts_title">ワールドアラート</string>
     <string name="sound_notif_choose_tone">通知音を選択</string>
+    <string name="sound_notif_dnd_reenable_body">通知音の復元により以下のチャンネルが再作成され、Androidのサイレントモードオーバーライド設定がリセットされました。Androidのチャンネル設定で再度有効にしてください。</string>
+    <string name="sound_notif_dnd_reenable_dismiss">閉じる</string>
+    <string name="sound_notif_dnd_reenable_open_channel">%1$sを開く</string>
+    <string name="sound_notif_dnd_reenable_title">サイレントモードのオーバーライドを再有効化</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Linkpoint内で%1$sの通知音を変更すると新しいAndroid通知チャンネルが作成され、サイレントモードのオーバーライド設定がリセットされます。設定を維持するにはAndroidのチャンネル設定から音を変更してください。</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">キャンセル</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">このまま音を変更</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">チャンネル設定を開く</string>
+    <string name="sound_notif_dnd_rotation_guard_title">サイレントモードのオーバーライドがリセットされます</string>
     <string name="sound_notif_os_settings">OS設定</string>
     <string name="sound_notif_panel_subtitle">5つの統合Androidチャンネル</string>
     <string name="sound_notif_panel_title">通知アラートと通知音</string>
@@ -2154,6 +2163,9 @@
     <string name="sound_notif_preview_cd">%1$sを試聴</string>
     <string name="sound_notif_tone_default">システムデフォルト</string>
     <string name="sound_notif_tone_silent">サイレント</string>
+    <string name="sound_notif_vip_dnd_open_settings">オーバーライドを許可</string>
+    <string name="sound_notif_vip_dnd_status_off">サイレントモードのオーバーライド: オフ — Androidのチャンネル設定で有効にしてください</string>
+    <string name="sound_notif_vip_dnd_status_on">サイレントモードのオーバーライド: 有効</string>
     <string name="sound_ui_categories_section">サウンドカテゴリ</string>
     <string name="sound_ui_category_camera_summary">2Dおよび360°スナップショットのシャッター音</string>
     <string name="sound_ui_category_camera_title">カメラとUI</string>

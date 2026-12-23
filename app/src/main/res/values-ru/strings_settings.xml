@@ -2287,6 +2287,15 @@
     <string name="sound_notif_channel_world_alerts_desc">Приглашения, дружба, диалоги</string>
     <string name="sound_notif_channel_world_alerts_title">Оповещения мира</string>
     <string name="sound_notif_choose_tone">Выбрать звук</string>
+    <string name="sound_notif_dnd_reenable_body">Восстановление звуков уведомлений пересоздало указанные ниже каналы и сбросило настройку «Игнорировать Не беспокоить» в Android. Откройте каждый канал в настройках Android, чтобы включить её снова.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Закрыть</string>
+    <string name="sound_notif_dnd_reenable_open_channel">Открыть %1$s</string>
+    <string name="sound_notif_dnd_reenable_title">Включите снова «Игнорировать Не беспокоить»</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Смена звука для «%1$s» в Linkpoint создаёт новый канал уведомлений Android и сбрасывает настройку «Игнорировать Не беспокоить». Чтобы сохранить её, измените звук в настройках канала Android.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Отмена</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Всё равно сменить звук</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Настройки канала</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Настройка «Игнорировать Не беспокоить» сбросится</string>
     <string name="sound_notif_os_settings">Настройки ОС</string>
     <string name="sound_notif_panel_subtitle">5 единых каналов Android</string>
     <string name="sound_notif_panel_title">Оповещения и звуки уведомлений</string>
@@ -2295,6 +2304,9 @@
     <string name="sound_notif_preview_cd">Прослушать %1$s</string>
     <string name="sound_notif_tone_default">Системный по умолчанию</string>
     <string name="sound_notif_tone_silent">Без звука</string>
+    <string name="sound_notif_vip_dnd_open_settings">Разрешить обход Не беспокоить</string>
+    <string name="sound_notif_vip_dnd_status_off">Обход Не беспокоить: выкл. — включите в настройках канала Android</string>
+    <string name="sound_notif_vip_dnd_status_on">Обход Не беспокоить: вкл.</string>
     <string name="sound_ui_categories_section">Категории звуков</string>
     <string name="sound_ui_category_camera_summary">Щелчок затвора 2D и 360° снимков</string>
     <string name="sound_ui_category_camera_title">Камера и интерфейс</string>

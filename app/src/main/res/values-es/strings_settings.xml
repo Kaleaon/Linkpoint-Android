@@ -2240,6 +2240,15 @@
     <string name="sound_notif_channel_world_alerts_desc">Invitaciones, solicitudes de amistad y diálogos</string>
     <string name="sound_notif_channel_world_alerts_title">Alertas del mundo</string>
     <string name="sound_notif_choose_tone">Elegir tono</string>
+    <string name="sound_notif_dnd_reenable_body">Al restaurar los tonos de notificación se rotaron los canales siguientes y se restableció la omisión de No molestar en Android. Abre cada canal en los ajustes de Android para volver a activarla.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Descartar</string>
+    <string name="sound_notif_dnd_reenable_open_channel">Abrir %1$s</string>
+    <string name="sound_notif_dnd_reenable_title">Vuelve a activar Omitir No molestar</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Cambiar el tono de %1$s en Linkpoint crea un canal de notificación nuevo en Android y restablece el ajuste Omitir No molestar. Para mantenerlo, cambia el sonido en los ajustes del canal de Android.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Cancelar</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Cambiar tono igualmente</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Abrir ajustes del canal</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Se restablecerá Omitir No molestar</string>
     <string name="sound_notif_os_settings">Ajustes del SO</string>
     <string name="sound_notif_panel_subtitle">5 canales unificados de Android</string>
     <string name="sound_notif_panel_title">Alertas de notificación y tonos</string>
@@ -2248,6 +2257,9 @@
     <string name="sound_notif_preview_cd">Probar %1$s</string>
     <string name="sound_notif_tone_default">Predeterminado del sistema</string>
     <string name="sound_notif_tone_silent">Silencio</string>
+    <string name="sound_notif_vip_dnd_open_settings">Permitir omitir No molestar</string>
+    <string name="sound_notif_vip_dnd_status_off">Omitir No molestar: Desactivado — actívalo en los ajustes del canal de Android</string>
+    <string name="sound_notif_vip_dnd_status_on">Omitir No molestar: Activado</string>
     <string name="sound_ui_categories_section">Categorías de sonido</string>
     <string name="sound_ui_category_camera_summary">Sonidos del obturador en capturas 2D y 360°</string>
     <string name="sound_ui_category_camera_title">Cámara e interfaz</string>
