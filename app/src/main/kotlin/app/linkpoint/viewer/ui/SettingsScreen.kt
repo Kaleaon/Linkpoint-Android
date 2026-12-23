@@ -55,6 +55,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -175,7 +177,7 @@ private fun AccountMaturitySettingsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             for (rating in app.linkpoint.core.model.MaturityRating.entries) {
                 val permitted = maxAllowed != null && rating.level <= maxAllowed.level
@@ -362,7 +364,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONNECTION_PANEL_KEY,
         titleRes = R.string.settings_connection_panel_title,
         keywordsRes = R.string.settings_search_keywords_connection,
-        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network"),
+        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network", "alarm", "alarms", "exact", "reminders"),
         category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         defaultExpanded = false,
     ),
@@ -566,6 +568,8 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_connection_subtitle_battery_unrestricted),
             stringResource(R.string.settings_connection_subtitle_battery_optimized),
             stringResource(R.string.settings_connection_subtitle_battery_restricted),
+            stringResource(R.string.settings_connection_subtitle_exact_alarm_allowed),
+            stringResource(R.string.settings_connection_subtitle_exact_alarm_restricted),
         ).joinToString(" "),
         SETTINGS_MATURITY_PANEL_KEY to listOf(
             stringResource(R.string.settings_maturity_subtitle_current_max, "", ""),
@@ -948,7 +952,7 @@ internal fun SettingsScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag(if (activeSubView == "cache") "settings_cache_section" else "settings_prefs_section"),
-                contentPadding = densityTokens.screenContentPadding,
+                contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (activeSubView == "cache") {
@@ -1394,7 +1398,7 @@ internal fun SettingsScreen(
                                         )
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                         ) {
                                             ThemedTextField(
                                                 value = lovenseHttpPortText,
@@ -1477,7 +1481,7 @@ internal fun SettingsScreen(
                                         )
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                         ) {
                                             ThemedButton(
                                                 enabled = !lovenseBusy,
@@ -1667,8 +1671,8 @@ internal fun SettingsScreen(
                                         ThemedSectionTitle(stringResource(R.string.settings_rlva_owner_verification_title))
                                         FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                         ) {
                                             ThemedChip(
                                                 selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.OWNER_ONLY,
@@ -1734,7 +1738,7 @@ internal fun SettingsScreen(
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 ThemedTextField(
@@ -1794,7 +1798,7 @@ internal fun SettingsScreen(
                                                     }
                                                 Column(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                                 ) {
                                                     for (ownerId in sortedOwners) {
                                                         Row(
@@ -2153,6 +2157,7 @@ internal fun AutoReplaceSettingsDialogHost(
     val modalShape = LocalLinkpointLook.current.cardShape
     ThemedModalDialog(
         onDismissRequest = onDismiss,
+        paneTitle = stringResource(R.string.settings_auto_replace_screen_title),
         properties = androidx.compose.ui.window.DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -2197,6 +2202,7 @@ internal fun AutoReplaceSettingsDialogHost(
                             .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
                             .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
                             .fillMaxSize()
+                            .semantics { isTraversalGroup = true }
                             .pointerInput(Unit) {
                                 detectTapGestures {}
                             }
@@ -2264,8 +2270,8 @@ private fun SettingsOverheadChatBubblesSection(
     )
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         for (seconds in Prefs.CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) {
             ThemedChip(
@@ -2395,8 +2401,8 @@ internal fun SecurityBiometricSettingsPanel(
             ThemedSectionTitle(stringResource(R.string.settings_security_threshold_section_title))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for (preset in BiometricGatePolicy.THRESHOLD_PRESETS_LINDEN) {
                     ThemedChip(
@@ -2422,7 +2428,7 @@ internal fun SecurityBiometricSettingsPanel(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedTextField(
@@ -2597,6 +2603,7 @@ private fun SettingsHudOverlayLayoutPanel(
             onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
             onMiniMapVisibleChange = host::setMiniMapVisible,
             onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+            onInlineCamGfxOverlayVisibleChange = host::setHudInlineCamGfxOverlayVisible,
             onShowAllClusters = host::showAllHudClusters,
         )
     }

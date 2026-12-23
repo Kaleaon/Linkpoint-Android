@@ -264,7 +264,8 @@ internal fun CalendarScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .shellOverlayBottomPadding(),
                 verticalArrangement = Arrangement.spacedBy(density.cardPadding),
             ) {
                 if (host != null && activeTabId == "watchdog") {
@@ -405,7 +406,7 @@ internal fun CalendarScreen(
                     statusFeedback?.let { feedback ->
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = feedback,
@@ -444,7 +445,7 @@ internal fun CalendarScreen(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = title,
@@ -477,7 +478,7 @@ internal fun CalendarScreen(
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.calendar_duration_label),
@@ -486,8 +487,8 @@ internal fun CalendarScreen(
                     )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         val selectedDuration = minutes.toIntOrNull()
                         CALENDAR_DURATION_PRESETS_MINUTES.forEach { preset ->
@@ -557,7 +558,7 @@ internal fun CalendarScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = {
@@ -576,7 +577,7 @@ internal fun CalendarScreen(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = {
@@ -796,8 +797,8 @@ private fun UpcomingReminderCard(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onTeleportNow,

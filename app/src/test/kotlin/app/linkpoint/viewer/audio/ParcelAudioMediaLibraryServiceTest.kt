@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import android.os.Process
 import android.provider.MediaStore
 import android.view.KeyEvent
 import androidx.annotation.OptIn
@@ -1853,7 +1854,9 @@ class ParcelAudioMediaLibraryServiceTest {
         spatialFlow.value = true
 
         var currentBinding = HardwarePttBinding.HEADSET_HOOK
+        val handlerCalls = AtomicInteger(0)
         val handler: (Intent) -> Boolean = { intent ->
+            handlerCalls.incrementAndGet()
             dispatchHardwarePttMediaButtonEvent(
                 mediaButtonIntent = intent,
                 router = router,
@@ -1863,16 +1866,43 @@ class ParcelAudioMediaLibraryServiceTest {
         }
         libraryService.mediaButtonHandler = handler
 
-        val controllerInfo = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        val bluetoothController = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
             "com.android.bluetooth",
-            0,
-            0,
+            1002,
+            Process.BLUETOOTH_UID,
+            1,
+            1,
+            true,
+            Bundle.EMPTY,
+        )
+        val systemController = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            "android",
+            1000,
+            Process.SYSTEM_UID,
+            1,
+            1,
+            true,
+            Bundle.EMPTY,
+        )
+        val selfController = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            "app.linkpoint.viewer",
+            Process.myPid(),
+            Process.myUid(),
+            1,
+            1,
+            true,
+            Bundle.EMPTY,
+        )
+        val untrustedController = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            "com.evil.thirdparty",
+            4321,
+            Process.FIRST_APPLICATION_UID + 123,
             1,
             1,
             false,
             Bundle.EMPTY,
         )
-        val librarySession = libraryService.onGetSession(controllerInfo)!!
+        val librarySession = libraryService.onGetSession(bluetoothController)!!
         val libraryCallback = libraryService.libraryCallback!!
         val standaloneCallback = ParcelAudioMediaSessionCallback(handler)
 
@@ -1890,17 +1920,39 @@ class ParcelAudioMediaLibraryServiceTest {
                 KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
             )
 
-            // Hold mode via LibraryCallback: DOWN opens mic, UP closes mic.
-            assertTrue(libraryCallback.onMediaButtonEvent(librarySession, controllerInfo, hookDown))
+            // Caller trust validator accepts system, Bluetooth, and self callers, and rejects untrusted third-party apps.
+            assertTrue(isTrustedHeadsetPttMediaButtonCaller(librarySession, bluetoothController))
+            assertTrue(isTrustedHeadsetPttMediaButtonCaller(librarySession, systemController))
+            assertTrue(isTrustedHeadsetPttMediaButtonCaller(librarySession, selfController))
+            assertFalse(isTrustedHeadsetPttMediaButtonCaller(librarySession, untrustedController))
+
+            // Untrusted third-party caller cannot open or toggle the microphone through either callback.
+            assertFalse(libraryCallback.onMediaButtonEvent(librarySession, untrustedController, hookDown))
+            assertFalse(standaloneCallback.onMediaButtonEvent(librarySession, untrustedController, hookDown))
+            assertFalse(voice.pttActive.value)
+            assertEquals(0, handlerCalls.get())
+
+            // Hold mode via LibraryCallback with trusted Bluetooth caller: DOWN opens mic, UP closes mic.
+            assertTrue(libraryCallback.onMediaButtonEvent(librarySession, bluetoothController, hookDown))
             assertTrue(voice.pttActive.value)
-            assertTrue(libraryCallback.onMediaButtonEvent(librarySession, controllerInfo, hookUp))
+            assertTrue(libraryCallback.onMediaButtonEvent(librarySession, bluetoothController, hookUp))
+            assertFalse(voice.pttActive.value)
+
+            // Trusted system and self callers are also permitted.
+            assertTrue(libraryCallback.onMediaButtonEvent(librarySession, systemController, hookDown))
+            assertTrue(voice.pttActive.value)
+            assertTrue(standaloneCallback.onMediaButtonEvent(librarySession, selfController, hookUp))
             assertFalse(voice.pttActive.value)
 
             // Toggle mode via standalone ParcelAudioMediaSessionCallback (including ACTION_UP-only Bluetooth tap).
             voice.setPttToggleMode(true)
-            assertTrue(standaloneCallback.onMediaButtonEvent(librarySession, controllerInfo, hookUp))
+            assertTrue(standaloneCallback.onMediaButtonEvent(librarySession, bluetoothController, hookUp))
             assertTrue(voice.pttActive.value)
-            assertTrue(standaloneCallback.onMediaButtonEvent(librarySession, controllerInfo, hookUp))
+            // Untrusted caller still cannot toggle mic closed or open in toggle mode.
+            assertFalse(libraryCallback.onMediaButtonEvent(librarySession, untrustedController, hookUp))
+            assertFalse(standaloneCallback.onMediaButtonEvent(librarySession, untrustedController, hookUp))
+            assertTrue(voice.pttActive.value)
+            assertTrue(standaloneCallback.onMediaButtonEvent(librarySession, bluetoothController, hookUp))
             assertFalse(voice.pttActive.value)
 
             // Non-hook media button (KEYCODE_MEDIA_PLAY_PAUSE) passes through without toggling PTT.
@@ -1919,7 +1971,7 @@ class ParcelAudioMediaLibraryServiceTest {
     }
 
     @Test
-    fun onStartCommandRoutesHeadsetHookMediaButtonsToPttAndFallsBackForUnboundOrNonHookKeys() {
+    fun onStartCommandNeverActivatesPttAndRoutesStandardMediaButtons() {
         val libraryController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
             .create()
         val libraryService = libraryController.get()
@@ -1963,12 +2015,13 @@ class ParcelAudioMediaLibraryServiceTest {
         routerField.isAccessible = true
         routerField.set(libraryService, testCommandRouter)
 
-        var currentBinding = HardwarePttBinding.HEADSET_HOOK
+        val pttHandlerCalls = AtomicInteger(0)
         libraryService.mediaButtonHandler = { intent ->
+            pttHandlerCalls.incrementAndGet()
             dispatchHardwarePttMediaButtonEvent(
                 mediaButtonIntent = intent,
                 router = pttRouter,
-                binding = currentBinding,
+                binding = HardwarePttBinding.HEADSET_HOOK,
                 voice = voice,
             )
         }
@@ -1986,7 +2039,7 @@ class ParcelAudioMediaLibraryServiceTest {
                 KeyEvent(action, keyCode),
             )
 
-            // 1. Hold mode: ACTION_DOWN opens mic, ACTION_UP closes mic without toggling parcel playback.
+            // 1. Hold mode: onStartCommand must never invoke PTT handler or open the microphone.
             assertEquals(
                 Service.START_NOT_STICKY,
                 libraryService.onStartCommand(
@@ -1995,7 +2048,7 @@ class ParcelAudioMediaLibraryServiceTest {
                     1,
                 ),
             )
-            assertTrue(voice.pttActive.value)
+            assertFalse(voice.pttActive.value)
             assertEquals(
                 Service.START_NOT_STICKY,
                 libraryService.onStartCommand(
@@ -2005,12 +2058,9 @@ class ParcelAudioMediaLibraryServiceTest {
                 ),
             )
             assertFalse(voice.pttActive.value)
-            assertTrue(
-                "Bound KEYCODE_HEADSETHOOK must not toggle parcel playback",
-                playbackEvents.isEmpty(),
-            )
+            assertEquals(0, pttHandlerCalls.get())
 
-            // 2. Toggle mode with ACTION_UP-only Bluetooth headset taps.
+            // 2. Toggle mode: ACTION_UP-only Bluetooth headset taps via onStartCommand never activate PTT.
             voice.setPttToggleMode(true)
             assertEquals(
                 Service.START_NOT_STICKY,
@@ -2020,22 +2070,11 @@ class ParcelAudioMediaLibraryServiceTest {
                     3,
                 ),
             )
-            assertTrue(voice.pttActive.value)
-            assertEquals(
-                Service.START_NOT_STICKY,
-                libraryService.onStartCommand(
-                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
-                    0,
-                    4,
-                ),
-            )
             assertFalse(voice.pttActive.value)
-            assertTrue(
-                "ACTION_UP-only Bluetooth headset PTT taps must not toggle parcel playback",
-                playbackEvents.isEmpty(),
-            )
+            assertEquals(0, pttHandlerCalls.get())
 
-            // 3. Non-hook playback keys pass through to parcel audio router without triggering PTT.
+            // 3. Standard parcel audio playback keys continue routing normally.
+            playbackEvents.clear()
             assertEquals(
                 Service.START_NOT_STICKY,
                 libraryService.onStartCommand(
@@ -2061,48 +2100,106 @@ class ParcelAudioMediaLibraryServiceTest {
                 ),
             )
             assertFalse(voice.pttActive.value)
+            assertEquals(0, pttHandlerCalls.get())
             assertEquals(listOf("pause", "play", "stop"), playbackEvents)
-
-            // 4. Unbound (OFF): KEYCODE_HEADSETHOOK ACTION_UP is ignored and ACTION_DOWN falls back to parcel playback.
-            playbackEvents.clear()
-            currentBinding = HardwarePttBinding.OFF
-            assertEquals(
-                Service.START_NOT_STICKY,
-                libraryService.onStartCommand(
-                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
-                    0,
-                    8,
-                ),
-            )
-            assertTrue(playbackEvents.isEmpty())
-            assertEquals(
-                Service.START_NOT_STICKY,
-                libraryService.onStartCommand(
-                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
-                    0,
-                    9,
-                ),
-            )
-            bridgePlayer.updatePlaybackState(
-                isActive = true,
-                isPlaying = false,
-                metadata = MediaMetadata.Builder().setTitle("Club Neon").build(),
-            )
-            shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(
-                Service.START_NOT_STICKY,
-                libraryService.onStartCommand(
-                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
-                    0,
-                    10,
-                ),
-            )
-            assertFalse(voice.pttActive.value)
-            assertEquals(listOf("pause", "play"), playbackEvents)
         } finally {
             voiceScope.cancel()
             val _ = libraryController.destroy()
             shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun backgroundHeadsetPttMediaButtonDispatchesHapticCuesWhenEnabled() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val router = HardwarePttKeyRouter()
+        val voiceScope = CoroutineScope(SupervisorJob())
+        val voice = VoiceController(UrlConnectionHttp(), voiceScope) { emptyMap() }
+        voice.setPttEnabled(true)
+        voice.setPttToggleMode(false)
+        val stateField = VoiceController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<VoiceSessionState>
+        stateFlow.value = VoiceSessionState.CONNECTED
+        val spatialField = VoiceController::class.java.getDeclaredField("_isSpatialChannel")
+        spatialField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val spatialFlow = spatialField.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>
+        spatialFlow.value = true
+
+        val recordedCues = mutableListOf<Pair<Boolean, Boolean>>()
+        val bridgeClass = app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge::class.java
+        val hapticField = bridgeClass.getDeclaredField("performBackgroundPttHapticImpl")
+        hapticField.isAccessible = true
+        val originalHapticImpl = hapticField.get(app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge)
+        hapticField.set(
+            app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge,
+            { _: Context, isMicOpen: Boolean, enabled: Boolean ->
+                if (enabled) {
+                    recordedCues += isMicOpen to enabled
+                }
+            },
+        )
+
+        try {
+            val hookDown = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+            )
+            val hookUp = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+            )
+
+            assertTrue(
+                dispatchHardwarePttMediaButtonEvent(
+                    mediaButtonIntent = hookDown,
+                    router = router,
+                    binding = HardwarePttBinding.HEADSET_HOOK,
+                    voice = voice,
+                    context = context,
+                    hapticsEnabled = true,
+                ),
+            )
+            assertTrue(
+                dispatchHardwarePttMediaButtonEvent(
+                    mediaButtonIntent = hookUp,
+                    router = router,
+                    binding = HardwarePttBinding.HEADSET_HOOK,
+                    voice = voice,
+                    context = context,
+                    hapticsEnabled = true,
+                ),
+            )
+            assertEquals(listOf(true to true, false to true), recordedCues)
+
+            // When haptics are disabled, no haptic cue is emitted.
+            recordedCues.clear()
+            assertTrue(
+                dispatchHardwarePttMediaButtonEvent(
+                    mediaButtonIntent = hookDown,
+                    router = router,
+                    binding = HardwarePttBinding.HEADSET_HOOK,
+                    voice = voice,
+                    context = context,
+                    hapticsEnabled = false,
+                ),
+            )
+            assertTrue(
+                dispatchHardwarePttMediaButtonEvent(
+                    mediaButtonIntent = hookUp,
+                    router = router,
+                    binding = HardwarePttBinding.HEADSET_HOOK,
+                    voice = voice,
+                    context = context,
+                    hapticsEnabled = false,
+                ),
+            )
+            assertTrue(recordedCues.isEmpty())
+        } finally {
+            hapticField.set(app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge, originalHapticImpl)
+            voiceScope.cancel()
         }
     }
 

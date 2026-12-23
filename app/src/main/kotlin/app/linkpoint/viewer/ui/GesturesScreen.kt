@@ -303,7 +303,7 @@ internal fun GesturesScreenContent(
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 GesturesControlBar(
                     gesturesEnabled = gesturesEnabled,
@@ -371,7 +371,8 @@ internal fun GesturesScreenContent(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("gestures_list"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     item(key = "sec_active") {
                         ThemedSectionTitle(
@@ -626,7 +627,7 @@ private fun GesturesSearchAndFilterBar(
                 label = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(stringResource(R.string.world_gestures_sort_chip, sortLabel))
                         Icon(
@@ -712,7 +713,7 @@ private fun ActiveGestureRow(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (selectionMode) {
                 ThemedCheckbox(
@@ -742,7 +743,7 @@ private fun ActiveGestureRow(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = gestureName,
@@ -872,7 +873,7 @@ private fun InventoryGestureRow(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (selectionMode) {
                 ThemedCheckbox(

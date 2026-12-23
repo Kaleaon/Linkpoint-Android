@@ -969,6 +969,16 @@ object WorldRenderOptimization {
     }
 
     /**
+     * Enforce that Filament `View.screenSpaceReflectionsOptions.enabled` stays `false` whenever
+     * low-tier lit material bundles (`prim_lit_low`, `prim_lit_mask_low`, `terrain_low`) are
+     * active on [DeviceTier.CONSTRAINED].
+     */
+    fun resolveEffectiveViewSsrEnabled(
+        profileSsrEnabled: Boolean,
+        usesLowTierLitMaterials: Boolean,
+    ): Boolean = profileSsrEnabled && !usesLowTierLitMaterials
+
+    /**
      * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
      * `syncQualityPostOptions()` so a constrained or throttled `NONE` setting is never overwritten
      * back to `TEMPORAL`.
@@ -1050,9 +1060,11 @@ object WorldRenderOptimization {
      * [userMaxAvatarComplexity], the governor's [avatarComplexityScale], and active [deviceTier],
      * without mutating persisted preferences.
      *
-     * - Values `<= 0` represent unlimited (`0`) and are preserved unchanged.
-     * - Under [DeviceTier.CONSTRAINED], the base ceiling is capped at
-     *   [DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity] (`35,000`).
+     * - On [DeviceTier.STANDARD] and [DeviceTier.HIGH_END], values `<= 0` represent unlimited (`0`)
+     *   and are preserved unchanged.
+     * - Under [DeviceTier.CONSTRAINED], values `<= 0` and values above
+     *   [DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity] (`35,000`) are clamped to `35,000`
+     *   before governor scaling so constrained devices cannot disable the base ARC cap.
      * - Any positive scaled ceiling is floored at [AvatarComplexity.MIN_COMPLEXITY_LIMIT] (`15,000`).
      */
     fun resolveEffectiveMaxAvatarComplexity(
@@ -1060,15 +1072,19 @@ object WorldRenderOptimization {
         avatarComplexityScale: Float,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Int {
-        if (userMaxAvatarComplexity <= 0) return 0
-        val clampedUser = userMaxAvatarComplexity.coerceIn(
-            AvatarComplexity.MIN_COMPLEXITY_LIMIT,
-            AvatarComplexity.MAX_COMPLEXITY_LIMIT,
-        )
-        val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
-            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity)
+        if (userMaxAvatarComplexity <= 0 && deviceTier != DeviceTier.CONSTRAINED) return 0
+        val tierCapped = if (userMaxAvatarComplexity <= 0) {
+            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity
         } else {
-            clampedUser
+            val clampedUser = userMaxAvatarComplexity.coerceIn(
+                AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+                AvatarComplexity.MAX_COMPLEXITY_LIMIT,
+            )
+            if (deviceTier == DeviceTier.CONSTRAINED) {
+                minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity)
+            } else {
+                clampedUser
+            }
         }
         val safeScale = if (avatarComplexityScale.isNaN()) {
             1.0f
@@ -1952,6 +1968,21 @@ object WorldRenderOptimization {
         ) {
             if (blendEntity != 0) destroyEntity(blendEntity)
             if (primaryEntity != 0) destroyEntity(primaryEntity)
+        }
+
+        /**
+         * Destroys [blendEntity] and [primaryEntity] (removing from scene and destroying their
+         * renderable components) strictly BEFORE invoking [destroySkinningBuffer] so Filament
+         * never observes a live renderable referencing a freed `SkinningBuffer`.
+         */
+        fun destroyEntitiesAndSkinningBuffer(
+            primaryEntity: Int,
+            blendEntity: Int,
+            destroyEntity: (Int) -> Unit,
+            destroySkinningBuffer: () -> Unit,
+        ) {
+            destroyEntities(primaryEntity, blendEntity, destroyEntity)
+            destroySkinningBuffer()
         }
     }
 

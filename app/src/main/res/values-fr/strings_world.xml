@@ -457,6 +457,8 @@
     <string name="hud_visibility_action_cluster_title">Groupe d\'actions</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Saisie du chat local et historique rapide</string>
     <string name="hud_visibility_bottom_chat_bar_title">Barre de chat inférieure</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Bandeau rapide de préréglages caméra et d\'indicateurs graphiques</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Bandeau intégré caméra / graphismes</string>
     <string name="hud_visibility_minimap_summary">Superposition flottante de la mini-carte 3D de la région</string>
     <string name="hud_visibility_minimap_title">Mini-carte</string>
     <string name="hud_visibility_movement_pad_summary">Joystick à l\'écran ou boutons directionnels</string>
@@ -642,12 +644,25 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan n\'a pas pu initialiser sur ce GPU (%1$s). Filament a automatiquement changé en OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">La prise en charge matérielle Vulkan 1.1+ n\'est pas disponible sur cet appareil. Filament passe automatiquement à OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Ce périphérique rapporte Vulkan %1$d.%2$d, alors que Linkpoint nécessite Vulkan 1.1+. Filament est automatiquement passé à OpenGL ES.</string>
-    <string name="sketchpad_brush_size_label">Taille : %1$d px</string>
+    <string name="sketchpad_brush_size_label">Taille du pinceau</string>
+    <string name="sketchpad_brush_size_value">%1$d px</string>
+    <string name="sketchpad_canvas_cd">Toile de dessin de texture UV</string>
+    <string name="sketchpad_canvas_state">Zoom %1$d %%, %2$s</string>
     <string name="sketchpad_clear_cd">Effacer la toile d\'esquisse</string>
     <string name="sketchpad_clear_undo_action">Annuler</string>
     <string name="sketchpad_cleared_undo_banner">Canevas effacé</string>
-    <string name="sketchpad_color_swatch_cd">Sélectionner la couleur de pinceau %1$d</string>
-    <string name="sketchpad_opacity_label">Opacité : %1$d%%</string>
+    <string name="sketchpad_color_bronze_brown">Brun bronze</string>
+    <string name="sketchpad_color_cobalt_blue">Bleu cobalt</string>
+    <string name="sketchpad_color_crimson_red">Rouge cramoisi</string>
+    <string name="sketchpad_color_gold">Doré</string>
+    <string name="sketchpad_color_jet_black">Noir profond</string>
+    <string name="sketchpad_color_pure_white">Blanc pur</string>
+    <string name="sketchpad_color_rose_pink">Rose vif</string>
+    <string name="sketchpad_color_swatch_cd">Sélectionner la couleur de pinceau %1$s</string>
+    <string name="sketchpad_color_teal">Sarcelle</string>
+    <string name="sketchpad_color_violet">Violet vif</string>
+    <string name="sketchpad_color_warm_terracotta">Terre cuite chaude</string>
+    <string name="sketchpad_opacity_label">Opacité</string>
     <string name="sketchpad_promote_action">Promouvoir</string>
     <string name="sketchpad_redo_cd">Rétablir le trait</string>
     <string name="sketchpad_reload_error">Impossible de mettre à jour l\'aperçu en direct de la texture. Vos traits sont sauvegardés — réessayez.</string>
@@ -664,6 +679,8 @@
     <string name="sketchpad_uv_lower">UV bas</string>
     <string name="sketchpad_uv_none">Sans UV</string>
     <string name="sketchpad_uv_upper">UV haut</string>
+    <string name="sketchpad_zoom_in_cd">Agrandir la toile</string>
+    <string name="sketchpad_zoom_out_cd">Réduire la toile</string>
     <string name="snapshot_preview_split_compare_cd">Basculer le rideau de comparaison avant/après</string>
     <string name="snapshot_preview_split_compare_toggle">Division A/B</string>
     <string name="sound_audio_profile_glass_aqua">Verre et eau</string>
@@ -1386,18 +1403,22 @@
     <string name="world_build_rez_studio_plan_close_button">Fermer</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim possède un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
+        <item quantity="many">%1$d prims possèdent un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
         <item quantity="other">%1$d prims possèdent un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim possède un système de particules qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
+        <item quantity="many">%1$d prims possèdent des systèmes de particules qui ne peuvent pas être synchronisés par protocole et seront ignorés.</item>
         <item quantity="other">%1$d prims possèdent des systèmes de particules qui ne peuvent pas être synchronisés par protocole et seront ignorés.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim utilise une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="many">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
         <item quantity="other">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim possède une animation de texture qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="many">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
         <item quantity="other">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -1419,6 +1440,7 @@
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="one">%1$d prim a été modifiée en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
+        <item quantity="many">%1$d prims ont été modifiées en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
         <item quantity="other">%1$d prims ont été modifiées en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez GetObjectCost après le rez.</string>
@@ -1426,6 +1448,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Le fichier de plan Studio dépasse la limite de %1$d Mo.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Le rez du prim « %1$s » a été bloqué par la session du viewer.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Le rez s’est arrêté avant tout envoi ou prim : %1$d données d’assets intégrés référencés sont manquantes. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Délai dépassé en attendant ObjectUpdate du simulateur pour « %1$s ».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Échec du rez (%2$s). %1$d prim a déjà été rezzé dans le monde.</item>
@@ -1473,6 +1496,7 @@
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Version de schéma .pfs non prise en charge %1$d (attendue : %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
         <item quantity="one">%1$d matériau PBR</item>
+        <item quantity="many">%1$d matériaux PBR</item>
         <item quantity="other">%1$d matériaux PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Création d\'objets : Autorisée</string>
@@ -1497,6 +1521,7 @@
     <string name="world_build_rez_studio_plan_quoting">Estimation des frais d\'importation des textures…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="one">%1$d prim synchronisée (%2$d mise à jour, %3$d ignorée).</item>
+        <item quantity="many">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
         <item quantity="other">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
@@ -2118,6 +2143,7 @@
     <string name="world_cam_state_following">Suivi de %1$s</string>
     <string name="world_cam_state_orbit">Orbite libre active</string>
     <string name="world_cam_state_pan">Panoramique actif</string>
+    <string name="world_cam_toggle_inline_strip_action">Basculer le bandeau intégré caméra / graphismes</string>
     <string name="world_chat_channel_label">Canal %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Division par zéro</string>
     <string name="world_chat_error_calc_expected_number">Un nombre était attendu</string>
@@ -2553,6 +2579,7 @@
     <string name="world_hud_panel_title">HUD portés</string>
     <string name="world_hud_quick_chip">Rapide</string>
     <string name="world_hud_quick_prefs_restore_cd">Ouvrir les réglages rapides et la visibilité du HUD</string>
+    <string name="world_hud_reattach_loading">Vérification de l\'inventaire…</string>
     <string name="world_hud_reattach_unavailable">Réattachement indisponible (absent de l\'inventaire)</string>
     <string name="world_hud_recenter_xr_chip">Recentrer XR</string>
     <string name="world_hud_restore_chip">Afficher HUD</string>
@@ -2692,6 +2719,7 @@
     <string name="world_live_face_camera_denied">L’autorisation caméra est requise pour l’animation faciale en direct. La synchronisation labiale vocale reste active.</string>
     <string name="world_live_face_camera_error">Caméra faciale en direct mise en pause suite à une erreur caméra. La synchronisation labiale vocale reste active.</string>
     <string name="world_live_face_paused_battery">Caméra faciale en direct mise en pause en mode économie de batterie. La synchronisation labiale vocale reste active.</string>
+    <string name="world_live_face_paused_low_memory">Caméra faciale en direct mise en pause par manque de mémoire. La synchronisation labiale vocale reste active.</string>
     <string name="world_live_face_paused_privacy">Caméra faciale en direct mise en pause lorsque le bouclier de confidentialité est actif. La synchronisation labiale vocale reste active.</string>
     <string name="world_live_face_paused_thermal">Caméra faciale en direct mise en pause en raison de la chaleur. La synchronisation labiale vocale reste active.</string>
     <string name="world_lsl_preproc_button">Préprocesseur</string>
@@ -2726,6 +2754,23 @@
     <string name="world_lsl_script_editor_discard_keep">Continuer à éditer</string>
     <string name="world_lsl_script_editor_discard_title">Jeter les changements non enregistrés?</string>
     <string name="world_lsl_script_editor_download_failed">Le téléchargement a échoué : %1$s</string>
+    <string name="world_lsl_script_editor_file_load">Charger depuis un fichier…</string>
+    <string name="world_lsl_script_editor_file_load_binary">Le fichier semble contenir des données binaires et ne peut pas être chargé comme script.</string>
+    <string name="world_lsl_script_editor_file_load_failed">Échec du chargement du fichier : %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">Le fichier n\'est pas un texte UTF-8 valide et ne peut pas être chargé comme script.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">Impossible d\'ouvrir le fichier sélectionné.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">Le fichier est trop volumineux pour être chargé (maximum %1$d Kio).</string>
+    <string name="world_lsl_script_editor_file_loaded">%1$s chargé</string>
+    <string name="world_lsl_script_editor_file_menu">Actions sur les fichiers</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">Vos modifications de \"%1$s\" n\'ont pas encore été enregistrées. Charger un fichier remplacera le contenu actuel de l\'éditeur (vous pourrez toujours annuler).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">Annuler</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">Remplacer</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">Remplacer le script non enregistré ?</string>
+    <string name="world_lsl_script_editor_file_save">Enregistrer dans un fichier…</string>
+    <string name="world_lsl_script_editor_file_save_failed">Échec de l\'enregistrement du fichier : %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">Impossible d\'ouvrir le fichier de destination en écriture.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">Enregistrer le LSL prétraité…</string>
+    <string name="world_lsl_script_editor_file_saved">%1$s enregistré</string>
     <string name="world_lsl_script_editor_find_next">Occurrence suivante</string>
     <string name="world_lsl_script_editor_find_placeholder">Rechercher…</string>
     <string name="world_lsl_script_editor_find_prev">Occurrence précédente</string>
@@ -3192,12 +3237,16 @@
     <string name="world_oxp_backup_deny_not_creator">Créé par un autre résident</string>
     <string name="world_oxp_backup_deny_not_owner">Ne vous appartient pas</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Type de ressource non pris en charge pour .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Exportation arrêtée : %1$s dépasse la limite de %2$d Mo par ressource de cet appareil.</string>
     <string name="world_oxp_backup_export_button">Exporter .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$d ressources et %2$d éléments de contenu n\'ont pas pu être téléchargés.</string>
     <string name="world_oxp_backup_failed_summary">Échec de l\'exportation (%1$d sur %2$d ressources téléchargées) : %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Inclure les scripts, notes, sons et animations autorisés</string>
     <string name="world_oxp_backup_include_contents_title">Inclure le contenu de l\'objet</string>
     <string name="world_oxp_backup_interrupted_summary">Déconnecté pendant l\'exportation (%1$d sur %2$d ressources téléchargées).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Impossible de charger l\'inventaire de tâches pour : %1$s. Certains contenus peuvent manquer.</string>
     <string name="world_oxp_backup_item_permitted">Autorisé</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Exportation arrêtée : l\'archive a dépassé la limite de %1$d Mo de cet appareil (%2$d sur %3$d ressources téléchargées).</string>
     <string name="world_oxp_backup_open_output_error">Impossible d\'ouvrir le fichier de destination en écriture.</string>
     <string name="world_oxp_backup_phase_auditing">Inspection des prims : %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Téléchargement %1$d/%2$d : %3$s</string>
@@ -3261,6 +3310,7 @@
     <string name="world_oxp_import_error_missing_manifest">Un manifeste LLSD est manquant dans l\'archive.</string>
     <string name="world_oxp_import_error_open_file">Impossible d\'ouvrir l\'archive sélectionnée.</string>
     <string name="world_oxp_import_error_safety_limit">L\'archive dépasse les limites de sécurité de décompression.</string>
+    <string name="world_oxp_import_error_too_large">L\'archive dépasse la limite de %1$d Mo de cet appareil.</string>
     <string name="world_oxp_import_error_unsupported_version">Version de format .oxp non prise en charge : %1$d (max %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Frais d\'envoi estimés :</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Non estimé</string>
@@ -3271,7 +3321,11 @@
         <item quantity="other">Échec de l\'importation après %1$d prims : %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">Déconnecté après %1$d prims, %2$d envois et %3$d éléments.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Archive Linkpoint ancienne détectée : les prims enfants semblent utiliser des coordonnées locales au parent. Activez la récupération pour composer leurs transformations par rapport au prim racine.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Compose les positions et rotations des prims enfants par rapport au prim racine avant la création.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Récupérer les anciennes coordonnées locales</string>
     <string name="world_oxp_import_load_error">Impossible de charger l\'archive .oxp : %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">L\'archive chargée a été effacée pour libérer de la mémoire. Sélectionnez à nouveau le fichier .oxp pour continuer.</string>
     <string name="world_oxp_import_parcel_label">Parcelle : %1$s</string>
     <string name="world_oxp_import_permission_allowed">Création d\'objets : Autorisée</string>
     <string name="world_oxp_import_permission_denied">Création d\'objets : Refusée</string>
@@ -3306,9 +3360,9 @@
     <string name="world_parcel_section_allowed_banned">Résidents autorisés et bannis</string>
     <string name="world_parcel_section_rights_flags">Droits et options de parcelle</string>
     <string name="world_parcel_section_terraform_brush">Pinceau de terraformation (autour de l\'avatar)</string>
-    <string name="world_perf_overlay_asset_cache">Cache : RAM %1$s · Disque %2$s · Raté %3$s · Err %4$s (%5$s act)</string>
+    <string name="world_perf_overlay_asset_cache">Cache : RAM %1$s · Disque %2$s · Raté %3$s · Fusion %4$s · Err %5$s (%6$s act)</string>
     <string name="world_perf_overlay_asset_decode">Décod. : tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP : text. %1$s · maillage %2$s · mat. %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP : text. %1$s · maillage %2$s · mat. %3$s · sculpt %4$s</string>
     <string name="world_perf_overlay_asset_streamer">Flux : %1$s file · %2$s act · %3$s GPU (%4$sMB) · %5$s éch</string>
     <string name="world_perf_overlay_hide_cd">Masquer la superposition du moniteur de performances</string>
     <string name="world_perf_overlay_network_eq">Ping : %1$s · EQ : %2$s (moy %3$s, max %4$s)</string>
@@ -3576,6 +3630,7 @@
     <string name="world_poser_capture_mode_face">Visage</string>
     <string name="world_poser_capture_no_face">Aucune expression faciale détectée. Essayez un meilleur éclairage face à la caméra.</string>
     <string name="world_poser_capture_no_pose">Aucune pose corporelle nette détectée. Essayez un meilleur éclairage ou une vue plus complète du sujet.</string>
+    <string name="world_poser_capture_paused_low_memory">Capture caméra en direct mise en pause par manque de mémoire.</string>
     <string name="world_poser_capture_pick_photo">Choisir une photo</string>
     <string name="world_poser_capture_pose_action">Capturer une pose</string>
     <string name="world_poser_capture_processing">Détection des repères de pose 3D…</string>
@@ -3636,8 +3691,17 @@
     <string name="world_poser_publish_dialog_title">Publier l\'animation de pose</string>
     <string name="world_poser_publish_ease_in_label">Fondu d\'entrée (s)</string>
     <string name="world_poser_publish_ease_out_label">Fondu de sortie (s)</string>
+    <string name="world_poser_publish_emote_anger">Colère</string>
+    <string name="world_poser_publish_emote_frown">Froncement</string>
+    <string name="world_poser_publish_emote_kiss">Baiser</string>
     <string name="world_poser_publish_emote_label">Émote classique de secours (Optionnel)</string>
+    <string name="world_poser_publish_emote_laugh">Rire</string>
     <string name="world_poser_publish_emote_none">Aucun</string>
+    <string name="world_poser_publish_emote_sad">Triste</string>
+    <string name="world_poser_publish_emote_smile">Sourire</string>
+    <string name="world_poser_publish_emote_surprise">Étonnement</string>
+    <string name="world_poser_publish_emote_tooth_smile">Grand sourire</string>
+    <string name="world_poser_publish_emote_wink">Clin d\'œil</string>
     <string name="world_poser_publish_error_compile">Échec de la compilation des données .anim.</string>
     <string name="world_poser_publish_error_quote">Impossible d\'obtenir le tarif d\'envoi depuis la grille.</string>
     <string name="world_poser_publish_error_upload">Échec de l\'envoi de l\'animation.</string>
@@ -4273,7 +4337,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Touche : Marche · Maintenez : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Atta: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU : %1$s · GPU : %2$s · HUD UI→Swap : %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU : %1$s · GPU : %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Rendu : %1$s appels · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU : %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS : %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99 : %1$s/%2$s/%3$s · Jank : %4$s</string>

@@ -93,7 +93,7 @@ fun HopItineraryHudPill(
             .widthIn(max = maxWidth)
             .fillMaxWidth()
             .testTag("hop_itinerary_hud_pill"),
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.PANEL,
         shape = look.panelShape,
         containerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
         contentColor = cs.onSurface,
@@ -114,6 +114,9 @@ fun HopItineraryHudPill(
             ) {
                 ThemedIconButton(
                     onClick = onToggleCollapsed,
+                    stateDescription = stringResource(
+                        if (collapsed) R.string.a11y_state_collapsed else R.string.a11y_state_expanded,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("hop_hud_collapse_toggle"),

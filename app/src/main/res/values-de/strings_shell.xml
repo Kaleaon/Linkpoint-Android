@@ -290,6 +290,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Getrennt</string>
     <string name="mcp_bridge_relay_status_off">Aus</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Verbinde erneut (%1$s)… · neuer Versuch in %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · warte auf Netzwerk</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Das Relay-Registrierungstoken muss vom lokalen MCP-Bearer-Token getrennt sein.</string>
     <string name="mcp_bridge_relay_token_too_short">Das Relay-Registrierungstoken muss mindestens 16 Zeichen lang sein.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Link-Local- oder Cloud-Metadaten-Host blockiert.</string>
@@ -451,6 +452,8 @@
     <string name="offline_build_shape_sphere">Kugel</string>
     <string name="offline_build_shape_torus">Torus</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Leer</string>
+    <string name="offline_build_studio_clear_texture">Löschen</string>
     <string name="offline_build_studio_create_prim">Prim erstellen</string>
     <string name="offline_build_studio_delete">Löschen</string>
     <string name="offline_build_studio_empty_scene">Noch keine Prims in der lokalen Szene. Tippe auf Prim erstellen, um zu beginnen.</string>
@@ -461,6 +464,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Alle auswählen</string>
     <string name="offline_build_studio_subtitle">Lokaler Prim-Arbeitsbereich · Kein Konto oder Netzwerk nötig</string>
+    <string name="offline_build_studio_texture_label">Textur: %1$s</string>
     <string name="offline_build_studio_title">Offline-Baustudio</string>
     <string name="offline_build_studio_viewport_cd">3D-Ansicht des Offline-Baustudios</string>
     <string name="offline_build_studio_viewport_fallback_body">Die 3D-Vorschau ist auf diesem Gerät pausiert oder nicht verfügbar. Numerische Objekt-, Textur- und Ausrichtungssteuerungen bleiben vollständig aktiv.</string>
@@ -769,6 +773,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parzellen-Prim-Nutzung</string>
     <string name="parcel_shared_media_title">Geteilte Medien</string>
+    <string name="persistent_map_mini_footer">Nordausrichtung · Sichtweite %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Bei aktivem Datenschutzschild ausgeblendet</string>
     <string name="privacy_shield_redacted_notification_title">Private Benachrichtigung</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Neue Gruppennachricht</string>
@@ -1314,7 +1319,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Verschieben</string>
     <string name="shell_desktop_shortcut_build_rotate">Drehen</string>
     <string name="shell_desktop_shortcut_build_stretch">Strecken</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Seitenbereich wechseln</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Fenster &amp; Bereiche wechseln</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Fenster &amp; Bereiche rückwärts wechseln</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnose &amp; Statistiken</string>
     <string name="shell_desktop_shortcut_friends">Freunde</string>
     <string name="shell_desktop_shortcut_group_build_mode">Baumodus</string>
@@ -1361,6 +1367,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Prim (%2$d Archiveinträge) aus %3$s importiert.</item>
         <item quantity="other">%1$d Prims (%2$d Archiveinträge) aus %3$s importiert.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">Das Archiv überschreitet das Limit dieses Geräts von %1$s Einträgen.</string>
+    <string name="shell_dest_oar_limit_entry_size">Ein Archiveintrag überschreitet das Dateigrößenlimit dieses Geräts von %1$s.</string>
+    <string name="shell_dest_oar_limit_prims">Das Archiv überschreitet das Limit dieses Geräts von %1$s Prims.</string>
+    <string name="shell_dest_oar_limit_total_size">Das Archiv überschreitet das Limit dieses Geräts von %1$s für die entpackte Größe.</string>
     <string name="shell_dest_oar_open_failed">Ziel-OAR-Datei konnte nicht geöffnet werden</string>
     <string name="shell_dest_password_reset_failed">Passwort-Zurücksetzung fehlgeschlagen: %1$s</string>
     <string name="shell_dest_password_updated">Passwort für %1$s aktualisiert.</string>
@@ -1927,6 +1937,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Download unvollständig: %1$d von %2$d Byte erhalten</item>
         <item quantity="other">Download unvollständig: %1$d von %2$d Bytes erhalten</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Nicht genügend freier Speicherplatz (benötigt %1$s, %2$s verfügbar)</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$s herunterladen…</string>
     <string name="shell_update_downloading_progress">%1$d%% von Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download Update</string>
@@ -1986,6 +1997,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Entfernung</string>
     <string name="split_detail_label_flags">Optionen</string>
     <string name="split_detail_label_folders">Ordner</string>
+    <string name="split_detail_label_heading">Kurs</string>
     <string name="split_detail_label_items">Objekte</string>
     <string name="split_detail_label_nearby_objects">Objekte in der Nähe</string>
     <string name="split_detail_label_position">Position</string>

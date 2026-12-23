@@ -1189,9 +1189,29 @@ class LitMaterialTest {
             assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
         }
 
-        val allLitNames = depthWritingPostLightingBlending.keys + transparentLitPolicies.keys
+        val lowTierConstrainedLitPostLightingBlending = mapOf(
+            "prim_lit_low.mat" to "transparent",
+            "prim_lit_mask_low.mat" to "transparent",
+            "terrain_low.mat" to "transparent",
+        )
+
+        for ((name, expectedPostBlend) in lowTierConstrainedLitPostLightingBlending) {
+            val parsed = MatFileParser.parse(mat(name))
+            assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
+            assertNotEquals("$name must write depth", false, parsed.depthWrite)
+            assertEquals("$name (CONSTRAINED low-tier) must omit screenspace reflections", "default", parsed.reflections)
+            assertFalse("$name (CONSTRAINED low-tier) must omit specularAntiAliasing", parsed.specularAntiAliasing)
+            assertNull("$name (CONSTRAINED low-tier) must omit specularAmbientOcclusion", parsed.specularAmbientOcclusion)
+            assertFalse("$name (CONSTRAINED low-tier) must disable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+            assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
+            assertFalse("$name must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
+        }
+
+        val allLitNames = depthWritingPostLightingBlending.keys +
+            transparentLitPolicies.keys +
+            lowTierConstrainedLitPostLightingBlending.keys
         val allMatFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
-        assertTrue("Expected at least 7 lit materials in materials/", allMatFiles.size >= allLitNames.size)
+        assertTrue("Expected at least ${allLitNames.size} lit materials in materials/", allMatFiles.size >= allLitNames.size)
         for (file in allMatFiles) {
             if (file.name in allLitNames) continue
             val parsed = MatFileParser.parse(mat(file.name))
@@ -1338,6 +1358,102 @@ class LitMaterialTest {
         // Terrain must continue to opt out of local box probe evaluation.
         val rawTerrain = File(materialsDir(), "terrain.mat").readText()
         assertTrue("terrain.mat must preserve TERRAIN_SKIP_LOCAL_BOX_PROBE opt-out", rawTerrain.contains("#define TERRAIN_SKIP_LOCAL_BOX_PROBE 1"))
+    }
+
+    @Test
+    fun litMaterialKeySeparatesSpecularChannelMaskAndRebindClearsSpecularFlag() {
+        val face = app()
+        val pbr = ResolvedPbr.resolve(null, null)
+        val id = TextureTransform()
+        val masks = listOf(0f, 1f, 2f, 3f)
+        for (i in masks.indices) {
+            for (j in i + 1 until masks.size) {
+                assertNotEquals(
+                    LitMaterialKey.ofOpaque(
+                        face, 1L, pbr, id, 2L, id, 3L, id, 4L, id,
+                        specularNative = 7L, khrSpecular = id, specularChannelMask = masks[i],
+                    ),
+                    LitMaterialKey.ofOpaque(
+                        face, 1L, pbr, id, 2L, id, 3L, id, 4L, id,
+                        specularNative = 7L, khrSpecular = id, specularChannelMask = masks[j],
+                    ),
+                )
+                assertNotEquals(
+                    LitMaterialKey.ofMasked(
+                        face, 1L, pbr, id, 2L, id, 3L, id, 4L, id,
+                        specularNative = 7L, khrSpecular = id, specularChannelMask = masks[i],
+                        cutoff = 0.5f,
+                    ),
+                    LitMaterialKey.ofMasked(
+                        face, 1L, pbr, id, 2L, id, 3L, id, 4L, id,
+                        specularNative = 7L, khrSpecular = id, specularChannelMask = masks[j],
+                        cutoff = 0.5f,
+                    ),
+                )
+                assertNotEquals(
+                    LitMaterialKey.ofBlend(
+                        face, 1L, pbr, id, 2L, id, 3L, id, 4L, id,
+                        specularNative = 7L, khrSpecular = id, specularChannelMask = masks[i],
+                    ),
+                    LitMaterialKey.ofBlend(
+                        face, 1L, pbr, id, 2L, id, 3L, id, 4L, id,
+                        specularNative = 7L, khrSpecular = id, specularChannelMask = masks[j],
+                    ),
+                )
+            }
+        }
+        assertEquals(
+            0f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = false,
+                isLitMaterial = true,
+                useFlagParam = "uUseSpecularMap",
+                replacementRequiresShaderSrgbDecode = false,
+            )!!,
+            1e-6f,
+        )
+        assertEquals(
+            1f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = true,
+                useFlagParam = "uUseSpecularMap",
+                replacementRequiresShaderSrgbDecode = false,
+            )!!,
+            1e-6f,
+        )
+        assertEquals(
+            2f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = true,
+                useFlagParam = "uUseSpecularMap",
+                replacementRequiresShaderSrgbDecode = true,
+            )!!,
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun litMaterialsDeclareSpecularChannelMaskWithoutAddingSamplers() {
+        val litMats = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+        )
+        val samplerRegex = Regex("""type\s*:\s*sampler(2d|Cubemap|2dArray)""")
+        for (name in litMats) {
+            val src = mat(name)
+            val parsed = MatFileParser.parse(src)
+            assertTrue("$name must declare uSpecularChannelMask", src.contains("name : uSpecularChannelMask"))
+            assertTrue("$name must gate specular sampling on uSpecularChannelMask > 0.5", src.contains("uSpecularChannelMask > 0.5"))
+            assertTrue("$name must gate specular alpha on bit 0", src.contains("mod(specMask, 2.0) > 0.5"))
+            assertTrue("$name must gate specular RGB on bit 1", src.contains("specMask >= 1.5"))
+            val samplerCount = samplerRegex.findAll(src).count()
+            assertTrue("$name must stay within Filament FL1 9-sampler ceiling (found $samplerCount)", samplerCount <= 9)
+            assertEquals("$name must keep variantFilter = [stereo] without ssr", listOf("stereo"), parsed.variantFilter)
+        }
     }
 
     @Test

@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,25 +30,16 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -101,6 +91,7 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -127,6 +118,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -155,7 +147,7 @@ private val chatLogTimeFmt: DateTimeFormatter =
 /** Returns the Material icon representing [PresenceStatus]. */
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
     PresenceStatus.ONLINE -> Icons.Filled.CheckCircle
-    PresenceStatus.AWAY -> Icons.Filled.Schedule
+    PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
     PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
 }
 
@@ -200,10 +192,11 @@ fun PresenceStatusChip(
     } else {
         stringResource(R.string.social_presence_status_chip_action, statusLabel)
     }
-    Surface(
+    ThemedSurface(
         shape = shape,
-        color = container,
-        border = BorderStroke(layout.borderWidth, border),
+        containerColor = container,
+        border = LocalLinkpointLook.current.borderStroke(color = border, width = layout.borderWidth),
+        useDefaultBorder = false,
         modifier =
         modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -222,7 +215,7 @@ fun PresenceStatusChip(
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
                 imageVector = presence.status.icon(),
@@ -351,7 +344,7 @@ fun PresenceQuickStatusMenu(
                 text = { Text(stringResource(R.string.social_presence_auto_response_settings)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Settings,
+                        imageVector = LinkpointIcons.Nav.Settings,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -525,7 +518,7 @@ fun PresenceSettingsDialog(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.social_presence_away_busy_rules_section))
             Text(
@@ -533,9 +526,10 @@ fun PresenceSettingsDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
-            Surface(
+            ThemedSurface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
+                containerColor = cs.surfaceContainerLow,
+                useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -650,8 +644,8 @@ fun PresenceSettingsDialog(
                 Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 PresenceConfig.AUTO_AWAY_TIMEOUT_PRESETS_SECONDS.forEach { seconds ->
                     val label = if (seconds == 0) {
@@ -918,14 +912,14 @@ fun ChatLogHistorySheet(
                 .heightIn(min = 320.dp, max = 620.dp)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Icon(Icons.Filled.History, contentDescription = null, tint = cs.primary)
+                Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = cs.primary)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.social_presence_and_logs_chat_im_logs),
@@ -962,7 +956,7 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_save_button"),
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.social_logs_save_text_cd))
+                    Icon(LinkpointIcons.Action.Download, contentDescription = stringResource(R.string.social_logs_save_text_cd))
                 }
                 ThemedIconButton(
                     onClick = {
@@ -975,9 +969,7 @@ fun ChatLogHistorySheet(
                             val shareResult =
                                 withContext(Dispatchers.IO) {
                                     runCatching {
-                                        val sharedDir = File(context.cacheDir, "shared").apply {
-                                            val _ = mkdirs()
-                                        }
+                                        val sharedDir = prepareSharedChatExportDir(context.cacheDir)
                                         val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
                                         val exportedCount =
                                             FileOutputStream(shareFile).use { out ->
@@ -1030,7 +1022,7 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_share_button"),
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd))
+                    Icon(LinkpointIcons.Action.Share, contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd))
                 }
                 ThemedIconButton(
                     onClick = { confirmClear = true },
@@ -1065,7 +1057,7 @@ fun ChatLogHistorySheet(
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.social_presence_and_logs_search_transcripts)) },
                 placeholder = { Text(stringResource(R.string.social_presence_and_logs_filter_by_resident_channel_or)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(onClick = { searchQuery = "" }) {
@@ -1185,7 +1177,7 @@ fun ChatLogHistorySheet(
                             .fillMaxWidth()
                             .weight(1f),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         items(
                             items = filtered,
@@ -1233,12 +1225,12 @@ fun ChatLogHistorySheet(
                                     .testTag("chat_log_card_${entry.channelKey}"),
                             ) {
                                 Column(
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
                                         val authorshipPrefix = if (entry.outgoing) authorYouLabel else authorIncomingLabel
                                         Text(
@@ -1399,7 +1391,7 @@ fun AltAccountSwitcherDialog(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .heightIn(max = 460.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             item(key = "alt_dialog_presence_header") {
                 Row(
@@ -1416,7 +1408,7 @@ fun AltAccountSwitcherDialog(
                         modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.social_presence_and_logs_auto_reply))
                     }
@@ -1429,8 +1421,8 @@ fun AltAccountSwitcherDialog(
                     Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     PresenceStatus.entries.forEach { st ->
                         ThemedHudChip(
@@ -1584,10 +1576,10 @@ private fun SavedAccountRow(
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
         shape = cardShape,
-        color = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
-        border = BorderStroke(borderWidth, if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
+        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), width = borderWidth),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1596,7 +1588,7 @@ private fun SavedAccountRow(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1608,7 +1600,7 @@ private fun SavedAccountRow(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = if (isActive) {
@@ -1623,7 +1615,7 @@ private fun SavedAccountRow(
                     )
                     if (hasSavedPassword) {
                         Icon(
-                            imageVector = Icons.Filled.Key,
+                            imageVector = LinkpointIcons.System.AuthKey,
                             contentDescription = stringResource(R.string.social_accounts_saved_password_cd),
                             tint = cs.primary,
                             modifier = Modifier.size(12.dp),
@@ -1649,7 +1641,7 @@ private fun SavedAccountRow(
                     .testTag("alt_remove_${profile.gridKey}_${profile.residentName}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Delete,
+                    imageVector = LinkpointIcons.Action.Trash,
                     contentDescription = stringResource(R.string.social_accounts_remove_resident_cd, profile.residentName),
                     tint = cs.onSurfaceVariant,
                 )
@@ -1721,4 +1713,22 @@ internal fun partitionChatLogChannelIndices(
     val inlineSet = inline.toSet()
     val overflow = allIndices.filterNot { it in inlineSet }
     return PartitionedSwitcherIndices(inline = inline, overflow = overflow)
+}
+
+/**
+ * Ensures `cacheDir/shared` exists and sweeps expired FileProvider export files before writing a
+ * new chat log share export.
+ */
+internal fun prepareSharedChatExportDir(
+    cacheDir: File,
+    nowMs: Long = System.currentTimeMillis(),
+): File {
+    val sharedDir = File(cacheDir, "shared").apply {
+        val _ = mkdirs()
+    }
+    val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(
+        sharedDir = sharedDir,
+        nowMs = nowMs,
+    )
+    return sharedDir
 }

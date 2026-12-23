@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -72,8 +73,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
@@ -119,7 +122,7 @@ internal fun OfflineTravelJournalTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_journal_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
@@ -200,7 +203,7 @@ internal fun OfflineTravelJournalTab(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("offline_hub_journal_list"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     for (group in groupedRegions) {
@@ -317,6 +320,9 @@ private fun OfflineJournalEntryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val density = LocalLinkpointLook.current.densityTokens
 
     val thumbnailBitmap by produceState<Bitmap?>(
@@ -352,9 +358,11 @@ private fun OfflineJournalEntryCard(
     val imageBitmap = remember(thumbnailBitmap) {
         thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
-    val formattedDate = remember(entry.capturedAtEpochMs) {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
-            .format(Date(entry.capturedAtEpochMs))
+    val formattedDate = remember(entry.capturedAtEpochMs, activeLocaleTags, activeLocale) {
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withLocale(activeLocale)
+            .withZone(ZoneId.systemDefault())
+            .format(Instant.ofEpochMilli(entry.capturedAtEpochMs))
     }
 
     ThemedCard(
@@ -415,7 +423,7 @@ private fun OfflineJournalEntryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = landmarkItem?.title ?: entry.fileName,
@@ -450,7 +458,7 @@ private fun OfflineJournalEntryCard(
                 if (landmarkItem != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = { onCopySlurl(landmarkItem.slurl) },

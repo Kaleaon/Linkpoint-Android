@@ -222,6 +222,15 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var showObjectChatBubbleLabels: Boolean
     var chatBubbleOpacity: Float
     var chatBubbleFadeDurationMs: Long
+    var showVoiceCaptionBubbles: Boolean
+        get() = false
+        set(_) {}
+    var allowVoiceCaptionBubbles: Boolean
+        get() = true
+        set(_) {}
+    var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
+        get() = emptyMap()
+        set(_) {}
     var showPropertyLines: Boolean
         get() = false
         set(_) {}
@@ -340,6 +349,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun setGriefGuard(coordinator: app.linkpoint.core.scene.GriefGuardCoordinator?) = Unit
     fun setGriefPanicShieldActive(active: Boolean) = Unit
+    fun setSafeArrivalOverrideActive(active: Boolean) = Unit
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
     fun selfComplexityReport(): AvatarComplexityReport?

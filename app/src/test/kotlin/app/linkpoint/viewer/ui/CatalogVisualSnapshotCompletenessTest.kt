@@ -160,6 +160,58 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun lcarsSuiteHasCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedFiles = LcarsVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
+            "lcars=$fileName" to fileName
+        }
+        assertTrue(
+            "Expected non-empty LCARS snapshot specification",
+            expectedFiles.isNotEmpty(),
+        )
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid LCARS Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*LcarsVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun all23CanonicalScreensHaveCommittedPhoneCatalogGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        assertEquals(
+            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
+            23,
+            registeredIds.size,
+        )
+
+        val expectedFiles = buildList {
+            for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {
+                for (screenId in PhoneCatalogVisualSnapshotSpec.expectedScreenIdsForBucket(bucket)) {
+                    add(
+                        "screen=$screenId phoneBucket=$bucket" to PhoneCatalogVisualSnapshotSpec.snapshotFileName(
+                            screenId = screenId,
+                            bucket = bucket,
+                        ),
+                    )
+                }
+            }
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid phone-catalog Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
     fun distinctCatalogBucketsProduceDistinctPngHashes() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
@@ -186,6 +238,45 @@ class CatalogVisualSnapshotCompletenessTest {
 
         assertTrue(
             "Detected byte-identical PNGs across distinct catalog buckets (${duplicateIssues.size}):\n" +
+                duplicateIssues.joinToString("\n"),
+            duplicateIssues.isEmpty(),
+        )
+    }
+
+    @Test
+    fun distinctScreensWithinSameBucketProduceDistinctPngHashes() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val screenIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val duplicateIssues = mutableListOf<String>()
+
+        for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {
+            val screenFiles = PhoneCatalogVisualSnapshotSpec.expectedScreenIdsForBucket(bucket).map { screenId ->
+                screenId to File(
+                    snapshotsDir,
+                    PhoneCatalogVisualSnapshotSpec.snapshotFileName(screenId = screenId, bucket = bucket),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "phoneBucket=$bucket",
+                labeledFiles = screenFiles,
+            )
+        }
+
+        for (bucket in CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS) {
+            val screenFiles = screenIds.map { screenId ->
+                screenId to File(
+                    snapshotsDir,
+                    CatalogVisualSnapshotSpec.snapshotFileName(screenId = screenId, bucket = bucket),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "catalogBucket=$bucket",
+                labeledFiles = screenFiles,
+            )
+        }
+
+        assertTrue(
+            "Detected byte-identical PNGs across distinct screens within the same bucket (${duplicateIssues.size}):\n" +
                 duplicateIssues.joinToString("\n"),
             duplicateIssues.isEmpty(),
         )
@@ -325,6 +416,32 @@ class CatalogVisualSnapshotCompletenessTest {
         assertEquals("Expected one duplicate-hash collision", 1, duplicates.size)
         assertTrue(duplicates.first().contains("bucket_a"))
         assertTrue(duplicates.first().contains("bucket_b"))
+    }
+
+    @Test
+    fun duplicateHashValidatorDetectsByteIdenticalScreensWithinSameBucket() {
+        val collapsedRailPayload = PNG_SIGNATURE + byteArrayOf(9, 8, 7, 6)
+        val settingsFile = tempFolder.newFile("landscapePhone640dp_settings.png").apply {
+            writeBytes(collapsedRailPayload)
+        }
+        val profileFile = tempFolder.newFile("landscapePhone640dp_profile.png").apply {
+            writeBytes(collapsedRailPayload)
+        }
+        val chatFile = tempFolder.newFile("landscapePhone640dp_chat.png").apply {
+            writeBytes(PNG_SIGNATURE + byteArrayOf(1, 2, 3, 4))
+        }
+
+        val duplicates = findDuplicatePngHashes(
+            scopeLabel = "phoneBucket=${PhoneCatalogVisualSnapshotSpec.BUCKET_LANDSCAPE_PHONE_640DP}",
+            labeledFiles = listOf(
+                "settings" to settingsFile,
+                "profile" to profileFile,
+                "chat" to chatFile,
+            ),
+        )
+        assertEquals("Expected one same-bucket cross-screen duplicate collision", 1, duplicates.size)
+        assertTrue(duplicates.first().contains("settings"))
+        assertTrue(duplicates.first().contains("profile"))
     }
 
     private fun resolveSnapshotsDirectory(): File {

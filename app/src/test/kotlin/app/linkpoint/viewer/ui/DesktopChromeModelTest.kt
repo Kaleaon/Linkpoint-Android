@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpViewport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -409,8 +411,8 @@ class DesktopChromeModelTest {
                 hasOpenModal = false,
             ),
         )
-        assertEquals(
-            DesktopMenuAction.ToggleSit,
+        // World-paired shortcuts (like Alt+Shift+S for Sit/Stand) must dispatch via WorldInputController, not Compose
+        assertNull(
             resolveDesktopShortcutAction(
                 key = Key.S,
                 type = KeyEventType.KeyDown,
@@ -432,6 +434,72 @@ class DesktopChromeModelTest {
                 textInputFocused = false,
                 hasOpenModal = false,
             ),
+        )
+    }
+
+    @Test
+    fun worldPairedShortcutsNeverDispatchInCompose() {
+        val pairedEntries = DesktopShortcutCatalog.ALL.filter { it.pairedWorldAction != null }
+        assertTrue(pairedEntries.any { it.action == DesktopMenuAction.ToggleSit })
+        assertTrue(pairedEntries.any { it.action == DesktopMenuAction.ToggleFly })
+
+        for (entry in pairedEntries) {
+            assertFalse(
+                "World-paired shortcut ${entry.action} must have dispatchInCompose = false",
+                entry.dispatchInCompose,
+            )
+            val chord = requireNotNull(entry.chord) {
+                "Expected chord for world-paired shortcut ${entry.action}"
+            }
+            assertNull(
+                DesktopShortcutCatalog.resolveComposeAction(
+                    key = Key(chord.keyCode),
+                    isCtrlPressed = chord.ctrl,
+                    isShiftPressed = chord.shift,
+                    isAltPressed = chord.alt,
+                ),
+            )
+            assertNull(
+                resolveDesktopShortcutAction(
+                    key = Key(chord.keyCode),
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = chord.ctrl,
+                    isShiftPressed = chord.shift,
+                    isAltPressed = chord.alt,
+                    textInputFocused = false,
+                    hasOpenModal = false,
+                ),
+            )
+        }
+
+        val toggleSit = requireNotNull(pairedEntries.firstOrNull { it.action == DesktopMenuAction.ToggleSit })
+        assertEquals(DesktopShortcutCatalog.SIT_OR_STAND_CHORD, toggleSit.chord)
+        assertEquals(DesktopShortcutSheetGroup.DESKTOP_MENU, toggleSit.sheetGroup)
+        assertEquals(R.string.shell_desktop_shortcut_sit_stand, toggleSit.sheetLabelRes)
+
+        val futurePairedEntry = DesktopShortcutEntry(
+            action = DesktopMenuAction.ToggleSit,
+            labelRes = R.string.shell_desktop_menu_item_world_sit,
+            chord = app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, alt = true),
+            pairedWorldAction = app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND,
+        )
+        assertFalse(futurePairedEntry.dispatchInCompose)
+
+        var rejectedComposeDispatch = false
+        try {
+            DesktopShortcutEntry(
+                action = DesktopMenuAction.ToggleSit,
+                labelRes = R.string.shell_desktop_menu_item_world_sit,
+                chord = app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, alt = true),
+                pairedWorldAction = app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND,
+                dispatchInCompose = true,
+            )
+        } catch (_: IllegalArgumentException) {
+            rejectedComposeDispatch = true
+        }
+        assertTrue(
+            "World-paired DesktopShortcutEntry must reject dispatchInCompose = true",
+            rejectedComposeDispatch,
         )
     }
 
@@ -467,6 +535,147 @@ class DesktopChromeModelTest {
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_F, ctrl = true),
             )?.labelRes,
         )
+        assertEquals(
+            R.string.shell_desktop_shortcut_cycle_side_pane,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_TAB, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
+            R.string.shell_desktop_shortcut_cycle_windows_panes_reverse,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_TAB, shift = true, ctrl = true),
+            )?.labelRes,
+        )
+    }
+
+    @Test
+    fun ctrlTabAndCtrlShiftTabResolveInComposeWithoutCapturingPlainTab() {
+        assertEquals(
+            DesktopMenuAction.CycleWindowOrPaneForward,
+            resolveDesktopShortcutAction(
+                key = Key.Tab,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+        assertEquals(
+            DesktopMenuAction.CycleWindowOrPaneBackward,
+            resolveDesktopShortcutAction(
+                key = Key.Tab,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+        // Plain Tab and Shift+Tab must remain free for focus traversal
+        assertNull(
+            resolveDesktopShortcutAction(
+                key = Key.Tab,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+        assertNull(
+            resolveDesktopShortcutAction(
+                key = Key.Tab,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+        // Suppressed during text input and modal dialogs
+        assertNull(
+            resolveDesktopShortcutAction(
+                key = Key.Tab,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = true,
+                hasOpenModal = false,
+            ),
+        )
+        assertNull(
+            resolveDesktopShortcutAction(
+                key = Key.Tab,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = true,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveNextDesktopFloaterToFocusCyclesDeterministicallyAndSkipsMinimized() {
+        val base = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+        // Close all non-world panels first
+        var state = base.copy(
+            panels = base.panels.mapValues { (id, panel) ->
+                if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+            },
+        )
+        // 0 open floaters -> null
+        assertNull(resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = false))
+
+        // 1 open floater + 1 minimized floater -> null
+        state = state.copy(
+            panels = state.panels +
+                ("chat" to state.panels.getValue("chat").copy(open = true, minimised = false, stackIndex = 1)) +
+                ("friends" to state.panels.getValue("friends").copy(open = true, minimised = true, stackIndex = 2)),
+        )
+        assertNull(resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "chat", reverse = false))
+
+        // 3 open non-minimized floaters (registry order: radar, chat, inventory) + 1 minimized (friends)
+        state = state.copy(
+            panels = state.panels +
+                ("radar" to state.panels.getValue("radar").copy(open = true, minimised = false, stackIndex = 1)) +
+                ("chat" to state.panels.getValue("chat").copy(open = true, minimised = false, stackIndex = 3)) +
+                ("inventory" to state.panels.getValue("inventory").copy(open = true, minimised = false, stackIndex = 2)),
+        )
+
+        // Forward cycling from each position
+        assertEquals("chat", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "radar", reverse = false))
+        assertEquals("inventory", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "chat", reverse = false))
+        assertEquals("radar", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory", reverse = false))
+
+        // Reverse cycling from each position
+        assertEquals("inventory", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "radar", reverse = true))
+        assertEquals("radar", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "chat", reverse = true))
+        assertEquals("chat", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory", reverse = true))
+
+        // Null or minimized focusedFloaterId falls back to highest stackIndex ("chat", stackIndex 3)
+        assertEquals("inventory", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = false))
+        assertEquals("radar", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "friends", reverse = true))
+    }
+
+    @Test
+    fun persistentSidePaneModePreviousReversesNextOrder() {
+        assertEquals(PersistentSidePaneMode.MAP, PersistentSidePaneMode.BOTH.previous())
+        assertEquals(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.RADAR.previous())
+        assertEquals(PersistentSidePaneMode.RADAR, PersistentSidePaneMode.MAP.previous())
     }
 
     @Test

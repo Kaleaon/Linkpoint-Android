@@ -176,6 +176,8 @@ internal fun WorldLagMeterOverlay(
             .testTag("world_lag_meter_overlay"),
         accentColor = accentColor,
         showTopStrip = true,
+        paneTitle = stringResource(R.string.world_tools_lag_meter),
+        onDismissRequest = onDisableOverlay,
     ) {
         Column {
             if (isStargate) {
@@ -948,7 +950,7 @@ private fun LagMeterCollapsibleSection(
             ) {
                 Column(
                     modifier = Modifier.weight(1f).padding(end = (6f * scale).dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = title,

@@ -5,6 +5,8 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.core.sim.LocalGridOarCodec
+import app.linkpoint.core.sim.LocalGridServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -927,5 +929,70 @@ class DeviceTierTest {
 
         assertTrue(highEnd.environmentAcousticsEnabled)
         assertEquals(16, highEnd.maxBinauralAudioSources)
+    }
+
+    @Test
+    fun `oxp read limits and export byte caps scale monotonically by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(2_048, constrained.oxpReadLimits.maxEntries)
+        assertEquals(4L * 1024L * 1024L, constrained.oxpReadLimits.maxEntryBytes)
+        assertEquals(16L * 1024L * 1024L, constrained.oxpReadLimits.maxTotalUncompressedBytes)
+        assertEquals(4_096, constrained.oxpReadLimits.maxPrims)
+        assertEquals(16L * 1024L * 1024L, constrained.oxpExportMaxBytes)
+
+        assertEquals(32L * 1024L * 1024L, standard.oxpReadLimits.maxTotalUncompressedBytes)
+        assertEquals(32L * 1024L * 1024L, standard.oxpExportMaxBytes)
+
+        assertEquals(64L * 1024L * 1024L, highEnd.oxpReadLimits.maxTotalUncompressedBytes)
+        assertEquals(64L * 1024L * 1024L, highEnd.oxpExportMaxBytes)
+
+        assertTrue(constrained.oxpReadLimits.maxEntries < standard.oxpReadLimits.maxEntries)
+        assertTrue(standard.oxpReadLimits.maxEntries < highEnd.oxpReadLimits.maxEntries)
+        assertTrue(constrained.oxpReadLimits.maxEntryBytes < standard.oxpReadLimits.maxEntryBytes)
+        assertTrue(standard.oxpReadLimits.maxEntryBytes < highEnd.oxpReadLimits.maxEntryBytes)
+        assertTrue(constrained.oxpReadLimits.maxTotalUncompressedBytes < standard.oxpReadLimits.maxTotalUncompressedBytes)
+        assertTrue(standard.oxpReadLimits.maxTotalUncompressedBytes < highEnd.oxpReadLimits.maxTotalUncompressedBytes)
+        assertTrue(constrained.oxpReadLimits.maxPrims < standard.oxpReadLimits.maxPrims)
+        assertTrue(standard.oxpReadLimits.maxPrims < highEnd.oxpReadLimits.maxPrims)
+        assertTrue(constrained.oxpExportMaxBytes < standard.oxpExportMaxBytes)
+        assertTrue(standard.oxpExportMaxBytes < highEnd.oxpExportMaxBytes)
+    }
+
+    @Test
+    fun `OAR read limits and local grid server configs scale monotonically by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertTrue(constrained.oarReadLimits.maxEntries < standard.oarReadLimits.maxEntries)
+        assertTrue(standard.oarReadLimits.maxEntries < highEnd.oarReadLimits.maxEntries)
+        assertTrue(constrained.oarReadLimits.maxEntryBytes < standard.oarReadLimits.maxEntryBytes)
+        assertTrue(standard.oarReadLimits.maxEntryBytes < highEnd.oarReadLimits.maxEntryBytes)
+        assertTrue(constrained.oarReadLimits.maxTotalDecompressedBytes < standard.oarReadLimits.maxTotalDecompressedBytes)
+        assertTrue(standard.oarReadLimits.maxTotalDecompressedBytes < highEnd.oarReadLimits.maxTotalDecompressedBytes)
+        assertTrue(constrained.oarReadLimits.maxPrims < standard.oarReadLimits.maxPrims)
+        assertTrue(standard.oarReadLimits.maxPrims < highEnd.oarReadLimits.maxPrims)
+
+        assertEquals(LocalGridOarCodec.MAX_TAR_ENTRIES, highEnd.oarReadLimits.maxEntries)
+        assertEquals(LocalGridOarCodec.MAX_ENTRY_BYTES, highEnd.oarReadLimits.maxEntryBytes)
+        assertEquals(LocalGridOarCodec.MAX_TOTAL_DECOMPRESSED_BYTES, highEnd.oarReadLimits.maxTotalDecompressedBytes)
+        assertEquals(LocalGridOarCodec.MAX_IMPORT_PRIMS, highEnd.oarReadLimits.maxPrims)
+
+        assertTrue(constrained.localGridServerConfig.maxHttpWorkers < standard.localGridServerConfig.maxHttpWorkers)
+        assertTrue(standard.localGridServerConfig.maxHttpWorkers < highEnd.localGridServerConfig.maxHttpWorkers)
+        assertTrue(constrained.localGridServerConfig.maxHttpQueueCapacity < standard.localGridServerConfig.maxHttpQueueCapacity)
+        assertTrue(standard.localGridServerConfig.maxHttpQueueCapacity < highEnd.localGridServerConfig.maxHttpQueueCapacity)
+        assertTrue(constrained.localGridServerConfig.maxHttpBodyBytes < standard.localGridServerConfig.maxHttpBodyBytes)
+        assertTrue(standard.localGridServerConfig.maxHttpBodyBytes < highEnd.localGridServerConfig.maxHttpBodyBytes)
+        assertTrue(constrained.localGridServerConfig.udpSocketBufferBytes < standard.localGridServerConfig.udpSocketBufferBytes)
+        assertTrue(standard.localGridServerConfig.udpSocketBufferBytes < highEnd.localGridServerConfig.udpSocketBufferBytes)
+
+        assertEquals(LocalGridServer.MAX_HTTP_WORKERS, highEnd.localGridServerConfig.maxHttpWorkers)
+        assertEquals(LocalGridServer.MAX_HTTP_QUEUE_CAPACITY, highEnd.localGridServerConfig.maxHttpQueueCapacity)
+        assertEquals(LocalGridServer.DEFAULT_MAX_BODY_BYTES, highEnd.localGridServerConfig.maxHttpBodyBytes)
+        assertEquals(LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES, highEnd.localGridServerConfig.udpSocketBufferBytes)
     }
 }

@@ -209,7 +209,7 @@ internal fun MyLandScreenContent(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("my_land_list"),
-            contentPadding = PaddingValues(density.screenPadding),
+            contentPadding = PaddingValues(density.screenPadding).withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             item(key = "my_land_tier_section") {
@@ -480,11 +480,12 @@ private fun LandTierAllowanceCard(
                 verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             ) {
                 val progress = if (tier.hasReceivedTier) tier.usageFraction else 0f
+                val progressTrackShape = LocalLinkpointLook.current.progressTrackShape
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(10.dp)
-                        .clip(look.badgeShape)
+                        .clip(progressTrackShape)
                         .background(cs.surfaceContainerHigh)
                         .semantics {
                             progressBarRangeInfo = ProgressBarRangeInfo(
@@ -499,7 +500,7 @@ private fun LandTierAllowanceCard(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(progress)
-                                .clip(look.badgeShape)
+                                .clip(progressTrackShape)
                                 .background(cs.primaryContainer),
                         )
                     }

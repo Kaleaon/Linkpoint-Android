@@ -1120,6 +1120,11 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelGridAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelMediaConfigCard.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelSearchListingCard.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesUiLogic.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/FavoritesBar.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateLandmarkDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesHomeActionsBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
@@ -3531,22 +3536,58 @@ class AccessibleControlsTest {
         return violations
     }
 
-    @Test
-    fun allUiControlsUseThemedFocusRingWrappers() {
+    private fun readUiKotlinFiles(): List<Pair<String, List<String>>> {
         val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
 
-        val violations = mutableListOf<String>()
-        val ktFiles = uiRoot
+        return uiRoot
             .walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.relativeTo(uiRoot).path }
+            .map { file ->
+                val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+                relPath to file.useLines { it.toList() }
+            }
             .toList()
+    }
 
-        for (file in ktFiles) {
-            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+    private fun findRawMaterial3InteractiveControls(relPath: String, lines: List<String>): List<String> {
+        val codeLines = stripCommentsPreservingLineCount(lines)
+        val rawImportRegex = Regex("""^\s*import\s+androidx\.compose\.material3\.(Switch|Checkbox|RadioButton|Slider)\b""")
+        val rawCallRegex = Regex("""(?<![A-Za-z0-9_])(Switch|Checkbox|RadioButton|Slider)\s*\(""")
+        val requiredWrappers = mapOf(
+            "Switch" to "ThemedSwitch or ThemedSwitchRow",
+            "Checkbox" to "ThemedCheckbox or ThemedCheckboxRow",
+            "RadioButton" to "ThemedRadioButton or ThemedRadioButtonRow",
+            "Slider" to "ThemedSlider or ThemedSliderRow",
+        )
+        val violations = mutableListOf<String>()
+
+        for (idx in codeLines.indices) {
+            val codeLine = codeLines[idx]
+            val importMatch = rawImportRegex.find(codeLine)
+            if (importMatch != null) {
+                val controlName = importMatch.groupValues[1]
+                val requiredWrapper = requiredWrappers.getValue(controlName)
+                violations += "$relPath:${idx + 1}: raw Material 3 $controlName import bypasses LocalIndication; use $requiredWrapper"
+            }
+            var searchFrom = 0
+            while (searchFrom < codeLine.length) {
+                val callMatch = rawCallRegex.find(codeLine, searchFrom) ?: break
+                searchFrom = callMatch.range.last + 1
+                val controlName = callMatch.groupValues[1]
+                val requiredWrapper = requiredWrappers.getValue(controlName)
+                violations += "$relPath:${idx + 1}: raw Material 3 $controlName call bypasses LocalIndication; use $requiredWrapper"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun allUiControlsUseThemedFocusRingWrappers() {
+        val violations = mutableListOf<String>()
+        for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath == "components/ThemedControls.kt") continue
-            val lines = file.useLines { it.toList() }
             violations += findRawMaterial3FocusBypassControls(relPath, lines)
         }
 
@@ -3554,6 +3595,64 @@ class AccessibleControlsTest {
             "Expected 0 raw Material 3 DropdownMenuItem/IconButton/FilledTonalIconButton/clickable Surface(onClick = ...) " +
                 "calls outside components/ThemedControls.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun allUiFilesAvoidRawMaterial3InteractiveControls() {
+        val excludedWrapperFiles = setOf("components/SkinNativeControls.kt")
+        val violations = mutableListOf<String>()
+        for ((relPath, lines) in readUiKotlinFiles()) {
+            if (relPath in excludedWrapperFiles) continue
+            violations += findRawMaterial3InteractiveControls(relPath, lines)
+        }
+
+        assertEquals(
+            "Expected 0 raw Material 3 Switch/Checkbox/RadioButton/Slider imports or calls " +
+                "outside components/SkinNativeControls.kt, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun rawMaterial3InteractiveControlsScannerCatchesImportsAndCallsAndIgnoresThemedWrappers() {
+        val safeLines = listOf(
+            "// import androidx.compose.material3.Switch",
+            "/* Slider(value = 0.5f, onValueChange = {}) */",
+            "import app.linkpoint.viewer.ui.components.ThemedSwitchRow",
+            "ThemedSwitch(checked = true, onCheckedChange = {})",
+            "ThemedSwitchRow(title = \"Example\", checked = true, onCheckedChange = {})",
+            "ThemedCheckboxRow(title = \"Example\", checked = true, onCheckedChange = {})",
+            "ThemedRadioButtonRow(title = \"Example\", selected = true, onClick = {})",
+            "SkinSlider(value = 0.5f, onValueChange = {})",
+            "ThemedSlider(value = 0.5f, onValueChange = {})",
+        )
+        assertEquals(emptyList<String>(), findRawMaterial3InteractiveControls("SafeScreen.kt", safeLines))
+
+        val violatingLines = listOf(
+            "import androidx.compose.material3.Switch",
+            "import androidx.compose.material3.Checkbox",
+            "import androidx.compose.material3.RadioButton",
+            "import androidx.compose.material3.Slider",
+            "Switch(checked = true, onCheckedChange = {})",
+            "Checkbox(checked = true, onCheckedChange = {})",
+            "RadioButton(selected = true, onClick = {})",
+            "Slider(value = 0.5f, onValueChange = {})",
+        )
+        val violations = findRawMaterial3InteractiveControls("ViolationScreen.kt", violatingLines)
+        assertEquals(
+            listOf(
+                "ViolationScreen.kt:1: raw Material 3 Switch import bypasses LocalIndication; use ThemedSwitch or ThemedSwitchRow",
+                "ViolationScreen.kt:2: raw Material 3 Checkbox import bypasses LocalIndication; use ThemedCheckbox or ThemedCheckboxRow",
+                "ViolationScreen.kt:3: raw Material 3 RadioButton import bypasses LocalIndication; use ThemedRadioButton or ThemedRadioButtonRow",
+                "ViolationScreen.kt:4: raw Material 3 Slider import bypasses LocalIndication; use ThemedSlider or ThemedSliderRow",
+                "ViolationScreen.kt:5: raw Material 3 Switch call bypasses LocalIndication; use ThemedSwitch or ThemedSwitchRow",
+                "ViolationScreen.kt:6: raw Material 3 Checkbox call bypasses LocalIndication; use ThemedCheckbox or ThemedCheckboxRow",
+                "ViolationScreen.kt:7: raw Material 3 RadioButton call bypasses LocalIndication; use ThemedRadioButton or ThemedRadioButtonRow",
+                "ViolationScreen.kt:8: raw Material 3 Slider call bypasses LocalIndication; use ThemedSlider or ThemedSliderRow",
+            ),
             violations,
         )
     }

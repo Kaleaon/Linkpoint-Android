@@ -18,26 +18,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassBottom
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -82,6 +70,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -96,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1234,7 +1225,7 @@ internal fun GestureEditorDialogContent(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_inventory_shopping_too_saving))
                 } else {
-                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
                         if (isCreate) {
@@ -1247,7 +1238,7 @@ internal fun GestureEditorDialogContent(
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedButton(
                     enabled = !saving && (previewing || steps.isNotEmpty()),
                     onClick = {
@@ -1304,7 +1295,7 @@ internal fun GestureEditorDialogContent(
                     playInteractionSound = false,
                 ) {
                     Icon(
-                        imageVector = if (previewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        imageVector = if (previewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1332,7 +1323,7 @@ internal fun GestureEditorDialogContent(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             error?.let { err ->
                 LinkpointInlineStatusBanner(
@@ -1364,12 +1355,12 @@ internal fun GestureEditorDialogContent(
                     .fillMaxWidth()
                     .heightIn(max = 460.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (isReadOnly) {
-                    Surface(
+                    ThemedSurface(
                         shape = MaterialTheme.shapes.small,
-                        color = cs.opaqueContainerColors(ContainerTone.SECONDARY).container,
+                        containerColor = cs.opaqueContainerColors(ContainerTone.SECONDARY).container,
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics(mergeDescendants = true) {}
@@ -1378,10 +1369,10 @@ internal fun GestureEditorDialogContent(
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Lock,
+                                imageVector = LinkpointIcons.System.Locked,
                                 contentDescription = null,
                                 tint = cs.onSecondaryContainer,
                                 modifier = Modifier.size(18.dp),
@@ -1466,8 +1457,8 @@ internal fun GestureEditorDialogContent(
                     val canAddStep = fieldsEnabled && steps.size < GestureEditorLogic.MAX_STEPS
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         ThemedButton(
                             enabled = canAddStep,
@@ -1489,7 +1480,7 @@ internal fun GestureEditorDialogContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_editor_add_sound"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Media.VolumeOn, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_step_sound))
                         }
@@ -1528,7 +1519,7 @@ internal fun GestureEditorDialogContent(
                         modifier = Modifier.testTag("gesture_editor_empty_steps"),
                     )
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                         steps.forEachIndexed { index, step ->
                             GestureStepRow(
                                 index = index,
@@ -1644,7 +1635,7 @@ private fun GestureEditorPreviewControls(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 ThemedSectionTitle(
                     title = stringResource(R.string.world_gesture_editor_local_preview_header),
@@ -1677,7 +1668,7 @@ private fun GestureStepRow(
     val cs = MaterialTheme.colorScheme
     val icon = when (step) {
         is GestureStep.Animation -> Icons.Filled.Animation
-        is GestureStep.Sound -> Icons.AutoMirrored.Filled.VolumeUp
+        is GestureStep.Sound -> LinkpointIcons.Media.VolumeOn
         is GestureStep.Chat -> Icons.AutoMirrored.Filled.Chat
         is GestureStep.Wait -> Icons.Filled.HourglassBottom
     }
@@ -1688,9 +1679,9 @@ private fun GestureStepRow(
         untilAnimationsLabel = stringResource(R.string.world_gesture_editor_wait_until_animations),
         waitCombinerTemplate = stringResource(R.string.world_gesture_editor_wait_combined_template),
     )
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.6f),
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.6f),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gesture_editor_step_$index"),
@@ -1699,7 +1690,7 @@ private fun GestureStepRow(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = icon,
@@ -1726,10 +1717,12 @@ private fun GestureStepRow(
                 }
             }
             if (!readOnly) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = 0.dp,
+                    verticalSpacing = 4.dp,
                     horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
                         onClick = onMoveUp,
@@ -1763,7 +1756,7 @@ private fun GestureStepRow(
                             .testTag("gesture_editor_step_edit_$index"),
                     ) {
                         Icon(
-                            Icons.Filled.Edit,
+                            LinkpointIcons.Action.Edit,
                             contentDescription = stringResource(R.string.world_gesture_editor_step_edit_cd, index + 1),
                         )
                     }
@@ -1775,7 +1768,7 @@ private fun GestureStepRow(
                             .testTag("gesture_editor_step_delete_$index"),
                     ) {
                         Icon(
-                            Icons.Filled.Delete,
+                            LinkpointIcons.Action.Trash,
                             contentDescription = stringResource(R.string.world_gesture_editor_step_delete_cd, index + 1),
                             tint = cs.error,
                         )
@@ -1995,7 +1988,7 @@ private fun GestureStepEditorDialog(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.world_gesture_editor_wait_time_title),
@@ -2112,7 +2105,7 @@ private fun GestureAssetStepEditorDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("gesture_step_confirm_button"),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(confirmStepLabel)
             }
@@ -2131,7 +2124,7 @@ private fun GestureAssetStepEditorDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             headerContent?.invoke()
             if (selectedAssetId != null) {
@@ -2151,7 +2144,7 @@ private fun GestureAssetStepEditorDialog(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(searchLabel) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
                         ThemedIconButton(
@@ -2161,7 +2154,7 @@ private fun GestureAssetStepEditorDialog(
                                 .testTag("gesture_step_picker_search_clear"),
                         ) {
                             Icon(
-                                Icons.Filled.Close,
+                                LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.world_gesture_editor_picker_clear_search_cd),
                             )
                         }
@@ -2210,7 +2203,7 @@ private fun InventoryAssetPickerList(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         loadState.error?.let { err ->
             LinkpointInlineStatusBanner(
@@ -2237,7 +2230,7 @@ private fun InventoryAssetPickerList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = if (hasSearchQuery) {
@@ -2257,7 +2250,7 @@ private fun InventoryAssetPickerList(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_step_picker_reload"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_action_reload))
                         }
@@ -2271,13 +2264,13 @@ private fun InventoryAssetPickerList(
                         .fillMaxWidth()
                         .heightIn(max = 220.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     items.forEach { item ->
                         val selected = item.assetId == selectedAssetId
-                        Surface(
+                        ThemedSurface(
                             shape = MaterialTheme.shapes.small,
-                            color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.5f),
+                            containerColor = if (selected) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.5f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -2433,7 +2426,7 @@ private fun GestureShortcutControls(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
             text = stringResource(R.string.world_gesture_editor_field_shortcut),
@@ -2443,7 +2436,7 @@ private fun GestureShortcutControls(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 ThemedButton(
@@ -2551,7 +2544,7 @@ private fun GestureShortcutControls(
                         .testTag("gesture_editor_hotkey_clear"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_gesture_editor_shortcut_clear_cd),
                     )
                 }
@@ -2573,15 +2566,15 @@ private fun GestureShortcutControls(
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = warningColors.content,
                         modifier = Modifier.size(18.dp),
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                         for (conflict in conflicts) {
                             val message = when (conflict) {
                                 is GestureHotkeyConflict.ActiveGestureConflict -> {

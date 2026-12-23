@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -174,6 +177,17 @@ internal fun DesktopWindowGeometryPopover(
     val density = LocalDensity.current
     val offsetYPx = with(density) { 48.dp.roundToPx() }
     val popoverFocusRequester = remember(panelId) { FocusRequester() }
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    var dismissHandled by remember(panelId) { mutableStateOf(false) }
+
+    fun dismissWithAudio() {
+        if (dismissHandled) return
+        dismissHandled = true
+        currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        currentOnDismiss()
+    }
 
     val popoverTitle = stringResource(R.string.desktop_floater_geometry_popover_title, windowTitle)
     val moveSectionLabel = stringResource(R.string.desktop_floater_geometry_section_move)
@@ -210,7 +224,7 @@ internal fun DesktopWindowGeometryPopover(
     Popup(
         alignment = Alignment.TopEnd,
         offset = IntOffset(0, offsetYPx),
-        onDismissRequest = onDismiss,
+        onDismissRequest = { dismissWithAudio() },
         properties = PopupProperties(focusable = true),
     ) {
         LaunchedEffect(panelId) {
@@ -221,17 +235,14 @@ internal fun DesktopWindowGeometryPopover(
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
-            border = BorderStroke(
-                width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                color = look.controlBorder,
-            ),
+            border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
             shadowElevation = look.cardElevation,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
-                        onDismiss()
+                        dismissWithAudio()
                         true
                     } else {
                         false
@@ -241,7 +252,7 @@ internal fun DesktopWindowGeometryPopover(
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = if (look.uppercaseLabels) popoverTitle.uppercase() else popoverTitle,
@@ -263,10 +274,12 @@ internal fun DesktopWindowGeometryPopover(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
                         onClick = { applyStep(deltaXDp = -stepDp) },
@@ -331,10 +344,12 @@ internal fun DesktopWindowGeometryPopover(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
                         onClick = { applyStep(deltaWidthDp = -stepDp) },
@@ -398,7 +413,7 @@ internal fun DesktopWindowGeometryPopover(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
@@ -415,8 +430,9 @@ internal fun DesktopWindowGeometryPopover(
                         Text(text = resetLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
-                        onClick = onDismiss,
+                        onClick = { dismissWithAudio() },
                         variant = ThemedButtonVariant.PRIMARY,
+                        playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .minimumInteractiveComponentSize()
