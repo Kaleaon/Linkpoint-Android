@@ -25,11 +25,14 @@ class TryOnSandboxControllerTest {
     private class FakeTryOnSandboxGateway : TryOnSandboxGateway {
         var captureCount = 0
         var revertSnapshots = mutableListOf<TryOnOutfitSnapshot>()
+        var restoreWearableSlotOrderCalls = mutableListOf<Pair<TryOnOutfitSnapshot, WearableType>>()
         var detachCalls = mutableListOf<Pair<UUID, String>>()
         var restoreAttachmentCalls = mutableListOf<Pair<UUID, Int>>()
         var takeOffWearableCalls = mutableListOf<UUID>()
         var restoreWearableCalls = mutableListOf<Pair<UUID, WearableType>>()
 
+        var revertAction: (suspend (TryOnOutfitSnapshot) -> TryOnRevertResult)? = null
+        var nextRestoreSlotOrderResult: OutfitActionResult = OutfitActionResult.Success(itemCount = 1)
         var nextRevertResult: TryOnRevertResult = TryOnRevertResult(
             restoredAttachmentCount = 1,
             detachedAttachmentCount = 1,
@@ -74,7 +77,15 @@ class TryOnSandboxControllerTest {
 
         override suspend fun revertToSnapshot(snapshot: TryOnOutfitSnapshot): TryOnRevertResult {
             revertSnapshots += snapshot
-            return nextRevertResult
+            return revertAction?.invoke(snapshot) ?: nextRevertResult
+        }
+
+        override suspend fun restoreWearableSlotOrder(
+            snapshot: TryOnOutfitSnapshot,
+            slot: WearableType,
+        ): OutfitActionResult {
+            restoreWearableSlotOrderCalls += snapshot to slot
+            return nextRestoreSlotOrderResult
         }
 
         override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult {
@@ -211,5 +222,127 @@ class TryOnSandboxControllerTest {
         val wearRes = controller.toggleWearableDiff(wearableEntry)
         assertTrue(wearRes.isSuccess)
         assertEquals(listOf(alphaId), gateway.takeOffWearableCalls)
+    }
+
+    @Test
+    fun revertResetsIsRevertingAndPreservesSessionOnCancellationOrException() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Jacket") {
+            OutfitActionResult.Success(itemCount = 1)
+        }
+        assertNotNull(controller.session.value)
+
+        // 1. CancellationException during revert resets isReverting and preserves session.
+        gateway.revertAction = { throw kotlinx.coroutines.CancellationException("screen left") }
+        val cancelThrown = runCatching { controller.revert() }.exceptionOrNull()
+        assertTrue(cancelThrown is kotlinx.coroutines.CancellationException)
+        val afterCancel = controller.session.value
+        assertNotNull("Session must remain active after cancelled revert", afterCancel)
+        assertFalse("isReverting must reset to false after cancellation", afterCancel!!.isReverting)
+
+        // 2. RuntimeException during revert also resets isReverting and preserves session.
+        gateway.revertAction = { throw IllegalStateException("COF timeout") }
+        val errThrown = runCatching { controller.revert() }.exceptionOrNull()
+        assertTrue(errThrown is IllegalStateException)
+        val afterErr = controller.session.value
+        assertNotNull("Session must remain active after failed revert", afterErr)
+        assertFalse("isReverting must reset to false after exception", afterErr!!.isReverting)
+    }
+
+    @Test
+    fun firstTryOnFailureOrCancellationPreservesBaselineWhenDiffHasChangesAndClearsWhenUnchanged() = runTest {
+        val emptyDiff = TryOnOutfitDiff(
+            attachmentDiffs = emptyList(),
+            wearableDiffs = emptyList(),
+            complexity = TryOnComplexitySummary(42_100, 42_100, 0, 0),
+        )
+        val changedDiff = FakeTryOnSandboxGateway().nextDiff
+
+        // 1. First try-on fails with zero diff -> session clears.
+        run {
+            val gateway = FakeTryOnSandboxGateway().apply { nextDiff = emptyDiff }
+            val controller = TryOnSandboxController(gateway)
+            val res = controller.tryOnFolder(UUID.randomUUID(), "Empty Demo") {
+                OutfitActionResult.Failed("Failed before mutation")
+            }
+            assertFalse(res.isSuccess)
+            assertNull("Session should clear when first try-on fails with no diff", controller.session.value)
+        }
+
+        // 2. First try-on fails after partial mutation -> baseline preserved with error notice.
+        run {
+            val gateway = FakeTryOnSandboxGateway().apply { nextDiff = emptyDiff }
+            val controller = TryOnSandboxController(gateway)
+            val res = controller.tryOnFolder(UUID.randomUUID(), "Partial Demo") {
+                gateway.nextDiff = changedDiff
+                OutfitActionResult.Failed("Partial wear failure")
+            }
+            assertFalse(res.isSuccess)
+            val session = controller.session.value
+            assertNotNull("Baseline must be preserved when appearance changed before failure", session)
+            assertTrue(session!!.diff.hasChanges)
+            assertTrue(session.lastNoticeIsError)
+            assertEquals(1_000L, session.baseline.capturedAtMs)
+        }
+
+        // 3. First try-on cancels with zero diff -> session clears.
+        run {
+            val gateway = FakeTryOnSandboxGateway().apply { nextDiff = emptyDiff }
+            val controller = TryOnSandboxController(gateway)
+            val thrown = runCatching {
+                controller.tryOnFolder(UUID.randomUUID(), "Cancelled Empty Demo") {
+                    throw kotlinx.coroutines.CancellationException("cancelled")
+                }
+            }.exceptionOrNull()
+            assertTrue(thrown is kotlinx.coroutines.CancellationException)
+            assertNull("Session should clear when first try-on cancels with no diff", controller.session.value)
+        }
+
+        // 4. First try-on cancels after partial mutation -> baseline preserved for one-tap Undo.
+        run {
+            val gateway = FakeTryOnSandboxGateway().apply { nextDiff = emptyDiff }
+            val controller = TryOnSandboxController(gateway)
+            val thrown = runCatching {
+                controller.tryOnFolder(UUID.randomUUID(), "Cancelled Partial Demo") {
+                    gateway.nextDiff = changedDiff
+                    throw kotlinx.coroutines.CancellationException("cancelled mid-wear")
+                }
+            }.exceptionOrNull()
+            assertTrue(thrown is kotlinx.coroutines.CancellationException)
+            val session = controller.session.value
+            assertNotNull("Baseline must be preserved when appearance changed before cancellation", session)
+            assertTrue(session!!.diff.hasChanges)
+            assertEquals(1_000L, session.baseline.capturedAtMs)
+        }
+    }
+
+    @Test
+    fun toggleLayerReorderedWearableDiffRestoresOnlyTargetSlotWithoutFullRevertOrDetach() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "BoM Demo") {
+            OutfitActionResult.Success(itemCount = 2)
+        }
+
+        val alphaId = UUID.randomUUID()
+        val reorderedEntry = TryOnWearableDiffEntry(
+            slot = WearableType.ALPHA,
+            kind = TryOnWearableDiffKind.LAYER_REORDERED,
+            itemId = alphaId,
+            itemName = "Demo Alpha",
+            previousItemId = alphaId,
+            previousItemName = "Demo Alpha",
+            previousLayerIndex = 0,
+            currentLayerIndex = 1,
+        )
+
+        val res = controller.toggleWearableDiff(reorderedEntry)
+        assertTrue(res.isSuccess)
+        assertTrue("LAYER_REORDERED must NOT call full-outfit revertToSnapshot", gateway.revertSnapshots.isEmpty())
+        assertTrue("LAYER_REORDERED must NOT detach tried-on attachments", gateway.detachCalls.isEmpty())
+        assertEquals(1, gateway.restoreWearableSlotOrderCalls.size)
+        assertEquals(WearableType.ALPHA, gateway.restoreWearableSlotOrderCalls.single().second)
+        assertEquals(1_000L, gateway.restoreWearableSlotOrderCalls.single().first.capturedAtMs)
     }
 }

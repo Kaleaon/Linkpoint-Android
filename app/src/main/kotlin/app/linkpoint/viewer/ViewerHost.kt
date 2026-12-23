@@ -3423,6 +3423,11 @@ class ViewerHost(
                 snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
             ): app.linkpoint.core.TryOnRevertResult = session.revertToTryOnSnapshotResult(snapshot)
 
+            override suspend fun restoreWearableSlotOrder(
+                snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
+                slot: app.linkpoint.core.model.WearableType,
+            ): OutfitActionResult = session.restoreTryOnWearableSlotOrderResult(snapshot, slot)
+
             override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult = session.detachInventoryItemResult(itemId, pointName)
 
             override fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.restoreTryOnAttachmentItemResult(itemId, pointId)
@@ -18066,7 +18071,7 @@ class ViewerHost(
         demoName: String,
         replace: Boolean = false,
     ): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
-        session.wearOutfitFolderResult(folderId, replace = replace)
+        session.wearOutfitFolderResult(folderId, replace = replace, includeGestures = false)
     }
 
     /** Refresh the active try-on diff against the latest appearance and ARC state. */
