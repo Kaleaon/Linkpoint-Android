@@ -49,7 +49,9 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointFocusIndication
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -438,5 +440,43 @@ class CustomGridManagementComposeTest {
             assertTrue("$tag width (${bounds.width}) must fit within 240.dp narrow dialog", bounds.width <= 241.dp)
             assertTrue("$tag height (${bounds.height}) must remain >= 48.dp when wrapping", bounds.height >= 48.dp)
         }
+    }
+
+    @Test
+    fun addCustomGridDialogSwitchesEmitToggleOnAndToggleOffAudioCues() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    AddCustomGridDialog(
+                        initialUri = "https://grid.example:8002/",
+                        onDismiss = {},
+                        onAddGrid = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_insecure_tls_switch").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_insecure_tls_switch").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(
+                UiInteractionSound.TOGGLE_ON,
+                UiInteractionSound.TOGGLE_OFF,
+                UiInteractionSound.TOGGLE_ON,
+                UiInteractionSound.TOGGLE_OFF,
+            ),
+            capturedSounds,
+        )
     }
 }

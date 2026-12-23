@@ -1095,6 +1095,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginFailedErrorCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/RadarPresenceComponents.kt",
@@ -1567,8 +1568,8 @@ class AccessibleControlsTest {
             chromeSrc.contains("Modifier.audioSelectable("),
         )
         assertTrue(
-            "ThemedHudChip must render 14.dp Icons.Filled.Check active cue",
-            chromeSrc.contains("Icons.Filled.Check") && chromeSrc.contains("14.dp"),
+            "ThemedHudChip must render 14.dp LinkpointIcons.Status.Confirm active cue",
+            chromeSrc.contains("LinkpointIcons.Status.Confirm") && chromeSrc.contains("14.dp"),
         )
         assertTrue(
             "ThemedHudChip must draw 3.dp TOP_PIVOT bottom bar",
@@ -2035,7 +2036,8 @@ class AccessibleControlsTest {
         assertTrue("Top bar mute button must expose testTag", headerFn.contains("topbar_master_mute_button"))
 
         val login = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText() +
-            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt").readText()
+            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt").readText() +
+            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt").readText()
         assertTrue("LoginScreen must define StartupOverlay.SOUND", login.contains("SOUND"))
         assertTrue(
             "LoginScreen must render MasterAudioMuteButton in startup bar",
