@@ -6425,7 +6425,7 @@ class ViewerSession(
         for (k in children.keys.toList()) {
             children.remove(k)?.let {
                 it.job?.cancel()
-                it.circuit.close()
+                it.circuit.close(sendCloseCircuit = true)
             }
         }
     }
@@ -6684,7 +6684,7 @@ class ViewerSession(
                         previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
                     )
                 } else {
-                    previous?.close()
+                    previous?.close(sendCloseCircuit = true)
                     if (circuit === fresh) circuit = null
                 }
             }
@@ -6693,7 +6693,7 @@ class ViewerSession(
             movementRetryJob?.cancel()
         }
         withContext(NonCancellable) {
-            previous?.close()
+            previous?.close(sendCloseCircuit = true)
             if (previous != null) {
                 pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
             }
@@ -37893,7 +37893,7 @@ class ViewerSession(
             drainedCircuitJobs.forEach { it.cancel() }
             movementDone?.cancel()
             movementDone = null
-            circuit?.close()
+            circuit?.close(sendCloseCircuit = true)
             circuit = null
             closeChildren()
             val currentJob = currentCoroutineContext()[Job]

@@ -108,14 +108,14 @@ class EventQueueBackoffAndWatchdogTest {
     }
 
     @Test
-    fun held503And504AreStillTreatedAsTransientFailures(): Unit = runBlocking {
-        for (status in listOf(503, 504)) {
+    fun held503AndFast504AreStillTreatedAsTransientFailures(): Unit = runBlocking {
+        for ((status, elapsedMs) in listOf(503 to 10_000L, 504 to 100L)) {
             val nowMs = AtomicLong(1_000L)
             val pollSuccesses = AtomicInteger(0)
             val transientFailures = CopyOnWriteArrayList<Int>()
             val http = FakeHttp { _, _ ->
-                // Even when held past minHeldPollMs, 503/504 are always transient failures.
-                nowMs.addAndGet(10_000L)
+                // Held 503 and fast (< minHeldPollMs) 504 are always transient failures.
+                nowMs.addAndGet(elapsedMs)
                 HttpResponse(status, ByteArray(0))
             }
             val sc = scope()
@@ -144,11 +144,11 @@ class EventQueueBackoffAndWatchdogTest {
         }
     }
 
-    // ---- AC 2: Held 499/502 >= minHeldPollMs reset failures and invoke onPollSuccess --------
+    // ---- AC 2: Held 499/502/504 >= minHeldPollMs reset failures and invoke onPollSuccess ----
 
     @Test
-    fun held499And502ResetFailuresAndInvokeOnPollSuccess(): Unit = runBlocking {
-        for (heldStatus in listOf(499, 502)) {
+    fun held499And502And504ResetFailuresAndInvokeOnPollSuccess(): Unit = runBlocking {
+        for (heldStatus in listOf(499, 502, 504)) {
             val nowMs = AtomicLong(1_000L)
             val calls = AtomicInteger(0)
             val pollSuccesses = AtomicInteger(0)
