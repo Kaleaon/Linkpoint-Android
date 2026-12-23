@@ -345,6 +345,117 @@ class FilamentRendererSafetyTest {
         assertTrue("Materials.reclaimUnusedRetired accepts Set<Long>", materialsSrc.contains("fun reclaimUnusedRetired(activeNativeObjects: Set<Long>): Int"))
     }
 
+    @Test
+    fun `collectActiveRenderableMaterialHandles skips missing instances and zero handles across primitives`() {
+        val instances = mapOf(
+            10 to 1,
+            20 to 0, // entity without renderable component
+            30 to 3,
+        )
+        val primitivesByInstance = mapOf(
+            1 to longArrayOf(0x1001L, 0L, 0x1002L),
+            3 to longArrayOf(0x3001L),
+        )
+        val queriedInstances = mutableListOf<Int>()
+        val activeHandles = HashSet<Long>()
+
+        collectActiveRenderableMaterialHandles(
+            entities = listOf(10, 20, 30),
+            out = activeHandles,
+            instanceOf = { entity -> instances[entity] ?: 0 },
+            primitiveCountOf = { ri ->
+                queriedInstances += ri
+                primitivesByInstance[ri]?.size ?: 0
+            },
+            materialHandleAt = { ri, idx -> primitivesByInstance[ri]?.get(idx) ?: 0L },
+        )
+
+        assertEquals(listOf(1, 3), queriedInstances)
+        assertEquals(setOf(0x1001L, 0x1002L, 0x3001L), activeHandles)
+        assertFalse("Zero native handle must never be recorded", 0L in activeHandles)
+    }
+
+    @Test
+    fun `offline renderer active-handle collection preserves live prim and grid materials until detached`() {
+        val primRetired = FakeMaterialInstance("prim_retired", nativeHandle = 0xA001L)
+        val gridRetired = FakeMaterialInstance("grid_retired", nativeHandle = 0xB001L)
+        val detachedRetired = FakeMaterialInstance("detached_retired", nativeHandle = 0xC001L)
+        val retired = mutableListOf(primRetired, gridRetired, detachedRetired)
+        val destroyed = mutableListOf<FakeMaterialInstance>()
+
+        val primEntities = mutableListOf(101)
+        val gridEntities = listOf(201)
+        val handleByEntity = mapOf(
+            101 to longArrayOf(primRetired.nativeHandle),
+            102 to longArrayOf(0xD001L), // replacement material after scene rebuild
+            201 to longArrayOf(gridRetired.nativeHandle),
+        )
+
+        fun collectAllActive(): Set<Long> {
+            val out = HashSet<Long>()
+            collectActiveRenderableMaterialHandles(
+                entities = primEntities,
+                out = out,
+                instanceOf = { it },
+                primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+            )
+            collectActiveRenderableMaterialHandles(
+                entities = gridEntities,
+                out = out,
+                instanceOf = { it },
+                primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+            )
+            return out
+        }
+
+        // Step 1: Tier cap / unreferenced texture eviction runs while primEntities and gridEntities are live.
+        val reclaimedWhileLive = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = collectAllActive(),
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                destroyed += it
+                true
+            },
+        )
+        assertEquals(1, reclaimedWhileLive)
+        assertEquals(listOf(detachedRetired), destroyed)
+        assertTrue("Retired prim material must survive while bound to primEntities", primRetired in retired)
+        assertTrue("Retired grid material must survive while bound to gridEntities", gridRetired in retired)
+
+        // Step 2: Normal trim clears primEntities while gridEntities remain live.
+        primEntities.clear()
+        val reclaimedAfterPrimClear = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = collectAllActive(),
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                destroyed += it
+                true
+            },
+        )
+        assertEquals(1, reclaimedAfterPrimClear)
+        assertEquals(listOf(detachedRetired, primRetired), destroyed)
+        assertFalse("Detached prim material must be reclaimed once primEntities are cleared", primRetired in retired)
+        assertTrue("Retired grid material must still survive while bound to gridEntities", gridRetired in retired)
+
+        // Step 3: Scene rebuild binds a new entity (102) without disturbing live gridEntities.
+        primEntities += 102
+        val reclaimedAfterRebuild = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = collectAllActive(),
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                destroyed += it
+                true
+            },
+        )
+        assertEquals(0, reclaimedAfterRebuild)
+        assertTrue("Retired grid material remains protected across prim rebuild", gridRetired in retired)
+    }
+
     // ---- 2. Texture destruction safety (Issue #38) ---------------------------------------------
 
     @Test

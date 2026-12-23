@@ -2821,10 +2821,10 @@ class WorldRenderer(
     private val categoryBeaconCustomFilamat = java.util.EnumMap<BeaconCategory, Boolean>(BeaconCategory::class.java)
     private val categoryBeaconCollector = CategoryBeaconCollector()
 
-    /** Optional listener notified of camera eye/center each frame for Ears-at-Camera 3D audio. */
-    @Volatile override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
+    /** Optional listener notified of camera pose each frame for Ears-at-Camera 3D audio. */
+    @Volatile override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
 
-    @Volatile override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
+    @Volatile override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
 
     /**
      * One-shot callback invoked once after Filament's backend completes the first window frame
@@ -3234,7 +3234,7 @@ class WorldRenderer(
         session = session,
         multiHudState = multiHudState,
         isDestroyed = { destroyed },
-        isStereoPreviewEnabled = { stereoPreviewEnabled },
+        isStereoPreviewEnabled = { isEffectiveStereoPreviewActive() },
         isDiagnosticPickMode = { diagnosticPickMode },
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
@@ -3256,7 +3256,7 @@ class WorldRenderer(
         hudControls = hudControls,
         pickingSupport = pickingSupport,
         isDestroyed = { destroyed },
-        isStereoPreviewEnabled = { stereoPreviewEnabled },
+        isStereoPreviewEnabled = { isEffectiveStereoPreviewActive() },
         isStereoHeadTrackingPaused = { stereoHeadTrackingPaused },
         lastStereoEyesProvider = { lastStereoEyes },
         lastCameraPoseProvider = { lastCameraPose },
@@ -3733,6 +3733,16 @@ class WorldRenderer(
         lightFarClipMeters = LIGHT_FAR_CLIP,
     )
 
+    private fun isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = shouldAllowStereoPreviewForRenderer(
+        stereoPreviewEnabled = stereoPreviewEnabled,
+        viewportWidth = width,
+        deviceTier = deviceTier,
+        effectiveBatterySaver = effectiveBatterySaver,
+        appliedThermalTier = appliedThermalTier,
+        powerStateThermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
+        budgetTier = currentBudget.tier,
+    )
+
     private fun currentPowerLoadPolicy(): FilamentPowerLoadPolicy {
         val powerState = displayPowerMonitor.telemetry.value.powerState
         val thermalThrottling = powerState.thermalThrottling ||
@@ -3774,6 +3784,39 @@ class WorldRenderer(
         rightRefractionLastPose = null
         rightRefractionFramesSinceRedraw = 0
         refractionPassActiveNow = false
+    }
+
+    private fun releaseStereoRefractionTargets() {
+        val left = refractionPassLeft
+        val right = refractionPassRight
+        StereoRefractionPassScope.releaseStereoTargets(
+            leftReady = left?.isReady == true,
+            rightReady = right?.isReady == true,
+            unbindStereoTextures = {
+                bindWaterRefractionMap(null)
+                val boundParticleDepth = activeParticleSceneDepthTexture
+                if (boundParticleDepth != null &&
+                    (
+                        boundParticleDepth === left?.depthTexture ||
+                            boundParticleDepth === right?.depthTexture
+                        )
+                ) {
+                    bindParticleSceneDepthMap(null)
+                }
+            },
+            releaseLeft = { left?.releaseTarget() },
+            releaseRight = { right?.releaseTarget() },
+            resetState = {
+                leftRefractionTargetValid = false
+                leftRefractionWasActive = false
+                leftRefractionLastPose = null
+                leftRefractionFramesSinceRedraw = 0
+                rightRefractionTargetValid = false
+                rightRefractionWasActive = false
+                rightRefractionLastPose = null
+                rightRefractionFramesSinceRedraw = 0
+            },
+        )
     }
 
     private fun releaseSceneDepthTarget() {
@@ -5290,11 +5333,13 @@ class WorldRenderer(
             // Ping-pong depth targets (2 x 1024x1024 x 4 bytes).
             bytes += 2L * 1024L * 1024L * 4L
         }
-        if (refractionPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
-            val rw = (viewportWidth / 2L).coerceAtLeast(1L)
-            val rh = (viewportHeight / 2L).coerceAtLeast(1L)
-            bytes += rw * rh * 8L
-        }
+        bytes += StereoRefractionPassScope.estimateRefractionPassBufferBytes(
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            monoReady = refractionPass.isReady,
+            leftReady = refractionPassLeft?.isReady == true,
+            rightReady = refractionPassRight?.isReady == true,
+        )
         if (planarMirrorPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
             val mw = (viewportWidth / 2L).coerceAtLeast(1L)
             val mh = (viewportHeight / 2L).coerceAtLeast(1L)
@@ -5780,10 +5825,9 @@ class WorldRenderer(
                         )
                         cubemapRenderedThisFrame = true
                         lastAppliedFov = -1.0 // force restore after cubemap capture finishes
-                    } else if (stereoPreviewEnabled && viewportWidth >= 2) {
+                    } else if (isEffectiveStereoPreviewActive()) {
                         // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
                         setScreenOverlayLayerEnabled(false)
-                        val (leftPass, rightPass) = ensureStereoRefractionPasses()
                         val halfW = viewportWidth / 2
                         val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
                         val (leftEye, rightEye) = lastStereoEyes ?: cameraRig.resolveStereoEyes(
@@ -5792,22 +5836,6 @@ class WorldRenderer(
                             headTrackingPaused = stereoHeadTrackingPaused,
                         ).also { lastStereoEyes = it }
                         camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
-                        if (stereoRefractionWidth != viewportWidth || stereoRefractionHeight != viewportHeight) {
-                            bindWaterRefractionMap(null)
-                            bindParticleSceneDepthMap(null)
-                            leftPass.resize(halfW, viewportHeight)
-                            rightPass.resize(viewportWidth - halfW, viewportHeight)
-                            leftRefractionTargetValid = false
-                            leftRefractionWasActive = false
-                            leftRefractionLastPose = null
-                            leftRefractionFramesSinceRedraw = 0
-                            rightRefractionTargetValid = false
-                            rightRefractionWasActive = false
-                            rightRefractionLastPose = null
-                            rightRefractionFramesSinceRedraw = 0
-                            stereoRefractionWidth = viewportWidth
-                            stereoRefractionHeight = viewportHeight
-                        }
                         val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
                         val powerPolicy = currentPowerLoadPolicy()
                         val lowBudgetOrOverloaded =
@@ -5836,10 +5864,39 @@ class WorldRenderer(
                         ) {
                             releaseRefractionTargets()
                         }
+                        val stereoPasses = StereoRefractionPassScope.preparePassesIfEligible(
+                            runStereoRefractionBase = runStereoRefractionBase,
+                            ensurePasses = ::ensureStereoRefractionPasses,
+                            needsResize = { left, right ->
+                                stereoRefractionWidth != viewportWidth ||
+                                    stereoRefractionHeight != viewportHeight ||
+                                    !left.hasViewportSize ||
+                                    !right.hasViewportSize
+                            },
+                            onResize = { left, right ->
+                                bindWaterRefractionMap(null)
+                                bindParticleSceneDepthMap(null)
+                                left.resize(halfW, viewportHeight)
+                                right.resize(viewportWidth - halfW, viewportHeight)
+                                leftRefractionTargetValid = false
+                                leftRefractionWasActive = false
+                                leftRefractionLastPose = null
+                                leftRefractionFramesSinceRedraw = 0
+                                rightRefractionTargetValid = false
+                                rightRefractionWasActive = false
+                                rightRefractionLastPose = null
+                                rightRefractionFramesSinceRedraw = 0
+                                stereoRefractionWidth = viewportWidth
+                                stereoRefractionHeight = viewportHeight
+                            },
+                        )
+                        val leftPass = stereoPasses?.first
+                        val rightPass = stereoPasses?.second
                         val waterHeight = environmentRenderer.currentRegionWaterHeight
                         val waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds
                         val eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim
                         val runLeftRefraction = runStereoRefractionBase &&
+                            leftPass != null &&
                             leftPass.hasViewportSize &&
                             FilamentRenderPolicy.isWaterVisibleInFrustum(
                                 pose = leftEye,
@@ -5880,14 +5937,18 @@ class WorldRenderer(
                                         bindParticleSceneDepthMap(null)
                                     },
                                     renderRefractionPass = {
-                                        leftPass.render(renderer)
-                                        leftRefractionTargetValid = leftPass.isReady
-                                        leftRefractionLastPose = leftEye
-                                        leftRefractionFramesSinceRedraw = 0
+                                        if (leftPass != null) {
+                                            leftPass.render(renderer)
+                                            leftRefractionTargetValid = leftPass.isReady
+                                            leftRefractionLastPose = leftEye
+                                            leftRefractionFramesSinceRedraw = 0
+                                        }
                                     },
                                     bindEyeRefraction = {
-                                        bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
-                                        bindParticleSceneDepthMap(if (leftPass.texture != null) leftPass.depthTexture else null)
+                                        if (leftPass != null) {
+                                            bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
+                                            bindParticleSceneDepthMap(if (leftPass.texture != null) leftPass.depthTexture else null)
+                                        }
                                     },
                                     renderEyeView = { renderer.render(view) },
                                 )
@@ -5901,6 +5962,7 @@ class WorldRenderer(
                                     leftRefractionFramesSinceRedraw = 0
                                 }
                                 runRightRefraction = runStereoRefractionBase &&
+                                    rightPass != null &&
                                     rightPass.hasViewportSize &&
                                     FilamentRenderPolicy.isWaterVisibleInFrustum(
                                         pose = rightEye,
@@ -5919,7 +5981,7 @@ class WorldRenderer(
                                     rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
                                 )
                                 val redrawRight = runRightRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
-                                    hasValidTarget = rightRefractionTargetValid && rightPass.isReady,
+                                    hasValidTarget = rightRefractionTargetValid && rightPass?.isReady == true,
                                     wasActivePreviousFrame = rightRefractionWasActive,
                                     framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
                                     previousPose = rightRefractionLastPose,
@@ -5934,14 +5996,18 @@ class WorldRenderer(
                                         bindParticleSceneDepthMap(null)
                                     },
                                     renderRefractionPass = {
-                                        rightPass.render(renderer)
-                                        rightRefractionTargetValid = rightPass.isReady
-                                        rightRefractionLastPose = rightEye
-                                        rightRefractionFramesSinceRedraw = 0
+                                        if (rightPass != null) {
+                                            rightPass.render(renderer)
+                                            rightRefractionTargetValid = rightPass.isReady
+                                            rightRefractionLastPose = rightEye
+                                            rightRefractionFramesSinceRedraw = 0
+                                        }
                                     },
                                     bindEyeRefraction = {
-                                        bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
-                                        bindParticleSceneDepthMap(if (rightPass.texture != null) rightPass.depthTexture else null)
+                                        if (rightPass != null) {
+                                            bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
+                                            bindParticleSceneDepthMap(if (rightPass.texture != null) rightPass.depthTexture else null)
+                                        }
                                     },
                                     renderEyeView = { renderer.render(view) },
                                 )
@@ -5968,6 +6034,7 @@ class WorldRenderer(
                                 lastStereoApplied = false
                                 lastStereoEyes = null
                                 monoRefractionTargetValid = false
+                                releaseStereoRefractionTargets()
                                 attachedSurface?.invalidateVirtualNodes()
                             }
                         }
@@ -6333,8 +6400,8 @@ class WorldRenderer(
         val _ = cameraRig.stepCameraRail(dt)
         val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
-        onCameraPoseUpdated?.invoke(pose.eye, pose.center)
-        onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
+        onCameraPoseUpdated?.invoke(pose)
+        onSpatialPoseUpdated?.invoke(pose, avatarPos)
         camPos[0] = pose.eye.x
         camPos[1] = pose.eye.y
         camPos[2] = pose.eye.z
@@ -6354,7 +6421,7 @@ class WorldRenderer(
                 near = CAMERA_NEAR,
                 far = effectiveDrawDist + 32f,
             )
-        } else if (stereoPreviewEnabled && viewportWidth >= 2) {
+        } else if (isEffectiveStereoPreviewActive()) {
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
             val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
@@ -8057,7 +8124,7 @@ class WorldRenderer(
 
     private fun buildVirtualAccessibilityNodes(viewWidth: Int, viewHeight: Int): List<VirtualWorldNode> {
         if (destroyed || viewWidth <= 0 || viewHeight <= 0) return emptyList()
-        val isStereo = stereoPreviewEnabled && viewWidth >= 2
+        val isStereo = isEffectiveStereoPreviewActive(viewWidth)
         val hudNodes = if (isStereo) emptyList() else hudRenderer.virtualNodes(viewWidth, viewHeight)
         val targets = nearbyInteractiveTargets
         if (targets.isEmpty()) return hudNodes
@@ -8107,7 +8174,7 @@ class WorldRenderer(
         }
         val obj = session.scene.get(node.localId) ?: return false
         val wt = session.scene.worldTransform(obj) ?: return false
-        val eye = (if (stereoPreviewEnabled) lastStereoEyes?.first else null)?.eye ?: lastCameraPose.eye
+        val eye = (if (isEffectiveStereoPreviewActive(viewWidth)) lastStereoEyes?.first else null)?.eye ?: lastCameraPose.eye
         val dx = wt.first.x - eye.x
         val dy = wt.first.y - eye.y
         val dz = wt.first.z - eye.z
@@ -8171,6 +8238,7 @@ class WorldRenderer(
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
                     hasBlendSkinnedShader = true,
                     allowLitBlend = isLitBlendAllowed(),
+                    isUnlit = pbr?.unlit == true,
                 )
             ) {
                 anyFaceRequiresCpu = true
@@ -10179,6 +10247,7 @@ class WorldRenderer(
             hud = hud,
             allowLitBlend = allowLitBlend,
             allowLit = litMaterialSupported,
+            isUnlit = resolved?.unlit == true,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -12047,6 +12116,7 @@ class WorldRenderer(
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
                     hasBlendSkinnedShader = true,
                     allowLitBlend = allowLitBlend,
+                    isUnlit = pbr?.unlit == true,
                 )
             ) {
                 // Only fall back to CPU skinning when the required skinned masked/unlit shader is unavailable.
@@ -13390,20 +13460,48 @@ class WorldRenderer(
             cascadeReduction = budget.sunCascadeReduction,
             deviceTier = deviceTier,
         )
-        val enabled = sunShadowsEnabled(effectiveShadowDetail) && cascades > 0
+        val enabled = resolveSunShadowCastingEnabled(
+            shadowDetail = effectiveShadowDetail,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            batterySaver = effectiveBatterySaver,
+            cascadeReduction = budget.sunCascadeReduction,
+            deviceTier = deviceTier,
+        )
         view.isShadowingEnabled = enabled
         val powerPolicy = currentPowerLoadPolicy()
-        val effectiveWaterShadowPolicy = powerPolicy.copy(
+        val effectiveSecondaryShadowPolicy = powerPolicy.copy(
             gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded,
         )
         val waterShadows = FilamentRenderPolicy.shouldUseLitWaterShadows(
             sunShadowsActive = enabled,
             deviceTier = deviceTier,
             batterySaver = effectiveBatterySaver,
-            powerPolicy = effectiveWaterShadowPolicy,
+            powerPolicy = effectiveSecondaryShadowPolicy,
         )
         environmentRenderer.setWaterReceiveShadows(waterShadows)
         waterPrimRenderer.setWaterReceiveShadows(waterShadows)
+        val probeShadows = FilamentRenderPolicy.shouldUseLocalProbeShadows(
+            sunShadowsActive = enabled,
+            deviceTier = deviceTier,
+            batterySaver = effectiveBatterySaver,
+            powerPolicy = effectiveSecondaryShadowPolicy,
+        )
+        val _ = localProbeCapturePass.setShadowingEnabled(
+            enabled = probeShadows,
+            onBeforeInvalidate = {
+                materials.unbindLocalBoxProbeToWhiteCubemap()
+                detachLocalProbeFromIbl()
+            },
+        )
+        val mirrorShadows = FilamentRenderPolicy.shouldUsePlanarMirrorShadows(
+            sunShadowsActive = enabled,
+            deviceTier = deviceTier,
+            batterySaver = effectiveBatterySaver,
+            powerPolicy = effectiveSecondaryShadowPolicy,
+        )
+        if (planarMirrorPass.setShadowingEnabled(mirrorShadows)) {
+            planarMirrorTargetValid = false
+        }
         val l = FloatArray(3)
         val u = FloatArray(3)
         camera.getLeftVector(l)
@@ -13495,11 +13593,17 @@ class WorldRenderer(
      * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
      * temporal dithering disabled).
      */
+    private fun isArCoreAllowedOnRenderThread(): Boolean = CameraPassthroughPolicy.isArCoreAllowedForPerformanceBudget(
+        deviceTier = deviceTier,
+        isSevereAdaptiveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+    )
+
     private val shouldUseArCoreBackdrop: Boolean
         get() = arCorePassthroughRequested &&
             arCorePassthroughSupported &&
             !stereoPreviewEnabled &&
-            cubemapPoseOverride == null
+            cubemapPoseOverride == null &&
+            isArCoreAllowedOnRenderThread()
 
     private fun desiredWindowSwapChainFlags(): Long {
         val backend = when {
@@ -13606,23 +13710,13 @@ class WorldRenderer(
                 shouldUseArCoreBackdrop
 
         if (!shouldRunArCore) {
-            val needsCleanup =
-                arCoreSessionActive ||
-                    arCoreSession != null ||
-                    arCoreSceneLayer?.isVisible == true ||
-                    arCoreCustomProjection != null ||
-                    lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE
-            if (needsCleanup) {
-                deactivateArCoreSession()
-            } else if (arCoreLightingOverrideActive) {
-                restoreLightingAfterArCore()
-            }
+            teardownArCorePassthroughResources()
             return
         }
 
         val sharedEgl = sharedArCoreEglContext
         if (sharedEgl == null) {
-            deactivateArCoreSession()
+            teardownArCorePassthroughResources()
             arCorePassthroughRequested = false
             onArCoreSessionError?.invoke("Shared OpenGL ES context unavailable for ARCore")
             return
@@ -13637,7 +13731,7 @@ class WorldRenderer(
         ).also { arCoreSceneLayer = it }
 
         if (!layer.ensureInitialized()) {
-            deactivateArCoreSession()
+            teardownArCorePassthroughResources()
             arCorePassthroughRequested = false
             onArCoreSessionError?.invoke("ARCore Filament materials or shared GL context unavailable")
             return
@@ -13647,7 +13741,7 @@ class WorldRenderer(
         if (!arCoreSessionActive) {
             val err = session.resume(layer.cameraTextureId)
             if (err != null) {
-                deactivateArCoreSession()
+                teardownArCorePassthroughResources()
                 arCorePassthroughRequested = false
                 onArCoreSessionError?.invoke(err)
                 return
@@ -13687,7 +13781,7 @@ class WorldRenderer(
             ArCoreFrameUpdateResult.NotReady -> return
 
             is ArCoreFrameUpdateResult.Failed -> {
-                deactivateArCoreSession()
+                teardownArCorePassthroughResources()
                 arCorePassthroughRequested = false
                 onArCoreSessionError?.invoke(updateResult.message)
                 return
@@ -13727,7 +13821,7 @@ class WorldRenderer(
         if (arCoreLiveLightMatchRequested) {
             val estimate = snapshot.lightEstimate
             if (estimate != null) {
-                applyArCoreHdrLightEstimate(estimate)
+                applyArCoreHdrLightEstimate(estimate, dt)
             }
         } else if (arCoreLightingOverrideActive) {
             session.resetLightSmoother()
@@ -13735,33 +13829,56 @@ class WorldRenderer(
         }
     }
 
-    private fun deactivateArCoreSession() {
-        arCoreSession?.pause()
-        arCoreSession?.close()
-        arCoreSession = null
-        arCoreSceneLayer?.setVisible(false)
-        arCoreSessionActive = false
-        arCoreCustomProjection = null
-        lastAppliedFov = -1.0
-        if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
-            lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
-            onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
-        }
-        if (arCoreLightingOverrideActive) {
-            restoreLightingAfterArCore()
-        }
+    private fun teardownArCorePassthroughResources() {
+        teardownArCorePassthroughLifecycle(
+            hasActiveSession = arCoreSessionActive ||
+                arCoreSession != null ||
+                arCoreCustomProjection != null ||
+                lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE,
+            hasSceneLayer = arCoreSceneLayer != null,
+            hasLightingOverride = arCoreLightingOverrideActive,
+            pauseAndCloseSession = {
+                arCoreSession?.pause()
+                arCoreSession?.close()
+                arCoreSession = null
+                arCoreSessionActive = false
+                arCoreCustomProjection = null
+                lastAppliedFov = -1.0
+            },
+            destroySceneLayer = {
+                arCoreSceneLayer?.destroy()
+                arCoreSceneLayer = null
+            },
+            resetTrackingStatus = {
+                if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
+                    lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
+                    onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
+                }
+            },
+            restoreLighting = ::restoreLightingAfterArCore,
+        )
     }
 
-    private fun applyArCoreHdrLightEstimate(estimate: ArCoreHdrLightEstimate) {
+    private fun applyArCoreHdrLightEstimate(
+        estimate: ArCoreHdrLightEstimate,
+        dtSeconds: Float,
+    ) {
         val sunInst = lm.getInstance(sunEntity)
         if (sunInst != 0) {
-            lm.setDirection(sunInst, estimate.directionX, estimate.directionY, estimate.directionZ)
-            lm.setColor(sunInst, estimate.colorR, estimate.colorG, estimate.colorB)
-            lm.setIntensity(sunInst, estimate.intensityLux)
-            if (appliedSunShadowCaster != true) {
-                lm.setShadowCaster(sunInst, true)
-                appliedSunShadowCaster = true
-            }
+            val nextShadowCaster = applyArCoreSunLightEstimate(
+                estimate = estimate,
+                shadowDetail = effectiveShadowDetail,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                batterySaver = effectiveBatterySaver,
+                cascadeReduction = currentBudget.sunCascadeReduction,
+                deviceTier = deviceTier,
+                appliedSunShadowCaster = appliedSunShadowCaster,
+                setDirection = { dx, dy, dz -> lm.setDirection(sunInst, dx, dy, dz) },
+                setColor = { r, g, b -> lm.setColor(sunInst, r, g, b) },
+                setIntensity = { lux -> lm.setIntensity(sunInst, lux) },
+                setShadowCaster = { enabled -> lm.setShadowCaster(sunInst, enabled) },
+            )
+            appliedSunShadowCaster = nextShadowCaster
             appliedSunIntensity = estimate.intensityLux
         }
         val _ = ibl.updateReflections(
@@ -13770,6 +13887,8 @@ class WorldRenderer(
             reflections = activeLocalProbeTexture ?: reflections.reflections,
             shOverride = estimate.shCoefficients,
             transitionSeconds = 0f,
+            dtSeconds = dtSeconds,
+            minRebuildIntervalSeconds = IndirectLightState.MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS,
         )
         arCoreLightingOverrideActive = true
     }
@@ -14914,6 +15033,16 @@ class WorldRenderer(
             avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
             view.isShadowingEnabled = false
+            val _ = localProbeCapturePass.setShadowingEnabled(
+                enabled = false,
+                onBeforeInvalidate = {
+                    materials.unbindLocalBoxProbeToWhiteCubemap()
+                    detachLocalProbeFromIbl()
+                },
+            )
+            if (planarMirrorPass.setShadowingEnabled(false)) {
+                planarMirrorTargetValid = false
+            }
             sunShadowsDirty = true
             stats = stats.copy(sunShadowsActive = false)
             runAggressiveOffscreenPassTeardown(
@@ -14956,6 +15085,7 @@ class WorldRenderer(
                         onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
                     )
                 },
+                teardownArCorePassthrough = ::teardownArCorePassthroughResources,
             )
         }
         cubemapGgxPrefilterPass.releaseResources()
@@ -16517,7 +16647,7 @@ internal fun resolveBaseColorSpaceForFace(
     pbr: ResolvedPbr?,
     legacyMat: LegacyMaterial?,
 ): TextureColorSpace {
-    if (hud || fullbright) return TextureColorSpace.SRGB
+    if (hud || fullbright || pbr?.unlit == true) return TextureColorSpace.SRGB
     val resolvedAlpha = AlphaResolver.resolve(
         hud = false,
         isInvisibleTexture = false,
@@ -16537,6 +16667,7 @@ internal fun resolveBaseColorSpaceForFace(
             glow = glow,
             hud = false,
             allowLitBlend = allowLitBlend,
+            isUnlit = pbr?.unlit == true,
         )
     ) {
         WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
@@ -16979,5 +17110,91 @@ internal fun <T : HdrCaptureResourceHandle> finishHdrReadbackCallback(
     } finally {
         clearBuffer()
         tracker.finishHandle(handle, teardownAbandoned(), releaseNative)
+    }
+}
+
+/**
+ * Pure-Kotlin sun shadow casting enablement decision shared between [WorldRenderer.syncSunShadows]
+ * and [WorldRenderer.applyArCoreHdrLightEstimate].
+ */
+internal fun resolveSunShadowCastingEnabled(
+    shadowDetail: Int,
+    gpuOverloaded: Boolean,
+    batterySaver: Boolean,
+    cascadeReduction: Int,
+    deviceTier: DeviceTier,
+    cascades: Int = FilamentRenderPolicy.resolveSunCascadeCount(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        cascadeReduction = cascadeReduction,
+        deviceTier = deviceTier,
+    ),
+): Boolean = sunShadowsEnabled(shadowDetail) && cascades > 0
+
+/**
+ * Applies an [ArCoreHdrLightEstimate] to the directional sun light while preserving the same
+ * shadow-casting guardrails as [WorldRenderer.syncSunShadows]. Returns the resolved shadow-caster
+ * state (`true` or `false`).
+ */
+internal inline fun applyArCoreSunLightEstimate(
+    estimate: ArCoreHdrLightEstimate,
+    shadowDetail: Int,
+    gpuOverloaded: Boolean,
+    batterySaver: Boolean,
+    cascadeReduction: Int,
+    deviceTier: DeviceTier,
+    appliedSunShadowCaster: Boolean?,
+    cascades: Int = FilamentRenderPolicy.resolveSunCascadeCount(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        cascadeReduction = cascadeReduction,
+        deviceTier = deviceTier,
+    ),
+    setDirection: (Float, Float, Float) -> Unit,
+    setColor: (Float, Float, Float) -> Unit,
+    setIntensity: (Float) -> Unit,
+    setShadowCaster: (Boolean) -> Unit,
+): Boolean {
+    setDirection(estimate.directionX, estimate.directionY, estimate.directionZ)
+    setColor(estimate.colorR, estimate.colorG, estimate.colorB)
+    setIntensity(estimate.intensityLux)
+    val shouldCastSunShadows = resolveSunShadowCastingEnabled(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        cascadeReduction = cascadeReduction,
+        deviceTier = deviceTier,
+        cascades = cascades,
+    )
+    if (appliedSunShadowCaster != shouldCastSunShadows) {
+        setShadowCaster(shouldCastSunShadows)
+    }
+    return shouldCastSunShadows
+}
+
+/**
+ * Pure-Kotlin coordinator for releasing ARCore session, Filament scene-layer GPU resources,
+ * tracking status, and lighting overrides on passthrough deactivation or aggressive memory trim.
+ */
+internal inline fun teardownArCorePassthroughLifecycle(
+    hasActiveSession: Boolean,
+    hasSceneLayer: Boolean,
+    hasLightingOverride: Boolean,
+    pauseAndCloseSession: () -> Unit,
+    destroySceneLayer: () -> Unit,
+    resetTrackingStatus: () -> Unit,
+    restoreLighting: () -> Unit,
+) {
+    if (hasActiveSession) {
+        pauseAndCloseSession()
+        resetTrackingStatus()
+    }
+    if (hasSceneLayer) {
+        destroySceneLayer()
+    }
+    if (hasLightingOverride) {
+        restoreLighting()
     }
 }

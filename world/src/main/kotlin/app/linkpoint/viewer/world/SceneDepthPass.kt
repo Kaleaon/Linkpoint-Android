@@ -447,6 +447,7 @@ inline fun runAggressiveOffscreenPassTeardown(
     restoreOutdoorReflections: () -> Unit,
     hasAllocatedLocalProbeTargets: Boolean,
     releaseLocalProbeTargets: () -> Unit,
+    teardownArCorePassthrough: () -> Unit = {},
 ) {
     unbindAndReleaseProjectorShadow()
     unbindAndReleaseRefraction()
@@ -461,4 +462,5 @@ inline fun runAggressiveOffscreenPassTeardown(
     if (hasAllocatedLocalProbeTargets) {
         releaseLocalProbeTargets()
     }
+    teardownArCorePassthrough()
 }

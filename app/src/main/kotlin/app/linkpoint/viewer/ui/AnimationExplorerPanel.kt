@@ -448,10 +448,11 @@ private fun AnimationExplorerRowItem(
     } else {
         stringResource(R.string.world_animation_explorer_priority_unknown)
     }
+    val context = LocalContext.current
     val tailLabel = when {
         row.isOwnedBySelf -> stringResource(R.string.world_animation_explorer_owned_badge)
         !row.ownerName.isNullOrBlank() -> row.ownerName
-        else -> AnimationExplorerLogic.formatRelativeAge(row.startedAtMs, nowMs)
+        else -> AnimationExplorerLogic.formatRelativeAge(row.startedAtMs, nowMs, context)
     }
     val metadataLine = "$statusWord · $priorityLabel · $tailLabel"
 
