@@ -96,6 +96,8 @@ enum class MediaAudioStringKey(
     VOICE_MISSED_CALL_TITLE("Missed voice call"),
     VOICE_MISSED_CHANNEL("Missed Voice Calls"),
     VOICE_MISSED_GROUP_CALL_TITLE("Missed group voice call"),
+    VOICE_VIP_INCOMING_CHANNEL("VIP Incoming Voice Calls"),
+    VOICE_VIP_MISSED_CHANNEL("VIP Missed Voice Calls"),
     WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS("Blocked by media filter: %1\$s"),
     WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS("Awaiting media filter approval: %1\$s"),
     WORLD_SOUND_STREAM_ACCESS_DENIED_HTTP("Stream access denied (HTTP %d)"),

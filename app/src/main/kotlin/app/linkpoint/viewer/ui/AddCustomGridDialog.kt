@@ -67,12 +67,14 @@ import kotlinx.coroutines.launch
 internal fun AddCustomGridDialog(
     onDismiss: () -> Unit,
     onAddGrid: suspend (rawUri: String, nickname: String) -> Unit,
-    onAddGridWithTransport: (suspend (
-        rawUri: String,
-        nickname: String,
-        allowCleartextCaps: Boolean,
-        allowInsecureTls: Boolean,
-    ) -> Unit)? = null,
+    onAddGridWithTransport: (
+        suspend (
+            rawUri: String,
+            nickname: String,
+            allowCleartextCaps: Boolean,
+            allowInsecureTls: Boolean,
+        ) -> Unit
+    )? = null,
     initialUri: String = "",
     initialLabel: String = "",
     onApplyScannedInviteCode: (String) -> Unit = {},

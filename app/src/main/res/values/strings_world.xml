@@ -2605,6 +2605,27 @@
     <string name="world_live_face_paused_battery">Live face camera paused while Battery Saver is active. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_privacy">Live face camera paused while Privacy Shield is active. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_thermal">Live face camera paused due to device heat. Voice lip-sync remains active.</string>
+    <string name="world_lsl_preproc_button">Preprocessor</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Lazy lists</string>
+    <string name="world_lsl_preproc_chip_optimizer">Optimizer</string>
+    <string name="world_lsl_preproc_chip_switch" translatable="false">switch()</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d include resolved</item>
+        <item quantity="other">%1$d includes resolved</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">Enable LSL preprocessor</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Hide options bar</string>
+    <string name="world_lsl_preproc_menu_show_bar">Show options bar</string>
+    <string name="world_lsl_preproc_read_only_short" translatable="false">RO</string>
+    <string name="world_lsl_preproc_running">Preprocessing script…</string>
+    <string name="world_lsl_preproc_status_clean">Preprocessed cleanly · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Preprocessor disabled</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d preprocessor error</item>
+        <item quantity="other">%1$d preprocessor errors</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Preprocessed</string>
+    <string name="world_lsl_preproc_tab_source">Source</string>
     <string name="world_lsl_script_editor_close">Close script editor</string>
     <string name="world_lsl_script_editor_close_search">Close Find and Replace</string>
     <string name="world_lsl_script_editor_dictate_listening">Listening for script dictation…</string>
@@ -3735,6 +3756,8 @@
     <string name="world_snapshot_360_saved">Saved 360° panorama: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360° stitch failed</string>
     <string name="world_snapshot_360_stitching">Stitching 360° panorama…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Move</string>
     <string name="world_sound_3d_ambient_summary">Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.</string>
     <string name="world_sound_3d_volume_label">3D object and ambient sound volume</string>
     <string name="world_sound_bookmark_delete_cd">Delete %1$s</string>

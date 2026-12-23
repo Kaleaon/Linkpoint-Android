@@ -611,9 +611,6 @@ class QuickRoutineRunner(
          * manual and automated routines (never [McpToolCategory.WORLD_BUILD] or
          * [McpToolDefinition.requireConfirmationFloor]).
          */
-        fun isToolAllowedInRoutine(toolName: String): Boolean {
-            val def = McpCatalog.TOOLS_BY_NAME[toolName] ?: return false
-            return def.category != McpToolCategory.WORLD_BUILD && !def.requireConfirmationFloor
-        }
+        fun isToolAllowedInRoutine(toolName: String): Boolean = McpAppFunctionsSchema.isToolAllowedInRoutine(toolName)
     }
 }

@@ -73,10 +73,59 @@ OPENSIM_WORKLOAD_METRICS: tuple[tuple[str, str, str], ...] = (
     ("textureDecodeTotalMs", "ms", "lower_is_better"),
     ("meshDecodeTotalMs", "ms", "lower_is_better"),
     ("sculptDecodeTotalMs", "ms", "lower_is_better"),
+    ("materialDecodeTotalMs", "ms", "lower_is_better"),
     ("teleportAvgDurationMs", "ms", "lower_is_better"),
     ("bomBakeDurationMs", "ms", "lower_is_better"),
     ("heapDeltaMb", "MiB", "lower_is_better"),
 )
+
+OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
+    "sparse-baseline": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "heapDeltaMb",
+    }),
+    "dense-pbr": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "sculptDecodeTotalMs",
+        "materialDecodeTotalMs",
+        "heapDeltaMb",
+    }),
+    "crowded-avatars": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "sculptDecodeTotalMs",
+        "bomBakeDurationMs",
+        "heapDeltaMb",
+    }),
+    "teleport-churn": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "sculptDecodeTotalMs",
+        "teleportAvgDurationMs",
+        "heapDeltaMb",
+    }),
+}
+
+_OPENSIM_METRIC_COUNT_GUARDS: dict[str, str] = {
+    "sculptDecodeTotalMs": "sculptsRequested",
+    "materialDecodeTotalMs": "materialsRequested",
+    "teleportAvgDurationMs": "teleportCount",
+    "bomBakeDurationMs": "bomWearablesBakedCount",
+}
 
 
 def _is_ci_environment() -> bool:
@@ -175,11 +224,21 @@ def _extract_opensim_workload_samples(
     if not profile:
         raise ValueError("OpenSim workload report missing non-empty 'profile' field")
     commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
+    allowed_metrics = OPENSIM_WORKLOAD_METRICS_BY_PROFILE.get(profile)
     samples: list[tuple[str, str, str, str, float, dict[str, Any] | None]] = []
     for metric_name, unit, direction in OPENSIM_WORKLOAD_METRICS:
         if metric_name not in payload:
             continue
+        if allowed_metrics is not None and metric_name not in allowed_metrics:
+            continue
         raw_val = payload[metric_name]
+        if raw_val is None:
+            continue
+        count_field = _OPENSIM_METRIC_COUNT_GUARDS.get(metric_name)
+        if count_field is not None and count_field in payload:
+            count_val = payload[count_field]
+            if isinstance(count_val, (int, float)) and not isinstance(count_val, bool) and count_val <= 0:
+                continue
         if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool) or not math.isfinite(float(raw_val)):
             raise ValueError(f"OpenSim workload report {profile}::{metric_name} has invalid numeric value {raw_val!r}")
         samples.append((profile, metric_name, unit, direction, float(raw_val), commit))
