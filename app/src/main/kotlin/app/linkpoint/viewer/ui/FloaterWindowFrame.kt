@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -22,20 +21,25 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -52,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,11 +69,17 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
+import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
+import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlin.math.roundToInt
 
@@ -133,6 +144,7 @@ internal fun FloaterWindowFrame(
     onMinimise: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onResetRect: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -155,15 +167,61 @@ internal fun FloaterWindowFrame(
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = LpLayoutModel.HEADER_STRIP_DP.dp
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
+    val initialClampedRect = remember(panelId) { clampedRect }
+    var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
+    var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
+    val geometryTriggerFocusRequester = remember(panelId) { FocusRequester() }
+
+    LaunchedEffect(geometryPopoverOpen, shouldRestoreGeometryTriggerFocus) {
+        if (!geometryPopoverOpen && shouldRestoreGeometryTriggerFocus) {
+            shouldRestoreGeometryTriggerFocus = false
+            geometryTriggerFocusRequester.requestFocus()
+        }
+    }
+
     val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
+    val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
+    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
+    val geometryStateDescription = if (geometryPopoverOpen) expandedStateLabel else collapsedStateLabel
     val shadeCd = stringResource(
         if (shaded) R.string.desktop_floater_unshade_cd else R.string.desktop_floater_shade_cd,
         title,
     )
+    val shadeStateDescription = if (shaded) collapsedStateLabel else expandedStateLabel
     val minimiseCd = stringResource(R.string.desktop_floater_minimise_cd, title)
     val closeCd = stringResource(R.string.desktop_floater_close_cd, title)
     val resizeCd = stringResource(R.string.desktop_floater_resize_cd, title)
+    val moveLeftLabel = stringResource(R.string.desktop_floater_move_left_cd)
+    val moveRightLabel = stringResource(R.string.desktop_floater_move_right_cd)
+    val moveUpLabel = stringResource(R.string.desktop_floater_move_up_cd)
+    val moveDownLabel = stringResource(R.string.desktop_floater_move_down_cd)
+    val widerLabel = stringResource(R.string.desktop_floater_resize_wider_cd)
+    val narrowerLabel = stringResource(R.string.desktop_floater_resize_narrower_cd)
+    val tallerLabel = stringResource(R.string.desktop_floater_resize_taller_cd)
+    val shorterLabel = stringResource(R.string.desktop_floater_resize_shorter_cd)
+
+    val moveCustomActions = buildFloaterMoveCustomActions(
+        moveLeftLabel = moveLeftLabel,
+        moveRightLabel = moveRightLabel,
+        moveUpLabel = moveUpLabel,
+        moveDownLabel = moveDownLabel,
+        currentRect = { currentRect },
+        currentViewport = { currentViewport },
+        onFocus = { currentOnFocus() },
+        onRectChange = { updated -> currentOnRectChange(updated) },
+    )
+    val resizeCustomActions = buildFloaterResizeCustomActions(
+        widerLabel = widerLabel,
+        narrowerLabel = narrowerLabel,
+        tallerLabel = tallerLabel,
+        shorterLabel = shorterLabel,
+        currentRect = { currentRect },
+        currentViewport = { currentViewport },
+        onFocus = { currentOnFocus() },
+        onRectChange = { updated -> currentOnRectChange(updated) },
+    )
 
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
@@ -174,10 +232,11 @@ internal fun FloaterWindowFrame(
             .zIndex(stackIndex.toFloat())
             .width(clampedRect.widthDp.dp)
             .height(effectiveHeightDp)
+            .accessibleOverlayPane(title)
             .onFocusChanged { focusState ->
                 if (focusState.hasFocus) currentOnFocus()
             }
-            .focusable()
+            .linkpointFocusable(shape = look.panelShape)
             .onKeyEvent { event ->
                 handleFloaterKeyEvent(
                     event = event,
@@ -224,8 +283,11 @@ internal fun FloaterWindowFrame(
                         .height(headerHeightDp)
                         .background(if (isFocused) look.headerBackground else look.recessedSurface)
                         .padding(start = 12.dp, end = 4.dp)
-                        .focusable()
-                        .semantics { contentDescription = titlebarCd }
+                        .linkpointFocusable(shape = look.panelShape)
+                        .semantics {
+                            contentDescription = titlebarCd
+                            customActions = moveCustomActions
+                        }
                         .onKeyEvent { event ->
                             handleFloaterKeyEvent(
                                 event = event,
@@ -303,15 +365,72 @@ internal fun FloaterWindowFrame(
                         color = headerTint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointHeading()
+                            .testTag("floater_title_$panelId"),
                     )
+                    Box {
+                        ThemedIconButton(
+                            onClick = {
+                                performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                onFocus()
+                                if (geometryPopoverOpen) {
+                                    geometryPopoverOpen = false
+                                    shouldRestoreGeometryTriggerFocus = true
+                                } else {
+                                    geometryPopoverOpen = true
+                                }
+                            },
+                            stateDescription = geometryStateDescription,
+                            playInteractionSound = false,
+                            modifier = Modifier
+                                .focusRequester(geometryTriggerFocusRequester)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("floater_geometry_$panelId"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.OpenWith,
+                                contentDescription = geometryCd,
+                                tint = headerTint,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        if (geometryPopoverOpen) {
+                            DesktopWindowGeometryPopover(
+                                panelId = panelId,
+                                windowTitle = title,
+                                rect = currentRect,
+                                viewport = currentViewport,
+                                onFocus = { currentOnFocus() },
+                                onRectChange = { updated -> currentOnRectChange(updated) },
+                                onReset = {
+                                    if (onResetRect != null) {
+                                        onResetRect()
+                                    } else {
+                                        currentOnRectChange(
+                                            LayoutPackStateController.enforceFloaterRect(
+                                                initialClampedRect,
+                                                currentViewport,
+                                            ),
+                                        )
+                                    }
+                                },
+                                onDismiss = {
+                                    geometryPopoverOpen = false
+                                    shouldRestoreGeometryTriggerFocus = true
+                                },
+                            )
+                        }
+                    }
                     ThemedIconButton(
                         onClick = {
                             performUiAudio(UiInteractionSound.SELECTION_TICK)
                             onFocus()
                             onToggleShade()
                         },
-                        stateDescription = shadeCd,
+                        stateDescription = shadeStateDescription,
                         playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -379,8 +498,11 @@ internal fun FloaterWindowFrame(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .focusable()
-                                .semantics { contentDescription = resizeCd }
+                                .linkpointFocusable(shape = MaterialTheme.shapes.small)
+                                .semantics {
+                                    contentDescription = resizeCd
+                                    customActions = resizeCustomActions
+                                }
                                 .onKeyEvent { event ->
                                     handleFloaterKeyEvent(
                                         event = event,
