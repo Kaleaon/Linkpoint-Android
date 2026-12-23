@@ -226,6 +226,16 @@ object CameraBookmarkCodec {
 }
 
 /**
+ * Persisted per-resident render override record with optional cached display name and last-updated timestamp.
+ */
+data class AvatarOverrideRecord(
+    val avatarId: UUID,
+    val override: AvatarRenderOverride,
+    val displayName: String? = null,
+    val updatedAtMs: Long = 0L,
+)
+
+/**
  * Versioned `kotlinx.serialization.json` codec for per-resident [AvatarRenderOverride] persistence in `SharedPreferences`.
  * Uses an ordered JSON array to preserve exact LRU order (oldest -> newest) bounded to [MAX_AVATAR_OVERRIDES].
  */
@@ -237,6 +247,8 @@ object AvatarOverrideCodec {
     private data class AvatarOverrideEntryDto(
         val id: String = "",
         val override: String = "",
+        val name: String? = null,
+        val updatedAt: Long? = null,
     )
 
     @Serializable
@@ -266,6 +278,36 @@ object AvatarOverrideCodec {
         return next
     }
 
+    fun applyRecordLruUpdate(
+        current: Map<UUID, AvatarOverrideRecord>,
+        avatarId: UUID,
+        override: AvatarRenderOverride,
+        displayName: String? = null,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    ): Map<UUID, AvatarOverrideRecord> {
+        val existingName = current[avatarId]?.displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+        val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" } ?: existingName
+        val next = LinkedHashMap<UUID, AvatarOverrideRecord>(minOf(current.size + 1, MAX_AVATAR_OVERRIDES + 1))
+        for ((id, rec) in current) {
+            if (id != avatarId && rec.override != AvatarRenderOverride.AUTO) {
+                next[id] = rec
+            }
+        }
+        if (override != AvatarRenderOverride.AUTO) {
+            next[avatarId] = AvatarOverrideRecord(
+                avatarId = avatarId,
+                override = override,
+                displayName = resolvedName,
+                updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+            )
+        }
+        while (next.size > MAX_AVATAR_OVERRIDES) {
+            val eldest = next.keys.firstOrNull() ?: break
+            val _ = next.remove(eldest)
+        }
+        return next
+    }
+
     fun encode(overrides: Map<UUID, AvatarRenderOverride>): String {
         val entries = overrides.entries
             .filter { it.value != AvatarRenderOverride.AUTO }
@@ -279,14 +321,42 @@ object AvatarOverrideCodec {
         )
     }
 
+    fun encodeRecords(records: Map<UUID, AvatarOverrideRecord>): String {
+        val entries = records.values
+            .filter { it.override != AvatarRenderOverride.AUTO }
+            .takeLast(MAX_AVATAR_OVERRIDES)
+            .map { rec ->
+                AvatarOverrideEntryDto(
+                    id = rec.avatarId.toString(),
+                    override = rec.override.name,
+                    name = rec.displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" },
+                    updatedAt = rec.updatedAtMs.takeIf { it > 0L },
+                )
+            }
+        return viewerStateJson.encodeToString(
+            AvatarOverridesEnvelopeDto.serializer(),
+            AvatarOverridesEnvelopeDto(v = SCHEMA_VERSION, entries = entries),
+        )
+    }
+
     fun decode(raw: String?): Map<UUID, AvatarRenderOverride> {
+        val records = decodeRecords(raw)
+        if (records.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<UUID, AvatarRenderOverride>(records.size)
+        for ((id, rec) in records) {
+            out[id] = rec.override
+        }
+        return out
+    }
+
+    fun decodeRecords(raw: String?): Map<UUID, AvatarOverrideRecord> {
         if (raw.isNullOrBlank()) return emptyMap()
         return runCatching {
             val root = viewerStateJson.parseToJsonElement(raw) as? JsonObject ?: return emptyMap()
             val version = (root["v"] as? JsonPrimitive)?.intOrNull ?: SCHEMA_VERSION
             if (version > SCHEMA_VERSION) return emptyMap()
             val arr = root["entries"] as? JsonArray ?: return emptyMap()
-            val out = LinkedHashMap<UUID, AvatarRenderOverride>()
+            val out = LinkedHashMap<UUID, AvatarOverrideRecord>()
             for (elem in arr) {
                 if (elem !is JsonObject) continue
                 val dto = runCatching {
@@ -298,8 +368,15 @@ object AvatarOverrideCodec {
                 val id = runCatching { UUID.fromString(idRaw) }.getOrNull() ?: continue
                 val ov = AvatarRenderOverride.entries.firstOrNull { it.name == ovRaw } ?: continue
                 if (ov == AvatarRenderOverride.AUTO) continue
+                val cleanName = dto.name?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+                val updatedAt = (dto.updatedAt ?: 0L).coerceAtLeast(0L)
                 val _ = out.remove(id)
-                out[id] = ov
+                out[id] = AvatarOverrideRecord(
+                    avatarId = id,
+                    override = ov,
+                    displayName = cleanName,
+                    updatedAtMs = updatedAt,
+                )
             }
             while (out.size > MAX_AVATAR_OVERRIDES) {
                 val eldest = out.keys.firstOrNull() ?: break

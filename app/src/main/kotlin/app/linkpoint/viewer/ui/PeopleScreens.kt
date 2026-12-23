@@ -4013,7 +4013,13 @@ private fun RadarAvatarCard(
                                             report = complexityReport,
                                             avatarOverride = avatarOverride,
                                             maxAvatarComplexity = maxAvatarComplexity,
-                                            onSetOverride = { host.setAvatarOverride(a.id, it) },
+                                            onSetOverride = {
+                                                host.setAvatarOverride(
+                                                    avatarId = a.id,
+                                                    override = it,
+                                                    displayName = residentDisplayName,
+                                                )
+                                            },
                                         )
                                     }
                                 }

@@ -1656,7 +1656,17 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, maxArc, avatarOverrides) { renderer.setAvatarComplexitySettings(maxArc, avatarOverrides) }
+    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
+    LaunchedEffect(renderer, maxArc, avatarOverrides, alwaysShowFriends, friendIds) {
+        renderer.setAvatarComplexitySettings(
+            maxArc = maxArc,
+            overrides = avatarOverrides,
+            alwaysShowFriends = alwaysShowFriends,
+            friendIds = friendIds,
+        )
+    }
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()

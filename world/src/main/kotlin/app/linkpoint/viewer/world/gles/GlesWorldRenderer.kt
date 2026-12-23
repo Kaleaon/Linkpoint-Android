@@ -1092,9 +1092,13 @@ class GlesWorldRenderer(
     override fun setAvatarComplexitySettings(
         maxArc: Int,
         overrides: Map<UUID, AvatarRenderOverride>,
+        alwaysShowFriends: Boolean,
+        friendIds: Set<UUID>,
     ) {
         avatarTracker.maxAvatarComplexity = maxArc
         avatarTracker.avatarOverrides = overrides
+        avatarTracker.alwaysShowFriends = alwaysShowFriends
+        avatarTracker.friendAvatarIds = friendIds
         lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
         forceSync = true
     }
