@@ -300,12 +300,13 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .testTag("recent_people_screen"),
     ) {
-        val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
+        val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
         val cs = MaterialTheme.colorScheme
 
         val listContent: @Composable (Modifier) -> Unit = { listMod ->

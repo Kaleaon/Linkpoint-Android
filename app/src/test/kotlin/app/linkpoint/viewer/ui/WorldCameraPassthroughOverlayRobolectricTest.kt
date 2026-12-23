@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -22,6 +26,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArCoreFallbackReason
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
@@ -194,7 +200,6 @@ class WorldCameraPassthroughOverlayRobolectricTest {
         var shutterClicks = 0
         var selectedMode = PhototoolsCaptureMode.PHOTO
         var observedLook: ResolvedLook? = null
-
         val anchoredState = CameraPassthroughState(
             requested = true,
             active = true,
@@ -364,5 +369,76 @@ class WorldCameraPassthroughOverlayRobolectricTest {
 
         assertEquals(1, recenterClicks)
         assertEquals(1, shutterClicks)
+    }
+
+    @Test
+    fun passthroughControlsEmitExpectedSemanticAudioCuesAndSuppressAlreadySelectedMode() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var selectedMode by mutableStateOf(PhototoolsCaptureMode.PHOTO)
+        val anchoredState = CameraPassthroughState(
+            requested = true,
+            active = true,
+            lens = CameraPassthroughLens.REAR,
+            backend = CameraPassthroughBackend.ARCORE_6DOF,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+            liveLightMatchEnabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    WorldCameraPassthroughOverlay(
+                        state = anchoredState,
+                        notice = null,
+                        captureMode = selectedMode,
+                        videoRecordingSupported = true,
+                        isVideoRecording = false,
+                        isCapturingPhoto = false,
+                        onExitPassthrough = {},
+                        onResetAnchor = {},
+                        onRecenter = {},
+                        onToggleLiveLightMatch = {},
+                        onToggleLens = {},
+                        onOpenPhototools = {},
+                        onSelectCaptureMode = { selectedMode = it },
+                        onShutterClick = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // Reset Anchor, pill button, and shutter emit BUTTON_TAP
+        composeRule.onNodeWithTag("ar_passthrough_reset_anchor").performClick()
+        composeRule.onNodeWithTag("ar_passthrough_live_light_match").performClick()
+        composeRule.onNodeWithTag("ar_passthrough_shutter").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                UiInteractionSound.BUTTON_TAP,
+                UiInteractionSound.BUTTON_TAP,
+                UiInteractionSound.BUTTON_TAP,
+            ),
+            capturedSounds,
+        )
+
+        // Tapping already-selected Photo mode stays quiet
+        capturedSounds.clear()
+        composeRule.onNodeWithTag("ar_passthrough_mode_photo").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+
+        // Switching to Video mode emits SELECTION_TICK once
+        composeRule.onNodeWithTag("ar_passthrough_mode_video").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // Re-tapping now-selected Video mode stays quiet
+        capturedSounds.clear()
+        composeRule.onNodeWithTag("ar_passthrough_mode_video").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
     }
 }
