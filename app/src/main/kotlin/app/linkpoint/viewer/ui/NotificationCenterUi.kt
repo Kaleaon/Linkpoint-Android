@@ -142,6 +142,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -2139,7 +2140,12 @@ private fun NotificationCard(
                                             enabled = isConnected,
                                             destructive = true,
                                             border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                                            colors = calibrateThemedButtonColors(
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                                                variant = ThemedButtonVariant.OUTLINED,
+                                                look = LocalLinkpointLook.current,
+                                                colorScheme = cs,
+                                            ),
                                             variant = ThemedButtonVariant.OUTLINED,
                                             testTag = "notif_offer_block_${item.id}",
                                         ),

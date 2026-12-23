@@ -539,6 +539,12 @@
     <string name="settings_background_battery_opt_title">Ottimizzazione batteria Android</string>
     <string name="settings_background_battery_opt_unavailable">Impossibile aprire automaticamente le impostazioni batteria di sistema. Apri Impostazioni Android, vai su App, seleziona Linkpoint e scegli Batteria.</string>
     <string name="settings_background_battery_opt_unrestricted">Senza restrizioni — Android non sospenderà Linkpoint in background. Tocca per aprire le impostazioni di sistema.</string>
+    <string name="settings_background_exact_alarm_allowed">Consentito — Linkpoint può pianificare sveglie esatte in background ogni 25 secondi durante Doze. Tocca per rivedere le impostazioni di sistema.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Consentito</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Con restrizioni</string>
+    <string name="settings_background_exact_alarm_restricted">Con restrizioni — Android può ritardare le sveglie di mantenimento in background di 25 secondi in Doze e disconnettere le sessioni inattive. Tocca per consentire Sveglie e promemoria.</string>
+    <string name="settings_background_exact_alarm_title">Sveglie e promemoria</string>
+    <string name="settings_background_exact_alarm_unavailable">Impossibile aprire automaticamente le impostazioni di Sveglie e promemoria. Apri Impostazioni di Android, vai su App, seleziona Linkpoint e consenti Sveglie e promemoria.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Spento — consente ad Android di sospendere il Wi-Fi in inattività per risparmiare batteria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Attivo — mantiene un blocco Wi-Fi a bassa latenza mentre sei connesso per ridurre disconnessioni in background</string>
     <string name="settings_background_keep_wifi_on_title">Mantieni Wi-Fi attivo durante la connessione</string>
@@ -812,6 +818,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Batteria ottimizzata</string>
     <string name="settings_connection_subtitle_battery_restricted">Batteria con restrizioni</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batteria senza restrizioni</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Sveglie consentite</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Sveglie con restrizioni</string>
     <string name="settings_connection_subtitle_reconnect_off">Riconnessione automatica spenta</string>
     <string name="settings_connection_subtitle_reconnect_on">Riconnessione automatica attiva</string>
     <string name="settings_controller_action_short_crouch_fly_down">Accovacciati / Scendi</string>

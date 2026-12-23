@@ -971,6 +971,130 @@ class BackgroundKeepaliveSchedulerTest {
         }
     }
 
+    @Test
+    fun syncUpgradesArmedInexactAlarmOnPermissionGrantAndDowngradesCleanlyOnRevoke() {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
+        val backend = FakeAlarmBackend(exactPermissionGranted = false)
+        val elapsed = AtomicLong(10_000L)
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { ConnectionState.CONNECTED },
+            isAgentPausedProvider = { true },
+            isOnlineProvider = { true },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {},
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+        )
+
+        try {
+            // Initial state before sync reports denied exact-alarm capability and unarmed.
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = false,
+                    isArmed = false,
+                    armedWithExactAlarm = false,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+            assertFalse(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Sync with permission denied arms inexact alarm and marks state degraded.
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertTrue(backend.exactSchedules.isEmpty())
+            assertEquals(listOf(35_000L), backend.inexactSchedules)
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = false,
+                    isArmed = true,
+                    armedWithExactAlarm = false,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+            assertTrue(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Redundant sync while still denied does not re-schedule.
+            elapsed.set(15_000L)
+            scheduler.sync()
+            assertEquals(1, backend.inexactSchedules.size)
+            assertTrue(backend.exactSchedules.isEmpty())
+
+            // Granting exact-alarm permission upgrades the armed inexact alarm immediately on sync().
+            backend.exactPermissionGranted = true
+            elapsed.set(20_000L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(listOf(45_000L), backend.exactSchedules)
+            assertEquals(1, backend.inexactSchedules.size)
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = true,
+                    isArmed = true,
+                    armedWithExactAlarm = true,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+            assertFalse(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Redundant sync while exact stays granted does not double-schedule.
+            elapsed.set(25_000L)
+            scheduler.sync()
+            assertEquals(1, backend.exactSchedules.size)
+
+            // Revoking exact-alarm permission downgrades cleanly to inexact on sync().
+            backend.exactPermissionGranted = false
+            elapsed.set(30_000L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(1, backend.exactSchedules.size)
+            assertEquals(listOf(35_000L, 55_000L), backend.inexactSchedules)
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = false,
+                    isArmed = true,
+                    armedWithExactAlarm = false,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+            assertTrue(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Concurrent SecurityException falls back to inexact and allows subsequent upgrade on sync().
+            backend.exactPermissionGranted = true
+            backend.throwSecurityExceptionOnExact = true
+            elapsed.set(40_000L)
+            scheduler.sync()
+            assertEquals(1, backend.exactSchedules.size)
+            assertEquals(listOf(35_000L, 55_000L, 65_000L), backend.inexactSchedules)
+            assertFalse(scheduler.exactAlarmState.value.armedWithExactAlarm)
+            assertTrue(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            backend.throwSecurityExceptionOnExact = false
+            elapsed.set(50_000L)
+            scheduler.sync()
+            assertEquals(listOf(45_000L, 75_000L), backend.exactSchedules)
+            assertTrue(scheduler.exactAlarmState.value.armedWithExactAlarm)
+            assertFalse(scheduler.exactAlarmState.value.isDegradedToInexact)
+
+            // Cancel clears armed & armedWithExactAlarm while preserving live capability.
+            scheduler.cancel()
+            assertEquals(
+                BackgroundKeepaliveExactAlarmState(
+                    canScheduleExactAlarms = true,
+                    isArmed = false,
+                    armedWithExactAlarm = false,
+                ),
+                scheduler.exactAlarmState.value,
+            )
+        } finally {
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun armsPauseTransitionAlarmWhenBackgroundedUnpausedAndCompletesPauseToKeepaliveOnTrigger() = runTest {
