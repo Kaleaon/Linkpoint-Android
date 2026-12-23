@@ -34,11 +34,11 @@
     <string name="calendar_tab_events">Eventos</string>
     <string name="calendar_tab_land_watchdog">Monitor de terras</string>
     <string name="calendar_tab_land_watchdog_short">Monitor</string>
-    <string name="custom_grid_nearby_heading">Grids próximos</string>
-    <string name="custom_grid_allow_cleartext_title">Permitir http:// sem criptografia para esta grade</string>
     <string name="custom_grid_allow_cleartext_detail">Grades OpenSim costumam servir URLs de login e capacidades por http:// simples. Ative apenas para uma grade confiável; o Second Life sempre permanece HTTPS.</string>
-    <string name="custom_grid_allow_insecure_tls_title">Permitir TLS não verificado para esta grade</string>
+    <string name="custom_grid_allow_cleartext_title">Permitir http:// sem criptografia para esta grade</string>
     <string name="custom_grid_allow_insecure_tls_detail">Para servidores OpenSim https:// autoassinados: ignore a verificação de certificado e nome do host apenas nesta grade.</string>
+    <string name="custom_grid_allow_insecure_tls_title">Permitir TLS não verificado para esta grade</string>
+    <string name="custom_grid_nearby_heading">Grids próximos</string>
     <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
     <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
     <string name="desktop_floater_close_cd">Fechar %1$s</string>
