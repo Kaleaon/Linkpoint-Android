@@ -99,7 +99,7 @@ internal fun UriRoutineTriggerConfirmDialogContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     modifier = Modifier.padding(12.dp),
                 ) {
                     Text(

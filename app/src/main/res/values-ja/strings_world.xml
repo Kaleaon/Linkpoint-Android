@@ -455,6 +455,8 @@
     <string name="hud_visibility_action_cluster_title">アクションクラスター</string>
     <string name="hud_visibility_bottom_chat_bar_summary">ローカルチャット入力とクイック履歴</string>
     <string name="hud_visibility_bottom_chat_bar_title">下部チャットバー</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">カメラプリセットとグラフィック表示のクイックバー</string>
+    <string name="hud_visibility_inline_cam_gfx_title">インラインカメラ・グラフィックバー</string>
     <string name="hud_visibility_minimap_summary">フローティング 3D リージョンミニマップ</string>
     <string name="hud_visibility_minimap_title">ミニマップ</string>
     <string name="hud_visibility_movement_pad_summary">画面上のジョイスティックまたは方向ボタン</string>
@@ -1326,6 +1328,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
     <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">プリム「%1$s」のRezはビューアーセッションによりブロックされました。</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">アップロードやプリム作成の前にRezを停止しました。参照されている同梱アセットのデータが%1$d件不足しています。アセットを含めてプランを再エクスポートするか、同梱アセットのアップロードをオフにしてください。</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">Rezに失敗しました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。</item>
@@ -1974,6 +1977,7 @@
     <string name="world_cam_state_following">%1$sを追従中</string>
     <string name="world_cam_state_orbit">フリー軌道が有効</string>
     <string name="world_cam_state_pan">カメラパンが有効</string>
+    <string name="world_cam_toggle_inline_strip_action">インラインカメラ・グラフィックバーを切り替え</string>
     <string name="world_chat_channel_label">チャンネル %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">ゼロによる除算</string>
     <string name="world_chat_error_calc_expected_number">数値が必要です</string>
@@ -2383,6 +2387,7 @@
     <string name="world_hud_panel_title">装着中のHUD</string>
     <string name="world_hud_quick_chip">クイック</string>
     <string name="world_hud_quick_prefs_restore_cd">クイック設定と HUD 表示設定を開く</string>
+    <string name="world_hud_reattach_loading">インベントリを確認中…</string>
     <string name="world_hud_reattach_unavailable">再装着できません（インベントリに見つかりません）</string>
     <string name="world_hud_recenter_xr_chip">XR を再中央配置</string>
     <string name="world_hud_restore_chip">HUD を表示</string>
@@ -3006,6 +3011,7 @@
     <string name="world_oxp_backup_deny_not_creator">他の住人が作成しました</string>
     <string name="world_oxp_backup_deny_not_owner">自分の所有物ではありません</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp エクスポート未対応のアセット種別です</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">エクスポートを停止しました: %1$s がこの端末のアセット上限 %2$d MB を超えています。</string>
     <string name="world_oxp_backup_export_button">.oxp をエクスポート</string>
     <string name="world_oxp_backup_failed_downloads_detail">%1$d 件のアセットと %2$d 件のコンテンツのダウンロードに失敗しました。</string>
     <string name="world_oxp_backup_failed_summary">エクスポート失敗（%1$d/%2$d 件のアセットをダウンロード済み）: %3$s</string>
@@ -3014,6 +3020,7 @@
     <string name="world_oxp_backup_interrupted_summary">エクスポート中に切断されました（%1$d/%2$d 件のアセットをダウンロード済み）。</string>
     <string name="world_oxp_backup_inventory_load_warning">次のタスクインベントリを読み込めませんでした: %1$s。一部のコンテンツが欠落している可能性があります。</string>
     <string name="world_oxp_backup_item_permitted">許可</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">エクスポートを停止しました: アーカイブがこの端末の上限 %1$d MB を超えました（%2$d/%3$d 件のアセットをダウンロード済み）。</string>
     <string name="world_oxp_backup_open_output_error">保存先ファイルを書き込み用に開けませんでした。</string>
     <string name="world_oxp_backup_phase_auditing">プリムを確認中: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">ダウンロード中 %1$d/%2$d: %3$s</string>
@@ -3065,6 +3072,7 @@
     <string name="world_oxp_import_error_missing_manifest">アーカイブに LLSD マニフェストがありません。</string>
     <string name="world_oxp_import_error_open_file">選択したアーカイブを開けませんでした。</string>
     <string name="world_oxp_import_error_safety_limit">アーカイブが展開の安全上限を超えています。</string>
+    <string name="world_oxp_import_error_too_large">アーカイブがこの端末の上限 %1$d MB を超えています。</string>
     <string name="world_oxp_import_error_unsupported_version">未対応の .oxp 形式バージョン %1$d（最大 %2$d）。</string>
     <string name="world_oxp_import_estimated_fee_label">予想アップロード料金:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未見積</string>
@@ -3077,6 +3085,7 @@
     <string name="world_oxp_import_legacy_coords_summary">レズ前に子プリムの位置と回転をルートプリム基準で合成します。</string>
     <string name="world_oxp_import_legacy_coords_toggle">旧親ローカル座標を復元</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">メモリを解放するため読み込み済みのアーカイブをクリアしました。続行するには .oxp ファイルをもう一度選択してください。</string>
     <string name="world_oxp_import_parcel_label">区画: %1$s</string>
     <string name="world_oxp_import_permission_allowed">オブジェクト作成: 許可</string>
     <string name="world_oxp_import_permission_denied">オブジェクト作成: 不可</string>
