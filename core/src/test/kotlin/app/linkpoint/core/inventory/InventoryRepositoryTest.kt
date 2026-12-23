@@ -2360,4 +2360,114 @@ class InventoryRepositoryTest {
         assertEquals(maxConcurrency, startedCount.get())
         assertTrue("Expected no UDP fallback after cancellation", udpDataSource.operationLog.isEmpty())
     }
+
+    @Test
+    fun testDeleteItemsWithVersionsDirectUdpPartialFailureThrowsPartialBatchDeleteException() = runBlocking {
+        val folderId = "11111111-1111-4111-8111-111111111111"
+        val id0 = "22222222-2222-4222-8222-222222222200"
+        val id1 = "22222222-2222-4222-8222-222222222201"
+        val id2 = "22222222-2222-4222-8222-222222222202"
+        val failUuid = java.util.UUID.fromString(id1)
+        val mutatedFolders = mutableListOf<String>()
+
+        val partialUdpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override fun removeItem(itemId: java.util.UUID) {
+                if (itemId == failUuid) {
+                    throw IllegalStateException("UDP circuit dropped")
+                }
+            }
+        }
+        val repo = InventoryRepository(
+            aisClient = null,
+            udpDataSource = UdpInventoryDataSource(packetSender = partialUdpSender),
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+
+        try {
+            val _ = repo.deleteItemsWithVersions(listOf(id0, id1, id2), parentFolderId = folderId)
+            fail("Expected PartialBatchDeleteException on mid-batch UDP failure")
+        } catch (e: PartialBatchDeleteException) {
+            assertEquals(listOf(true, false, true), e.partialResult.value)
+            assertFalse(e.partialResult.usedAis)
+            assertTrue(e.partialResult.updatedCategoryVersions.isEmpty())
+            assertEquals(setOf(1), e.failedIndices)
+            assertTrue(e.firstError is IllegalStateException)
+            assertEquals("UDP circuit dropped", e.firstError.message)
+        }
+        assertEquals(listOf(folderId, folderId), mutatedFolders)
+    }
+
+    @Test
+    fun testDeleteItemsWithVersionsDirectUdpTotalFailureThrowsRawExceptionWithoutFolderMutation() = runBlocking {
+        val folderId = "11111111-1111-4111-8111-111111111111"
+        val id0 = "22222222-2222-4222-8222-222222222210"
+        val id1 = "22222222-2222-4222-8222-222222222211"
+        val mutatedFolders = mutableListOf<String>()
+
+        val failingUdpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override fun removeItem(itemId: java.util.UUID): Unit = throw IllegalStateException("UDP circuit offline")
+        }
+        val repo = InventoryRepository(
+            aisClient = null,
+            udpDataSource = UdpInventoryDataSource(packetSender = failingUdpSender),
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+
+        try {
+            val _ = repo.deleteItemsWithVersions(listOf(id0, id1), parentFolderId = folderId)
+            fail("Expected raw IllegalStateException on total UDP failure")
+        } catch (e: PartialBatchDeleteException) {
+            fail("Total UDP failure must not wrap in PartialBatchDeleteException: $e")
+        } catch (e: IllegalStateException) {
+            assertEquals("UDP circuit offline", e.message)
+        }
+        assertTrue("Total UDP failure must not invoke onUdpFolderMutated", mutatedFolders.isEmpty())
+    }
+
+    @Test
+    fun testDeleteItemsWithVersionsDirectUdpPropagatesCancellationException() = runBlocking {
+        val folderId = "11111111-1111-4111-8111-111111111111"
+        val id0 = "22222222-2222-4222-8222-222222222220"
+        val id1 = "22222222-2222-4222-8222-222222222221"
+        val cancelUuid = java.util.UUID.fromString(id1)
+
+        val cancellingUdpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override fun removeItem(itemId: java.util.UUID) {
+                if (itemId == cancelUuid) {
+                    throw CancellationException("cancelled mid-batch")
+                }
+            }
+        }
+        val repo = InventoryRepository(
+            aisClient = null,
+            udpDataSource = UdpInventoryDataSource(packetSender = cancellingUdpSender),
+        )
+
+        var caughtCancellation: CancellationException? = null
+        try {
+            val _ = repo.deleteItemsWithVersions(listOf(id0, id1), parentFolderId = folderId)
+            fail("Expected CancellationException to propagate")
+        } catch (e: CancellationException) {
+            caughtCancellation = e
+        }
+        assertEquals("cancelled mid-batch", caughtCancellation?.message)
+    }
 }
