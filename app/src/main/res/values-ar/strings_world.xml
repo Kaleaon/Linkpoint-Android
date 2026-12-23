@@ -525,6 +525,7 @@
     <string name="my_land_parcels_heading">القطع المملوكة</string>
     <string name="my_land_parcels_loading">جارٍ تحميل قطعك المملوكة…</string>
     <string name="my_land_parcels_search_placeholder">ابحث عن القطع بالاسم أو المنطقة…</string>
+    <string name="my_land_parcels_timeout_error">انتهت مهلة انتظار بيانات ممتلكات الأراضي من المحاكي.</string>
     <string name="my_land_refresh_cd">تحديث أرضي</string>
     <string name="my_land_sqm_format">%1$s م²</string>
     <string name="my_land_teleport_failed">تعذر الانتقال الفوري إلى القطعة</string>
@@ -1521,6 +1522,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">لا تسمح هذه القطعة بإنشاء كائنات هنا.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">إنشاء الكائنات مقيد حاليًا بواسطة RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
@@ -2870,6 +2872,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ظلال</string>
     <string name="world_hud_status_drop_requested">تم طلب إسقاط %1$s.</string>
+    <string name="world_hud_targets_chip">الأهداف</string>
+    <string name="world_hud_targets_chip_cd">فتح منتقي الأهداف</string>
     <string name="world_hud_toggle_cd">تبديل إظهار %1$s</string>
     <string name="world_inline_cam_front">أمامي</string>
     <string name="world_inline_cam_front_cd">تثبيت الكاميرا على المنظور الأمامي</string>
@@ -2995,6 +2999,33 @@
     <string name="world_live_face_paused_battery">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل موفر البطارية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_privacy">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل درع الخصوصية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_thermal">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب حرارة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_lsl_preproc_button">المعالج المسبق</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">القوائم الكسولة</string>
+    <string name="world_lsl_preproc_chip_optimizer">المُحسّن</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="zero">تم حل %1$d تضمين</item>
+        <item quantity="one">تم حل %1$d تضمين</item>
+        <item quantity="two">تم حل تضمينين (%1$d)</item>
+        <item quantity="few">تم حل %1$d تضمينات</item>
+        <item quantity="many">تم حل %1$d تضمينًا</item>
+        <item quantity="other">تم حل %1$d تضمين</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">تفعيل المعالج المسبق لـ LSL</string>
+    <string name="world_lsl_preproc_menu_hide_bar">إخفاء شريط الخيارات</string>
+    <string name="world_lsl_preproc_menu_show_bar">إظهار شريط الخيارات</string>
+    <string name="world_lsl_preproc_running">جارٍت المعالجة المسبقة للسكربت…</string>
+    <string name="world_lsl_preproc_status_clean">تمت المعالجة المسبقة بنجاح · %1$s كيلوبايت / %2$s كيلوبايت</string>
+    <string name="world_lsl_preproc_status_disabled">المعالج المسبق معطّل</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="zero">%1$d خطأ في المعالج المسبق</item>
+        <item quantity="one">%1$d خطأ في المعالج المسبق</item>
+        <item quantity="two">خطآن (%1$d) في المعالج المسبق</item>
+        <item quantity="few">%1$d أخطاء في المعالج المسبق</item>
+        <item quantity="many">%1$d خطأً في المعالج المسبق</item>
+        <item quantity="other">%1$d خطأ في المعالج المسبق</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">بعد المعالجة</string>
+    <string name="world_lsl_preproc_tab_source">المصدر</string>
     <string name="world_lsl_script_editor_close">محرر النصوص المغلقة</string>
     <string name="world_lsl_script_editor_close_search">إغلاق البحث والاستبدال</string>
     <string name="world_lsl_script_editor_dictate_listening">جارٍ الاستماع لإملاء النص البرمجي…</string>
@@ -3027,6 +3058,23 @@
         <item quantity="many">%1$d مشكلة</item>
         <item quantity="other">%1$d مشكلة</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">علامة إغلاق غير متطابقة \'%1$s\' (المتوقع \'%2$s\' لـ \'%3$s\' في السطر %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">الفاصلة المنقوطة \';\' مفقودة في نهاية العبارة</string>
+    <string name="world_lsl_script_editor_lint_severity_error">خطأ</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">تحذير</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">يجب إغلاق كتلة \'repeat\' في السطر %1$d بـ \'until\' وليس \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">كتلة \'%1$s\' غير مغلقة (ينقصها \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">\'end\' غير متوقعة بدون بداية كتلة مطابقة</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">\'until\' غير متوقعة بدون \'repeat\' مطابقة</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' غير مغلق (ينقصه \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">علامة إغلاق غير متوقعة \'%1$s\' بدون \'%2$s\' مطابقة</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">دالة LSL غير معروفة \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">دالة SLua غير معروفة \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">تعليق كتلي غير منتهٍ \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">سلسلة نصية متعددة الأسطر غير منتهية</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">تعليق كتلي SLua غير منتهٍ</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">سلسلة نصية غير منتهية</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">تتوقع \'%1$s\' عدد %2$d من الوسائط، لكن تم تمرير %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. لم يتغير النص البرمجي النشط على الخادم.</string>
     <string name="world_lsl_script_editor_load_error_fallback">رسّخ تحميل الأصول</string>
     <string name="world_lsl_script_editor_load_error_title">لا يمكن تحميل مصدر السيناريو</string>
@@ -3582,7 +3630,14 @@
     <string name="world_oxp_import_estimated_fee_label">رسوم الرفع التقديرية:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">غير مسعّر</string>
     <string name="world_oxp_import_estimated_fee_value">&#x2066;L$ %1$d&#x2069;</string>
-    <string name="world_oxp_import_failed_summary">فشل الاستيراد بعد %1$d بريم: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="zero">فشل الاستيراد بعد %1$d بريم: %2$s</item>
+        <item quantity="one">فشل الاستيراد بعد بريم واحد (%1$d): %2$s</item>
+        <item quantity="two">فشل الاستيراد بعد بريمين (%1$d): %2$s</item>
+        <item quantity="few">فشل الاستيراد بعد %1$d بريمات: %2$s</item>
+        <item quantity="many">فشل الاستيراد بعد %1$d بريمًا: %2$s</item>
+        <item quantity="other">فشل الاستيراد بعد %1$d بريم: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">القطعة: %1$s</string>
@@ -3635,8 +3690,10 @@
     <string name="world_perf_overlay_thermal">الحرارة: %1$s · %2$s (هامش %3$s) · وضع %4$s · حمل GPU %5$s</string>
     <string name="world_phototools_aperture_label">فتحة العدسة (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">إنهاء عرض الكاميرا المباشر</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">استخدام التمرير ثنائي الأبعاد للحفاظ على أداء الجهاز.</string>
     <string name="world_phototools_arcore_fallback_front_camera">استخدام التمرير ثنائي الأبعاد للكاميرا الأمامية.</string>
     <string name="world_phototools_arcore_fallback_install_required">ثبّت خدمات Google Play للواقع المعزز للتتبع 6DoF؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">استخدام التمرير ثنائي الأبعاد أثناء تقليص ميزانية الإطارات.</string>
     <string name="world_phototools_arcore_fallback_session_failed">تتبع ARCore غير متاح؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore غير مدعوم على هذا الجهاز؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
     <string name="world_phototools_arcore_hint">انقر على سطح للتثبيت، اسحب للتدوير، قرّب للتكبير.</string>
@@ -4233,6 +4290,8 @@
     <string name="world_snapshot_360_saved">تم حفظ صورة بانوراما 360°: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">فشل دمج بانوراما 360°</string>
     <string name="world_snapshot_360_stitching">جارٍ دمج بانوراما 360°…</string>
+    <string name="world_soft_key_hud">الواجهة</string>
+    <string name="world_soft_key_move">تحرك</string>
     <string name="world_sound_3d_ambient_summary">تلاشي حسب المسافة وتوزيع ستيريو متوازن؛ يشغّل المحرك الهجين المؤثرات القصيرة وحلقات البيئة (10–30 ث).</string>
     <string name="world_sound_3d_volume_label">مستوى صوت الأجسام 3D والبيئة</string>
     <string name="world_sound_bookmark_delete_cd">حذف %1$s</string>
@@ -4377,6 +4436,17 @@
     <string name="world_sound_world_master_note">يكتم الصوت ثلاثي الأبعاد وموسيقى ووسائط القطعة. تبقى نغمات الواجهة مستقلة.</string>
     <string name="world_sound_world_master_percent">رئيسي العالم %1$d%%</string>
     <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
+    <string name="world_target_picker_close_cd">إغلاق منتقي الأهداف</string>
+    <string name="world_target_picker_empty_all">لا توجد أفاتارات أو كائنات قريبة ضمن %1$s.</string>
+    <string name="world_target_picker_empty_avatars">لا توجد أفاتارات قريبة ضمن %1$s.</string>
+    <string name="world_target_picker_empty_objects">لا توجد كائنات قريبة ضمن %1$s.</string>
+    <string name="world_target_picker_meta_friend">صديق</string>
+    <string name="world_target_picker_meta_scripted">مبرمج</string>
+    <string name="world_target_picker_open_area_search">فتح البحث الكامل في المنطقة</string>
+    <string name="world_target_picker_subtitle">المس أو اجلس أو أرسل رسالة فورية لما تختاره</string>
+    <string name="world_target_picker_title">اختر هدفاً</string>
+    <string name="world_target_picker_type_avatar">أفاتار</string>
+    <string name="world_target_picker_type_object">كائن</string>
     <string name="world_teleport_destination_fallback">الوجهة</string>
     <string name="world_teleport_failed_destination">فشل الانتقال الفوري · %1$s</string>
     <string name="world_teleport_history_collapse_cd">طي قائمة مواقع الانتقال الفوري الأخيرة</string>
