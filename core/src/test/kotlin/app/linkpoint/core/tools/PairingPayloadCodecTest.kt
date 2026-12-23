@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class PairingPayloadCodecTest {
     @Test
@@ -184,5 +185,119 @@ class PairingPayloadCodecTest {
         assertNull(PairingPayloadCodec.parse("linkpoint://routine/photo%20studio"))
         assertNull(PairingPayloadCodec.parse("linkpoint://user@routine/photo_studio"))
         assertNull(PairingPayloadCodec.parse("linkpoint://routine:8080/photo_studio"))
+    }
+
+    @Test
+    fun `round-trips resident pass, group invite, and payment request URIs`() {
+        val agentId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+
+        val residentUri = PairingPayloadCodec.encodeResidentPass(agentId, "Aria Vance")
+        assertEquals("linkpoint://pass/resident/$agentId?name=Aria%20Vance", residentUri)
+        val parsedResident = PairingPayloadCodec.parse(residentUri!!) as? PairingPayload.ResidentPass
+        assertNotNull(parsedResident)
+        assertFalse(parsedResident!!.containsSecrets)
+        assertEquals(agentId, parsedResident.agentId)
+        assertEquals("Aria Vance", parsedResident.displayName)
+
+        val bareResidentUri = PairingPayloadCodec.encodeResidentPass(agentId)
+        assertEquals("linkpoint://pass/resident/$agentId", bareResidentUri)
+        assertEquals(
+            PairingPayload.ResidentPass(agentId = agentId, displayName = null),
+            PairingPayloadCodec.parse(bareResidentUri!!),
+        )
+
+        val groupUri = PairingPayloadCodec.encodeGroupInvite(groupId, "Builder Guild")
+        assertEquals("linkpoint://pass/group/$groupId?name=Builder%20Guild", groupUri)
+        val parsedGroup = PairingPayloadCodec.parse(groupUri!!) as? PairingPayload.GroupInvite
+        assertNotNull(parsedGroup)
+        assertFalse(parsedGroup!!.containsSecrets)
+        assertEquals(groupId, parsedGroup.groupId)
+        assertEquals("Builder Guild", parsedGroup.groupName)
+
+        val payUri = PairingPayloadCodec.encodePaymentRequest(
+            recipientId = agentId,
+            amountLinden = 100,
+            recipientName = "Aria Vance",
+            memo = "Meetup coffee tip",
+        )
+        assertEquals(
+            "linkpoint://pay/resident/$agentId?amount=100&name=Aria%20Vance&memo=Meetup%20coffee%20tip",
+            payUri,
+        )
+        val parsedPay = PairingPayloadCodec.parse(payUri!!) as? PairingPayload.PaymentRequest
+        assertNotNull(parsedPay)
+        assertFalse(parsedPay!!.containsSecrets)
+        assertEquals(agentId, parsedPay.recipientId)
+        assertEquals("Aria Vance", parsedPay.recipientName)
+        assertEquals(100, parsedPay.amountLinden)
+        assertEquals("Meetup coffee tip", parsedPay.memo)
+    }
+
+    @Test
+    fun `rejects null UUIDs, malformed UUIDs, invalid amounts, control chars, and unknown params`() {
+        val nullUuid = UUID(0L, 0L)
+        val validId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+
+        // Null UUIDs rejected on encode and parse
+        assertNull(PairingPayloadCodec.encodeResidentPass(nullUuid, "Zero"))
+        assertNull(PairingPayloadCodec.encodeGroupInvite(nullUuid, "Zero"))
+        assertNull(PairingPayloadCodec.encodePaymentRequest(nullUuid, 50, "Zero", "Tip"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/resident/$nullUuid"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/group/$nullUuid"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$nullUuid?amount=50"))
+
+        // Malformed UUIDs and extra path segments rejected
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/resident/not-a-uuid"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/resident/11111111-2222-3333-4444-55555555555"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/resident/$validId/extra"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/group/not-a-uuid"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/unknown/$validId"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/group/$validId?amount=10"))
+
+        // Non-positive, non-integer, or out-of-bounds payment amounts rejected
+        assertNull(PairingPayloadCodec.encodePaymentRequest(validId, 0))
+        assertNull(PairingPayloadCodec.encodePaymentRequest(validId, -25))
+        assertNull(PairingPayloadCodec.encodePaymentRequest(validId, PairingPayloadCodec.MAX_PAYMENT_AMOUNT_LINDEN + 1))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$validId"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$validId?amount=0"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$validId?amount=-10"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$validId?amount=12.5"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$validId?amount=010"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$validId?amount=999999999"))
+
+        // Control characters rejected on encode and parse
+        assertNull(PairingPayloadCodec.encodeResidentPass(validId, "Aria\nVance"))
+        assertNull(PairingPayloadCodec.encodeGroupInvite(validId, "Guild\u0000Name"))
+        assertNull(PairingPayloadCodec.encodePaymentRequest(validId, 50, "Aria", "Tip\r\nInject"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/resident/$validId?name=Aria%0AVance"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$validId?amount=50&memo=Hi%00There"))
+
+        // Unknown / credential query parameters rejected
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/resident/$validId?token=secret"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pass/group/$validId?password=secret"))
+        assertNull(PairingPayloadCodec.parse("linkpoint://pay/resident/$validId?amount=50&token=secret"))
+    }
+
+    @Test
+    fun `caps display names and payment memos to safe lengths`() {
+        val validId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val longName = "A".repeat(120)
+        val longMemo = "M".repeat(250)
+
+        val residentUri = PairingPayloadCodec.encodeResidentPass(validId, longName)!!
+        val parsedResident = PairingPayloadCodec.parse(residentUri) as PairingPayload.ResidentPass
+        assertEquals(PairingPayloadCodec.MAX_DISPLAY_NAME_LENGTH, parsedResident.displayName?.length)
+
+        val payUri = PairingPayloadCodec.encodePaymentRequest(validId, 250, longName, longMemo)!!
+        val parsedPay = PairingPayloadCodec.parse(payUri) as PairingPayload.PaymentRequest
+        assertEquals(PairingPayloadCodec.MAX_DISPLAY_NAME_LENGTH, parsedPay.recipientName?.length)
+        assertEquals(PairingPayloadCodec.MAX_PAYMENT_MEMO_LENGTH, parsedPay.memo?.length)
+
+        // Parsing an externally crafted URI with overlong name/memo also caps safely
+        val crafted = "linkpoint://pay/resident/$validId?amount=50&name=$longName&memo=$longMemo"
+        val parsedCrafted = PairingPayloadCodec.parse(crafted) as PairingPayload.PaymentRequest
+        assertEquals(PairingPayloadCodec.MAX_DISPLAY_NAME_LENGTH, parsedCrafted.recipientName?.length)
+        assertEquals(PairingPayloadCodec.MAX_PAYMENT_MEMO_LENGTH, parsedCrafted.memo?.length)
     }
 }

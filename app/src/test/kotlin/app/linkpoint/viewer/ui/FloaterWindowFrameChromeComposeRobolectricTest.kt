@@ -236,6 +236,29 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(FloaterActionButtonStyle.OUTLINED, standardChrome.actionButtonStyle)
         assertEquals(24.dp, standardChrome.actionButtonSize)
         assertFalse(standardChrome.elbowBadge.visible)
+        assertTrue(
+            "Polished floater title tracking must remain positive, got ${standardChrome.titleLetterSpacingEm}",
+            standardChrome.titleLetterSpacingEm > 0f,
+        )
+        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_close_radar")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+
+        // Switch to Brutalist (0.0em tracking, 1dp border, RectangleShape, no elbow badge)
+        composeRule.runOnIdle { activeLayout = LayoutPacks.BRUTALIST }
+        composeRule.waitForIdle()
+        val brutalistChrome = requireNotNull(capturedChrome)
+        assertFalse(brutalistChrome.isBevelFrame)
+        assertEquals(0.0f, brutalistChrome.titleLetterSpacingEm, 0.0001f)
+        assertEquals(1.dp, brutalistChrome.borderWidth)
+        assertEquals(RectangleShape, brutalistChrome.shape)
+        assertNotNull(brutalistChrome.border)
+        assertEquals(1.dp, brutalistChrome.border!!.width)
+        assertEquals(FloaterActionButtonStyle.OUTLINED, brutalistChrome.actionButtonStyle)
+        assertEquals(RectangleShape, brutalistChrome.actionButtonShape)
+        assertFalse(brutalistChrome.elbowBadge.visible)
         composeRule.onNodeWithTag("floater_elbow_badge_radar").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_close_radar")
@@ -322,5 +345,80 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_floater_frame_aero_kb").assertIsDisplayed()
+    }
+
+    @Test
+    fun brutalistFloaterRendersSharpOneDpZeroTrackingChromeAcrossActiveAndShadedStates() {
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var shadeClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = isFocused,
+                    isShaded = isShaded,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "inventory",
+                        title = "Inventory",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shadeClicks++ },
+                        onMinimise = {},
+                        onClose = { closeClicks++ },
+                    ) {
+                        Text(text = "Inventory body", modifier = Modifier.testTag("inventory_body_text"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val activeExpanded = requireNotNull(capturedChrome)
+        assertEquals(0.0f, activeExpanded.titleLetterSpacingEm, 0.0001f)
+        assertEquals(1.dp, activeExpanded.borderWidth)
+        assertEquals(RectangleShape, activeExpanded.shape)
+        assertNotNull(activeExpanded.border)
+        assertEquals(1.dp, activeExpanded.border!!.width)
+        assertEquals(RectangleShape, activeExpanded.actionButtonShape)
+        assertFalse(activeExpanded.elbowBadge.visible)
+        val _ = composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+        for (tag in listOf("floater_shade_inventory", "floater_minimise_inventory", "floater_close_inventory")) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+        }
+
+        // Shade + unfocus keeps 0em tracking, 1dp border, RectangleShape, and interactive controls
+        composeRule.runOnIdle {
+            isFocused = false
+            isShaded = true
+        }
+        composeRule.waitForIdle()
+        val inactiveShaded = requireNotNull(capturedChrome)
+        assertEquals(0.0f, inactiveShaded.titleLetterSpacingEm, 0.0001f)
+        assertEquals(1.dp, inactiveShaded.borderWidth)
+        assertEquals(RectangleShape, inactiveShaded.shape)
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_inventory").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, shadeClicks)
+        assertEquals(1, closeClicks)
     }
 }
