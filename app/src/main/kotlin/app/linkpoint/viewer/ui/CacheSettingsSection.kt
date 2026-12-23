@@ -581,6 +581,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS ->
         stringResource(R.string.settings_cache_shared_notecard_drafts_label)
 
+    AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS ->
+        stringResource(R.string.settings_cache_shared_inventory_snapshots_label)
+
     AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS ->
         stringResource(R.string.settings_cache_shared_snapshot_journal_thumbnails_label)
 

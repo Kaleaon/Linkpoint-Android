@@ -4297,6 +4297,7 @@ private fun rememberHasOfflineCompanionData(
     }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
+    val inventorySnapshotRevision by host.offlineInventorySnapshotStore.revision.collectAsStateWithLifecycle()
     val hasOfflineData by produceState(
         initialValue = false,
         keys = arrayOf(
@@ -4306,6 +4307,7 @@ private fun rememberHasOfflineCompanionData(
             outfitThumbnailRevision,
             outboxRevision,
             journalRevision,
+            inventorySnapshotRevision,
         ),
     ) {
         value = withContext(Dispatchers.IO) {
@@ -4316,6 +4318,7 @@ private fun rememberHasOfflineCompanionData(
                 outfitLookbookStore = host.outfitLookbookStore,
                 offlineOutboxStore = host.offlineOutboxStore,
                 snapshotJournalStore = host.snapshotJournalStore,
+                offlineInventorySnapshotStore = host.offlineInventorySnapshotStore,
             )
         }
     }
