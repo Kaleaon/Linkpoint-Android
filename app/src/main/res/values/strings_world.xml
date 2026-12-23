@@ -1335,6 +1335,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Unable to open the selected file.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">Studio plan file exceeds the %1$d MB limit.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Rezzing prim \"%1$s\" was blocked by the viewer session.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
