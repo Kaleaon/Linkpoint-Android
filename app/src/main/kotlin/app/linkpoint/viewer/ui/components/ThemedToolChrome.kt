@@ -3004,8 +3004,8 @@ fun AudioMuteHudChip(
 
 /** Resolves the divider style for [ThemedSectionTitle] based on the active [NavChrome]. */
 internal fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (navChrome) {
-    NavChrome.LEFT_RAIL -> ThemedDividerStyle.DOUBLE_EDITORIAL
-    NavChrome.BOTTOM_EDITORIAL, NavChrome.WIN95_CLASSIC, NavChrome.SWISS_GRID -> ThemedDividerStyle.SINGLE
+    NavChrome.BOTTOM_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
+    NavChrome.WIN95_CLASSIC, NavChrome.SWISS_GRID -> ThemedDividerStyle.SINGLE
     else -> null
 }
 
@@ -3034,7 +3034,8 @@ fun ThemedSectionTitle(
         )
     }
     val dividerStyle = sectionTitleDividerStyle(pack.navChrome)
-    val hasDivider = dividerStyle != null
+    val hasArtDecoDivider = pack.navChrome == NavChrome.LEFT_RAIL
+    val hasDivider = dividerStyle != null || hasArtDecoDivider
     Column(
         modifier = modifier
             .then(
@@ -3134,17 +3135,16 @@ fun ThemedSectionTitle(
                 },
             )
         }
-        if (dividerStyle != null) {
+        if (hasArtDecoDivider) {
             Spacer(Modifier.height(4.dp))
-            if (pack.navChrome == NavChrome.LEFT_RAIL) {
-                ArtDecoRuleHeaderDivider(
-                    metallic = LocalLinkpoint.current.metallic,
-                    fallbackAccent = cs.primary,
-                    showSteppedTicks = true,
-                )
-            } else {
-                ThemedHorizontalDivider(style = dividerStyle)
-            }
+            ArtDecoRuleHeaderDivider(
+                metallic = LocalLinkpoint.current.metallic,
+                fallbackAccent = cs.primary,
+                showSteppedTicks = true,
+            )
+        } else if (dividerStyle != null) {
+            Spacer(Modifier.height(4.dp))
+            ThemedHorizontalDivider(style = dividerStyle)
         }
     }
 }

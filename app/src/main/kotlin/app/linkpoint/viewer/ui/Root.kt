@@ -5274,7 +5274,9 @@ private fun PressEditorialShell(
                     ) {
                         Text(
                             text = localizedTabLabel(dest, useRailLabel = true),
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = state.layout.bodyFontFamily,
+                            ),
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = if (active) cs.primary else cs.onSurfaceVariant,
                             maxLines = 2,
@@ -5352,12 +5354,6 @@ private fun PressEditorialShell(
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(
-                                modifier =
-                                (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
-                                    .height(2.5.dp)
-                                    .background(if (active) cs.primary else Color.Transparent),
-                            )
                             Spacer(Modifier.height(6.dp))
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -5376,7 +5372,21 @@ private fun PressEditorialShell(
                                 softWrap = false,
                                 overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(2.dp))
+                            Box(
+                                modifier =
+                                (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
+                                    .height(chromeRuleWidth.coerceIn(1.dp, 1.5.dp))
+                                    .background(if (active) cs.primary else Color.Transparent)
+                                    .then(
+                                        if (active) {
+                                            Modifier.testTag("press_compact_tab_underline_${dest.testTagKey}")
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
+                            Spacer(Modifier.height(4.dp))
                         }
                     }
                 }
