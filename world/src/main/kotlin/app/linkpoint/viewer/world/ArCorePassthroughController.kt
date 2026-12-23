@@ -571,6 +571,12 @@ internal class ArCorePassthroughSession(
         internal const val MAX_CONSECUTIVE_TRANSIENT_ERRORS = 10
 
         /**
+         * Consecutive `HardwareBuffer`-to-Filament `Stream` submission failures allowed before
+         * tearing down ARCore and falling back to 2D CameraX passthrough.
+         */
+        internal const val MAX_CONSECUTIVE_TRANSFER_ERRORS = 5
+
+        /**
          * Classify an exception thrown by ARCore `Session.update()` as either
          * [ArCoreUpdateErrorDisposition.TRANSIENT] or [ArCoreUpdateErrorDisposition.FATAL].
          */
@@ -676,6 +682,29 @@ internal class ArCorePassthroughSession(
             }
 
             is ArCoreBridgeStepResult.Frame -> result.payload
+        }
+
+        /**
+         * Pure-JVM testable coordinator for tracking consecutive `HardwareBuffer` transfer
+         * failures when submitting frames into Filament's external `Stream`.
+         *
+         * Returns the updated consecutive error count. When [submitted] is `false` and the
+         * incremented count reaches [maxConsecutiveErrors], invokes [onFailover] and resets
+         * the returned count to `0`.
+         */
+        internal inline fun recordCameraTransferOutcome(
+            submitted: Boolean,
+            consecutiveErrors: Int,
+            maxConsecutiveErrors: Int = MAX_CONSECUTIVE_TRANSFER_ERRORS,
+            onFailover: (String) -> Unit,
+        ): Int {
+            if (submitted) return 0
+            val nextErrors = consecutiveErrors + 1
+            if (nextErrors >= maxConsecutiveErrors) {
+                onFailover("ARCore offscreen camera frame transfer failed")
+                return 0
+            }
+            return nextErrors
         }
     }
 }

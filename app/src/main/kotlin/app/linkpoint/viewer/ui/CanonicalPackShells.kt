@@ -558,6 +558,8 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railShape = state.look.panelShape
+    val topBarShape = state.look.panelShape
 
     Row(
         modifier = Modifier
@@ -569,7 +571,7 @@ internal fun SkeuomorphShell(
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
-                shape = state.look.panelShape,
+                shape = railShape,
                 border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                 tonalElevation = chromeElevation,
                 shadowElevation = chromeElevation,
@@ -669,6 +671,7 @@ internal fun SkeuomorphShell(
                     host = state.host,
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainerHigh,
+                    shape = topBarShape,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), chromeRuleWidth),
@@ -712,7 +715,7 @@ internal fun SkeuomorphShell(
                                 selected = active,
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surfaceContainer,
-                                contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                contentColor = if (active) cs.onPrimary else cs.onSurface,
                                 border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
@@ -724,6 +727,7 @@ internal fun SkeuomorphShell(
                                         raised = !active,
                                         drawRim = false,
                                     )
+                                    .shellChatDropTarget(state, dest, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = scrollableBar)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -739,7 +743,7 @@ internal fun SkeuomorphShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                        tint = if (active) cs.onPrimary else cs.onSurface,
                                         iconSize = 18.dp,
                                         active = active,
                                     )
