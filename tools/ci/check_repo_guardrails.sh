@@ -3736,6 +3736,7 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
 
 
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+convention_plugin_checked = False
 convention_plugin_required_tokens = (
     ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
     ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
@@ -3744,7 +3745,6 @@ convention_plugin_required_tokens = (
     ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
     ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
 )
-convention_plugin_checked = False
 
 errors: list[str] = []
 verified_modules: list[tuple[str, str]] = []
@@ -3778,9 +3778,8 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    uses_android_library_convention = (
-        module_name in (":viewer-data", ":media-audio")
-        and re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped) is not None
+    uses_android_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped)
     )
     if uses_android_library_convention:
         if not convention_plugin_checked:
