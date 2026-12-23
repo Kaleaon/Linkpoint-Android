@@ -32,6 +32,7 @@ internal sealed interface DesktopMenuAction {
     data object UploadAsset : DesktopMenuAction
     data object TakeSnapshot : DesktopMenuAction
     data object OpenPreferences : DesktopMenuAction
+    data object OpenCommandPalette : DesktopMenuAction
     data object OpenAppearance : DesktopMenuAction
     data object Logout : DesktopMenuAction
 
