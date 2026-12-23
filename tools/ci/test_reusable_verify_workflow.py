@@ -585,6 +585,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         steps: list,
         config_scope: str,
         build_cache_scopes: tuple[str, ...] = ("app-build", "core"),
+        expected_gradle_steps: int = 1,
     ) -> None:
         self.assertTrue(build_cache_scopes, f"{job_label}: build_cache_scopes must be non-empty")
         for step in steps:
@@ -701,11 +702,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for idx, s in enumerate(steps)
             if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
         ]
-        self.assertEqual(len(gradle_indices), 1, f"{job_label}: expected 1 ./gradlew step")
-        gradle_idx = gradle_indices[0]
-        self.assertLess(build_restore_idx, gradle_idx)
-        self.assertLess(config_restore_idx, gradle_idx)
-        self.assertGreater(config_save_idx, gradle_idx)
+        self.assertEqual(
+            len(gradle_indices),
+            expected_gradle_steps,
+            f"{job_label}: expected {expected_gradle_steps} ./gradlew step(s)",
+        )
+        for gradle_idx in gradle_indices:
+            self.assertLess(build_restore_idx, gradle_idx)
+            self.assertLess(config_restore_idx, gradle_idx)
+            self.assertGreater(config_save_idx, gradle_idx)
 
     def _assert_refresh_ccache_wiring(
         self,
@@ -822,6 +827,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             steps,
             "benchmarks",
             build_cache_scopes=("app-debug", "app-build", "core"),
+            expected_gradle_steps=2,
         )
 
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
