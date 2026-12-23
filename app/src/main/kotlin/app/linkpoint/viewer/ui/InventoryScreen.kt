@@ -1,16 +1,13 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -474,6 +471,35 @@ fun InventoryScreen(
             }
         }
 
+        fun triggerUnloadedFoldersRefresh(folderIds: List<UUID>) {
+            if (folderIds.isEmpty()) return
+            val hasPersonalFetchCap = !host.session.capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()
+            if (filterState.tab != InventoryTab.LIBRARY && hasPersonalFetchCap) {
+                error = null
+                canRetryInventoryLoad = false
+                lastFailedRefreshFolderId = null
+                host.session.startInventoryCrawl(essentialOnly = false)
+                return
+            }
+            uiScope.launch {
+                loading = true
+                error = null
+                canRetryInventoryLoad = false
+                lastFailedRefreshFolderId = null
+                try {
+                    host.session.fetchInventoryFolders(folderIds)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
+                    canRetryInventoryLoad = true
+                    lastFailedRefreshFolderId = folderIds.firstOrNull()
+                } finally {
+                    loading = false
+                }
+            }
+        }
+
         val splitSelection = LocalNonWorldSplitSelection.current
         fun handlePrimaryItemTap(item: InventoryItem) {
             if (splitSelection?.isSplitDetailPaneActive == true) {
@@ -603,6 +629,7 @@ fun InventoryScreen(
                         onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
                         onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                         triggerManualRefresh = ::triggerManualRefresh,
+                        triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
                         runBulkOperation = ::runBulkOperation,
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                         showOutfitNotice = ::showOutfitNotice,
@@ -658,6 +685,7 @@ fun InventoryScreen(
                         onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
                         onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                         triggerManualRefresh = ::triggerManualRefresh,
+                        triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
                         runBulkOperation = ::runBulkOperation,
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                     )
@@ -748,13 +776,14 @@ private fun ClassicInventoryBody(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
 ) {
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 840.dp,
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -812,6 +841,9 @@ private fun ClassicInventoryBody(
                     onPasteClipboardAsLink = onPasteClipboardAsLink,
                     onClearClipboard = onClearClipboard,
                     triggerManualRefresh = triggerManualRefresh,
+                    triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
                 )
                 InventoryQuickRecentsHost(
                     host = host,

@@ -58,7 +58,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -651,6 +650,7 @@ internal fun ThemedDialog(
                     elevatedShadow = 12.dp,
                     bevelShadow = 3.dp,
                     isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
+                    flatOverlayChrome = style.flatOverlayChrome,
                 )
                 val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
                     tonalElevation

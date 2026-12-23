@@ -112,9 +112,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -4986,6 +4984,9 @@ class WorldRenderer(
                     fovDegrees = fovDegrees.toDouble(),
                     near = CAMERA_NEAR.toDouble(),
                     far = CAMERA_FAR.toDouble(),
+                    deviceTier = deviceTier,
+                    gpuOverloadedOrConserve = lowBudgetOrOverloaded,
+                    postProcessingSupported = postProcessingSupported,
                 )
             },
         )
@@ -15156,7 +15157,7 @@ class WorldRenderer(
         firstFrameGate.markDestroyed()
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
-        videoRecorder?.destroy()
+        val recorder = videoRecorder
         videoRecorder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
@@ -15189,6 +15190,7 @@ class WorldRenderer(
                 )
             },
             destroySceneResources = {
+                recorder?.destroy()
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 preparedStaticCandidateCache.clear()
@@ -15306,6 +15308,7 @@ class WorldRenderer(
                 }
             },
             abandonResourcesCpuOnly = {
+                recorder?.destroy(abandonSwapChain = true)
                 abandonStalledEngineOnDestroy()
             },
             flushAllTextures = { textureDestroyer.flushAll() },
