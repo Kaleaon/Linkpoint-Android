@@ -14,6 +14,7 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -319,6 +320,108 @@ class MapTileLoaderTest {
         val _ = fetchJob.await()
 
         assertNull("Stale in-flight fetch must not populate cache after grid switch clear", loader.peekMemory(url))
+        assertEquals(0, loader.memoryEntryCount())
+    }
+
+    @Test
+    fun clearAllClearsDiskBeforeMemoryAndStillClearsMemoryWhenDiskDeletionThrows() = runBlocking {
+        val tileBytes = testPngBytes()
+        val cacheBaseRoot = File(tempRoot, "map-clear-all-ioe").apply { val _ = mkdirs() }
+        val manager = AssetCacheManager(
+            initialRootDir = cacheBaseRoot,
+            initialTotalLimitBytes = 128L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = "grid-a",
+        )
+        val noNetHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        val url = "https://map.secondlife.com/map-1-1000-1000-objects.jpg"
+        assertTrue(manager.mapTiles.putImmediate("map_tile:$url", tileBytes))
+
+        val loader = MapTileLoader(
+            http = noNetHttp,
+            diskCacheProvider = manager::activeMapTileDiskCache,
+            bitmapDecoder = { _, _ -> DecodedMapTile(FakeImageBitmap(tag = "cached"), byteSize = 256L) },
+        )
+        assertNotNull("Tile should load from disk into memory", loader.loadBitmap(url))
+        assertNotNull(loader.peekMemory(url))
+
+        // Force DiskByteCache.clear() to throw IOException during file deletion while still
+        // emptying its in-memory index and bumping dirGeneration.
+        val deleteActionField = app.linkpoint.core.cache.DiskByteCache::class.java.getDeclaredField("deleteFileAction")
+        deleteActionField.isAccessible = true
+        val originalDeleteAction = deleteActionField.get(manager.mapTiles)
+        deleteActionField.set(manager.mapTiles, { _: File -> false })
+        var caughtIoException: java.io.IOException? = null
+        try {
+            loader.clearAll()
+        } catch (e: java.io.IOException) {
+            caughtIoException = e
+        } finally {
+            deleteActionField.set(manager.mapTiles, originalDeleteAction)
+        }
+
+        assertNotNull("Expected IOException from disk deletion failure to propagate", caughtIoException)
+        assertNull("Memory cache must still be cleared in finally block on disk IOException", loader.peekMemory(url))
+        assertEquals(0, loader.memoryEntryCount())
+        assertNull("Disk cache index must be cleared", manager.mapTiles.get("map_tile:$url"))
+    }
+
+    @Test
+    fun clearAllPreventsConcurrentLoadBitmapFromRepopulatingMemoryFromPreClearDisk() = runBlocking {
+        val tileBytes = testPngBytes()
+        val cacheBaseRoot = File(tempRoot, "map-clear-all-concurrent").apply { val _ = mkdirs() }
+        val manager = AssetCacheManager(
+            initialRootDir = cacheBaseRoot,
+            initialTotalLimitBytes = 128L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = "grid-a",
+        )
+        val noNetHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        val url = "https://map.secondlife.com/map-1-1001-1002-objects.jpg"
+        assertTrue(manager.mapTiles.putImmediate("map_tile:$url", tileBytes))
+
+        val loader = MapTileLoader(
+            http = noNetHttp,
+            diskCacheProvider = manager::activeMapTileDiskCache,
+            bitmapDecoder = { _, _ -> DecodedMapTile(FakeImageBitmap(tag = "disk"), byteSize = 256L) },
+        )
+        assertNotNull(loader.loadBitmap(url))
+
+        val stopReaders = java.util.concurrent.atomic.AtomicBoolean(false)
+        java.util.concurrent.Executors.newFixedThreadPool(4).asCoroutineDispatcher().use { pool ->
+            val readers = List(4) {
+                async(pool) {
+                    while (!stopReaders.get()) {
+                        val _ = loader.loadBitmap(url)
+                    }
+                }
+            }
+            loader.clearAll()
+            stopReaders.set(true)
+            readers.forEach { it.await() }
+        }
+
+        assertNull("Concurrent loadBitmap during clearAll must not repopulate memory from pre-clear disk bytes", loader.peekMemory(url))
         assertEquals(0, loader.memoryEntryCount())
     }
 
