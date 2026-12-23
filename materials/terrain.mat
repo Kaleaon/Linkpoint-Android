@@ -101,10 +101,10 @@ material {
         { type : float3, name : uProjCenter },
         { type : float,  name : uProjShadow },
         { type : float,  name : uUseProjShadowMap },
-        { type : float4, name : uProjShadowTexelSize },
-        { type : mat4,   name : uProjLightSpaceMatrix },
-        { type : mat4,   name : uProjLightSpaceMatrix1 },
-        { type : sampler2d, name : uProjShadowMap },
+        { type : float4, name : uProjShadowTexelSize, precision : high },
+        { type : mat4,   name : uProjLightSpaceMatrix, precision : high },
+        { type : mat4,   name : uProjLightSpaceMatrix1, precision : high },
+        { type : sampler2d, name : uProjShadowMap, precision : high },
         { type : sampler2d, name : uProjMap },
         { type : float,  name : uUseProjector1 },
         { type : float3, name : uProjOrigin1 },
@@ -146,6 +146,7 @@ fragment {
         vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
         return mix(high, low, lessThanEqual(c, vec3(0.04045)));
     }
+//!include pbr_projector_helper.glsl
 
     // Composed 2D affine UV transform (regionTransform followed by slot KHR_texture_transform):
     // xform = (m00, m01, m10, m11), offset = (offsetU, offsetV).

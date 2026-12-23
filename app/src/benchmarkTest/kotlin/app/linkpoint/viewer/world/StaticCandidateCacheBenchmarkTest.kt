@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -26,8 +27,10 @@ class StaticCandidateCacheBenchmarkTest {
     fun benchmarkThousandStaticObjectsSteadyStateAndSingleUpdate() {
         val objectCount = 1_000
         val facesPerObject = 4
-        val warmupIterations = 25
-        val iterations = 100
+        val warmupIterations = 60
+        val samples = 40
+        val baselineBatch = 4
+        val optimizedBatch = 20
         val tierPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
         val budget = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD).currentSnapshot
         val localHalfExtents = Vec3(0.5f, 0.5f, 0.5f)
@@ -182,44 +185,61 @@ class StaticCandidateCacheBenchmarkTest {
         }
 
         // Warm up JVM JIT for both paths before timed loops so C2 compilation does not skew early samples.
-        var warmupSink = 0
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         repeat(warmupIterations) { iter ->
-            warmupSink = warmupSink xor runBaselineIteration()
-            warmupSink = warmupSink xor runOptimizedIteration(iter, onPrepared = {}, onTransform = {})
+            blackhole.consume(runBaselineIteration())
+            blackhole.consume(runOptimizedIteration(iter, onPrepared = {}, onTransform = {}))
         }
-        assertTrue(warmupSink != Int.MIN_VALUE || warmupSink == Int.MIN_VALUE)
 
         // Baseline (before): unconditionally prepare all 1,000 objects and recompute/diff all 1,000 transforms.
         var baselinePreparations = 0
         var baselineTransforms = 0
         var baselineChecksum = 0
-        val baselineSamplesNs = LongArray(iterations)
-        val baselineStartNs = System.nanoTime()
-        repeat(iterations) { iter ->
-            val iterStart = System.nanoTime()
-            baselineChecksum = baselineChecksum xor runBaselineIteration()
-            baselinePreparations += objectCount
-            baselineTransforms += objectCount
-            baselineSamplesNs[iter] = System.nanoTime() - iterStart
+        val baselineSamplesNs = LongArray(samples)
+        var baselineTotalNs = 0L
+        repeat(samples) { sampleIdx ->
+            val sampleStart = System.nanoTime()
+            repeat(baselineBatch) {
+                val cs = runBaselineIteration()
+                baselineChecksum = baselineChecksum xor cs
+                blackhole.consume(cs)
+                baselinePreparations += objectCount
+                baselineTransforms += objectCount
+            }
+            val elapsed = System.nanoTime() - sampleStart
+            baselineTotalNs += elapsed
+            baselineSamplesNs[sampleIdx] = elapsed / baselineBatch
         }
-        val baselineNs = System.nanoTime() - baselineStartNs
+        val baselineAvgNs = baselineTotalNs / (samples * baselineBatch)
 
         // Optimized (after): cached static candidates + unchanged-batch transform skipping with 1 object mutated per sync.
         var optimizedPreparations = 0
         var optimizedTransforms = 0
         var optimizedChecksum = 0
-        val optimizedSamplesNs = LongArray(iterations)
-        val optimizedStartNs = System.nanoTime()
-        repeat(iterations) { iter ->
-            val iterStart = System.nanoTime()
-            optimizedChecksum = optimizedChecksum xor runOptimizedIteration(
-                iter = iter,
-                onPrepared = { optimizedPreparations++ },
-                onTransform = { optimizedTransforms++ },
-            )
-            optimizedSamplesNs[iter] = System.nanoTime() - iterStart
+        val optimizedSamplesNs = LongArray(samples)
+        var optimizedTotalNs = 0L
+        var optIter = 0
+        repeat(samples) { sampleIdx ->
+            val sampleStart = System.nanoTime()
+            repeat(optimizedBatch) {
+                val cs = runOptimizedIteration(
+                    iter = optIter++,
+                    onPrepared = { optimizedPreparations++ },
+                    onTransform = { optimizedTransforms++ },
+                )
+                optimizedChecksum = optimizedChecksum xor cs
+                blackhole.consume(cs)
+            }
+            val elapsed = System.nanoTime() - sampleStart
+            optimizedTotalNs += elapsed
+            optimizedSamplesNs[sampleIdx] = elapsed / optimizedBatch
         }
-        val optimizedNs = System.nanoTime() - optimizedStartNs
+        val optimizedAvgNs = optimizedTotalNs / (samples * optimizedBatch)
+
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume static candidate results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "StaticCandidateCacheBenchmarkTest",
@@ -234,11 +254,12 @@ class StaticCandidateCacheBenchmarkTest {
             unit = "ms",
         )
 
-        assertEquals(baselineChecksum, optimizedChecksum)
-        assertEquals(objectCount * iterations, baselinePreparations)
-        assertEquals(iterations, optimizedPreparations)
-        assertEquals(objectCount * iterations, baselineTransforms)
+        assertEquals(0, baselineChecksum)
+        assertEquals(0, optimizedChecksum)
+        assertEquals(objectCount * samples * baselineBatch, baselinePreparations)
+        assertEquals(samples * optimizedBatch, optimizedPreparations)
+        assertEquals(objectCount * samples * baselineBatch, baselineTransforms)
         assertEquals(0, optimizedTransforms)
-        assertTrue("Expected optimized path to be faster than baseline", optimizedNs < baselineNs)
+        assertTrue("Expected optimized path to be faster than baseline", optimizedAvgNs < baselineAvgNs)
     }
 }

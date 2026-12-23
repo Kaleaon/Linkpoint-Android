@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
