@@ -2283,6 +2283,21 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_kotlin_source_invariants error:", result.stderr)
         self.assertIn("SyntheticBadModal.kt", result.stderr)
 
+    def test_fails_when_unused_kotlin_import_is_present(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
+        bad_file = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticUnusedImport.kt"
+        bad_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "import android.Manifest\n"
+            "fun SyntheticUnusedImport() {}\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_unused_kotlin_imports error:", result.stderr)
+        self.assertIn("SyntheticUnusedImport.kt:2:", result.stderr)
+
     def test_fails_when_ruleset_drift_workflow_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         (fixture / ".github/workflows/ruleset-drift-check.yml").unlink()

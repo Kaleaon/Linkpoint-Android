@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,10 +64,12 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -189,10 +189,9 @@ fun AvatarHealthSheet(
         modifier = modifier.testTag("avatar_health_sheet"),
     ) {
         // Three-column live diagnostic strip
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainer,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        ThemedTelemetryCard(
+            containerColor = cs.surfaceContainer,
+            accentColor = cs.primary,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("avatar_health_diagnostic_strip"),
@@ -333,10 +332,9 @@ fun AvatarHealthSheet(
         }
 
         // Self Avatar Complexity (ARC) breakdown & one-tap detach
-        Surface(
-            shape = LocalLinkpointLook.current.cardShape,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        ThemedTelemetryCard(
+            containerColor = cs.surfaceContainerLow,
+            accentColor = cs.primary,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("avatar_health_complexity_section"),
@@ -498,10 +496,9 @@ fun AvatarHealthSheet(
         }
 
         // Worn attachment script memory (AttachmentResources capability)
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        ThemedTelemetryCard(
+            containerColor = cs.surfaceContainerLow,
+            accentColor = cs.primary,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("avatar_health_scripts_section"),
@@ -591,7 +588,7 @@ fun AvatarHealthSheet(
                             }
                         Text(
                             text = summaryLine,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.withTelemetryTabularMono(),
                             fontWeight = FontWeight.Medium,
                             color = cs.primary,
                             modifier = Modifier.testTag("avatar_health_scripts_summary"),
@@ -646,7 +643,7 @@ fun AvatarHealthSheet(
                                             entry.memoryKb.toString(),
                                             entry.urls.toString(),
                                         ),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.withTelemetryTabularMono(),
                                         color = cs.onSurfaceVariant,
                                     )
                                 }
@@ -683,15 +680,23 @@ private fun AvatarHealthDiagnosticCell(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
     Text(
         text = buildAnnotatedString {
-            withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.SemiBold)) {
+            withStyle(
+                SpanStyle(
+                    color = cs.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = monoFont,
+                    fontFeatureSettings = "tnum",
+                ),
+            ) {
                 append(count.toString())
             }
             append(' ')
             append(label)
         },
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.labelSmall.withTelemetryTabularMono(),
         color = cs.onSurface,
         textAlign = TextAlign.Center,
         maxLines = 2,
@@ -738,11 +743,12 @@ private fun AvatarHealthActionRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val cardShape = LocalLinkpointLook.current.cardShape
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(cardShape)
             .audioClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

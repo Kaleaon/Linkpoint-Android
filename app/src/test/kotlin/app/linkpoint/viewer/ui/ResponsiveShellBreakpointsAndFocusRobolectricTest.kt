@@ -81,6 +81,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
@@ -1424,6 +1425,289 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         assertFalse(
             "shell_terminal_bar must not draw a duplicate outer box border around its top divider",
             hasOuterBoxBorder,
+        )
+    }
+
+    private fun verifyTerminalCompactBarNoVisualOverflow(
+        expectedTalkBackDescriptions: Map<NavDestination, String>,
+    ) {
+        val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = terminalLayout) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.BOTTOM_TERMINAL,
+                    state = makeState(
+                        isWide = false,
+                        selected = selected,
+                        onSelect = { selected = it },
+                    ),
+                ) {
+                    Text("Terminal body")
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_terminal_bar").assertExists()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+
+        for (activeDest in NavDestination.COMPACT_ITEMS) {
+            composeRule.runOnUiThread { selected = activeDest }
+            composeRule.waitForIdle()
+
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val tabTag = "nav_tab_${dest.testTagKey}"
+                val tabNode = composeRule.onNodeWithTag(tabTag)
+                val bounds = tabNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Terminal compact tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp (active=${activeDest.testTagKey})",
+                    bounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "Terminal compact tab ${dest.testTagKey} height ${bounds.height} must be >= 48.dp (active=${activeDest.testTagKey})",
+                    bounds.height >= 47.5.dp,
+                )
+
+                val textNode = composeRule.onNode(
+                    matcher = hasAnyAncestor(hasTestTag("shell_terminal_bar")) and
+                        hasAnyAncestor(hasTestTag(tabTag)) and
+                        SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+                    useUnmergedTree = true,
+                )
+                val _ = textNode.assertExists()
+                val textLayouts = mutableListOf<TextLayoutResult>()
+                val getLayoutAction = textNode.fetchSemanticsNode().config
+                    .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+                assertTrue(
+                    "Expected GetTextLayoutResult on $tabTag",
+                    getLayoutAction?.invoke(textLayouts) == true,
+                )
+                assertTrue("Expected non-empty TextLayoutResult on $tabTag", textLayouts.isNotEmpty())
+                val layoutResult = textLayouts.first()
+                val textLabel = layoutResult.layoutInput.text.text
+                assertFalse(
+                    "Terminal tab ${dest.testTagKey} ('$textLabel') must not be ellipsized when active=${activeDest.testTagKey} " +
+                        "(size=${layoutResult.size}, lineRight=${layoutResult.getLineRight(0)}, constraints=${layoutResult.layoutInput.constraints}, bounds=$bounds)",
+                    layoutResult.isLineEllipsized(0),
+                )
+                assertFalse(
+                    "Terminal tab ${dest.testTagKey} ('$textLabel') must not overflow height when active=${activeDest.testTagKey}",
+                    layoutResult.didOverflowHeight,
+                )
+                assertEquals(
+                    "Terminal tab ${dest.testTagKey} ('$textLabel') must render on a single line",
+                    1,
+                    layoutResult.lineCount,
+                )
+                assertEquals(
+                    "Terminal tab ${dest.testTagKey} ('$textLabel') must render all characters without truncation when active=${activeDest.testTagKey}",
+                    textLabel.length,
+                    layoutResult.getLineEnd(0, visibleEnd = true),
+                )
+                assertTrue(
+                    "Terminal tab ${dest.testTagKey} ('$textLabel') lineRight (${layoutResult.getLineRight(0)}) must fit within width ${layoutResult.size.width} (maxWidth=${layoutResult.layoutInput.constraints.maxWidth}) when active=${activeDest.testTagKey}",
+                    layoutResult.getLineRight(0) <= layoutResult.size.width.toFloat() + 0.5f &&
+                        layoutResult.getLineRight(0) <= layoutResult.layoutInput.constraints.maxWidth.toFloat() + 0.5f,
+                )
+                assertTrue(
+                    "Terminal tab ${dest.testTagKey} fontSize ${layoutResult.layoutInput.style.fontSize} must stay >= 12.sp",
+                    layoutResult.layoutInput.style.fontSize >= 12.sp,
+                )
+                assertTrue(
+                    "Terminal tab ${dest.testTagKey} letterSpacing ${layoutResult.layoutInput.style.letterSpacing} must stay <= 0.2.sp",
+                    layoutResult.layoutInput.style.letterSpacing <= 0.2.sp,
+                )
+
+                val expectedDescription = expectedTalkBackDescriptions[dest]
+                val actualDescriptions = tabNode.fetchSemanticsNode().config
+                    .getOrNull(SemanticsProperties.ContentDescription)
+                if (expectedDescription != null) {
+                    assertEquals(
+                        "Expected TalkBack full destination name for ${dest.testTagKey}",
+                        listOf(expectedDescription),
+                        actualDescriptions,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun terminalCompactBar_at360dpEnglish_hasZeroVisualOverflowAndPreservesTalkBack() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        verifyTerminalCompactBarNoVisualOverflow(
+            expectedTalkBackDescriptions = mapOf(
+                NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun terminalCompactBar_at400dpEnglish_keepsShortLabelsWithZeroVisualOverflow() {
+        RuntimeEnvironment.setQualifiers("w400dp-h800dp")
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        verifyTerminalCompactBarNoVisualOverflow(
+            expectedTalkBackDescriptions = mapOf(
+                NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w412dp-h915dp-port", fontScale = 1.0f)
+    fun terminalCompactBar_at412dpEnglish_keepsShortLabelsWithZeroVisualOverflow() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        verifyTerminalCompactBarNoVisualOverflow(
+            expectedTalkBackDescriptions = mapOf(
+                NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun terminalCompactBar_at360dpGerman_hasZeroVisualOverflowAndFullTalkBack() {
+        RuntimeEnvironment.setQualifiers("de-w360dp-h800dp")
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        verifyTerminalCompactBarNoVisualOverflow(
+            expectedTalkBackDescriptions = mapOf(
+                NavDestination.FRIENDS to context.getString(R.string.tab_people),
+                NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun terminalCompactBar_at360dpSpanish_hasZeroVisualOverflowAndFullTalkBack() {
+        RuntimeEnvironment.setQualifiers("es-w360dp-h800dp")
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        verifyTerminalCompactBarNoVisualOverflow(
+            expectedTalkBackDescriptions = mapOf(
+                NavDestination.FRIENDS to context.getString(R.string.tab_people),
+                NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun terminalCompactBar_at360dpFrench_hasZeroVisualOverflowAndFullTalkBack() {
+        RuntimeEnvironment.setQualifiers("fr-w360dp-h800dp")
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        verifyTerminalCompactBarNoVisualOverflow(
+            expectedTalkBackDescriptions = mapOf(
+                NavDestination.CHAT to context.getString(R.string.tab_chat),
+                NavDestination.FRIENDS to context.getString(R.string.tab_people),
+                NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun terminalCompactBar_at360dpPortuguese_hasZeroVisualOverflowAndFullTalkBack() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w360dp-h800dp")
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        verifyTerminalCompactBarNoVisualOverflow(
+            expectedTalkBackDescriptions = mapOf(
+                NavDestination.CHAT to context.getString(R.string.tab_chat),
+                NavDestination.FRIENDS to context.getString(R.string.tab_people),
+                NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun terminalCompactBar_atHighFontScale_fallsBackToScrollableModeWithFullLabels() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = terminalLayout) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.BOTTOM_TERMINAL,
+                    state = makeState(
+                        isWide = false,
+                        selected = NavDestination.CHAT,
+                        onSelect = {},
+                    ),
+                ) {
+                    Text("Terminal body")
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_terminal_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+        val inventoryTag = "nav_tab_${NavDestination.INVENTORY.testTagKey}"
+        val inventoryNode = composeRule.onNodeWithTag(inventoryTag).fetchSemanticsNode()
+        assertEquals(
+            listOf(context.getString(R.string.tab_inventory).uppercase()),
+            inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+        val inventoryTextNode = composeRule.onNode(
+            matcher = hasAnyAncestor(hasTestTag("shell_terminal_bar")) and
+                hasAnyAncestor(hasTestTag(inventoryTag)) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        )
+        val textLayouts = mutableListOf<TextLayoutResult>()
+        val getLayoutAction = inventoryTextNode.fetchSemanticsNode().config
+            .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue(getLayoutAction?.invoke(textLayouts) == true)
+        assertEquals(
+            androidx.compose.ui.text.style.TextOverflow.Clip,
+            textLayouts.first().layoutInput.overflow,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun terminalCompactBar_at412dp125xFontScale_triggersOverflowScrollFallbackEvenBelowGlobalThreshold() {
+        RuntimeEnvironment.setFontScale(1.25f)
+        assertFalse(
+            "Global shouldScrollCompactNavBar must stay false at 412dp 1.25x so overflow measurement drives scroll fallback",
+            shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.25f),
+        )
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = terminalLayout) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.BOTTOM_TERMINAL,
+                    state = makeState(
+                        isWide = false,
+                        selected = NavDestination.CHAT,
+                        onSelect = {},
+                    ),
+                ) {
+                    Text("Terminal body")
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_terminal_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+        val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+        assertEquals(
+            listOf(context.getString(R.string.tab_inventory).uppercase()),
+            inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
         )
     }
 

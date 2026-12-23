@@ -72,7 +72,7 @@ class AvatarComplexityXRayComposeRobolectricTest {
         var selected: ProjectedWorldLabel? = null
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+            LinkpointTheme(palette = Palettes.requireByKey("noir")) {
                 Box(modifier = Modifier.size(300.dp)) {
                     ProjectedWorldLabelOverlay(
                         labelsFlow = labelsFlow,
@@ -128,7 +128,7 @@ class AvatarComplexityXRayComposeRobolectricTest {
         app.host.setAvatarOverride(targetId, AvatarRenderOverride.AUTO)
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+            LinkpointTheme(palette = Palettes.requireByKey("noir")) {
                 WorldActionSheet(
                     host = app.host,
                     hit = hit,
@@ -181,7 +181,7 @@ class AvatarComplexityXRayComposeRobolectricTest {
         )
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+            LinkpointTheme(palette = Palettes.requireByKey("noir")) {
                 RadarScreen(host = app.host)
             }
         }
