@@ -101,7 +101,9 @@ internal fun isHudReturnToViewportKey(event: androidx.compose.ui.input.key.KeyEv
         event.key == Key.Escape ||
             event.key == Key.Menu ||
             event.key == Key.SoftLeft ||
-            event.key == Key.SoftRight
+            event.key == Key.SoftRight ||
+            event.key == Key.ButtonB ||
+            event.key == Key.ButtonStart
         )
 
 internal fun shouldEnableWorldSoftKeys(
