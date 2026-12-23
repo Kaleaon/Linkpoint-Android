@@ -618,6 +618,12 @@ class ParticleBatch(
     private val quadBasis = FloatArray(6)
     private val rm get() = engine.renderableManager
 
+    var activeQuadCount: Int = 0
+        private set
+
+    val activeDrawCalls: Int get() = if (activeQuadCount > 0) 1 else 0
+    val activeTriangleCount: Int get() = activeQuadCount * 2
+
     init {
         require(capacity in 1..MAX_UNSIGNED_SHORT_QUADS) {
             "ParticleBatch capacity must be in 1..$MAX_UNSIGNED_SHORT_QUADS (was $capacity)"
@@ -673,6 +679,7 @@ class ParticleBatch(
         irradianceB: Float = 1f,
     ): Int {
         if (sprites == null || sprites.isEmpty) {
+            activeQuadCount = 0
             rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 0)
             return 0
         }
@@ -696,11 +703,13 @@ class ParticleBatch(
             basisScratch = quadBasis,
         )
         if (written > 0) vb.setBufferAt(engine, 0, data.duplicate().order(ByteOrder.nativeOrder()))
+        activeQuadCount = written
         rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, written * 6)
         return written
     }
 
     fun destroy() {
+        activeQuadCount = 0
         dataRing.release()
         scene.remove(entity)
         engine.destroyEntity(entity)
