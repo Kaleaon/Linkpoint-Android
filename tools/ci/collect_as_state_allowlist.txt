@@ -26,7 +26,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranslationComponents.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranslationSettingsSection.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactSetsUi.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/ContactsScreen.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt 8
