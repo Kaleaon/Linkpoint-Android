@@ -3138,11 +3138,16 @@ class GlesWorldRenderer(
             if (bufs.isEmpty()) return null
             val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
             val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
-                jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
                 skin = AvatarBodyMesh.SKIN,
                 pose = pose,
                 flattenBonePalette = { s, p ->
-                    avatarTracker.flattenBonePalette(s, p, initialPaletteScratch).also { initialPaletteScratch = it }
+                    avatarTracker.flattenCompactedBonePalette(
+                        s,
+                        p,
+                        AvatarBodyMesh.COMPACTED_MESH.activeJointIndices,
+                        initialPaletteScratch,
+                    ).also { initialPaletteScratch = it }
                 },
                 boundsScratch = posedBoundsScratch,
                 fallback = fallbackAvatarHalf,
@@ -3154,7 +3159,7 @@ class GlesWorldRenderer(
                 apps = bufs.map { o.textures?.face(it.faceIndex) },
                 ownsFaces = true,
                 ownerAvatarLocalId = o.localId,
-                jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
                 isSelfAvatar = o.localId == selfLocalId,
                 geometryKind = "AvatarBody",
                 localHalfExtents = initialAvatarHalf,
@@ -3812,6 +3817,8 @@ class GlesWorldRenderer(
                 ownerTransformCache = ownerTransformCache,
                 onDynamicShadowMotion = markSunShadowSceneMotionDirty,
                 windDir = SharedFlexiblePrimPolicy.resolveWorldWindDir(latestWeatherFrame),
+                cpuSkinScratch = cpuSkinScratch,
+                posedBoundsScratch = posedBoundsScratch,
             )
         if (drawCacheInvalidated) retainedDrawCache.invalidate()
     }
@@ -3876,6 +3883,8 @@ class GlesWorldRenderer(
             ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
             onDynamicShadowMotion: (() -> Unit)? = null,
             windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
+            cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
+            posedBoundsScratch: FloatArray? = null,
         ): Boolean = GlesAvatarSyncCoordinator.stepDynamicGeometry(
             drawn = drawn,
             animatedDrawnIds = animatedDrawnIds,
@@ -3900,6 +3909,8 @@ class GlesWorldRenderer(
             ownerTransformCache = ownerTransformCache,
             onDynamicShadowMotion = onDynamicShadowMotion,
             windDir = windDir,
+            cpuSkinScratch = cpuSkinScratch,
+            posedBoundsScratch = posedBoundsScratch,
         )
     }
 
@@ -7832,8 +7843,9 @@ internal fun updateGlesPosedBoundsFromPalette(
     flatPalette: FloatArray,
     boundsScratch: FloatArray,
     margin: Float = MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN,
+    jointBounds: MeshSkinner.JointBounds? = d.jointBounds,
 ): Boolean {
-    val jb = d.jointBounds ?: return false
+    val jb = jointBounds ?: return false
     if (!MeshSkinner.evaluatePosedBounds(jb, flatPalette, boundsScratch, margin = margin)) {
         return false
     }
