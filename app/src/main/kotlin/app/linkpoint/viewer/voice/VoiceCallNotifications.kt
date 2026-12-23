@@ -41,18 +41,42 @@ object VoiceCallNotifications {
     private const val TAG = "VoiceCallNotifications"
 
     internal const val LEGACY_CHANNEL_INCOMING_CALL = "voice_incoming_call"
+    internal const val VIP_INCOMING_CALL_CHANNEL_PREFIX = "voice_vip_incoming_call"
     const val DEFAULT_INCOMING_CALL_CHANNEL_REVISION = Prefs.DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION
     const val CHANNEL_INCOMING_CALL = "voice_incoming_call_v2"
+    const val CHANNEL_VIP_INCOMING_CALL = "voice_vip_incoming_call_v2"
     const val CHANNEL_ACTIVE_CALL = "voice_active_call"
     const val CHANNEL_MISSED_CALL = "voice_missed_call"
     internal const val LEGACY_CHANNEL_MISSED_CALL = CHANNEL_MISSED_CALL
+    internal const val VIP_MISSED_CALL_CHANNEL_PREFIX = "voice_vip_missed_call"
+    const val CHANNEL_VIP_MISSED_CALL = "voice_vip_missed_call_v1"
     const val DEFAULT_MISSED_CALL_CHANNEL_REVISION = Prefs.DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION
 
-    /** Returns the versioned incoming voice call channel ID (`voice_incoming_call_v<revision>`). */
-    fun incomingCallChannelId(revision: Int = DEFAULT_INCOMING_CALL_CHANNEL_REVISION): String = "${LEGACY_CHANNEL_INCOMING_CALL}_v${revision.coerceAtLeast(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)}"
+    /**
+     * Returns the versioned incoming voice call channel ID (`voice_incoming_call_v<revision>`,
+     * or `voice_vip_incoming_call_v<revision>` when [isVipCaller] is `true`).
+     */
+    fun incomingCallChannelId(
+        revision: Int = DEFAULT_INCOMING_CALL_CHANNEL_REVISION,
+        isVipCaller: Boolean = false,
+    ): String {
+        val resolvedRevision = revision.coerceAtLeast(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        val prefix = if (isVipCaller) VIP_INCOMING_CALL_CHANNEL_PREFIX else LEGACY_CHANNEL_INCOMING_CALL
+        return "${prefix}_v$resolvedRevision"
+    }
 
-    /** Returns the versioned missed voice call channel ID (`voice_missed_call_v<revision>`). */
-    fun missedCallChannelId(revision: Int = DEFAULT_MISSED_CALL_CHANNEL_REVISION): String = "${LEGACY_CHANNEL_MISSED_CALL}_v${revision.coerceAtLeast(DEFAULT_MISSED_CALL_CHANNEL_REVISION)}"
+    /**
+     * Returns the versioned missed voice call channel ID (`voice_missed_call_v<revision>`,
+     * or `voice_vip_missed_call_v<revision>` when [isVipCaller] is `true`).
+     */
+    fun missedCallChannelId(
+        revision: Int = DEFAULT_MISSED_CALL_CHANNEL_REVISION,
+        isVipCaller: Boolean = false,
+    ): String {
+        val resolvedRevision = revision.coerceAtLeast(DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        val prefix = if (isVipCaller) VIP_MISSED_CALL_CHANNEL_PREFIX else LEGACY_CHANNEL_MISSED_CALL
+        return "${prefix}_v$resolvedRevision"
+    }
 
     /** Dedicated ID well outside ViewerService (1) and message notifications (2000..3023). */
     const val NOTIFICATION_ID_INCOMING_CALL = 4101
@@ -85,6 +109,7 @@ object VoiceCallNotifications {
         val call: IncomingVoiceCall,
         val channelRevision: Int,
         val toneUri: String? = null,
+        val isVipCaller: Boolean = false,
     )
 
     @Volatile
@@ -201,15 +226,27 @@ object VoiceCallNotifications {
         }
 
         val incomingChannelId = incomingCallChannelId(resolvedRevision)
+        val vipIncomingChannelId = incomingCallChannelId(resolvedRevision, isVipCaller = true)
         val missedChannelId = missedCallChannelId(resolvedMissedRevision)
+        val vipMissedChannelId = missedCallChannelId(resolvedMissedRevision, isVipCaller = true)
         val existingIncoming = runCatching { nm.getNotificationChannel(incomingChannelId) }.getOrNull()
+        val existingVipIncoming = runCatching { nm.getNotificationChannel(vipIncomingChannelId) }.getOrNull()
         val existingMissed = runCatching { nm.getNotificationChannel(missedChannelId) }.getOrNull()
+        val existingVipMissed = runCatching { nm.getNotificationChannel(vipMissedChannelId) }.getOrNull()
         val incoming = createIncomingCallChannel(
             localized = localized,
             channelId = incomingChannelId,
             toneUri = resolvedToneUri,
             priorChannel = existingIncoming,
             preserveExistingSound = existingIncoming != null,
+        )
+        val vipIncoming = createIncomingCallChannel(
+            localized = localized,
+            channelId = vipIncomingChannelId,
+            toneUri = resolvedToneUri,
+            priorChannel = existingVipIncoming,
+            preserveExistingSound = existingVipIncoming != null,
+            isVipChannel = true,
         )
         val active = NotificationChannel(
             CHANNEL_ACTIVE_CALL,
@@ -227,16 +264,32 @@ object VoiceCallNotifications {
             priorChannel = existingMissed,
             preserveExistingSound = existingMissed != null,
         )
+        val vipMissed = createMissedCallChannel(
+            localized = localized,
+            channelId = vipMissedChannelId,
+            toneUri = resolvedMissedToneUri,
+            priorChannel = existingVipMissed,
+            preserveExistingSound = existingVipMissed != null,
+            isVipChannel = true,
+        )
         registerVoiceCallChannels(
             deleteLegacyChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
             createIncomingChannel = { nm.createNotificationChannel(incoming) },
             createActiveChannel = { nm.createNotificationChannel(active) },
             createMissedChannel = { nm.createNotificationChannel(missed) },
             deleteLegacyMissedChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
+            createVipIncomingChannel = { nm.createNotificationChannel(vipIncoming) },
+            createVipMissedChannel = { nm.createNotificationChannel(vipMissed) },
         )
         val _ = RetiredNotificationChannelCleanupQueue.drain(
             context = context,
-            protectedChannelIds = setOf(incomingChannelId, missedChannelId, CHANNEL_ACTIVE_CALL),
+            protectedChannelIds = setOf(
+                incomingChannelId,
+                vipIncomingChannelId,
+                missedChannelId,
+                vipMissedChannelId,
+                CHANNEL_ACTIVE_CALL,
+            ),
         )
     }
 
@@ -256,9 +309,12 @@ object VoiceCallNotifications {
             ?: return missedCallChannelId(newRevision)
         val priorId = missedCallChannelId(previousRevision)
         val nextChannelId = missedCallChannelId(newRevision)
+        val priorVipId = missedCallChannelId(previousRevision, isVipCaller = true)
+        val nextVipChannelId = missedCallChannelId(newRevision, isVipCaller = true)
         val priorChannel = runCatching {
             nm.getNotificationChannel(priorId) ?: nm.getNotificationChannel(LEGACY_CHANNEL_MISSED_CALL)
         }.getOrNull()
+        val priorVipChannel = runCatching { nm.getNotificationChannel(priorVipId) }.getOrNull()
         val nextId = rotateMissedCallChannel(
             previousRevision = previousRevision,
             nextRevision = newRevision,
@@ -281,6 +337,22 @@ object VoiceCallNotifications {
                 )
             },
         )
+        nm.createNotificationChannel(
+            createMissedCallChannel(
+                localized = localized,
+                channelId = nextVipChannelId,
+                toneUri = toneUri,
+                priorChannel = priorVipChannel,
+                isVipChannel = true,
+            ),
+        )
+        if (priorVipId != nextVipChannelId) {
+            RetiredNotificationChannelCleanupQueue.retireChannel(
+                context = context,
+                channelId = priorVipId,
+                protectedChannelId = nextVipChannelId,
+            )
+        }
         val _ = runCatching { nm.deleteNotificationChannel(LEGACY_CHANNEL_MISSED_CALL) }
         return nextId
     }
@@ -321,8 +393,11 @@ object VoiceCallNotifications {
             ?: return incomingCallChannelId(newRevision)
         val priorId = incomingCallChannelId(previousRevision)
         val nextChannelId = incomingCallChannelId(newRevision)
+        val priorVipId = incomingCallChannelId(previousRevision, isVipCaller = true)
+        val nextVipChannelId = incomingCallChannelId(newRevision, isVipCaller = true)
         val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
-        return rotateIncomingCallChannel(
+        val priorVipChannel = runCatching { nm.getNotificationChannel(priorVipId) }.getOrNull()
+        val nextId = rotateIncomingCallChannel(
             previousRevision = previousRevision,
             nextRevision = newRevision,
             toneUri = toneUri,
@@ -344,6 +419,23 @@ object VoiceCallNotifications {
                 )
             },
         )
+        nm.createNotificationChannel(
+            createIncomingCallChannel(
+                localized = localized,
+                channelId = nextVipChannelId,
+                toneUri = toneUri,
+                priorChannel = priorVipChannel,
+                isVipChannel = true,
+            ),
+        )
+        if (priorVipId != nextVipChannelId) {
+            RetiredNotificationChannelCleanupQueue.retireChannel(
+                context = context,
+                channelId = priorVipId,
+                protectedChannelId = nextVipChannelId,
+            )
+        }
+        return nextId
     }
 
     /**
@@ -372,15 +464,17 @@ object VoiceCallNotifications {
         toneUri: String?,
         priorChannel: NotificationChannel?,
         preserveExistingSound: Boolean = false,
+        isVipChannel: Boolean = false,
     ): NotificationChannel {
         val ringtoneAudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val importance = priorChannel?.importance ?: NotificationManager.IMPORTANCE_HIGH
+        val channelNameRes = if (isVipChannel) R.string.voice_vip_incoming_channel else R.string.voice_incoming_channel
         return NotificationChannel(
             channelId,
-            localized.getString(R.string.voice_incoming_channel),
+            localized.getString(channelNameRes),
             importance,
         ).apply {
             if (priorChannel != null) {
@@ -398,6 +492,9 @@ object VoiceCallNotifications {
             } else {
                 enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                if (isVipChannel) {
+                    setBypassDnd(true)
+                }
             }
             if (preserveExistingSound && priorChannel != null) {
                 setSound(priorChannel.sound, priorChannel.audioAttributes)
@@ -429,15 +526,17 @@ object VoiceCallNotifications {
         toneUri: String?,
         priorChannel: NotificationChannel?,
         preserveExistingSound: Boolean = false,
+        isVipChannel: Boolean = false,
     ): NotificationChannel {
         val notificationAudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val importance = priorChannel?.importance ?: NotificationManager.IMPORTANCE_DEFAULT
+        val channelNameRes = if (isVipChannel) R.string.voice_vip_missed_channel else R.string.voice_missed_channel
         return NotificationChannel(
             channelId,
-            localized.getString(R.string.voice_missed_channel),
+            localized.getString(channelNameRes),
             importance,
         ).apply {
             if (priorChannel != null) {
@@ -454,6 +553,9 @@ object VoiceCallNotifications {
                 setBypassDnd(priorChannel.canBypassDnd())
             } else {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                if (isVipChannel) {
+                    setBypassDnd(true)
+                }
             }
             if (preserveExistingSound && priorChannel != null) {
                 setSound(priorChannel.sound, priorChannel.audioAttributes)
@@ -489,11 +591,13 @@ object VoiceCallNotifications {
         call: IncomingVoiceCall,
         channelRevision: Int? = null,
         onlyAlertOnce: Boolean = false,
+        isVipCaller: Boolean = false,
     ): Notification {
         val localized = LocalizedContextProvider.wrap(context)
         val activeChannelId = incomingCallChannelId(
-            channelRevision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
+            revision = channelRevision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_INCOMING_CALL_CHANNEL_REVISION),
+            isVipCaller = isVipCaller,
         )
         val text = formatIncomingCallNotificationText(
             call = call,
@@ -536,6 +640,7 @@ object VoiceCallNotifications {
         call: IncomingVoiceCall,
         channelRevision: Int? = null,
         toneUri: String? = null,
+        isVipCaller: Boolean = false,
     ): Boolean {
         if (!canPostNotifications(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
@@ -558,9 +663,23 @@ object VoiceCallNotifications {
         )
         val posted = routeIncomingCallNotification(
             isServiceAvailable = { ViewerService.isRunning && ViewerService.activeInstance != null },
-            buildCallStyle = { buildIncomingCallNotification(context, call, channelRevision = activeRevision) },
+            buildCallStyle = {
+                buildIncomingCallNotification(
+                    context = context,
+                    call = call,
+                    channelRevision = activeRevision,
+                    isVipCaller = isVipCaller,
+                )
+            },
             showInService = { notification -> ViewerService.showIncomingCallNotification(notification) },
-            buildFallback = { buildIncomingCallFallbackNotification(context, call, channelRevision = activeRevision) },
+            buildFallback = {
+                buildIncomingCallFallbackNotification(
+                    context = context,
+                    call = call,
+                    channelRevision = activeRevision,
+                    isVipCaller = isVipCaller,
+                )
+            },
             postFallback = { notification ->
                 nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
                 true
@@ -571,6 +690,7 @@ object VoiceCallNotifications {
                 call = call,
                 channelRevision = activeRevision,
                 toneUri = resolvedToneUri,
+                isVipCaller = isVipCaller,
             )
         }
         return posted
@@ -625,11 +745,13 @@ object VoiceCallNotifications {
         call: IncomingVoiceCall,
         channelRevision: Int? = null,
         onlyAlertOnce: Boolean = false,
+        isVipCaller: Boolean = false,
     ): Notification {
         val localized = LocalizedContextProvider.wrap(context)
         val activeChannelId = incomingCallChannelId(
-            channelRevision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
+            revision = channelRevision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_INCOMING_CALL_CHANNEL_REVISION),
+            isVipCaller = isVipCaller,
         )
         val text = formatIncomingCallNotificationText(
             call = call,
@@ -737,11 +859,13 @@ object VoiceCallNotifications {
         call: IncomingVoiceCall,
         channelRevision: Int? = null,
         onlyAlertOnce: Boolean = false,
+        isVipCaller: Boolean = false,
     ): Notification {
         val localized = LocalizedContextProvider.wrap(context)
         val activeChannelId = missedCallChannelId(
-            channelRevision ?: runCatching { Prefs(context).missedVoiceCallChannelRevision }
+            revision = channelRevision ?: runCatching { Prefs(context).missedVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_MISSED_CALL_CHANNEL_REVISION),
+            isVipCaller = isVipCaller,
         )
         val text = formatMissedCallNotificationText(
             call = call,
@@ -822,6 +946,7 @@ object VoiceCallNotifications {
         call: IncomingVoiceCall,
         channelRevision: Int? = null,
         toneUri: String? = null,
+        isVipCaller: Boolean = false,
     ): Boolean {
         if (!canPostNotifications(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
@@ -843,7 +968,12 @@ object VoiceCallNotifications {
             missedToneUri = resolvedToneUri,
             onMissedRevisionUpdated = { activeRevision = it },
         )
-        val notification = buildMissedCallNotification(context, call, channelRevision = activeRevision)
+        val notification = buildMissedCallNotification(
+            context = context,
+            call = call,
+            channelRevision = activeRevision,
+            isVipCaller = isVipCaller,
+        )
         val posted = runCatching {
             nm.notify(missedCallNotificationId(call.sessionId.toString()), notification)
             true
@@ -853,6 +983,7 @@ object VoiceCallNotifications {
                 call = call,
                 channelRevision = activeRevision,
                 toneUri = resolvedToneUri,
+                isVipCaller = isVipCaller,
             )
         }
         return posted
@@ -910,6 +1041,7 @@ object VoiceCallNotifications {
                             call = trackedIncoming.call,
                             channelRevision = trackedIncoming.channelRevision,
                             onlyAlertOnce = true,
+                            isVipCaller = trackedIncoming.isVipCaller,
                         )
                     },
                     showInService = { notification -> ViewerService.showIncomingCallNotification(notification) },
@@ -919,6 +1051,7 @@ object VoiceCallNotifications {
                             call = trackedIncoming.call,
                             channelRevision = trackedIncoming.channelRevision,
                             onlyAlertOnce = true,
+                            isVipCaller = trackedIncoming.isVipCaller,
                         )
                     },
                     postFallback = { notification ->
@@ -939,6 +1072,7 @@ object VoiceCallNotifications {
                     call = missed.call,
                     channelRevision = missed.channelRevision,
                     onlyAlertOnce = true,
+                    isVipCaller = missed.isVipCaller,
                 )
                 val _ = runCatching { nm.notify(notifId, notification) }
             }
@@ -1032,6 +1166,8 @@ internal fun registerVoiceCallChannels(
     createActiveChannel: () -> Unit,
     createMissedChannel: () -> Unit = {},
     deleteLegacyMissedChannel: (String) -> Unit = {},
+    createVipIncomingChannel: () -> Unit = {},
+    createVipMissedChannel: () -> Unit = {},
 ) {
     try {
         deleteLegacyChannel(VoiceCallNotifications.LEGACY_CHANNEL_INCOMING_CALL)
@@ -1044,8 +1180,10 @@ internal fun registerVoiceCallChannels(
         // Ignore OEM NotificationManager failures when cleaning up the retired legacy missed-call channel.
     }
     createIncomingChannel()
+    createVipIncomingChannel()
     createActiveChannel()
     createMissedChannel()
+    createVipMissedChannel()
 }
 
 /**

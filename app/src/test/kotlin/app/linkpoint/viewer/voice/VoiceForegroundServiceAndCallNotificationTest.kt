@@ -1032,4 +1032,49 @@ class VoiceForegroundServiceAndCallNotificationTest {
         )
         assertNull(inactiveState.speakerActionLabel)
     }
+
+    @Test
+    fun `VIP voice call channel IDs and registration include VIP incoming and missed channels alongside standard channels`() {
+        assertEquals("voice_vip_incoming_call_v2", VoiceCallNotifications.CHANNEL_VIP_INCOMING_CALL)
+        assertEquals("voice_vip_missed_call_v1", VoiceCallNotifications.CHANNEL_VIP_MISSED_CALL)
+        assertEquals(
+            "voice_vip_incoming_call_v5",
+            VoiceCallNotifications.incomingCallChannelId(revision = 5, isVipCaller = true),
+        )
+        assertEquals(
+            "voice_incoming_call_v5",
+            VoiceCallNotifications.incomingCallChannelId(revision = 5, isVipCaller = false),
+        )
+        assertEquals(
+            "voice_vip_missed_call_v3",
+            VoiceCallNotifications.missedCallChannelId(revision = 3, isVipCaller = true),
+        )
+        assertEquals(
+            "voice_missed_call_v3",
+            VoiceCallNotifications.missedCallChannelId(revision = 3, isVipCaller = false),
+        )
+
+        val steps = mutableListOf<String>()
+        registerVoiceCallChannels(
+            deleteLegacyChannel = { id -> steps += "delete:$id" },
+            createIncomingChannel = { steps += "create:incoming" },
+            createActiveChannel = { steps += "create:active" },
+            createMissedChannel = { steps += "create:missed" },
+            deleteLegacyMissedChannel = { id -> steps += "delete:$id" },
+            createVipIncomingChannel = { steps += "create:vip_incoming" },
+            createVipMissedChannel = { steps += "create:vip_missed" },
+        )
+        assertEquals(
+            listOf(
+                "delete:voice_incoming_call",
+                "delete:voice_missed_call",
+                "create:incoming",
+                "create:vip_incoming",
+                "create:active",
+                "create:missed",
+                "create:vip_missed",
+            ),
+            steps,
+        )
+    }
 }

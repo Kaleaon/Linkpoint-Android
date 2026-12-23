@@ -2060,6 +2060,8 @@
     <string name="voice_status_connecting">正在连接…</string>
     <string name="voice_status_listen_only">仅听</string>
     <string name="voice_status_muted">已静音</string>
+    <string name="voice_vip_incoming_channel">VIP 好友来电语音通话</string>
+    <string name="voice_vip_missed_channel">VIP 好友未接语音通话</string>
     <string name="world_ao_load_animations_failed">无法从物品栏加载动画文件夹。</string>
     <string name="world_ao_load_notecards_failed">无法从物品栏加载记事卡文件夹。</string>
     <string name="world_build_studio_copy_folder_create_failed">无法在物品栏中为 \"%1$s\" 创建文件夹。</string>

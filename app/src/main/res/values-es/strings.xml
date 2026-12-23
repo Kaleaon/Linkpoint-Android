@@ -2182,6 +2182,8 @@
     <string name="voice_status_connecting">Conectando…</string>
     <string name="voice_status_listen_only">Solo escucha.</string>
     <string name="voice_status_muted">Silenciado</string>
+    <string name="voice_vip_incoming_channel">Llamadas de voz entrantes de amigos VIP</string>
+    <string name="voice_vip_missed_channel">Llamadas de voz perdidas de amigos VIP</string>
     <string name="world_ao_load_animations_failed">No se pudo cargar la carpeta de Animaciones del inventario.</string>
     <string name="world_ao_load_notecards_failed">No se pudo cargar la carpeta de Notas del inventario.</string>
     <string name="world_build_studio_copy_folder_create_failed">No se pudo crear una carpeta en el inventario para \"%1$s\".</string>

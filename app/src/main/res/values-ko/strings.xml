@@ -2060,6 +2060,8 @@
     <string name="voice_status_connecting">연결 …</string>
     <string name="voice_status_listen_only">듣기만</string>
     <string name="voice_status_muted">음소거됨</string>
+    <string name="voice_vip_incoming_channel">VIP 친구 음성 통화 수신</string>
+    <string name="voice_vip_missed_channel">VIP 친구 부재중 음성 통화</string>
     <string name="world_ao_load_animations_failed">인벤토리에서 애니메이션 폴더를 불러올 수 없습니다.</string>
     <string name="world_ao_load_notecards_failed">인벤토리에서 노트카드 폴더를 불러올 수 없습니다.</string>
     <string name="world_build_studio_copy_folder_create_failed">\"%1$s\"용 인벤토리 폴더를 만들 수 없습니다.</string>
