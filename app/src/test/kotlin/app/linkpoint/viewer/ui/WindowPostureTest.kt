@@ -703,6 +703,35 @@ class WindowPostureTest {
     }
 
     @Test
+    fun canUseInternalTwoPaneSplit_blocksWhenHostSplitActiveAndDelegatesOtherwise() {
+        val tabletLayout = classifyWindowLayout(widthDp = 1280f, heightDp = 800f)
+        val compactHeightLayout = classifyWindowLayout(widthDp = 844f, heightDp = 384f)
+        val activeHostSelection = NonWorldSplitSelectionState().apply {
+            isSplitDetailPaneActive = true
+        }
+        val collapsedHostSelection = NonWorldSplitSelectionState().apply {
+            isSplitDetailPaneActive = false
+        }
+
+        // Active NonWorldSplitHost suppresses internal two-pane splits even at >= 600dp container width.
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(640.dp, activeHostSelection))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(1200.dp, activeHostSelection))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(599.dp, activeHostSelection))
+
+        // Collapsed host side pane or standalone (null) delegates to supportsTwoPaneForContainer.
+        assertTrue(tabletLayout.canUseInternalTwoPaneSplit(600.dp, collapsedHostSelection))
+        assertTrue(tabletLayout.canUseInternalTwoPaneSplit(1100.dp, collapsedHostSelection))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(599.dp, collapsedHostSelection))
+        assertTrue(tabletLayout.canUseInternalTwoPaneSplit(600.dp, null))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(599.dp, null))
+
+        // Compact-height landscape phone guard remains enforced regardless of host state.
+        assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, activeHostSelection))
+        assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, collapsedHostSelection))
+        assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, null))
+    }
+
+    @Test
     fun rootAndCockpitWireWindowManagerPostureObserverAndMovableWorldViewport() {
         val postureSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WindowPosture.kt")
         assertTrue(postureSrc.contains("WindowInfoTracker"))
