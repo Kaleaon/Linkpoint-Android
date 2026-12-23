@@ -1101,12 +1101,13 @@ internal fun Main(
                         ) {
                             val currentWindowClass = currentLinkpointWindowClass()
                             val currentPosture = currentWindowClass.posture
+                            val postRailWidthDp = maxWidth.value
                             val splitMode = resolveSplitCockpitMode(
                                 windowClass = currentWindowClass,
                                 desktopFloatersEnabled = desktopFloatersEnabled,
+                                containerWidthDp = postRailWidthDp,
                             )
-                            val canSplit = splitMode != SplitCockpitMode.NONE ||
-                                isSplitCockpitEligible(currentWindowClass)
+                            val canSplit = splitMode != SplitCockpitMode.NONE
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
@@ -1162,7 +1163,10 @@ internal fun Main(
                                 )
                             } else {
                                 val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
-                                    resolveNonWorldSplitMode(currentWindowClass)
+                                    resolveNonWorldSplitMode(
+                                        windowClass = currentWindowClass,
+                                        containerWidthDp = postRailWidthDp,
+                                    )
                                 } else {
                                     SplitCockpitMode.NONE
                                 }
@@ -1927,6 +1931,7 @@ internal fun RootSplitCockpitContent(
                 onSelect = onSelectSplitPaneTab,
                 onCollapse = onCollapseSplitCockpit,
                 onExpandFullScreen = expandFullScreen,
+                isStackedVertical = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED,
                 focusRequestNonce = focusRequestNonce,
                 onReturnFocusToViewport = onReturnFocusToViewport,
                 modifier = paneModifier,
@@ -2110,11 +2115,12 @@ internal fun RootDestinationBody(
                 }
                 if (!isZen && canSplit && !splitCockpitEnabled) {
                     val performUiAudio = rememberUiAudioPerformer()
-                    val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
+                    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
+                        splitMode == SplitCockpitMode.PORTRAIT_STACKED
                     ThemedHudChip(
                         label = stringResource(R.string.shell_root_split_cockpit_label),
                         icon =
-                        if (isTabletopSplit) {
+                        if (isVerticalSplit) {
                             LinkpointIcons.Nav.ChevronUp
                         } else {
                             Icons.AutoMirrored.Filled.ViewSidebar
@@ -2126,7 +2132,7 @@ internal fun RootDestinationBody(
                         playInteractionSound = false,
                         accessibilityLabel =
                         stringResource(
-                            if (isTabletopSplit) {
+                            if (isVerticalSplit) {
                                 R.string.shell_root_open_bottom_cockpit
                             } else {
                                 R.string.shell_root_open_split_cockpit
@@ -2135,13 +2141,13 @@ internal fun RootDestinationBody(
                         modifier =
                         Modifier
                             .align(
-                                if (isTabletopSplit) {
+                                if (isVerticalSplit) {
                                     Alignment.BottomCenter
                                 } else {
                                     Alignment.CenterEnd
                                 },
                             )
-                            .then(if (isTabletopSplit) Modifier.shellOverlayBottomPadding() else Modifier)
+                            .then(if (isVerticalSplit) Modifier.shellOverlayBottomPadding() else Modifier)
                             .padding(8.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("split_cockpit_expand"),
