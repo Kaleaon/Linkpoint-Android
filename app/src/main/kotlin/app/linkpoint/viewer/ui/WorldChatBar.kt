@@ -2145,7 +2145,7 @@ fun WorldChatBar(
                                     text = activeChannelLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = rangeOnAccent.copy(alpha = 0.85f),
+                                    color = rangeOnAccent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("world_chat_channel_label"),
