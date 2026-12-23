@@ -457,6 +457,8 @@
     <string name="hud_visibility_action_cluster_title">Gruppo azioni</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Compositore chat locale e cronologia rapida</string>
     <string name="hud_visibility_bottom_chat_bar_title">Barra chat inferiore</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Barra rapida per preset fotocamera e valori grafici</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Barra integrata fotocamera e grafica</string>
     <string name="hud_visibility_minimap_summary">Overlay flottante della minimappa 3D della regione</string>
     <string name="hud_visibility_minimap_title">Minimappa</string>
     <string name="hud_visibility_movement_pad_summary">Joystick su schermo o pulsanti direzionali</string>
@@ -1446,6 +1448,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">Impossibile aprire il file selezionato.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Il file del piano Studio supera il limite di %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Il rezzing del prim \"%1$s\" è stato bloccato dalla sessione del viewer.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">La creazione è stata interrotta prima di qualsiasi caricamento o prim: mancano %1$d dati di asset inclusi referenziati. Esporta di nuovo il piano con i suoi asset oppure disattiva il caricamento degli asset inclusi.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timeout in attesa di ObjectUpdate dal simulatore per \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez non riuscito (%2$s). %1$d prim è già stato rezzato nel mondo.</item>
@@ -2140,6 +2143,7 @@
     <string name="world_cam_state_following">Seguendo %1$s</string>
     <string name="world_cam_state_orbit">Orbita libera attiva</string>
     <string name="world_cam_state_pan">Panoramica attiva</string>
+    <string name="world_cam_toggle_inline_strip_action">Attiva o disattiva la barra integrata fotocamera e grafica</string>
     <string name="world_chat_channel_label">Canale %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Divisione per zero</string>
     <string name="world_chat_error_calc_expected_number">Era atteso un numero</string>
@@ -2575,6 +2579,7 @@
     <string name="world_hud_panel_title">HUD indossati</string>
     <string name="world_hud_quick_chip">Rapido</string>
     <string name="world_hud_quick_prefs_restore_cd">Apri preferenze rapide e visibilità HUD</string>
+    <string name="world_hud_reattach_loading">Controllo inventario…</string>
     <string name="world_hud_reattach_unavailable">Ricollegamento non disponibile (non in inventario)</string>
     <string name="world_hud_recenter_xr_chip">Ricentra XR</string>
     <string name="world_hud_restore_chip">Mostra HUD</string>
@@ -3232,6 +3237,7 @@
     <string name="world_oxp_backup_deny_not_creator">Creato da un altro residente</string>
     <string name="world_oxp_backup_deny_not_owner">Non di tua proprietà</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo di risorsa non supportato per l\'esportazione .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Esportazione interrotta: %1$s supera il limite di %2$d MB per risorsa di questo dispositivo.</string>
     <string name="world_oxp_backup_export_button">Esporta .oxp</string>
     <string name="world_oxp_backup_failed_downloads_detail">Mancano %1$d risorse e %2$d elementi di contenuto il cui download non è riuscito.</string>
     <string name="world_oxp_backup_failed_summary">Esportazione fallita (%1$d di %2$d risorse scaricate): %3$s</string>
@@ -3240,6 +3246,7 @@
     <string name="world_oxp_backup_interrupted_summary">Disconnesso durante l\'esportazione (%1$d di %2$d risorse scaricate).</string>
     <string name="world_oxp_backup_inventory_load_warning">Impossibile caricare l\'inventario delle attività per: %1$s. Alcuni contenuti potrebbero mancare.</string>
     <string name="world_oxp_backup_item_permitted">Consentito</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Esportazione interrotta: l\'archivio ha superato il limite di %1$d MB di questo dispositivo (%2$d di %3$d risorse scaricate).</string>
     <string name="world_oxp_backup_open_output_error">Impossibile aprire il file di destinazione in scrittura.</string>
     <string name="world_oxp_backup_phase_auditing">Analisi prim: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Download %1$d/%2$d: %3$s</string>
@@ -3303,6 +3310,7 @@
     <string name="world_oxp_import_error_missing_manifest">Nell\'archivio manca il manifest LLSD.</string>
     <string name="world_oxp_import_error_open_file">Impossibile aprire l\'archivio selezionato.</string>
     <string name="world_oxp_import_error_safety_limit">L\'archivio supera i limiti di sicurezza di decompressione.</string>
+    <string name="world_oxp_import_error_too_large">L\'archivio supera il limite di %1$d MB di questo dispositivo.</string>
     <string name="world_oxp_import_error_unsupported_version">Versione formato .oxp non supportata: %1$d (max %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Costo stimato di caricamento:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Non stimato</string>
@@ -3317,6 +3325,7 @@
     <string name="world_oxp_import_legacy_coords_summary">Compone posizioni e rotazioni dei prim figli rispetto al prim radice prima del rez.</string>
     <string name="world_oxp_import_legacy_coords_toggle">Ripristina coordinate locali legacy</string>
     <string name="world_oxp_import_load_error">Impossibile caricare l\'archivio .oxp: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">L\'archivio caricato è stato rimosso per liberare memoria. Seleziona di nuovo il file .oxp per continuare.</string>
     <string name="world_oxp_import_parcel_label">Parcella: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Creazione oggetti: Consentita</string>
     <string name="world_oxp_import_permission_denied">Creazione oggetti: Negata</string>
