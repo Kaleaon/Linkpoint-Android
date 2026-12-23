@@ -72,7 +72,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * Dedicated My Land overview screen (`MoreScreen.MY_LAND`) providing Second Life Viewer /
@@ -425,7 +424,7 @@ private fun LandTierAllowanceCard(
             val formatted = if (pct % 1f == 0f) {
                 pct.toInt().toString()
             } else {
-                String.format(Locale.US, "%.1f", pct)
+                LocaleFormatters.formatDecimal(pct, decimals = 1)
             }
             formatted
         }

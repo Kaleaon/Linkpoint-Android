@@ -850,6 +850,7 @@
     <string name="hop_itinerary_new_tour">جولة جديدة</string>
     <string name="hop_itinerary_no_stops_hint">أضف محطات من المفضلة أو المعالم أو السجل أو إدخال SLURL أو تذكيرات التقويم.</string>
     <string name="hop_itinerary_progress_summary">المزارة: %1$d/%2$d · المؤجلة: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">تمت إضافة الجولة %1$s إلى قائمة الانتظار لتسجيل الدخول التالي (المحطات: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">إعادة تسمية الجولة</string>
     <string name="hop_itinerary_share_sheet_title">مشاركة %1$s</string>
     <string name="hop_itinerary_share_summary_preview">معاينة المحطات</string>
@@ -963,6 +964,7 @@
     <string name="inventory_bulk_past_deleted">تم الحذف نهائياً</string>
     <string name="inventory_bulk_past_detached">تم الفصل</string>
     <string name="inventory_bulk_past_moved">متحرك</string>
+    <string name="inventory_bulk_past_permissions">تم التحديث</string>
     <string name="inventory_bulk_past_restored">تمت الاستعادة</string>
     <string name="inventory_bulk_past_shared">المتقاسمة</string>
     <string name="inventory_bulk_past_trashed">انتقلت إلى تراش</string>
@@ -977,6 +979,80 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">حذف نهائي</string>
     <string name="inventory_bulk_permanent_delete_title">هل تريد الحذف نهائياً؟</string>
+    <string name="inventory_bulk_permissions">الأذونات</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="zero">تطبيق على %1$d عنصر</item>
+        <item quantity="one">تطبيق على عنصر واحد (%1$d)</item>
+        <item quantity="two">تطبيق على عنصرين (%1$d)</item>
+        <item quantity="few">تطبيق على %1$d عناصر</item>
+        <item quantity="many">تطبيق على %1$d عنصراً</item>
+        <item quantity="other">تطبيق على %1$d عنصر</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">لا توجد عناصر مطابقة</string>
+    <string name="inventory_bulk_permissions_asset_all">الكل</string>
+    <string name="inventory_bulk_permissions_asset_animations">الحركات</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">أجزاء الجسم</string>
+    <string name="inventory_bulk_permissions_asset_clothing">الملابس</string>
+    <string name="inventory_bulk_permissions_asset_gestures">الإيماءات</string>
+    <string name="inventory_bulk_permissions_asset_materials">المواد</string>
+    <string name="inventory_bulk_permissions_asset_notecards">البطاقات النصية</string>
+    <string name="inventory_bulk_permissions_asset_objects">الكائنات</string>
+    <string name="inventory_bulk_permissions_asset_scripts">النصوص البرمجية</string>
+    <string name="inventory_bulk_permissions_asset_settings">الإعدادات</string>
+    <string name="inventory_bulk_permissions_asset_sounds">الأصوات</string>
+    <string name="inventory_bulk_permissions_asset_textures">القوام</string>
+    <string name="inventory_bulk_permissions_asset_types">أنواع الأصول</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="zero">تم الإلغاء بعد تحديث %1$d من %2$d عنصر</item>
+        <item quantity="one">تم الإلغاء بعد تحديث %1$d من %2$d عنصر</item>
+        <item quantity="two">تم الإلغاء بعد تحديث عنصرين (%1$d) من %2$d</item>
+        <item quantity="few">تم الإلغاء بعد تحديث %1$d من %2$d عناصر</item>
+        <item quantity="many">تم الإلغاء بعد تحديث %1$d من %2$d عنصراً</item>
+        <item quantity="other">تم الإلغاء بعد تحديث %1$d من %2$d عنصر</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">تم الإلغاء قبل تحديث أي عناصر</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">يجب إبقاء النسخ أو النقل مفعلاً</string>
+    <string name="inventory_bulk_permissions_everyone_copy">السماح للجميع بالنسخ</string>
+    <string name="inventory_bulk_permissions_failed">تعذر تحديث الأذونات. يُرجى المحاولة مرة أخرى.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="zero">%1$d مجلد</item>
+        <item quantity="one">مجلد واحد (%1$d)</item>
+        <item quantity="two">مجلدان (%1$d)</item>
+        <item quantity="few">%1$d مجلدات</item>
+        <item quantity="many">%1$d مجلداً</item>
+        <item quantity="other">%1$d مجلد</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">المجموعة والجميع</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="zero">تم العثور على %1$d عنصر</item>
+        <item quantity="one">تم العثور على عنصر واحد (%1$d)</item>
+        <item quantity="two">تم العثور على عنصرين (%1$d)</item>
+        <item quantity="few">تم العثور على %1$d عناصر</item>
+        <item quantity="many">تم العثور على %1$d عنصراً</item>
+        <item quantity="other">تم العثور على %1$d عنصر</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="zero">%1$d عنصر مطابق</item>
+        <item quantity="one">عنصر مطابق واحد (%1$d)</item>
+        <item quantity="two">عنصران مطابقان (%1$d)</item>
+        <item quantity="few">%1$d عناصر مطابقة</item>
+        <item quantity="many">%1$d عنصراً مطابقاً</item>
+        <item quantity="other">%1$d عنصر مطابق</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">جارٍ تحميل المجلدات الفرعية…</string>
+    <string name="inventory_bulk_permissions_next_owner">المالك التالي</string>
+    <string name="inventory_bulk_permissions_progress">جارٍ تحديث الأذونات (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="zero">تم تخطي %1$d للقراءة فقط</item>
+        <item quantity="one">تم تخطي عنصر واحد (%1$d) للقراءة فقط</item>
+        <item quantity="two">تم تخطي عنصرين (%1$d) للقراءة فقط</item>
+        <item quantity="few">تم تخطي %1$d عناصر للقراءة فقط</item>
+        <item quantity="many">تم تخطي %1$d عنصراً للقراءة فقط</item>
+        <item quantity="other">تم تخطي %1$d عنصر للقراءة فقط</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">مشاركة مع المجموعة</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">تعذر تحميل المجلدات الفرعية لفحص الأذونات.</string>
+    <string name="inventory_bulk_permissions_title">أذونات مجمعة</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">ولا يمكن نقل أو حذف مجلدات النظام.</string>
     <string name="inventory_bulk_restore">استعادة</string>
@@ -1000,6 +1076,7 @@
     <string name="inventory_bulk_verb_deleting">الانتقال إلى تراش</string>
     <string name="inventory_bulk_verb_detaching">الفصل</string>
     <string name="inventory_bulk_verb_moving">التحرك</string>
+    <string name="inventory_bulk_verb_permissions">جارٍ تحديث الأذونات</string>
     <string name="inventory_bulk_verb_purging">جارٍ الحذف النهائي</string>
     <string name="inventory_bulk_verb_restoring">جارٍ الاستعادة</string>
     <string name="inventory_bulk_verb_sharing">التقاسم</string>

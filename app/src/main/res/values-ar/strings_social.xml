@@ -540,6 +540,9 @@
     <string name="radar_action_freeze">تجميد</string>
     <string name="radar_action_moderation">الإشراف</string>
     <string name="radar_action_mute_owner">كتم المالك</string>
+    <string name="radar_always_render_toggle_enable">العرض الدائم</string>
+    <string name="radar_always_render_toggle_enable_cd">عرض %1$s دائماً بكامل التفاصيل</string>
+    <string name="radar_always_render_toggle_restore_cd">استعادة العرض التلقائي لـ %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
