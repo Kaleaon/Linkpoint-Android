@@ -22,13 +22,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,6 +61,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -123,9 +119,9 @@ private enum class ThemeStudioTab(
     val icon: ImageVector,
     val tag: String,
 ) {
-    CUSTOMIZE(R.string.theme_studio_tab_customize, Icons.Filled.Tune, "appearance_tab_customize"),
-    PALETTES(R.string.theme_studio_tab_palettes, Icons.Filled.Palette, "appearance_tab_palettes"),
-    LAYOUTS(R.string.theme_studio_tab_layouts, Icons.Filled.GridView, "appearance_tab_layouts"),
+    CUSTOMIZE(R.string.theme_studio_tab_customize, LinkpointIcons.System.Sliders, "appearance_tab_customize"),
+    PALETTES(R.string.theme_studio_tab_palettes, LinkpointIcons.System.ThemeStudio, "appearance_tab_palettes"),
+    LAYOUTS(R.string.theme_studio_tab_layouts, LinkpointIcons.Nav.TilesGrid, "appearance_tab_layouts"),
 }
 
 internal fun isCustomThemeDraftDirty(
@@ -482,7 +478,7 @@ fun AppearanceBottomSheet(
                         playInteractionSound = false,
                     ) {
                         Icon(
-                            Icons.Filled.Close,
+                            LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
                         )
                     }
@@ -1071,7 +1067,7 @@ internal fun AppearanceStudioLauncherCard(
                 .testTag("settings_open_appearance_studio"),
             variant = ThemedButtonVariant.TONAL,
         ) {
-            Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.social_info_open_theme_layout_studio))
         }
@@ -2296,7 +2292,7 @@ private fun LayoutPackTile(
                         contentColor = cs.onPrimary,
                     ) {
                         Icon(
-                            Icons.Filled.Check,
+                            LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier
                                 .padding(3.dp)

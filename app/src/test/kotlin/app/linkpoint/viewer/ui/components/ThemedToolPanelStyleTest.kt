@@ -845,7 +845,16 @@ class ThemedToolPanelStyleTest {
                 expectedActiveBorder,
                 activeBorder,
             )
+            assertEquals(
+                "${pack.key} hudChipActiveCueThickness must stay synchronized with ResolvedLook.hudChipActiveBorderWidth",
+                resolved.hudChipActiveBorderWidth,
+                hudChipActiveCueThickness(pack.navChrome),
+            )
         }
+        assertEquals(1.dp, hudChipActiveCueThickness(NavChrome.BOTTOM_TERMINAL))
+        assertEquals(1.dp, hudChipActiveCueThickness(NavChrome.BRUTALIST))
+        assertEquals(2.dp, hudChipActiveCueThickness(NavChrome.PIP_BOY))
+        assertEquals(3.dp, hudChipActiveCueThickness(NavChrome.TOP_PIVOT))
 
         // WCAG 2.2 SC 1.4.11 contrast for floating HUD buttons on M3 Expressive remains >= 3.0:1
         val m3Pack = LayoutPacks.M3_EXPRESSIVE
