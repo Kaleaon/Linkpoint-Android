@@ -26,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -162,7 +161,7 @@ internal fun CalendarScreen(
     val activeGridScope by remember(host, ctx) {
         host?.activeGridCacheKey
             ?: kotlinx.coroutines.flow.MutableStateFlow(app.linkpoint.viewer.data.Prefs(ctx).activeGridCacheKey)
-    }.collectAsState()
+    }.collectAsStateWithLifecycle()
     val subViewSelections by remember(host) {
         host?.subViews?.activeSubViews
             ?: kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, String>())
@@ -175,7 +174,7 @@ internal fun CalendarScreen(
     var nowMs by remember(clock) { mutableLongStateOf(clock()) }
     val reminders by remember(ctx, activeGridScope) {
         EventReminderStore.observe(ctx, gridScope = activeGridScope, nowMs = nowMs)
-    }.collectAsState()
+    }.collectAsStateWithLifecycle()
     var pendingCrossGridReminder by remember { mutableStateOf<ScheduledEventReminder?>(null) }
     LaunchedEffect(ctx, clock) {
         while (true) {
