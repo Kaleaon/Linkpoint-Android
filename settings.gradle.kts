@@ -33,6 +33,8 @@ buildCache {
 val hasLocalTestSuites =
     file("app/src/test").isDirectory ||
         file("world/src/test").isDirectory ||
+        file("viewer-data/src/test").isDirectory ||
+        file("media-audio/src/test").isDirectory ||
         file("core/src/test").isDirectory ||
         file("mockgrid").isDirectory
 val isImportBuild =
@@ -44,6 +46,8 @@ if (!isImportBuild && file("mockgrid/build.gradle.kts").isFile) {
 }
 if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
     include(":world")
+    include(":viewer-data")
+    include(":media-audio")
     include(":app")
     if (!isImportBuild && file("wear/build.gradle.kts").isFile) {
         include(":wear")
