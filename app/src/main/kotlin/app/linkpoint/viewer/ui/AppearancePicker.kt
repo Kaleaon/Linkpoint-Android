@@ -39,6 +39,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -1505,6 +1507,22 @@ internal fun resolveFeaturedComboChipColors(
     borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant,
 )
 
+/**
+ * Resolves the container and clip shape for a featured design combo chip.
+ *
+ * Art Deco stepped chips always use [RectangleShape] so the surface fill and clip align with
+ * [Modifier.artDecoSteppedFrame]'s sharp rectangular border and stepped corner brackets even when
+ * a rounded active layout (such as Liquid Glass or M3 Expressive) is selected.
+ */
+internal fun resolveFeaturedComboChipShape(
+    activeLayout: LayoutPack,
+    comboLayout: LayoutPack,
+): Shape = if (LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED) {
+    RectangleShape
+} else {
+    SettingsThemeStyle.buttonShape(activeLayout)
+}
+
 /** One-tap curated design combos (Pip-Boy 3000, Mojave Amber, Stargate Atlantis, Liquid Glass, etc.). */
 @Composable
 private fun FeaturedDesignCombosStrip(
@@ -1529,7 +1547,10 @@ private fun FeaturedDesignCombosStrip(
                 val comboPalette = Palettes.byKey(combo.paletteKey)
                 val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
                 val isArtDecoStepped = LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED
-                val shape = SettingsThemeStyle.buttonShape(layout)
+                val shape = resolveFeaturedComboChipShape(
+                    activeLayout = layout,
+                    comboLayout = comboLayout,
+                )
                 val chipColors = resolveFeaturedComboChipColors(cs, isSelected)
                 val comboAccent = Color(comboPalette.c.getValue("pri"))
                 ThemedSurface(
