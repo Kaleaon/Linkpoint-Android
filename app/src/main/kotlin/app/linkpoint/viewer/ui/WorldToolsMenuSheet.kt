@@ -409,7 +409,7 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.settings_outfits_appearance_body_shape),
-                    icon = LinkpointIcons.System.SlidersHorizontal,
+                    icon = LinkpointIcons.System.Sliders,
                     selected = activeTool == ActiveWorldTool.BODY_SHAPE,
                     onClick = { onSelectTool(ActiveWorldTool.BODY_SHAPE) },
                     modifier = Modifier.testTag("world_body_shape_chip"),
