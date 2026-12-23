@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -9,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 
 /**
@@ -30,16 +29,16 @@ fun KeywordAlertBadge(
     style: ResolvedKeywordAlertStyle,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.extraSmall,
-        color = style.badgeContainer,
-        border = BorderStroke(1.dp, style.badgeBorder),
+        containerColor = style.badgeContainer,
+        border = LocalLinkpointLook.current.borderStroke(color = style.badgeBorder),
         modifier = modifier,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.NotificationsActive,

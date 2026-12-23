@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
@@ -630,8 +631,7 @@ internal fun resolveThemedFilledButtonBorder(
 ): BorderStroke? = if (isRetroBevel || look.look.card != CardStyle.BOX) {
     null
 } else {
-    BorderStroke(
-        width = look.controlBorderWidth,
+    look.borderStroke(
         color = if (enabled) {
             look.outlinedButtonBorder
         } else {
@@ -648,8 +648,7 @@ internal fun resolveThemedOutlinedButtonBorder(
 ): BorderStroke? = if (isRetroBevel) {
     null
 } else {
-    BorderStroke(
-        width = look.controlBorderWidth,
+    look.borderStroke(
         color = if (enabled) {
             look.outlinedButtonBorder
         } else {
@@ -1384,7 +1383,7 @@ internal fun resolveThemedClickableSurfaceColors(
     val dimmedBorder = border?.let { stroke ->
         val solidColor = (stroke.brush as? SolidColor)?.value
         if (solidColor != null) {
-            BorderStroke(stroke.width, solidColor.copy(alpha = solidColor.alpha * disabledAlpha))
+            LookResolver.borderStroke(color = solidColor.copy(alpha = solidColor.alpha * disabledAlpha), width = stroke.width)
         } else {
             stroke
         }

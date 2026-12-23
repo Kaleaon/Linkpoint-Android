@@ -98,7 +98,7 @@ internal fun TransformSectionHeader(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ThemedSectionTitle(
             title = title,
@@ -1146,7 +1146,7 @@ fun BuildStudioSheet(
                     modifier = Modifier.testTag("build_multiselect_bar"),
                     summary = {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = summaryText,
@@ -1158,7 +1158,7 @@ fun BuildStudioSheet(
                             if (selectedObject != null) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
