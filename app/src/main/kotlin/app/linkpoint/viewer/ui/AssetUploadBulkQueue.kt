@@ -23,20 +23,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,6 +62,7 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -620,7 +611,7 @@ internal fun BulkUploadActionBar(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("bulk_add_files_btn"),
         ) {
-            Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 text = stringResource(R.string.upload_bulk_add_files),
@@ -831,7 +822,7 @@ private fun BulkUploadQueueRow(
                             .testTag("bulk_item_edit_${item.id}"),
                     ) {
                         Icon(
-                            imageVector = if (isEditing) Icons.Filled.Check else Icons.Filled.Edit,
+                            imageVector = if (isEditing) LinkpointIcons.Status.Confirm else LinkpointIcons.Action.Edit,
                             contentDescription = stringResource(R.string.upload_bulk_edit_cd, item.assetName),
                             tint = if (isEditing) cs.primary else cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -846,7 +837,7 @@ private fun BulkUploadQueueRow(
                         .testTag("bulk_item_remove_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.upload_bulk_remove_cd, item.assetName),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -932,14 +923,14 @@ private fun BulkQueueItemThumbnail(
     ) {
         when {
             isSkipped -> Icon(
-                imageVector = Icons.Filled.Warning,
+                imageVector = LinkpointIcons.Status.Warning,
                 contentDescription = null,
                 tint = cs.tertiary,
                 modifier = Modifier.size(22.dp),
             )
 
             isFailed -> Icon(
-                imageVector = Icons.Filled.Warning,
+                imageVector = LinkpointIcons.Status.Warning,
                 contentDescription = null,
                 tint = cs.error,
                 modifier = Modifier.size(22.dp),
@@ -978,12 +969,12 @@ private fun BulkQueueItemThumbnail(
 }
 
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
-    UploadAssetKind.IMAGE -> Icons.Filled.Image
+    UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
-    UploadAssetKind.ANIMATION -> Icons.AutoMirrored.Filled.DirectionsWalk
-    UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
-    UploadAssetKind.TEXT -> Icons.Filled.Description
-    UploadAssetKind.MESH, null -> Icons.Filled.Warning
+    UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
+    UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
+    UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
+    UploadAssetKind.MESH, null -> LinkpointIcons.Status.Warning
 }
 
 private fun formatBulkItemSubtitle(ctx: Context, item: BulkUploadItem): String {
@@ -1269,7 +1260,7 @@ internal fun BulkUploadBottomTray(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("bulk_refresh_balance_btn"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.commerce_upload_refresh_balance))
                         }
@@ -1287,7 +1278,7 @@ internal fun BulkUploadBottomTray(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("bulk_retry_failed_btn"),
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         pluralStringResource(

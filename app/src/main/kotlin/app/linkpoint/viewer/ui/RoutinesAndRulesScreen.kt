@@ -21,9 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Nfc
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -1055,7 +1053,7 @@ private fun RoutineManageCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_routine_run_${routine.id}"),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.automation_run_button))
                 }
             }
@@ -1788,7 +1786,7 @@ private fun RoutineBuilderSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("routine_builder_update_step_button"),
                     ) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(stringResource(R.string.automation_update_step_button))
                     }
                 }

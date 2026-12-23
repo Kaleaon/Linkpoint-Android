@@ -26,9 +26,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -78,7 +76,6 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelBoundaryOpResult
-import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -114,8 +111,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -2977,7 +2972,7 @@ internal fun ParcelBoundsSelectorSection(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("parcel_grid_reset"),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.settings_parcel_bounds_reset))
             }

@@ -12,11 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +45,7 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.MotionResolver
@@ -77,9 +74,9 @@ data class TeleportMilestone(
 
 val TELEPORT_MILESTONES = listOf(
     TeleportMilestone("initiating", R.string.teleport_milestone_resolve, 15, Icons.Filled.Place),
-    TeleportMilestone("contacting", R.string.teleport_milestone_contact, 40, Icons.Filled.Radio),
-    TeleportMilestone("preparing", R.string.teleport_milestone_prepare, 65, Icons.Filled.Description),
-    TeleportMilestone("arriving", R.string.teleport_milestone_arrive, 90, Icons.Filled.Explore),
+    TeleportMilestone("contacting", R.string.teleport_milestone_contact, 40, LinkpointIcons.Media.AudioStream),
+    TeleportMilestone("preparing", R.string.teleport_milestone_prepare, 65, LinkpointIcons.Inventory.Notecard),
+    TeleportMilestone("arriving", R.string.teleport_milestone_arrive, 90, LinkpointIcons.World.Compass),
 )
 
 @StringRes
@@ -428,7 +425,7 @@ fun TeleportModalSheetContent(
                             .testTag("teleport_banner_history_toggle"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.History,
+                            imageVector = LinkpointIcons.Nav.History,
                             contentDescription = if (historyExpanded) {
                                 stringResource(R.string.world_teleport_history_hide_cd)
                             } else {

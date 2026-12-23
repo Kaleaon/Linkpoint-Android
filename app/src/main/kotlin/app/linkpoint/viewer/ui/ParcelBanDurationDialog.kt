@@ -15,11 +15,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +44,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -536,7 +534,7 @@ internal fun ParcelSharedMediaCard(
                         .testTag("parcel_reload_shared_media"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -946,7 +944,7 @@ private fun ParcelFlagStatusTile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = if (enabled) Icons.Filled.Check else Icons.Filled.Close,
+                imageVector = if (enabled) LinkpointIcons.Status.Confirm else LinkpointIcons.Action.Close,
                 contentDescription = null,
                 tint = if (enabled) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),

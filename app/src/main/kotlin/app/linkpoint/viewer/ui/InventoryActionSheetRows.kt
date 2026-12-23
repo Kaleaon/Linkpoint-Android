@@ -4,18 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -87,7 +76,7 @@ internal fun InventoryActionSheetShareRow(
         },
         leadingContent = {
             Icon(
-                Icons.Filled.PersonAdd,
+                LinkpointIcons.Avatar.AddFriend,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -113,7 +102,7 @@ internal fun InventoryActionSheetLinkItems(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_find_original)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_find_original_subtitle)) },
-            leadingContent = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onFindOriginal(target.item) }
@@ -125,7 +114,7 @@ internal fun InventoryActionSheetLinkItems(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_find_all_links)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_find_all_links_subtitle)) },
-            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onFindAllLinks(target) }
@@ -149,7 +138,7 @@ internal fun InventoryActionSheetLinkItems(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links_subtitle)) },
-            leadingContent = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onCleanupBrokenLinks() }
@@ -178,7 +167,7 @@ internal fun InventoryWornWearableActions(
         headlineContent = { Text(editLabel) },
         leadingContent = {
             Icon(
-                Icons.Filled.Edit,
+                LinkpointIcons.Action.Edit,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )
@@ -233,7 +222,7 @@ internal fun InventoryLinkedFolderOutfitActions(
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
         supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
-        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .alpha(rowAlpha)
@@ -243,7 +232,7 @@ internal fun InventoryLinkedFolderOutfitActions(
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
         supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
-        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .alpha(rowAlpha)
@@ -287,7 +276,7 @@ internal fun InventoryActionFolderCreateRows(
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
-        leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Inventory.LslScript, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button) { onNewScript(folderId) }
@@ -295,7 +284,7 @@ internal fun InventoryActionFolderCreateRows(
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
-        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button) { onNewClothes(folderId) }
@@ -341,7 +330,7 @@ internal fun InventoryActionLandmarkRows(
     }
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_landmark_about_title)) },
-        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Status.Info, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button, onClick = onAbout)
@@ -349,7 +338,7 @@ internal fun InventoryActionLandmarkRows(
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.world_places_action_show_on_map)) },
-        leadingContent = { Icon(Icons.Filled.Map, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Nav.WorldMap, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button, onClick = onShowOnMap)
@@ -357,7 +346,7 @@ internal fun InventoryActionLandmarkRows(
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
-        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button, onClick = onCopySlurl)

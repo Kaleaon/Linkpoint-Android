@@ -27,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -299,7 +298,7 @@ fun ScriptDebugConsoleSheet(
                             .testTag("script_debug_action_inspect"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = LinkpointIcons.Action.Search,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

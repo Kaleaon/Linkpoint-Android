@@ -7,9 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -606,7 +603,7 @@ private fun GesturesSearchAndFilterBar(
             leadingIcon = if (filterMode == GestureFilterMode.ACTIVE_ONLY) {
                 {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -825,7 +822,7 @@ private fun ActiveGestureRow(
                         .minimumInteractiveComponentSize(),
                 ) {
                     Icon(
-                        Icons.Filled.Close,
+                        LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_gestures_deactivate_cd, gestureName),
                     )
                 }
@@ -948,7 +945,7 @@ private fun InventoryGestureRow(
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
                     Icon(
-                        Icons.Filled.PowerSettingsNew,
+                        LinkpointIcons.System.PowerDisconnect,
                         contentDescription = stringResource(
                             if (isActive) {
                                 R.string.world_gestures_deactivate_cd

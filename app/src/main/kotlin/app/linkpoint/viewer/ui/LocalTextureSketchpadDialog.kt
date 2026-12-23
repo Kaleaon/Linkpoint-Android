@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -665,7 +664,7 @@ internal fun LocalTextureSketchpadDialog(
                     }
                     ThemedHudChip(
                         label = stringResource(labelRes),
-                        icon = if (overlay != SecondLifeUvOverlay.NONE) Icons.Filled.GridOn else null,
+                        icon = if (overlay != SecondLifeUvOverlay.NONE) LinkpointIcons.World.GridNetwork else null,
                         selected = uvOverlay == overlay,
                         active = uvOverlay == overlay,
                         onClick = { uvOverlay = overlay },
