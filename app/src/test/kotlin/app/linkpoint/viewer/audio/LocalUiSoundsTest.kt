@@ -928,8 +928,8 @@ class LocalUiSoundsTest {
     @Test
     fun `LocalUiSounds avoids AudioTrack and Thread sleep and ViewerHost wires cacheDir and release`() {
         val localUiSoundsSrc = resolveFile(
-            "src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
+            "../media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
         ).readText()
 
         assertFalse("LocalUiSounds must not use AudioTrack", localUiSoundsSrc.contains("AudioTrack"))

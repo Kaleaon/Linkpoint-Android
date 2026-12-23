@@ -174,7 +174,7 @@ internal fun SwissGridShell(
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Clip,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = SWISS_WORDMARK_LINE_BOTTOM,
@@ -183,7 +183,7 @@ internal fun SwissGridShell(
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Clip,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (!isCompressed) {
