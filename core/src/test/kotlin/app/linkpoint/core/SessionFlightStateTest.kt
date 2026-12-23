@@ -2420,4 +2420,287 @@ class SessionFlightStateTest {
             }
         }
     }
+
+    @Test
+    fun setFlyingFalseClearsVerticalControlFlagsAndLocomotionUpWhilePreservingHorizontalMovement(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // Ascending flight with horizontal fast movement active.
+                s.setMovement(forward = 1, strafe = 1, up = 1, fly = true, fast = true)
+                assertTrue(s.isFlying.value)
+                assertEquals(1, s.locomotion.value.up)
+                val _ = sim.awaitState(what = "ascending flight AgentUpdate") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { flags ->
+                        (flags and AgentControl.FLY) != 0L &&
+                            (flags and AgentControl.FAST_UP) != 0L &&
+                            (flags and AgentControl.UP_POS) != 0L &&
+                            (flags and AgentControl.AT_POS) != 0L &&
+                            (flags and AgentControl.LEFT_POS) != 0L
+                    }
+                }
+
+                val beforeAscendStop = sim.agentUpdates.size
+                s.setFlying(false)
+                assertFalse("isFlying must clear on setFlying(false)", s.isFlying.value)
+                assertFalse("locomotion.isFlying must clear on setFlying(false)", s.locomotion.value.isFlying)
+                assertEquals("locomotion.up must reset to 0 on setFlying(false)", 0, s.locomotion.value.up)
+                assertEquals("locomotion.forward must remain intact on setFlying(false)", 1, s.locomotion.value.forward)
+                assertEquals("locomotion.strafe must remain intact on setFlying(false)", 1, s.locomotion.value.strafe)
+
+                val ascendStoppedFlags = sim.awaitState(what = "AgentUpdate after ascending setFlying(false)") { f ->
+                    if (f.agentUpdates.size > beforeAscendStop) {
+                        controlFlagsOf(f.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(0L, ascendStoppedFlags and AgentControl.FLY)
+                assertEquals(0L, ascendStoppedFlags and AgentControl.FAST_UP)
+                assertEquals(0L, ascendStoppedFlags and AgentControl.UP_POS)
+                assertEquals(0L, ascendStoppedFlags and AgentControl.UP_NEG)
+                assertEquals(AgentControl.AT_POS, ascendStoppedFlags and AgentControl.AT_POS)
+                assertEquals(AgentControl.LEFT_POS, ascendStoppedFlags and AgentControl.LEFT_POS)
+                assertEquals(AgentControl.FAST_AT, ascendStoppedFlags and AgentControl.FAST_AT)
+                assertEquals(AgentControl.FAST_LEFT, ascendStoppedFlags and AgentControl.FAST_LEFT)
+
+                // Descending flight with horizontal movement active.
+                s.setMovement(forward = -1, strafe = -1, up = -1, fly = true, fast = true)
+                assertTrue(s.isFlying.value)
+                assertEquals(-1, s.locomotion.value.up)
+                val _ = sim.awaitState(what = "descending flight AgentUpdate") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { flags ->
+                        (flags and AgentControl.FLY) != 0L &&
+                            (flags and AgentControl.FAST_UP) != 0L &&
+                            (flags and AgentControl.UP_NEG) != 0L
+                    }
+                }
+
+                val beforeDescendStop = sim.agentUpdates.size
+                s.setFlying(false)
+                assertFalse(s.isFlying.value)
+                assertEquals("locomotion.up must reset to 0 after descending setFlying(false)", 0, s.locomotion.value.up)
+                val descendStoppedFlags = sim.awaitState(what = "AgentUpdate after descending setFlying(false)") { f ->
+                    if (f.agentUpdates.size > beforeDescendStop) {
+                        controlFlagsOf(f.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(0L, descendStoppedFlags and AgentControl.FLY)
+                assertEquals(0L, descendStoppedFlags and AgentControl.FAST_UP)
+                assertEquals(0L, descendStoppedFlags and AgentControl.UP_POS)
+                assertEquals(0L, descendStoppedFlags and AgentControl.UP_NEG)
+                assertEquals(AgentControl.AT_NEG, descendStoppedFlags and AgentControl.AT_NEG)
+                assertEquals(AgentControl.LEFT_NEG, descendStoppedFlags and AgentControl.LEFT_NEG)
+                assertEquals(AgentControl.FAST_AT, descendStoppedFlags and AgentControl.FAST_AT)
+                assertEquals(AgentControl.FAST_LEFT, descendStoppedFlags and AgentControl.FAST_LEFT)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rlvaFlyRestrictionAndClearFlightStateClearVerticalFlagsAndLocomotionUp(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setRlvaEnabled(true)
+
+                // Ascending flight with horizontal movement, then RLVa @fly=n calls clearFlightState.
+                s.setMovement(forward = 1, strafe = 0, up = 1, fly = true, fast = true)
+                assertEquals(1, s.locomotion.value.up)
+                val _ = sim.awaitState(what = "ascending flight AgentUpdate before @fly=n") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { flags ->
+                        (flags and AgentControl.FLY) != 0L &&
+                            (flags and AgentControl.FAST_UP) != 0L &&
+                            (flags and AgentControl.UP_POS) != 0L &&
+                            (flags and AgentControl.AT_POS) != 0L
+                    }
+                }
+
+                val collarId = UUID.randomUUID()
+                val beforeAscendRestrict = sim.agentUpdates.size
+                sim.inject(rlvaOwnerSayPacket("Collar", collarId, sim.agent, "@fly=n"))
+                val _ = s.isFlying.awaitState(what = "isFlying cleared on @fly=n (up=1)") { !it }
+                assertEquals("locomotion.up must reset to 0 on @fly=n", 0, s.locomotion.value.up)
+                assertEquals("locomotion.forward must remain intact on @fly=n", 1, s.locomotion.value.forward)
+
+                val ascendClearedFlags = sim.awaitState(what = "cleared vertical flags after @fly=n (up=1)") { f ->
+                    if (f.agentUpdates.size > beforeAscendRestrict) {
+                        controlFlagsOf(f.agentUpdates.last()).takeIf { (it and AgentControl.FLY) == 0L }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(0L, ascendClearedFlags and AgentControl.FLY)
+                assertEquals(0L, ascendClearedFlags and AgentControl.FAST_UP)
+                assertEquals(0L, ascendClearedFlags and AgentControl.UP_POS)
+                assertEquals(0L, ascendClearedFlags and AgentControl.UP_NEG)
+                assertEquals(AgentControl.AT_POS, ascendClearedFlags and AgentControl.AT_POS)
+                assertEquals(AgentControl.FAST_AT, ascendClearedFlags and AgentControl.FAST_AT)
+
+                // Re-enable flying and test descending flight cleared by @fly=n.
+                sim.inject(rlvaOwnerSayPacket("Collar", collarId, sim.agent, "@fly=y"))
+                val _ = s.rlvaRestrictions.awaitState(what = "RLVa @fly=y restored") { s.rlva.canFly() }
+                s.setMovement(forward = 0, strafe = 1, up = -1, fly = true, fast = true)
+                assertEquals(-1, s.locomotion.value.up)
+                val _ = sim.awaitState(what = "descending flight AgentUpdate before @fly=n") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { flags ->
+                        (flags and AgentControl.FLY) != 0L &&
+                            (flags and AgentControl.FAST_UP) != 0L &&
+                            (flags and AgentControl.UP_NEG) != 0L
+                    }
+                }
+
+                val beforeDescendRestrict = sim.agentUpdates.size
+                sim.inject(rlvaOwnerSayPacket("Collar", collarId, sim.agent, "@fly=n"))
+                val _ = s.isFlying.awaitState(what = "isFlying cleared on @fly=n (up=-1)") { !it }
+                assertEquals("locomotion.up must reset to 0 on @fly=n (up=-1)", 0, s.locomotion.value.up)
+                val descendClearedFlags = sim.awaitState(what = "cleared vertical flags after @fly=n (up=-1)") { f ->
+                    if (f.agentUpdates.size > beforeDescendRestrict) {
+                        controlFlagsOf(f.agentUpdates.last()).takeIf { (it and AgentControl.FLY) == 0L }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(0L, descendClearedFlags and AgentControl.FLY)
+                assertEquals(0L, descendClearedFlags and AgentControl.FAST_UP)
+                assertEquals(0L, descendClearedFlags and AgentControl.UP_POS)
+                assertEquals(0L, descendClearedFlags and AgentControl.UP_NEG)
+                assertEquals(AgentControl.LEFT_POS, descendClearedFlags and AgentControl.LEFT_POS)
+                assertEquals(AgentControl.FAST_LEFT, descendClearedFlags and AgentControl.FAST_LEFT)
+
+                // Edge case: clearFlightState must still zero locomotion.up when isFlying is already false.
+                s.setMovement(forward = 0, strafe = 0, up = 1, fly = false)
+                assertFalse(s.isFlying.value)
+                assertEquals(1, s.locomotion.value.up)
+                s.clearFlightState(clearPending = true)
+                assertEquals("clearFlightState must reset non-zero locomotion.up even when grounded", 0, s.locomotion.value.up)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun reconcileFlightStateForcedLandingClearsVerticalFlagsAndPreservesGroundedInputs(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val nowMs = AtomicLong(40_000L)
+            val s = createTestViewerSession(noHttp, sc, clock = { nowMs.get() }, monotonicClock = { nowMs.get() })
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // Ascending flight with horizontal movement, then simulator-forced landing via reconcileFlightState.
+                s.setMovement(forward = 1, strafe = 0, up = 1, fly = true, fast = true)
+                assertTrue(s.isFlying.value)
+                assertEquals(1, s.locomotion.value.up)
+                val _ = sim.awaitState(what = "ascending flight AgentUpdate before forced landing") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { flags ->
+                        (flags and AgentControl.FLY) != 0L &&
+                            (flags and AgentControl.FAST_UP) != 0L &&
+                            (flags and AgentControl.UP_POS) != 0L &&
+                            (flags and AgentControl.AT_POS) != 0L
+                    }
+                }
+
+                nowMs.addAndGet(4_000L)
+                val beforeAscendLand = sim.agentUpdates.size
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                assertFalse("isFlying must clear on forced landing", s.isFlying.value)
+                assertFalse("locomotion.isFlying must clear on forced landing", s.locomotion.value.isFlying)
+                assertEquals("locomotion.up must reset to 0 on forced landing", 0, s.locomotion.value.up)
+                assertEquals("locomotion.forward must remain intact on forced landing", 1, s.locomotion.value.forward)
+
+                val ascendLandedFlags = sim.awaitState(what = "heartbeat AgentUpdate after ascending forced landing") { f ->
+                    if (f.agentUpdates.size > beforeAscendLand) {
+                        controlFlagsOf(f.agentUpdates.last()).takeIf { (it and AgentControl.FLY) == 0L }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(0L, ascendLandedFlags and AgentControl.FLY)
+                assertEquals(0L, ascendLandedFlags and AgentControl.FAST_UP)
+                assertEquals(0L, ascendLandedFlags and AgentControl.UP_POS)
+                assertEquals(0L, ascendLandedFlags and AgentControl.UP_NEG)
+                assertEquals(AgentControl.AT_POS, ascendLandedFlags and AgentControl.AT_POS)
+                assertEquals(AgentControl.FAST_AT, ascendLandedFlags and AgentControl.FAST_AT)
+
+                // Descending flight, then simulator-forced landing.
+                s.setMovement(forward = 0, strafe = -1, up = -1, fly = true, fast = true)
+                assertTrue(s.isFlying.value)
+                assertEquals(-1, s.locomotion.value.up)
+                val _ = sim.awaitState(what = "descending flight AgentUpdate before forced landing") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { flags ->
+                        (flags and AgentControl.FLY) != 0L &&
+                            (flags and AgentControl.FAST_UP) != 0L &&
+                            (flags and AgentControl.UP_NEG) != 0L
+                    }
+                }
+
+                nowMs.addAndGet(4_000L)
+                val beforeDescendLand = sim.agentUpdates.size
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                assertFalse(s.isFlying.value)
+                assertEquals("locomotion.up must reset to 0 on descending forced landing", 0, s.locomotion.value.up)
+
+                val descendLandedFlags = sim.awaitState(what = "heartbeat AgentUpdate after descending forced landing") { f ->
+                    if (f.agentUpdates.size > beforeDescendLand) {
+                        controlFlagsOf(f.agentUpdates.last()).takeIf { (it and AgentControl.FLY) == 0L }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(0L, descendLandedFlags and AgentControl.FLY)
+                assertEquals(0L, descendLandedFlags and AgentControl.FAST_UP)
+                assertEquals(0L, descendLandedFlags and AgentControl.UP_POS)
+                assertEquals(0L, descendLandedFlags and AgentControl.UP_NEG)
+                assertEquals(AgentControl.LEFT_NEG, descendLandedFlags and AgentControl.LEFT_NEG)
+                assertEquals(AgentControl.FAST_LEFT, descendLandedFlags and AgentControl.FAST_LEFT)
+
+                // Edge case: already grounded jump/crouch inputs must remain intact when reconcileFlightState(false) runs.
+                s.setMovement(forward = 0, strafe = 0, up = 1, fly = false)
+                assertFalse(s.isFlying.value)
+                assertEquals(1, s.locomotion.value.up)
+                val beforeGroundedJump = sim.agentUpdates.size
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                assertEquals("grounded jump locomotion.up must stay 1", 1, s.locomotion.value.up)
+                val groundedJumpFlags = sim.awaitState(what = "heartbeat AgentUpdate preserving grounded UP_POS") { f ->
+                    if (f.agentUpdates.size > beforeGroundedJump) {
+                        controlFlagsOf(f.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(AgentControl.UP_POS, groundedJumpFlags and AgentControl.UP_POS)
+
+                s.setMovement(forward = 0, strafe = 0, up = -1, fly = false)
+                assertFalse(s.isFlying.value)
+                assertEquals(-1, s.locomotion.value.up)
+                val beforeGroundedCrouch = sim.agentUpdates.size
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                assertEquals("grounded crouch locomotion.up must stay -1", -1, s.locomotion.value.up)
+                val groundedCrouchFlags = sim.awaitState(what = "heartbeat AgentUpdate preserving grounded UP_NEG") { f ->
+                    if (f.agentUpdates.size > beforeGroundedCrouch) {
+                        controlFlagsOf(f.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(AgentControl.UP_NEG, groundedCrouchFlags and AgentControl.UP_NEG)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }
