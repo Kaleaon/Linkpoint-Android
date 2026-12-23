@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,8 +50,10 @@ import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.land.LandWatchdogTimeFormat
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -58,7 +62,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -123,7 +129,7 @@ internal fun LandQuotaHudChip(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.Warning,
@@ -243,7 +249,7 @@ internal fun RentLeaseConfirmDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = nameInput,
@@ -261,7 +267,7 @@ internal fun RentLeaseConfirmDialog(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = expiryInput,
@@ -427,7 +433,7 @@ internal fun LandWatchdogPanelContent(
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (lease in leases) {
                     RentLeaseCard(
@@ -471,7 +477,7 @@ private fun RentLeaseCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -513,8 +519,8 @@ private fun RentLeaseCard(
                 )
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (lease.slurl.isNotBlank()) {
                     ThemedHudChip(
@@ -564,9 +570,12 @@ internal fun RentLeaseEditorDialog(
     var cycleInput by remember(initial) {
         mutableStateOf((initial?.cycleDurationDays ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS).toString())
     }
-    var expiryInput by remember(initial) {
+    var expiryDateTime by remember(initial, zoneId) {
         mutableStateOf(
-            LandWatchdogTimeFormat.formatInput(defaultExpiryMs, zoneId),
+            Instant.ofEpochMilli(defaultExpiryMs)
+                .atZone(zoneId)
+                .toLocalDateTime()
+                .truncatedTo(ChronoUnit.MINUTES),
         )
     }
     val initialLeads = initial?.normalizedLeadTimesMinutes() ?: RentLeaseRecord.DEFAULT_LEAD_TIMES_MINUTES
@@ -575,7 +584,6 @@ internal fun RentLeaseEditorDialog(
     var stage2h by remember(initial) { mutableStateOf(ReminderLeadTime.HOURS_2.minutes in initialLeads) }
     var validationError by remember(initial) { mutableStateOf<String?>(null) }
     val nameRequiredMsg = stringResource(R.string.land_watchdog_error_name_required)
-    val invalidDateMsg = stringResource(R.string.land_watchdog_error_expiry_format)
 
     ThemedDialog(
         title = if (initial == null) {
@@ -600,37 +608,33 @@ internal fun RentLeaseEditorDialog(
             ThemedButton(
                 onClick = {
                     val cleanName = nameInput.trim()
-                    val parsedExpiry = parseLeaseDateTime(expiryInput, zoneId)
-                    when {
-                        cleanName.isEmpty() -> validationError = nameRequiredMsg
-
-                        parsedExpiry == null -> validationError = invalidDateMsg
-
-                        else -> {
-                            val cleanSlurl = slurlInput.trim()
-                            val dest = cleanSlurl.takeIf { it.isNotEmpty() }?.let { SlurlParser.parse(it) }
-                            val selectedLeads = buildList {
-                                if (stage48h) add(ReminderLeadTime.HOURS_48.minutes)
-                                if (stage24h) add(ReminderLeadTime.HOURS_24.minutes)
-                                if (stage2h) add(ReminderLeadTime.HOURS_2.minutes)
-                            }.ifEmpty { RentLeaseRecord.DEFAULT_LEAD_TIMES_MINUTES }
-                            val cycleDays = cycleInput.trim().toIntOrNull()?.coerceIn(1, 365)
-                                ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS
-                            onSave(
-                                (initial ?: RentLeaseRecord(id = "", rentBoxName = cleanName, expiryTimeUtcMs = parsedExpiry)).copy(
-                                    rentBoxName = cleanName,
-                                    parcelName = parcelInput.trim(),
-                                    regionName = dest?.region?.trim().orEmpty().ifBlank { initial?.regionName.orEmpty() },
-                                    localX = dest?.x ?: (initial?.localX ?: SlurlParser.DEFAULT_X),
-                                    localY = dest?.y ?: (initial?.localY ?: SlurlParser.DEFAULT_Y),
-                                    localZ = dest?.z ?: (initial?.localZ ?: SlurlParser.DEFAULT_Z),
-                                    slurl = cleanSlurl,
-                                    cycleDurationDays = cycleDays,
-                                    expiryTimeUtcMs = parsedExpiry,
-                                    leadTimesMinutes = selectedLeads,
-                                ),
-                            )
-                        }
+                    val parsedExpiry = expiryDateTime.atZone(zoneId).toInstant().toEpochMilli()
+                    if (cleanName.isEmpty()) {
+                        validationError = nameRequiredMsg
+                    } else {
+                        val cleanSlurl = slurlInput.trim()
+                        val dest = cleanSlurl.takeIf { it.isNotEmpty() }?.let { SlurlParser.parse(it) }
+                        val selectedLeads = buildList {
+                            if (stage48h) add(ReminderLeadTime.HOURS_48.minutes)
+                            if (stage24h) add(ReminderLeadTime.HOURS_24.minutes)
+                            if (stage2h) add(ReminderLeadTime.HOURS_2.minutes)
+                        }.ifEmpty { RentLeaseRecord.DEFAULT_LEAD_TIMES_MINUTES }
+                        val cycleDays = cycleInput.trim().toIntOrNull()?.coerceIn(1, 365)
+                            ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS
+                        onSave(
+                            (initial ?: RentLeaseRecord(id = "", rentBoxName = cleanName, expiryTimeUtcMs = parsedExpiry)).copy(
+                                rentBoxName = cleanName,
+                                parcelName = parcelInput.trim(),
+                                regionName = dest?.region?.trim().orEmpty().ifBlank { initial?.regionName.orEmpty() },
+                                localX = dest?.x ?: (initial?.localX ?: SlurlParser.DEFAULT_X),
+                                localY = dest?.y ?: (initial?.localY ?: SlurlParser.DEFAULT_Y),
+                                localZ = dest?.z ?: (initial?.localZ ?: SlurlParser.DEFAULT_Z),
+                                slurl = cleanSlurl,
+                                cycleDurationDays = cycleDays,
+                                expiryTimeUtcMs = parsedExpiry,
+                                leadTimesMinutes = selectedLeads,
+                            ),
+                        )
                     }
                 },
                 modifier = Modifier
@@ -643,7 +647,7 @@ internal fun RentLeaseEditorDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = nameInput,
@@ -669,36 +673,33 @@ internal fun RentLeaseEditorDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_slurl"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedTextField(
-                    value = expiryInput,
-                    onValueChange = {
-                        expiryInput = it
-                        validationError = null
-                    },
-                    label = { Text(stringResource(R.string.land_watchdog_field_expiry)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.4f).testTag("rent_lease_editor_expiry"),
-                )
-                ThemedTextField(
-                    value = cycleInput,
-                    onValueChange = { cycleInput = it },
-                    label = { Text(stringResource(R.string.land_watchdog_field_cycle_days)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(0.8f).testTag("rent_lease_editor_cycle"),
-                )
-            }
+            ThemedDateTimePickerRow(
+                dateTime = expiryDateTime,
+                onDateTimeChange = {
+                    expiryDateTime = it
+                    validationError = null
+                },
+                dateLabel = stringResource(R.string.land_watchdog_field_expiry_date),
+                timeLabel = stringResource(R.string.land_watchdog_field_expiry_time),
+                dateTestTag = "rent_lease_editor_expiry_date",
+                timeTestTag = "rent_lease_editor_expiry_time",
+            )
+            ThemedTextField(
+                value = cycleInput,
+                onValueChange = { cycleInput = it.filter(Char::isDigit).take(3) },
+                label = { Text(stringResource(R.string.land_watchdog_field_cycle_days)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_cycle"),
+            )
             Text(
                 text = stringResource(R.string.land_watchdog_lead_stages_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.land_watchdog_stage_48h),
@@ -800,7 +801,7 @@ internal fun LandWatchdogTopBanner(
     )
 }
 
-private fun ViewerHost.openGroupLandAndMoney(groupId: UUID) {
+internal fun ViewerHost.openGroupLandAndMoney(groupId: UUID) {
     val stamp = requestAppNavigation(tab = "MORE", moreScreen = "GROUPS")
     pendingGroupLandNavigation.value = stamp to groupId
 }
