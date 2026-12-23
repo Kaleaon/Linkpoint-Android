@@ -6,9 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,7 +39,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +52,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
@@ -112,7 +112,7 @@ internal fun DesktopMenuBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(DESKTOP_MENU_BAR_HEIGHT)
+            .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
             .then(
                 if (isBevel) {
                     Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
@@ -128,10 +128,10 @@ internal fun DesktopMenuBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = 6.dp),
+                .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
@@ -174,7 +174,6 @@ internal fun DesktopMenuButtonsRow(
 
     Row(
         modifier = modifier
-            .fillMaxHeight()
             .horizontalScroll(rememberScrollState())
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -197,13 +196,12 @@ internal fun DesktopMenuButtonsRow(
             }
             .testTag("desktop_menu_buttons_row"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
     ) {
         menus.forEachIndexed { index, menuId ->
             val isOpen = navState.openMenu == menuId
             val isFocusedHeader = navState.focusedMenuIndex == index
             Box(
-                modifier = Modifier.fillMaxHeight(),
                 contentAlignment = Alignment.Center,
             ) {
                 val look = LocalLinkpointLook.current
@@ -213,10 +211,12 @@ internal fun DesktopMenuButtonsRow(
                 val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
                 val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
                 DesktopMenuBarTrigger(
-                    label = menuId.label,
+                    label = stringResource(menuId.labelRes),
                     expanded = isOpen,
                     emphasized = isOpen || isFocusedHeader,
+                    minHeight = 28.dp,
                     shape = controlShape,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     frameModifier = if (isBevel && isOpen) {
                         Modifier.bevel3DFrame(
                             sunken = true,
@@ -243,7 +243,6 @@ internal fun DesktopMenuButtonsRow(
                         }
                     },
                     modifier = Modifier
-                        .fillMaxHeight()
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
                 )
 
@@ -291,7 +290,7 @@ internal fun DesktopMenuButtonsRow(
                             val isActive = navState.activeItemIndex == itemIdx
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
-                                label = item.label,
+                                label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
                                 shortcutLabel = item.shortcutLabel,
                                 checked = item.checked,
                                 isActive = isActive,
@@ -325,6 +324,7 @@ internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
     val telemetry = state.telemetry
     val isConnected = telemetry?.connectionState == ConnectionState.CONNECTED
     val regionName = telemetry?.regionName?.trim()?.takeIf { it.isNotEmpty() && isConnected } ?: "—"
@@ -338,10 +338,9 @@ internal fun DesktopMenuTelemetryStrip(
     val controlShape = LocalLinkpointShapes.current.extraSmall
     Row(
         modifier = Modifier
-            .fillMaxHeight()
             .testTag("desktop_menu_status_strip"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         DesktopStatusActionButton(
             onClick = state.onOpenBalance,
@@ -350,11 +349,12 @@ internal fun DesktopMenuTelemetryStrip(
         ) {
             Text(
                 text = balanceLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
                 fontWeight = FontWeight.SemiBold,
                 color = cs.primary,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(
@@ -369,18 +369,20 @@ internal fun DesktopMenuTelemetryStrip(
         )
         Text(
             text = fpsText,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("desktop_status_fps"),
         )
         Text(
             text = clockLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("desktop_status_clock"),
         )
         DesktopStatusActionButton(
@@ -414,6 +416,7 @@ internal fun DesktopTaskbar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
     val desktop = state.desktopChrome
     var chatDraft by rememberSaveable { mutableStateOf("") }
 
@@ -439,7 +442,7 @@ internal fun DesktopTaskbar(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
-            .height(DESKTOP_CHROME_TASKBAR_HEIGHT)
+            .heightIn(min = DESKTOP_CHROME_TASKBAR_HEIGHT)
             .then(
                 if (isBevel) {
                     Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
@@ -456,12 +459,12 @@ internal fun DesktopTaskbar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = 8.dp),
+                .heightIn(min = DESKTOP_CHROME_TASKBAR_HEIGHT)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp input height, SAY submit)
+            // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp min input height, SAY submit)
             DesktopInlineChatInput(
                 value = chatDraft,
                 onValueChange = { chatDraft = it },
@@ -500,11 +503,10 @@ internal fun DesktopTaskbar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_floater_pills"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 openFloaters.forEach { floater ->
                     val stateKey = when {
@@ -539,7 +541,7 @@ internal fun DesktopTaskbar(
                 enabled = true,
                 onClick = desktop.onToggleCamHud,
                 shape = controlShape,
-                contentPadding = PaddingValues(horizontal = 8.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
                 frameModifier = if (isBevel) {
                     Modifier.bevel3DFrame(
@@ -565,17 +567,17 @@ internal fun DesktopTaskbar(
                     color = contentColor,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
             // 4. 8 default dock buttons from the 12-item CBTN palette
             Row(
                 modifier = Modifier
-                    .fillMaxHeight()
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_dock_buttons"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 desktop.dockButtons.forEach { btn ->
                     DesktopTaskbarToggleButton(
@@ -599,13 +601,15 @@ internal fun DesktopTaskbar(
                         Text(
                             text = btn.id.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                fontFamily = monoFont,
+                                fontSize = metadataFontSize(10.sp),
+                                lineHeight = metadataLineHeight(10.sp, 14.sp),
                             ),
                             fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
                             color = contentColor,
                             maxLines = 1,
                             softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

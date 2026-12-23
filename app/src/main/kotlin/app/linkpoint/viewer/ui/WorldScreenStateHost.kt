@@ -342,6 +342,9 @@ import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.HudPickHit
+import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.HudTapMacroResolver
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
@@ -622,6 +625,62 @@ internal class WorldScreenState(
     var lastRegionIdentity by mutableStateOf<Pair<UUID?, Long>?>(host.session.region.value?.let { it.regionId to it.handle })
     var hudMenuOpen by mutableStateOf(false)
     var hudEditLayoutMode by mutableStateOf(false)
+    var hudLoupeModeEnabled by mutableStateOf(false)
+    var hudMacroRecordModeEnabled by mutableStateOf(false)
+    var hudLoupeActive by mutableStateOf(false)
+    var hudLoupeX by mutableFloatStateOf(0f)
+    var hudLoupeY by mutableFloatStateOf(0f)
+    var hudLoupePinOnRelease by mutableStateOf(false)
+    var hudLoupeSnapshotBitmap by mutableStateOf<Bitmap?>(null)
+    var pendingMacroDraftHit by mutableStateOf<HudPickHit?>(null)
+    var hudLoupeSnapshotJob: Job? = null
+
+    fun clearHudLoupeSession() {
+        hudLoupeActive = false
+        hudLoupeSnapshotJob?.cancel()
+        hudLoupeSnapshotJob = null
+        val oldBitmap = hudLoupeSnapshotBitmap
+        hudLoupeSnapshotBitmap = null
+        if (oldBitmap != null && !oldBitmap.isRecycled) {
+            oldBitmap.recycle()
+        }
+    }
+
+    fun triggerHudMacroWithFeedback(macro: HudTapMacro) {
+        val result = host.triggerHudTapMacro(macro)
+        performHaptic(if (result.succeeded) HapticEffect.CONFIRM else HapticEffect.REJECT)
+        val snackbarHost = worldSnackbarHost
+        if (snackbarHost != null) {
+            scope.launch {
+                val _ = snackbarHost.showSnackbar(result.message)
+            }
+        }
+    }
+
+    fun savePendingHudMacro(label: String) {
+        val hit = pendingMacroDraftHit ?: return
+        pendingMacroDraftHit = null
+        val fallbackHud = wornHuds.firstOrNull { it.localId == hit.hudRootId }
+        val macro = HudTapMacroResolver.captureFromHit(
+            hit = hit,
+            scene = host.session.scene,
+            knownName = host.session::knownName,
+            label = label,
+            fallbackHudOption = fallbackHud,
+        )
+        if (macro != null && host.addHudTapMacro(macro)) {
+            performHaptic(HapticEffect.CONFIRM)
+            val msg = ctx.getString(R.string.world_hud_macro_saved_toast, macro.label)
+            val snackbarHost = worldSnackbarHost
+            if (snackbarHost != null) {
+                scope.launch {
+                    val _ = snackbarHost.showSnackbar(msg)
+                }
+            }
+        } else {
+            performHaptic(HapticEffect.REJECT)
+        }
+    }
     var hud2dEditLayoutMode by mutableStateOf(false)
     var active2dDragGuide by mutableStateOf<Hud2dActiveDragGuide?>(null)
     val hud2dClusterSizesDp = mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
@@ -756,6 +815,11 @@ internal class WorldScreenState(
     var pendingRoutineTrigger by mutableStateOf(host.pendingRoutineTrigger.value)
     var groupInspectorState by mutableStateOf(host.groupInspectorState.value)
     var parcelInspectorState by mutableStateOf(host.parcelInspectorState.value)
+    var pendingAgentActionPrompt by mutableStateOf(host.pendingAgentActionPrompt.value)
+    var pendingObjectImInfo by mutableStateOf(host.pendingObjectImInfo.value)
+    var experienceInspectorState by mutableStateOf(host.experienceInspectorState.value)
+    var classifiedInspectorState by mutableStateOf(host.classifiedInspectorState.value)
+    var eventInspectorState by mutableStateOf(host.eventInspectorState.value)
     var activeTeleport by mutableStateOf(host.session.teleportSession.value)
     var activeError by mutableStateOf(host.errorRecoveryManager.activeError.value)
     var inputConfig by mutableStateOf(host.worldInput.config.value)
@@ -848,6 +912,11 @@ internal class WorldScreenState(
         pendingRoutineTrigger != null ||
         groupInspectorState != null ||
         parcelInspectorState != null ||
+        pendingAgentActionPrompt != null ||
+        pendingObjectImInfo != null ||
+        experienceInspectorState != null ||
+        classifiedInspectorState != null ||
+        eventInspectorState != null ||
         activeTeleport != null ||
         activeError != null
     val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
@@ -1673,7 +1742,17 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, maxArc, avatarOverrides) { renderer.setAvatarComplexitySettings(maxArc, avatarOverrides) }
+    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
+    LaunchedEffect(renderer, maxArc, avatarOverrides, alwaysShowFriends, friendIds) {
+        renderer.setAvatarComplexitySettings(
+            maxArc = maxArc,
+            overrides = avatarOverrides,
+            alwaysShowFriends = alwaysShowFriends,
+            friendIds = friendIds,
+        )
+    }
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
@@ -1858,6 +1937,11 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val pendingRoutineTrigger by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val groupInspectorState by host.groupInspectorState.collectAsStateWithLifecycle()
     val parcelInspectorState by host.parcelInspectorState.collectAsStateWithLifecycle()
+    val pendingAgentActionPrompt by host.pendingAgentActionPrompt.collectAsStateWithLifecycle()
+    val pendingObjectImInfo by host.pendingObjectImInfo.collectAsStateWithLifecycle()
+    val experienceInspectorState by host.experienceInspectorState.collectAsStateWithLifecycle()
+    val classifiedInspectorState by host.classifiedInspectorState.collectAsStateWithLifecycle()
+    val eventInspectorState by host.eventInspectorState.collectAsStateWithLifecycle()
     val activeTeleport by host.session.teleportSession.collectAsStateWithLifecycle()
     val activeError by host.errorRecoveryManager.activeError.collectAsStateWithLifecycle()
     val inputConfig by host.worldInput.config.collectAsStateWithLifecycle()
@@ -1898,6 +1982,79 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
                 else -> passthroughNoticeOverride
             }
             host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+        }
+    }
+    LaunchedEffect(renderer, hudLoupeModeEnabled, hudMacroRecordModeEnabled) {
+        renderer.hudLoupeModeEnabled = hudLoupeModeEnabled || hudMacroRecordModeEnabled
+    }
+    DisposableEffect(renderer, surfaceViewRef) {
+        renderer.onHudLoupeStart = { x, y ->
+            hudLoupeX = x
+            hudLoupeY = y
+            hudLoupePinOnRelease = hudMacroRecordModeEnabled
+            hudLoupeActive = true
+            performHaptic(HapticEffect.CHIP_TAP)
+            hudLoupeSnapshotJob?.cancel()
+            val sv = surfaceViewRef
+            if (sv != null && sv.width > 0 && sv.height > 0) {
+                hudLoupeSnapshotJob = scope.launch {
+                    val bmp = runCatching {
+                        captureViewportSnapshotBitmap(
+                            sv = sv,
+                            renderer = renderer,
+                            requestHdr = false,
+                            batterySaver = batterySaver,
+                        )
+                    }.getOrNull()
+                    if (hudLoupeActive && bmp != null) {
+                        val previous = hudLoupeSnapshotBitmap
+                        hudLoupeSnapshotBitmap = bmp
+                        if (previous != null && previous !== bmp && !previous.isRecycled) {
+                            previous.recycle()
+                        }
+                    } else if (bmp != null && !bmp.isRecycled) {
+                        bmp.recycle()
+                    }
+                }
+            }
+            true
+        }
+        renderer.onHudLoupeMove = { x, y ->
+            hudLoupeX = x
+            hudLoupeY = y
+        }
+        renderer.onHudLoupeCommit = { x, y ->
+            val shouldPin = hudLoupePinOnRelease || hudMacroRecordModeEnabled
+            clearHudLoupeSession()
+            val hit = renderer.commitHudLoupeTap(x, y)
+            if (hit != null) {
+                performHaptic(HapticEffect.CONFIRM)
+                if (shouldPin) {
+                    pendingMacroDraftHit = hit
+                    hudMacroRecordModeEnabled = false
+                }
+            } else {
+                performHaptic(HapticEffect.REJECT)
+                if (rlvaEnabled && (!host.session.rlva.canShowHud() || !host.session.rlva.canTouchHud(null))) {
+                    val msg = ctx.getString(R.string.world_hud_rlva_touch_locked_notice)
+                    val snackbarHost = worldSnackbarHost
+                    if (snackbarHost != null) {
+                        scope.launch {
+                            val _ = snackbarHost.showSnackbar(msg)
+                        }
+                    }
+                }
+            }
+        }
+        renderer.onHudLoupeCancel = {
+            clearHudLoupeSession()
+        }
+        onDispose {
+            renderer.onHudLoupeStart = null
+            renderer.onHudLoupeMove = null
+            renderer.onHudLoupeCommit = null
+            renderer.onHudLoupeCancel = null
+            clearHudLoupeSession()
         }
     }
     DisposableEffect(renderer, cameraPassthroughState.active) {
@@ -1972,6 +2129,11 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.pendingRoutineTrigger = pendingRoutineTrigger
     this.groupInspectorState = groupInspectorState
     this.parcelInspectorState = parcelInspectorState
+    this.pendingAgentActionPrompt = pendingAgentActionPrompt
+    this.pendingObjectImInfo = pendingObjectImInfo
+    this.experienceInspectorState = experienceInspectorState
+    this.classifiedInspectorState = classifiedInspectorState
+    this.eventInspectorState = eventInspectorState
     this.activeTeleport = activeTeleport
     this.activeError = activeError
     this.inputConfig = inputConfig

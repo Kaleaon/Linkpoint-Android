@@ -5,18 +5,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
@@ -26,12 +30,16 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -48,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -61,8 +70,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class DesktopChromeComposeRobolectricTest {
 
@@ -449,8 +460,8 @@ class DesktopChromeComposeRobolectricTest {
             assertEquals(Role.Button, semantics.getOrNull(SemanticsProperties.Role))
             assertEquals("Collapsed", semantics.getOrNull(SemanticsProperties.StateDescription))
             val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue("${menu.label} header width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
-            assertTrue("${menu.label} header height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
+            assertTrue("${menu.testTagKey} header width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
+            assertTrue("${menu.testTagKey} header height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
         }
 
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
@@ -974,5 +985,247 @@ class DesktopChromeComposeRobolectricTest {
             assertEquals(0.dp, adaptation.cameraHud.shadow.blurRadius)
             assertEquals(0.dp, adaptation.sweep.titleCapRadius)
         }
+    }
+
+    @Test
+    fun terminalPackDesktopChrome_usesJetBrainsMonoAnd12SpMetadataFloor() {
+        val inventoryShortcut = requireNotNull(DesktopShortcutCatalog.floaterShortcutLabel("inventory"))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopWorkspaceShell(
+                        state = makeDesktopState(),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Telemetry strip labels use Terminal's JETBRAINS_MONO and stay >= 12.sp
+        for (tag in listOf("desktop_status_balance", "desktop_status_fps", "desktop_status_clock")) {
+            val style = readTextStyle(composeRule.onNodeWithTag(tag), tag)
+            assertEquals("$tag fontFamily", PackFontRegistry.JETBRAINS_MONO, style.fontFamily)
+            assertTrue("$tag fontSize must be >= 12.sp, got ${style.fontSize}", style.fontSize.value >= 12f)
+        }
+
+        // Dock buttons use Terminal's JETBRAINS_MONO and clamp 10.sp up to 12.sp
+        val dockBtnTag = "desktop_dock_btn_${DesktopDockButtonId.entries.first().id}"
+        val dockStyle = readTextStyle(composeRule.onNodeWithTag(dockBtnTag), dockBtnTag)
+        assertEquals("dock button fontFamily", PackFontRegistry.JETBRAINS_MONO, dockStyle.fontFamily)
+        assertTrue("dock button fontSize must be >= 12.sp, got ${dockStyle.fontSize}", dockStyle.fontSize.value >= 12f)
+
+        // Open View menu and verify shortcut label uses JETBRAINS_MONO and clamps 10.sp up to 12.sp
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val shortcutStyle = readTextStyle(
+            composeRule.onNodeWithText(inventoryShortcut, useUnmergedTree = true),
+            "shortcut $inventoryShortcut",
+        )
+        assertEquals("shortcut fontFamily", PackFontRegistry.JETBRAINS_MONO, shortcutStyle.fontFamily)
+        assertTrue(
+            "shortcut fontSize must be >= 12.sp, got ${shortcutStyle.fontSize}",
+            shortcutStyle.fontSize.value >= 12f,
+        )
+    }
+
+    @Test
+    fun defaultPackDesktopChrome_keeps10SpShortcutAndDockLabelsWithDefaultMonoFont() {
+        val inventoryShortcut = requireNotNull(DesktopShortcutCatalog.floaterShortcutLabel("inventory"))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopWorkspaceShell(
+                        state = makeDesktopState(),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBtnTag = "desktop_dock_btn_${DesktopDockButtonId.entries.first().id}"
+        val dockStyle = readTextStyle(composeRule.onNodeWithTag(dockBtnTag), dockBtnTag)
+        assertEquals("default dock fontFamily", LayoutPacks.DEFAULT.monoFontFamily, dockStyle.fontFamily)
+        assertEquals("default dock fontSize", 10f, dockStyle.fontSize.value, 1e-3f)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val shortcutStyle = readTextStyle(
+            composeRule.onNodeWithText(inventoryShortcut, useUnmergedTree = true),
+            "default shortcut $inventoryShortcut",
+        )
+        assertEquals("default shortcut fontFamily", LayoutPacks.DEFAULT.monoFontFamily, shortcutStyle.fontFamily)
+        assertEquals("default shortcut fontSize", 10f, shortcutStyle.fontSize.value, 1e-3f)
+    }
+
+    @Test
+    fun desktopChrome_expandsCleanlyAt150And200PercentFontScaleWhileKeepingCompact1xHeights() {
+        var fontScale by mutableFloatStateOf(1.0f)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "friends" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                ),
+                            ),
+                        ) {
+                            Text("3D World Viewport")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1.0x font scale preserves compact 32dp menu bar, 40dp taskbar, and 26dp taskbar controls.
+        val menu1x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val taskbar1x = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        val chatForm1x = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+        val pill1x = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").getUnclippedBoundsInRoot()
+        val camHud1x = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
+        val dock1x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
+
+        assertEquals(32f, menu1x.height.value, 1f)
+        assertEquals(40f, taskbar1x.height.value, 1f)
+        assertEquals(26f, chatForm1x.height.value, 1f)
+        assertEquals(26f, pill1x.height.value, 1f)
+        assertEquals(26f, camHud1x.height.value, 1f)
+        assertEquals(26f, dock1x.height.value, 1f)
+
+        // 1.5x font scale expands bars and controls cleanly without clipping or filling the viewport.
+        composeRule.runOnIdle { fontScale = 1.5f }
+        composeRule.waitForIdle()
+
+        val menu15x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val taskbar15x = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        val chatForm15x = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+        val pill15x = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").getUnclippedBoundsInRoot()
+        val camHud15x = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
+        val dock15x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
+        val headerFile15x = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
+
+        assertTrue("Menu bar should expand at 1.5x font scale, got ${menu15x.height}", menu15x.height > 32.dp)
+        assertTrue("Menu bar must not expand to viewport height, got ${menu15x.height}", menu15x.height < 160.dp)
+        assertTrue("Taskbar should expand at 1.5x font scale, got ${taskbar15x.height}", taskbar15x.height > 40.dp)
+        assertTrue("Taskbar must not expand to viewport height, got ${taskbar15x.height}", taskbar15x.height < 160.dp)
+        assertTrue("Chat form should expand at 1.5x, got ${chatForm15x.height}", chatForm15x.height > 26.dp)
+        assertTrue("Floater pill should expand at 1.5x, got ${pill15x.height}", pill15x.height > 26.dp)
+        assertTrue("CAM HUD toggle should expand at 1.5x, got ${camHud15x.height}", camHud15x.height > 26.dp)
+        assertTrue("Dock button should expand at 1.5x, got ${dock15x.height}", dock15x.height > 26.dp)
+        assertTrue("Menu header must fit inside menu bar at 1.5x", headerFile15x.bottom <= menu15x.bottom + 1.dp)
+        assertTrue("Dock button must fit inside taskbar at 1.5x", dock15x.bottom <= taskbar15x.bottom + 1.dp)
+
+        // 2.0x font scale expands further monotonically without clipping.
+        composeRule.runOnIdle { fontScale = 2.0f }
+        composeRule.waitForIdle()
+
+        val menu20x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val taskbar20x = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        val chatForm20x = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+        val pill20x = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").getUnclippedBoundsInRoot()
+        val camHud20x = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
+        val dock20x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
+        val headerFile20x = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
+
+        assertTrue("Menu bar should grow at 2.0x over 1.5x (${menu20x.height} vs ${menu15x.height})", menu20x.height > menu15x.height)
+        assertTrue("Menu bar must not expand to viewport height at 2.0x, got ${menu20x.height}", menu20x.height < 160.dp)
+        assertTrue("Taskbar should grow at 2.0x over 1.5x (${taskbar20x.height} vs ${taskbar15x.height})", taskbar20x.height > taskbar15x.height)
+        assertTrue("Taskbar must not expand to viewport height at 2.0x, got ${taskbar20x.height}", taskbar20x.height < 160.dp)
+        assertTrue("Chat form should grow at 2.0x over 1.5x", chatForm20x.height > chatForm15x.height)
+        assertTrue("Floater pill should grow at 2.0x over 1.5x", pill20x.height > pill15x.height)
+        assertTrue("CAM HUD toggle should grow at 2.0x over 1.5x", camHud20x.height > camHud15x.height)
+        assertTrue("Dock button should grow at 2.0x over 1.5x", dock20x.height > dock15x.height)
+        assertTrue("Menu header must fit inside menu bar at 2.0x", headerFile20x.bottom <= menu20x.bottom + 1.dp)
+        assertTrue("Dock button must fit inside taskbar at 2.0x", dock20x.bottom <= taskbar20x.bottom + 1.dp)
+    }
+
+    @Test
+    fun winampClassicShell_desktopMenuBarExpandsAtLargeFontScale() {
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("winamp_classic"),
+                    layout = LayoutPacks.WINAMP,
+                ) {
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.WINAMP_CLASSIC,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                            ),
+                        ) {
+                            Text("Winamp Desktop 3D World")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val menuBar1x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
+        assertEquals(32f, menuBar1x.height.value, 1f)
+
+        composeRule.runOnIdle { fontScale = 2.0f }
+        composeRule.waitForIdle()
+
+        val menuBar20x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Winamp desktop menu bar should expand above 32.dp at 2.0x font scale, got ${menuBar20x.height}",
+            menuBar20x.height > 32.dp,
+        )
+        assertTrue(
+            "Winamp desktop menu bar must not expand to viewport height, got ${menuBar20x.height}",
+            menuBar20x.height < 160.dp,
+        )
+    }
+
+    private fun readTextStyle(
+        node: SemanticsNodeInteraction,
+        label: String,
+    ): TextStyle {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        return results.first().layoutInput.style
     }
 }

@@ -470,6 +470,7 @@ class BomLayerManagerLogicTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/WardrobeLayerPickerSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
         )
         for (relPath in files) {
@@ -490,7 +491,7 @@ class BomLayerManagerLogicTest {
         assertTrue(cardSrc.contains("bom_layer_down_"))
         assertTrue(cardSrc.contains("bom_layer_remove_"))
 
-        val outfitsSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
+        val outfitsSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt", "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
             .joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(outfitsSrc.contains("outfits_tab_layers"))
         assertTrue(outfitsSrc.contains("BomLayerManagerTab"))
