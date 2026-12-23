@@ -1510,6 +1510,34 @@ internal class InventoryLandmarkIndex private constructor(
     }
 }
 
+/**
+ * Scoped inventory projection for the Outfits screen, updated only when the Current Outfit Folder,
+ * My Outfits folder, active base outfit link, or saved outfit folders/contents change.
+ */
+data class OutfitsInventorySnapshot(
+    val cofId: UUID? = null,
+    val myOutfitsId: UUID? = null,
+    val activeBaseOutfitId: UUID? = null,
+    val activeOutfitTitle: String? = null,
+    val cofItems: List<InventoryItem> = emptyList(),
+    val savedOutfitFolders: List<InventoryFolder> = emptyList(),
+    val outfitFolderItems: Map<UUID, List<InventoryItem>> = emptyMap(),
+    val cofLoaded: Boolean = false,
+    val myOutfitsLoaded: Boolean = false,
+    val loadedOutfitFolderIds: Set<UUID> = emptySet(),
+) {
+    val loadedFolderIds: Set<UUID>
+        get() = buildSet {
+            if (cofLoaded && cofId != null) {
+                val _ = add(cofId)
+            }
+            if (myOutfitsLoaded && myOutfitsId != null) {
+                val _ = add(myOutfitsId)
+            }
+            val _ = addAll(loadedOutfitFolderIds)
+        }
+}
+
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
     val rootId: UUID? = null,
