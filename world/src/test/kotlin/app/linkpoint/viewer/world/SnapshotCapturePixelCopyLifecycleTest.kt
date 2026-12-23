@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.view.PixelCopy
 import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.CompletableDeferred
@@ -11,6 +12,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -366,6 +369,132 @@ class SnapshotCapturePixelCopyLifecycleTest {
         assertNull(invalidSurface)
         assertNull(zeroWidth)
         assertFalse(requested)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun capturePassthroughCompositeBitmapCompositesSuspendingCameraBackgroundAndRecyclesInputs() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cameraBg = createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(20, 140, 220))
+        }
+        val overlay = createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.TRANSPARENT)
+            setPixel(20, 20, Color.argb(255, 220, 30, 40))
+        }
+
+        val deferred = async(dispatcher) {
+            SnapshotCapture.capturePassthroughCompositeBitmapInternal(
+                cameraBackgroundProvider = {
+                    yield()
+                    cameraBg
+                },
+                overlayProvider = {
+                    yield()
+                    overlay
+                },
+                compositeDispatcher = dispatcher,
+            )
+        }
+        testScheduler.advanceUntilIdle()
+
+        val result = assertNotNullAndReturn(deferred.await())
+        try {
+            assertTrue("Camera background bitmap must be recycled after compositing", cameraBg.isRecycled)
+            assertTrue("3D overlay bitmap must be recycled after compositing", overlay.isRecycled)
+            assertFalse("Composited output bitmap must remain valid", result.isRecycled)
+
+            val bgPixel = result.getPixel(2, 2)
+            assertEquals(Color.rgb(20, 140, 220), bgPixel)
+            val fgPixel = result.getPixel(20, 20)
+            assertEquals(Color.rgb(220, 30, 40), fgPixel)
+        } finally {
+            if (!result.isRecycled) result.recycle()
+        }
+    }
+
+    @Test
+    fun capturePassthroughCompositeBitmapReturnsOverlayDirectlyWhenCameraFrameIsNull() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val overlay = createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.argb(255, 180, 60, 90))
+        }
+
+        val deferred = async(dispatcher) {
+            SnapshotCapture.capturePassthroughCompositeBitmapInternal(
+                cameraBackgroundProvider = {
+                    yield()
+                    null
+                },
+                overlayProvider = {
+                    yield()
+                    overlay
+                },
+                compositeDispatcher = dispatcher,
+            )
+        }
+        testScheduler.advanceUntilIdle()
+
+        val result = assertNotNullAndReturn(deferred.await())
+        try {
+            assertSame("Null camera frame must return the 3D overlay directly", overlay, result)
+            assertFalse("Returned 3D overlay must not be recycled", result.isRecycled)
+        } finally {
+            if (!result.isRecycled) result.recycle()
+        }
+    }
+
+    @Test
+    fun capturePassthroughCompositeBitmapRecyclesCameraBackgroundWhenOverlayIsNull() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cameraBg = createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(10, 20, 30))
+        }
+
+        val deferred = async(dispatcher) {
+            SnapshotCapture.capturePassthroughCompositeBitmapInternal(
+                cameraBackgroundProvider = {
+                    yield()
+                    cameraBg
+                },
+                overlayProvider = {
+                    yield()
+                    null
+                },
+                compositeDispatcher = dispatcher,
+            )
+        }
+        testScheduler.advanceUntilIdle()
+
+        assertNull(deferred.await())
+        assertTrue("Camera background must be recycled when overlay capture returns null", cameraBg.isRecycled)
+    }
+
+    @Test
+    fun capturePassthroughCompositeBitmapRecyclesCameraBackgroundOnOverlayCancellation() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cameraBg = createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(50, 100, 150))
+        }
+        val overlayStarted = CompletableDeferred<Unit>()
+        val overlayGate = CompletableDeferred<Bitmap?>()
+
+        val job = launch(dispatcher) {
+            val _ = SnapshotCapture.capturePassthroughCompositeBitmapInternal(
+                cameraBackgroundProvider = { cameraBg },
+                overlayProvider = {
+                    val _ = overlayStarted.complete(Unit)
+                    overlayGate.await()
+                },
+                compositeDispatcher = dispatcher,
+            )
+        }
+        testScheduler.advanceUntilIdle()
+        overlayStarted.await()
+        assertFalse(cameraBg.isRecycled)
+
+        job.cancelAndJoin()
+        assertTrue("Camera background must be recycled if cancelled while awaiting 3D overlay", cameraBg.isRecycled)
     }
 
     private fun <T : Any> assertNotNullAndReturn(value: T?): T {
