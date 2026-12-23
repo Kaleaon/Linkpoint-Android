@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -178,6 +179,64 @@ class PoseCaptureBridgeTest {
         } finally {
             val _ = corruptFile.delete()
             val _ = validFile.delete()
+        }
+    }
+
+    @Test
+    fun detectPoseFromUriBoundsPhotoTo512OnConstrainedAnd1024Otherwise() = runBlocking {
+        val (app, provider, uri) = setupFakeProvider("app.linkpoint.test.pose.tierbounds")
+        val largePhoto = File.createTempFile("linkpoint_pose_large_", ".jpg")
+        val sourceBmp = createBitmap(2400, 1600)
+        try {
+            sourceBmp.eraseColor(Color.rgb(120, 150, 180))
+            largePhoto.outputStream().use { out ->
+                assertTrue(sourceBmp.compress(Bitmap.CompressFormat.JPEG, 85, out))
+            }
+        } finally {
+            sourceBmp.recycle()
+        }
+
+        try {
+            provider.openFileBehavior = { _, _ ->
+                ParcelFileDescriptor.open(largePhoto, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+
+            var constrainedDims: Pair<Int, Int>? = null
+            var constrainedBitmapRef: Bitmap? = null
+            val constrainedResult = PoseCaptureBridge.detectPoseFromUriInternal(
+                context = app,
+                uri = uri,
+                maxEdgePx = LiveCaptureBudget.forTier(DeviceTier.CONSTRAINED).maxPhotoEdgePx,
+                detectBitmap = { bmp, _ ->
+                    constrainedDims = bmp.width to bmp.height
+                    constrainedBitmapRef = bmp
+                    emptyMap()
+                },
+            )
+            assertTrue(constrainedResult.isSuccess)
+            val (cw, ch) = requireNotNull(constrainedDims)
+            assertTrue("Constrained pose photo width ($cw) must be <= 512", cw <= 512)
+            assertTrue("Constrained pose photo height ($ch) must be <= 512", ch <= 512)
+            assertTrue("Decoded pose photo bitmap must be recycled", requireNotNull(constrainedBitmapRef).isRecycled)
+
+            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+                var tierDims: Pair<Int, Int>? = null
+                val result = PoseCaptureBridge.detectPoseFromUriInternal(
+                    context = app,
+                    uri = uri,
+                    maxEdgePx = LiveCaptureBudget.forTier(tier).maxPhotoEdgePx,
+                    detectBitmap = { bmp, _ ->
+                        tierDims = bmp.width to bmp.height
+                        emptyMap()
+                    },
+                )
+                assertTrue(result.isSuccess)
+                val (tw, th) = requireNotNull(tierDims)
+                val maxEdge = maxOf(tw, th)
+                assertTrue("$tier pose photo max edge ($maxEdge) must be in 513..1024", maxEdge in 513..1024)
+            }
+        } finally {
+            val _ = largePhoto.delete()
         }
     }
 }

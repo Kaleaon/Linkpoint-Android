@@ -357,7 +357,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                         allowHttpsDowngrade = allowDowngrade,
                     )
                     val sameHost = nextUri.host.equals(currentUri.host, ignoreCase = true)
-                    if (!sameHost) {
+                    if (!isSameOrigin(currentUri, nextUri)) {
                         currentHeaders = currentHeaders.filterKeys { k ->
                             !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
                         }
@@ -399,5 +399,22 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         const val DEFAULT_MAX_REQUESTS: Int = 64
         private const val MAX_REDIRECTS: Int = 5
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+
+        internal fun isSameOrigin(currentUri: URI, nextUri: URI): Boolean {
+            val currentScheme = currentUri.scheme?.lowercase() ?: return false
+            val nextScheme = nextUri.scheme?.lowercase() ?: return false
+            val currentHost = currentUri.host?.lowercase() ?: return false
+            val nextHost = nextUri.host?.lowercase() ?: return false
+            return currentScheme == nextScheme &&
+                currentHost == nextHost &&
+                effectivePort(currentUri) == effectivePort(nextUri)
+        }
+
+        private fun effectivePort(uri: URI): Int = when {
+            uri.port != -1 -> uri.port
+            uri.scheme.equals("http", ignoreCase = true) -> 80
+            uri.scheme.equals("https", ignoreCase = true) -> 443
+            else -> -1
+        }
     }
 }

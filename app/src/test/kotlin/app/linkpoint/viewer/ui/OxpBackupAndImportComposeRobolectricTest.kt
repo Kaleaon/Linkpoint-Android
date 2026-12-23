@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -57,7 +59,9 @@ import app.linkpoint.core.scene.OxpInventoryItem
 import app.linkpoint.core.scene.OxpPermissionsMetadata
 import app.linkpoint.core.scene.OxpPrim
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -66,6 +70,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -74,6 +79,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
@@ -283,7 +289,7 @@ class OxpBackupAndImportComposeRobolectricTest {
                 matId to OxpBundledAsset(matId, OxpArchiveCodec.ASSET_TYPE_MATERIAL, "gold.gltf", bytes = "{\"asset\":{\"version\":\"2.0\"}}".toByteArray()),
                 scriptId to OxpBundledAsset(scriptId, OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, "Main.lsl", bytes = "default{}".toByteArray()),
                 notecardId to OxpBundledAsset(notecardId, OxpArchiveCodec.ASSET_TYPE_NOTECARD, "Readme", bytes = "Hello".toByteArray()),
-                soundId to OxpBundledAsset(soundId, OxpArchiveCodec.ASSET_TYPE_SOUND, "Chime.wav", bytes = byteArrayOf(3, 4)),
+                soundId to OxpBundledAsset(soundId, OxpArchiveCodec.ASSET_TYPE_SOUND, "Chime.ogg", bytes = minimalValidOggVorbisBytes()),
             ),
         )
 
@@ -340,6 +346,81 @@ class OxpBackupAndImportComposeRobolectricTest {
     }
 
     @Test
+    fun importDialogShowsLegacyCoordinateRecoveryToggleAndComposesChildTransform() {
+        val selfId = UUID.randomUUID()
+        val rootRot = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val legacyArchive = OxpArchive(
+            name = "Legacy_Linkpoint_Build",
+            client = OxpArchiveCodec.DEFAULT_CLIENT_NAME,
+            coordinateSpace = null,
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = Vec3(128f, 128f, 30f),
+                    rotation = rootRot,
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Child",
+                    position = Vec3(2f, 0f, 1f),
+                    rotation = Quat.IDENTITY,
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+            ),
+        )
+
+        val fakeSession = FakeUiImportSession(selfId = selfId, pricePerAsset = 0)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = legacyArchive,
+                    initialFileName = "Legacy_Linkpoint_Build.oxp",
+                    rezObjectTimeoutMs = 2_000L,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_legacy_coords_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("oxp_import_legacy_coords_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsOn()
+
+        // Toggle off and back on to verify user control.
+        val _ = composeRule.onNodeWithTag("oxp_import_legacy_coords_toggle")
+            .performClick()
+            .assertIsOff()
+            .performClick()
+            .assertIsOn()
+
+        val _ = composeRule.onNodeWithTag("oxp_import_rez_button")
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            fakeSession.linkedCalls.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val linkedIds = fakeSession.linkedCalls.first()
+        assertEquals(2, linkedIds.size)
+        val rootPos = fakeSession.recordedPositions.getValue(linkedIds[0])
+        val childPos = fakeSession.recordedPositions.getValue(linkedIds[1])
+        val expectedChildPos = rootPos + rootRot.rotate(Vec3(2f, 0f, 1f))
+        assertTrue((childPos - expectedChildPos).length() <= 0.01f)
+    }
+
+    @Test
     fun buildStudioCreateTabExposesImportOxpChipAndRespectsRlva() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var importClicked = false
@@ -376,6 +457,62 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertIsEnabled()
             .performClick()
         assertTrue(importClicked)
+    }
+
+    @Test
+    fun loadOxpArchiveFromUriLoadsValidArchiveWithinByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val archive = OxpArchive(
+            name = "BoundedBuild",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Bounded Root",
+                ),
+            ),
+        )
+        val file = File(app.cacheDir, "bounded-valid-${UUID.randomUUID()}.oxp")
+        try {
+            file.outputStream().use { out ->
+                val _ = OxpArchiveCodec.write(archive, out)
+            }
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+            )
+            assertTrue(result is OxpUriLoadResult.Success)
+            val success = result as OxpUriLoadResult.Success
+            assertEquals("BoundedBuild", success.archive.name)
+            assertEquals(1, success.archive.linkset.size)
+        } finally {
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun loadOxpArchiveFromUriRejectsFileExceedingByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val file = File(app.cacheDir, "bounded-oversized-${UUID.randomUUID()}.oxp")
+        try {
+            file.writeBytes(ByteArray(2048) { 0x5A })
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+                maxBytes = 512L,
+            )
+            assertTrue(result is OxpUriLoadResult.Error)
+            val error = result as OxpUriLoadResult.Error
+            assertEquals(
+                app.getString(
+                    R.string.world_oxp_import_load_error,
+                    app.getString(R.string.settings_backup_restore_too_large, 1L),
+                ),
+                error.message,
+            )
+        } finally {
+            val _ = file.delete()
+        }
     }
 
     @Test
@@ -706,10 +843,13 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez = true
         override val scene = SceneStore()
+        override val inventory = MutableStateFlow(InventoryState())
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
 
         var quoteCallCount = 0
         var uploadCallCount = 0
         val linkedCalls = mutableListOf<List<Long>>()
+        val recordedPositions = LinkedHashMap<Long, Vec3>()
         private var nextLocalId = 7000L
 
         private suspend fun makeQuote(name: String, type: Int): AssetUploadQuote {
@@ -752,8 +892,9 @@ class OxpBackupAndImportComposeRobolectricTest {
         override suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
         override suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
 
-        override fun rezPrim(preset: PrimPreset): Boolean {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3 {
             val id = nextLocalId++
+            val spawnPos = Vec3(128f, 128f, 25f)
             scene.process(
                 Received(
                     Msg.ObjectUpdate,
@@ -761,27 +902,66 @@ class OxpBackupAndImportComposeRobolectricTest {
                         ObjectSpec(
                             localId = id,
                             fullId = UUID.randomUUID(),
-                            position = Vec3(128f, 128f, 25f),
+                            position = spawnPos,
                         ),
                     ),
                 ),
             )
-            return true
+            scene.updateObjectLocal(id) {
+                it.copy(
+                    ownerId = selfId,
+                    updateFlags = it.updateFlags or addFlags,
+                    params = it.params.copy(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
+                )
+            }
+            return spawnPos
         }
 
+        override fun inspectObject(localId: Long) = Unit
+        override fun deselectObject(localId: Long) = Unit
         override fun updateObjectShape(localId: Long, params: PrimParams) = Unit
-        override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) = Unit
+        override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
+            if (position != null) recordedPositions[localId] = position
+        }
         override fun renameObject(localId: Long, name: String, description: String) = Unit
         override fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean) = Unit
+        override fun updateObjectClickAction(localId: Long, clickAction: Int) = Unit
+        override fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) = Unit
         override fun updateObjectLight(localId: Long, params: LightParams?) = Unit
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) = Unit
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = Unit
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = Unit
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = Unit
-        override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial) = true
+        override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = true
+        override suspend fun flushMaterialUpdates(): Boolean = true
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) = Unit
         override fun linkObjects(localIds: List<Long>) {
             linkedCalls.add(localIds)
         }
+    }
+
+    private fun minimalValidOggVorbisBytes(sampleRate: Int = 44_100, totalSamples: Long = 44_100L): ByteArray {
+        val bytes = ByteArray(27 + 1 + 30)
+        // OggS capture pattern
+        bytes[0] = 'O'.code.toByte()
+        bytes[1] = 'g'.code.toByte()
+        bytes[2] = 'g'.code.toByte()
+        bytes[3] = 'S'.code.toByte()
+        // Granule position (little-endian 64-bit at offset 6)
+        for (i in 0..7) {
+            bytes[6 + i] = ((totalSamples ushr (i * 8)) and 0xFF).toByte()
+        }
+        // 1 segment of length 30
+        bytes[26] = 1
+        bytes[27] = 30
+        // Vorbis identification header at offset 28
+        val bodyAt = 28
+        bytes[bodyAt] = 1
+        "vorbis".toByteArray(Charsets.ISO_8859_1).copyInto(bytes, destinationOffset = bodyAt + 1)
+        bytes[bodyAt + 11] = 1 // channels
+        for (i in 0..3) {
+            bytes[bodyAt + 12 + i] = ((sampleRate ushr (i * 8)) and 0xFF).toByte()
+        }
+        return bytes
     }
 }
