@@ -36,6 +36,7 @@ internal data class GlesSoftwareRendererCapabilities(
     val allowTerrainPbrArrays: Boolean = true,
     val allowEs3ShaderPipeline: Boolean = true,
     val allowEagerCoreShaderCompile: Boolean = true,
+    val isSoftwareRenderer: Boolean = false,
 ) {
     companion object {
         val HARDWARE_DEFAULT: GlesSoftwareRendererCapabilities =
@@ -50,6 +51,7 @@ internal data class GlesSoftwareRendererCapabilities(
                 allowTerrainPbrArrays = true,
                 allowEs3ShaderPipeline = true,
                 allowEagerCoreShaderCompile = true,
+                isSoftwareRenderer = false,
             )
     }
 }
@@ -71,6 +73,7 @@ internal fun resolveGlesSoftwareRendererCapabilities(
             allowTerrainPbrArrays = true,
             allowEs3ShaderPipeline = true,
             allowEagerCoreShaderCompile = true,
+            isSoftwareRenderer = false,
         )
     }
     return GlesSoftwareRendererCapabilities(
@@ -84,6 +87,7 @@ internal fun resolveGlesSoftwareRendererCapabilities(
         allowTerrainPbrArrays = false,
         allowEs3ShaderPipeline = false,
         allowEagerCoreShaderCompile = false,
+        isSoftwareRenderer = true,
     )
 }
 

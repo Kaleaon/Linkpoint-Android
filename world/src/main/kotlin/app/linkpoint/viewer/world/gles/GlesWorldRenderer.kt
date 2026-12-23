@@ -1982,6 +1982,7 @@ class GlesWorldRenderer(
             textureBytes = gpuMem.textureBytes,
             geometryBytes = gpuMem.geometryBytes,
             shadowBufferBytes = gpuMem.passBufferBytes,
+            isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
         )
         if (frameResult.vsyncDirty) {
             vsyncDirty = true

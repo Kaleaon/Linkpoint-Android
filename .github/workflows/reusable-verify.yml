@@ -954,13 +954,16 @@ jobs:
 
       - name: Verify thermal stability report schema and oscillation limits
         id: thermal-stability-report
-        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
+        env:
+          STEP_OUTCOME: ${{ steps.app-instrumentation-tests.outcome }}
         run: |
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "On-Device Thermal Stability & Telemetry Report" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
-            --baseline tools/ci/thermal_stability_baseline.json
+            --baseline tools/ci/thermal_stability_baseline.json \
+            --step-outcome "$STEP_OUTCOME"
 
       - name: Warn that instrumentation failure was overridden for this manual Publish
         if: ${{ inputs.instrumentation_non_blocking && (steps.app-instrumentation-tests.outcome == 'failure' || steps.pss-soak-report.outcome == 'failure' || steps.thermal-stability-report.outcome == 'failure') }}

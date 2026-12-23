@@ -460,21 +460,33 @@ class ThermalStabilityInstrumentationTest {
                         HARDWARE_RECOVERY_MAX_PACING_RATIO
                     }
 
-                    // Bounded warmup loop: let initial scene upload and shader/rasterizer spikes
-                    // settle before entering Phase nominal so EMA pacing reflects steady-state rendering.
+                    val powerManager = context.getSystemService(PowerManager::class.java)
+                    val osBatterySaverActive = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
+                    val nominalOverride = DevicePowerDisplayMonitor.ThermalSensorOverride(
+                        thermalHeadroom = 0.25f,
+                        thermalThrottling = false,
+                        isSevereThermal = false,
+                    )
+
+                    // Bounded warmup loop: apply nominal thermal override and let initial scene upload
+                    // and shader/rasterizer spikes settle back to BudgetTier.FULL before entering Phase
+                    // nominal so EMA pacing and ramp transitions reflect steady-state rendering.
                     markStage("warmup")
+                    applyThermalOverride(nominalOverride)
                     val warmupStartMs = System.currentTimeMillis()
                     val warmupDeadlineMs = warmupStartMs + WARMUP_MAX_DURATION_MS
                     var settledWarmupSamples = 0
                     var lastWarmupEmaMs = Float.NaN
                     var lastWarmupRatio = Float.NaN
+                    var lastWarmupTier = "UNKNOWN"
                     while (true) {
                         Thread.sleep(WARMUP_POLL_INTERVAL_MS)
                         val tg = captureSnapshot().thermalGovernor
                         if (tg != null && tg.emaFrameTimeMs.isFinite() && tg.emaFrameTimeMs > 0f && tg.targetFrameTimeMs > 0f) {
                             lastWarmupEmaMs = tg.emaFrameTimeMs
                             lastWarmupRatio = tg.emaFrameTimeMs / tg.targetFrameTimeMs
-                            if (lastWarmupRatio <= nominalMaxPacingRatio) {
+                            lastWarmupTier = tg.budgetTier
+                            if (lastWarmupRatio <= nominalMaxPacingRatio && tg.budgetTier == BudgetTier.FULL.name) {
                                 settledWarmupSamples++
                             } else {
                                 settledWarmupSamples = 0
@@ -492,20 +504,14 @@ class ThermalStabilityInstrumentationTest {
                     Log.i(
                         LOG_TAG,
                         "warmup[$backendName]: profile=$executionProfile durationMs=$warmupDurationMs " +
-                            "settledSamples=$settledWarmupSamples emaMs=$lastWarmupEmaMs ratio=$lastWarmupRatio " +
-                            "limit=$nominalMaxPacingRatio",
+                            "settledSamples=$settledWarmupSamples tier=$lastWarmupTier emaMs=$lastWarmupEmaMs " +
+                            "ratio=$lastWarmupRatio limit=$nominalMaxPacingRatio",
                     )
 
-                    val powerManager = context.getSystemService(PowerManager::class.java)
-                    val osBatterySaverActive = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
                     val phases = listOf(
                         ThermalPhaseSpec(
                             name = "nominal",
-                            override = DevicePowerDisplayMonitor.ThermalSensorOverride(
-                                thermalHeadroom = 0.25f,
-                                thermalThrottling = false,
-                                isSevereThermal = false,
-                            ),
+                            override = nominalOverride,
                             expectedPressure = "NONE",
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
@@ -1107,7 +1113,7 @@ class ThermalStabilityInstrumentationTest {
         private const val MOCK_GRID_REGION_COUNT = 6
         private const val MOCK_GRID_TEXTURE_SIZE_PX = 128
         private const val WARMUP_MIN_DURATION_MS = 600L
-        private const val WARMUP_MAX_DURATION_MS = 4_000L
+        private const val WARMUP_MAX_DURATION_MS = 15_000L
         private const val WARMUP_POLL_INTERVAL_MS = 200L
         private const val WARMUP_SETTLED_CONSECUTIVE_SAMPLES = 3
         private const val SAMPLES_PER_PHASE = 8

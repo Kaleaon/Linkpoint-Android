@@ -1640,11 +1640,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(verify_step.get("id"), "thermal-stability-report")
         self.assertEqual(
             verify_step.get("if"),
-            "${{ !cancelled() && steps.app-instrumentation-tests.outcome == 'success' }}",
+            "${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}",
         )
         self.assertEqual(
             verify_step.get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",
+        )
+        self.assertEqual(
+            (verify_step.get("env") or {}).get("STEP_OUTCOME"),
+            "${{ steps.app-instrumentation-tests.outcome }}",
         )
         upload_step = steps[upload_idx]
         self.assertEqual(
@@ -1664,6 +1668,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--baseline tools/ci/thermal_stability_baseline.json",
             verify_run,
         )
+        self.assertIn('--step-outcome "$STEP_OUTCOME"', verify_run)
 
     def test_pss_soak_baseline_refresh_workflow_is_read_only_and_records_provenance(self) -> None:
         self.assertTrue(PSS_SOAK_BASELINE_REFRESH_YML.is_file())
