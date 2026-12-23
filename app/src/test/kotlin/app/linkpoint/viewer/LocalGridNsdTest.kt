@@ -267,12 +267,23 @@ class LocalGridNsdTest {
             ).allowsLocal,
         )
 
-        // Cleartext LAN HTTP custom grids and remote grids must NOT receive ALLOW_LOCAL.
+        // Cleartext LAN HTTP custom grids without opt-in and remote grids must NOT receive ALLOW_LOCAL.
         assertFalse(
             host.endpointPolicyForGrid(
                 Grid(key = "custom-lan-http", label = "LAN HTTP", loginUrl = "http://192.168.1.42:9000/login"),
             ).allowsLocal,
         )
+        // Explicitly opted-in cleartext LAN HTTP custom grids (self-hosted OpenSim) receive both allowsLocal and allowCleartextCaps.
+        val optedInLanPolicy = host.endpointPolicyForGrid(
+            Grid(
+                key = "custom-lan-http-optin",
+                label = "LAN HTTP Opt-in",
+                loginUrl = "http://192.168.1.42:9000/login",
+                allowCleartextCaps = true,
+            ),
+        )
+        assertTrue(optedInLanPolicy.allowsLocal)
+        assertTrue(optedInLanPolicy.allowCleartextCaps)
         assertFalse(
             host.endpointPolicyForGrid(
                 Grid(key = "custom-remote-https", label = "Remote", loginUrl = "https://grid.example.org:8002/"),
