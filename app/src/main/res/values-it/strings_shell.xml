@@ -1356,6 +1356,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_keypad_mode_active_subtitle">Forzatura della navigazione a schede inferiori compatte e SoftKeyBar</string>
     <string name="shell_dev_keypad_mode_disabled_summary">Disattivato — segue automaticamente la configurazione di touchscreen, D-pad e tastierino a 12 tasti.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">Attivato — simula un telefono a conchiglia non touch con schede inferiori compatte e suggerimenti soft-key.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">Tastierino hardware rilevato — navigazione a schede inferiori compatte e SoftKeyBar attivi</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">Tastierino hardware attivo — schede inferiori compatte e suggerimenti soft-key restano attivi anche con l\'anteprima forzata disattivata.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">Rilevamento hardware automatico</string>
     <string name="shell_dev_keypad_mode_switch_title">Forza modalità tastierino / telefono a conchiglia</string>
     <string name="shell_dev_keypad_mode_title">Anteprima tastierino / telefono a conchiglia</string>

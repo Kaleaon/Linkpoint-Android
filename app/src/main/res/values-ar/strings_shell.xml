@@ -1512,6 +1512,8 @@
     <string name="shell_dev_keypad_mode_active_subtitle">فرض التنقل السفلي المدمج وشريط مفاتيح الاختيار</string>
     <string name="shell_dev_keypad_mode_disabled_summary">معطّل — يتبع تلقائياً إعدادات شاشة اللمس ولوحة الاتجاهات ولوحة المفاتيح ذات 12 مفتاحاً.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">مفعّل — يحاكي هاتفاً قابلاً للطي بدون شاشة لمس مع علامات تبويب سفلية مدمجة وتلميحات مفاتيح الاختيار.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">تم اكتشاف لوحة مفاتيح فعلية — التنقل السفلي المدمج وشريط مفاتيح الاختيار نشطان</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">لوحة المفاتيح الفعلية نشطة — تبقى علامات التبويب السفلية المدمجة وتلميحات مفاتيح الاختيار مفعّلة حتى عند إيقاف تجاوز المعاينة.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">اكتشاف الأجهزة تلقائياً</string>
     <string name="shell_dev_keypad_mode_switch_title">فرض وضع لوحة المفاتيح / الهاتف القابل للطي</string>
     <string name="shell_dev_keypad_mode_title">معاينة لوحة المفاتيح / الهاتف القابل للطي</string>

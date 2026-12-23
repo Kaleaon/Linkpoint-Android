@@ -591,6 +591,8 @@ fun BuildStudioSheet(
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
     var showRezStudioPlanWizard by remember { mutableStateOf(false) }
+    var showOxpImportWizard by remember { mutableStateOf(false) }
+    var showBackupObjectDialog by remember(selectedObjectId) { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
@@ -1214,6 +1216,18 @@ fun BuildStudioSheet(
                         ) {
                             Text(stringResource(R.string.world_build_studio_delink))
                         }
+                        if (selectedObject != null) {
+                            ThemedButton(
+                                enabled = isConnected,
+                                onClick = { showBackupObjectDialog = true },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("build_bar_backup_object"),
+                            ) {
+                                Text(stringResource(R.string.world_action_backup_object_chip))
+                            }
+                        }
                     },
                 )
                 if (selectedObject != null && objectCostController.showDetails) {
@@ -1251,6 +1265,7 @@ fun BuildStudioSheet(
                         onLinkSelected = onLinkSelected,
                         onRequestDelete = { showDeleteConfirm = true },
                         onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
+                        onOpenImportOxp = { showOxpImportWizard = true },
                         onStatus = ::setStatus,
                     )
                 }
@@ -1482,6 +1497,26 @@ fun BuildStudioSheet(
             session = session,
             rlvaAllowsRez = rlvaAllowsRez,
             onDismiss = { showRezStudioPlanWizard = false },
+            onStatus = ::setStatus,
+        )
+    }
+
+    if (showOxpImportWizard) {
+        OxpImportWizardDialog(
+            session = session,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = { showOxpImportWizard = false },
+            onStatus = ::setStatus,
+        )
+    }
+
+    val backupTarget = selectedObject
+    if (showBackupObjectDialog && backupTarget != null) {
+        ObjectBackupExportDialog(
+            session = session,
+            targetLocalId = backupTarget.localId,
+            fallbackName = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "#${backupTarget.localId}",
+            onDismiss = { showBackupObjectDialog = false },
             onStatus = ::setStatus,
         )
     }

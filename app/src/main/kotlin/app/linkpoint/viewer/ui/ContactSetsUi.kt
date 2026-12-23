@@ -826,6 +826,7 @@ internal fun ContactSetsManagerContent(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
                             .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -1123,6 +1124,7 @@ internal fun ContactSetsManagerContent(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
                             .heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
