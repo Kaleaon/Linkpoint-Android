@@ -202,8 +202,9 @@ internal class ViewerHostLocalTextureController(
     }
 
     /**
-     * Clear only transient online face bindings and GPU allocations on logout or region change,
-     * preserving persisted [ViewerHost.studioLocalAssetStore] PNG files and metadata on disk.
+     * Clear only transient online face and BoM bindings and GPU allocations on logout or region
+     * change, preserving persisted [ViewerHost.studioLocalAssetStore] PNG files and metadata on
+     * disk.
      */
     fun clearSessionLocalTextureBindings() {
         val boundIds = host.session.clearLocalTextureBindings()

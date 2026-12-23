@@ -4,6 +4,7 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -750,6 +751,377 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     "RequestTaskInventory must not be sent after circuit switches",
                     0,
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+                session.circuit = originalCircuit
+            } finally {
+                replacementCircuit.close()
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun copyInventoryToTaskCoalescesRapidBatchIntoSingleRequestTaskInventory() = runBlocking {
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            val rootId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+            val scriptsId = UUID.fromString("00000000-0000-4000-8000-000000000902")
+            try {
+                session.connect(
+                    login(
+                        sim = sim,
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(scriptsId, rootId, "Scripts", 10, 1),
+                        ),
+                    ),
+                )
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                val localId = 6060L
+                session.scene.putForTest(SimObject(localId = localId, fullId = UUID.randomUUID(), ownerId = sim.agent))
+                sim.packets.clear()
+
+                repeat(10) { idx ->
+                    session.copyInventoryToTask(
+                        localId = localId,
+                        item = InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = scriptsId,
+                            name = "Script $idx",
+                            assetType = 10,
+                            invType = 10,
+                            description = "",
+                            assetId = UUID.randomUUID(),
+                            ownerMask = InventoryItem.PERM_ALL,
+                        ),
+                    )
+                }
+
+                val _ = sim.awaitState(what = "all 10 UpdateTaskInventory packets") { f ->
+                    f.packets.count { it.first == Msg.UpdateTaskInventory }.takeIf { it == 10 }
+                }
+                assertEquals(
+                    "RequestTaskInventory must not fire before debounce delay elapses",
+                    0,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+
+                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.runCurrent()
+                assertEquals(
+                    "RequestTaskInventory must still be pending 1 ms before debounce delay ends",
+                    0,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+
+                scheduler.advanceTimeBy(1L)
+                scheduler.runCurrent()
+                val reqPkt = sim.awaitState(what = "single coalesced RequestTaskInventory") { f ->
+                    f.packets.firstOrNull { it.first == Msg.RequestTaskInventory }
+                }
+                assertEquals(localId, parseRequestTaskInventoryLocalId(reqPkt.second))
+
+                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.runCurrent()
+                assertEquals(
+                    "10 rapid copyInventoryToTask calls for the same prim must send exactly one RequestTaskInventory",
+                    1,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun copyInventoryToTaskCoalescesNoCopyFolderRefreshPerFolder() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000911")
+        val folderA = UUID.fromString("00000000-0000-4000-8000-000000000912")
+        val folderB = UUID.fromString("00000000-0000-4000-8000-000000000913")
+        val fetchDescCap = "https://fake.local/cap/fetch-desc-coalesce"
+        val fetchedFolders = java.util.concurrent.CopyOnWriteArrayList<UUID>()
+
+        val http = stubHttp(
+            onPost = { url, body ->
+                when (url) {
+                    "http://127.0.0.1/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to fetchDescCap)).toByteArray(),
+                    )
+
+                    fetchDescCap -> {
+                        val req = Llsd.parseXml(body) as? Map<*, *>
+                        val reqFolders = (req?.get("folders") as? List<*>).orEmpty()
+                        val respFolders = reqFolders.mapNotNull { entry ->
+                            val folderId = (entry as? Map<*, *>)?.get("folder_id") as? UUID ?: return@mapNotNull null
+                            val _ = fetchedFolders.add(folderId)
+                            mapOf(
+                                "folder_id" to folderId,
+                                "version" to 2,
+                                "descendents" to 0,
+                                "categories" to emptyList<Any>(),
+                                "items" to emptyList<Any>(),
+                            )
+                        }
+                        HttpResponse(200, Llsd.toXml(mapOf("folders" to respFolders)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            },
+        )
+
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = http, scope = sc)
+            try {
+                session.connect(
+                    login(
+                        sim = sim,
+                        seedCapability = "http://127.0.0.1/seed",
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(folderA, rootId, "Objects A", 6, 1),
+                            InventoryFolder(folderB, rootId, "Objects B", 6, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"] == fetchDescCap
+                }
+                val localId = 7070L
+                session.scene.putForTest(SimObject(localId = localId, fullId = UUID.randomUUID(), ownerId = sim.agent))
+                fetchedFolders.clear()
+
+                val noCopyMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER
+                repeat(3) { idx ->
+                    session.copyInventoryToTask(
+                        localId = localId,
+                        item = InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderA,
+                            name = "NoCopy A $idx",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = UUID.randomUUID(),
+                            ownerMask = noCopyMask,
+                        ),
+                    )
+                }
+                repeat(2) { idx ->
+                    session.copyInventoryToTask(
+                        localId = localId,
+                        item = InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderB,
+                            name = "NoCopy B $idx",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = UUID.randomUUID(),
+                            ownerMask = noCopyMask,
+                        ),
+                    )
+                }
+
+                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.runCurrent()
+                assertEquals(
+                    "Folder refresh must not fire before debounce delay elapses",
+                    0,
+                    fetchedFolders.size,
+                )
+
+                scheduler.advanceTimeBy(1L)
+                scheduler.runCurrent()
+                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.runCurrent()
+
+                assertEquals(
+                    "Multiple no-copy drops from folderA must coalesce to exactly one forced fetch",
+                    1,
+                    fetchedFolders.count { it == folderA },
+                )
+                assertEquals(
+                    "Multiple no-copy drops from folderB must coalesce to exactly one forced fetch",
+                    1,
+                    fetchedFolders.count { it == folderB },
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun copyInventoryToTaskSkipsDelayedTaskAndFolderRefreshOnDisconnectOrCircuitSwitch() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000921")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000922")
+        val fetchDescCap = "https://fake.local/cap/fetch-desc-guard"
+        val noCopyMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER
+
+        // 1. Disconnecting before the debounce delay elapses cancels both RequestTaskInventory and folder refresh.
+        FakeSim().use { sim ->
+            val fetchCount = AtomicInteger(0)
+            val http = stubHttp(
+                onPost = { url, _ ->
+                    when (url) {
+                        "http://127.0.0.1/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to fetchDescCap)).toByteArray(),
+                        )
+
+                        fetchDescCap -> {
+                            val _ = fetchCount.incrementAndGet()
+                            HttpResponse(200, Llsd.toXml(mapOf("folders" to emptyList<Any>())).toByteArray())
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                },
+            )
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = http, scope = sc)
+            try {
+                session.connect(
+                    login(
+                        sim = sim,
+                        seedCapability = "http://127.0.0.1/seed",
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"] == fetchDescCap
+                }
+                sim.packets.clear()
+
+                session.copyInventoryToTask(
+                    localId = 8080L,
+                    item = InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = objectsId,
+                        name = "Unique Trophy",
+                        assetType = 6,
+                        invType = 6,
+                        description = "",
+                        assetId = UUID.randomUUID(),
+                        ownerMask = noCopyMask,
+                    ),
+                )
+                val _ = sim.awaitState(what = "UpdateTaskInventory before logout") { f ->
+                    f.packets.firstOrNull { it.first == Msg.UpdateTaskInventory }
+                }
+
+                session.logout()
+                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.runCurrent()
+
+                assertEquals(
+                    "RequestTaskInventory must not be sent after disconnect",
+                    0,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+                assertEquals(
+                    "Forced folder refresh must not run after disconnect",
+                    0,
+                    fetchCount.get(),
+                )
+            } finally {
+                sc.cancel()
+            }
+        }
+
+        // 2. Swapping circuits before the debounce delay elapses prevents both RequestTaskInventory and folder refresh.
+        FakeSim().use { sim ->
+            val fetchCount = AtomicInteger(0)
+            val http = stubHttp(
+                onPost = { url, _ ->
+                    when (url) {
+                        "http://127.0.0.1/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to fetchDescCap)).toByteArray(),
+                        )
+
+                        fetchDescCap -> {
+                            val _ = fetchCount.incrementAndGet()
+                            HttpResponse(200, Llsd.toXml(mapOf("folders" to emptyList<Any>())).toByteArray())
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                },
+            )
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = http, scope = sc)
+            val replacementCircuit = Circuit(
+                sc,
+                InetSocketAddress("127.0.0.1", sim.socket.localPort),
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(
+                    login(
+                        sim = sim,
+                        seedCapability = "http://127.0.0.1/seed",
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"] == fetchDescCap
+                }
+                sim.packets.clear()
+
+                session.copyInventoryToTask(
+                    localId = 9090L,
+                    item = InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = objectsId,
+                        name = "Unique Trophy 2",
+                        assetType = 6,
+                        invType = 6,
+                        description = "",
+                        assetId = UUID.randomUUID(),
+                        ownerMask = noCopyMask,
+                    ),
+                )
+                val _ = sim.awaitState(what = "UpdateTaskInventory before circuit swap") { f ->
+                    f.packets.firstOrNull { it.first == Msg.UpdateTaskInventory }
+                }
+
+                val originalCircuit = session.circuit
+                session.circuit = replacementCircuit
+                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.runCurrent()
+
+                assertEquals(
+                    "RequestTaskInventory must not be sent after circuit switches",
+                    0,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+                assertEquals(
+                    "Forced folder refresh must not run after circuit switches",
+                    0,
+                    fetchCount.get(),
                 )
                 session.circuit = originalCircuit
             } finally {

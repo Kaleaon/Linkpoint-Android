@@ -1554,4 +1554,51 @@ class GlesSkyIblTest {
         manager.destroy()
         assertEquals(0L, manager.estimatedGpuBytes)
     }
+
+    @Test
+    fun handleContextLostTerminatesOwnedExecutorWithoutDeletingGlTexturesAndIsIdempotent() {
+        val gl = FakeGlesSkyIblGlOps(rejectHalfFloatFormats = true)
+        var createdExecutors = 0
+        val manualExecutor = ManualExecutorService()
+        val manager = GlesSkyIblManager(
+            workerExecutor = null,
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).skyCubemapSize,
+            glOps = gl,
+            bootstrapGenerator = { testBootstrap(brdfSize = 128, neutralSize = 32) },
+            executorFactory = {
+                createdExecutors++
+                manualExecutor
+            },
+        )
+        manager.initGlResources()
+
+        val sample = defaultEnvSample()
+        val ambient = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = true, allowRebuild = true)
+        assertEquals(1, createdExecutors)
+        assertTrue("Owned worker executor should be active after sync", manager.hasActiveWorkerExecutor)
+        assertFalse("Owned worker executor should still be running before handleContextLost()", manualExecutor.isShutdown)
+
+        assertEquals(2, manualExecutor.runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertTrue(manager.isReady)
+        assertTrue(manager.hasRgba8ScratchBuf)
+        assertTrue(manager.hasRetainedWorkerScratch)
+        assertTrue(manager.estimatedGpuBytes > 0L)
+
+        // Context loss must terminate ownedExecutor and clear scratch/state without calling glDeleteTextures.
+        manager.handleContextLost()
+        assertTrue("handleContextLost() must terminate ownedExecutor", manualExecutor.isShutdown)
+        assertFalse("handleContextLost() must clear active worker executor", manager.hasActiveWorkerExecutor)
+        assertTrue("handleContextLost() must not call glDeleteTextures", gl.deletedTextures.isEmpty())
+        assertFalse(manager.isReady)
+        assertFalse(manager.hasRgba8ScratchBuf)
+        assertFalse(manager.hasRetainedWorkerScratch)
+        assertEquals(0L, manager.estimatedGpuBytes)
+
+        // Repeated handleContextLost() calls remain idempotent and issue no GL deletes.
+        manager.handleContextLost()
+        assertTrue(manualExecutor.isShutdown)
+        assertTrue(gl.deletedTextures.isEmpty())
+    }
 }
