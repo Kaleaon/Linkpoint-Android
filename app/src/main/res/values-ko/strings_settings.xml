@@ -2124,6 +2124,7 @@
     <string name="settings_tactile_haptic_feedback">촉각 햅틱 피드백</string>
     <string name="settings_tactile_haptics_disabled_summary">비활성화 — 3D 뷰포트나 설정 조작 시 진동 피드백 없음</string>
     <string name="settings_tactile_haptics_enabled_summary">활성화 — 3D 선택, HUD 탭, 이동 조작 및 설정 토글에 또렷한 촉각 피드백 제공 (시스템 햅틱 설정 따름)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">아르데코</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">윤기 있는 젖은 유리 광택, 오로라 빛망울 및 Vista/7 발광 독</string>
