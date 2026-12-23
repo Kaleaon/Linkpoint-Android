@@ -659,6 +659,7 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

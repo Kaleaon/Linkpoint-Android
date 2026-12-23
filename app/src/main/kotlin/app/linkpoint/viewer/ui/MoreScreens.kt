@@ -126,6 +126,8 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal enum class MoreSection(
@@ -953,6 +955,19 @@ private fun MoreHubTile(
                 }
             }
 
+            navChrome == NavChrome.STARGATE_COMMAND -> {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = tileSurfaceColor,
+                )
+                Modifier.stargateTacticalFrame(
+                    borderColor = tactical.border,
+                    chevronColor = tactical.chevronActive,
+                    chamferSize = 5.dp,
+                )
+            }
+
             else -> {
                 Modifier
             }
@@ -1311,6 +1326,7 @@ private fun MetroMoreLiveTile(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -1365,6 +1381,7 @@ private fun MoreCountBadge(
             fontWeight = FontWeight.Bold,
             color = cs.onPrimaryContainer,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
         )
     }
@@ -1396,6 +1413,7 @@ private fun MoreSectionToggleHeader(
             fontWeight = FontWeight.Medium,
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("more_section_count_${section.name.lowercase()}"),
         )
         Icon(
@@ -1571,12 +1589,24 @@ private fun MoreProfileCard(
                     )
             }
 
+            PreviewCardChrome.STARGATE_COMMAND -> {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                )
+                Modifier.stargateTacticalFrame(
+                    borderColor = tactical.border,
+                    chevronColor = tactical.chevronActive,
+                    chamferSize = layout.cornerMedium.coerceAtLeast(6.dp),
+                )
+            }
+
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
-            PreviewCardChrome.STARGATE_COMMAND,
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
@@ -1771,7 +1801,7 @@ internal fun resolveMoreHubChromeConfig(
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
             else -> look.sectionSurface
         },
-        profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
+        profileAndTileBorder = if (aeroGlossActive || navChrome == NavChrome.STARGATE_COMMAND) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,
         useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
         useAeroTileGloss = aeroGlossActive,

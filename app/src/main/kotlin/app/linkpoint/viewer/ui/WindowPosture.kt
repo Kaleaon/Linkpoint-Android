@@ -122,6 +122,43 @@ internal const val HEADER_COLLAPSE_FONT_SCALE_THRESHOLD = 1.3f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
 internal const val BOOK_MIN_PANE_WIDTH_DP = 240f
+internal const val FRIEND_DETAIL_PANE_WIDTH_FRACTION = 0.38f
+internal val FRIEND_DETAIL_PANE_MIN_WIDTH: Dp = 220.dp
+internal val FRIEND_DETAIL_PANE_MAX_WIDTH: Dp = 340.dp
+internal val FRIEND_LIST_MIN_PRIMARY_WIDTH: Dp = 360.dp
+internal const val GROUP_ROSTER_PANE_WIDTH_FRACTION = 0.36f
+internal val GROUP_ROSTER_PANE_MIN_WIDTH: Dp = 200.dp
+internal val GROUP_ROSTER_PANE_MAX_WIDTH: Dp = 280.dp
+internal val GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH: Dp = 370.dp
+
+/**
+ * Computes a bounded proportional width for a secondary side pane inside a two-pane container
+ * of [containerWidth].
+ *
+ * The proportional target (`containerWidth * fraction`) is clamped to `[minWidth, maxWidth]` and
+ * further capped so the primary pane retains at least [minPrimaryWidth] (accounting for
+ * [dividerWidth]) whenever the container is wide enough to satisfy the primary floor.
+ */
+internal fun computeAdaptiveSidePaneWidth(
+    containerWidth: Dp,
+    fraction: Float,
+    minWidth: Dp,
+    maxWidth: Dp,
+    minPrimaryWidth: Dp = 0.dp,
+    dividerWidth: Dp = 1.dp,
+): Dp {
+    val safeContainer = containerWidth.coerceAtLeast(0.dp)
+    val safeFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+    val safeMin = minWidth.coerceAtLeast(0.dp)
+    val safeMax = maxWidth.coerceAtLeast(safeMin)
+    val safeDivider = dividerWidth.coerceAtLeast(0.dp)
+    val safeMinPrimary = minPrimaryWidth.coerceAtLeast(0.dp)
+
+    val proportional = safeContainer * safeFraction
+    val clamped = proportional.coerceIn(safeMin, safeMax)
+    val maxAllowedByPrimary = (safeContainer - safeDivider - safeMinPrimary).coerceAtLeast(0.dp)
+    return minOf(clamped, maxAllowedByPrimary)
+}
 
 /**
  * Returns `true` when running in a ChromeOS, desktop PC, or Android freeform windowing

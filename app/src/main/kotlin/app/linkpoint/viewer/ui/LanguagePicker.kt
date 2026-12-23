@@ -14,17 +14,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,10 +36,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -67,8 +64,8 @@ fun LanguagePickerSheet(
     host: ViewerHost,
     onDismiss: () -> Unit,
 ) {
-    val activeLayout by host.activeLayoutPack.collectAsState()
-    val selectedTag by host.appLanguageTag.collectAsState()
+    val activeLayout by host.activeLayoutPack.collectAsStateWithLifecycle()
+    val selectedTag by host.appLanguageTag.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
@@ -126,7 +123,7 @@ fun LanguagePickerSheet(
                         .testTag("language_sheet_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.settings_language_close_cd),
                     )
                 }
@@ -138,7 +135,7 @@ fun LanguagePickerSheet(
                 placeholder = { Text(stringResource(R.string.settings_language_search_placeholder)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = LinkpointIcons.Action.Search,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -152,7 +149,7 @@ fun LanguagePickerSheet(
                                 .testTag("language_sheet_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.settings_language_clear_search_cd),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -267,7 +264,7 @@ private fun LanguagePickerRow(
         }
         if (selected) {
             Icon(
-                imageVector = Icons.Filled.Check,
+                imageVector = LinkpointIcons.Status.Confirm,
                 contentDescription = stringResource(R.string.settings_language_selected_cd),
                 tint = cs.secondary,
                 modifier = Modifier.size(22.dp),

@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,7 +75,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -104,8 +104,10 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -114,8 +116,11 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -1176,6 +1181,14 @@ private fun PbrParamSliderRow(
     onValueChange: (Float) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
+    val hapticTracker = remember {
+        SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = 0)
+    }
+    SideEffect {
+        hapticTracker.sync(value, valueRange, 0)
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1195,7 +1208,13 @@ private fun PbrParamSliderRow(
         }
         SkinSlider(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { next ->
+                if (hapticTracker.onUserValueChange(next, valueRange, 0)) {
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                }
+                onValueChange(next)
+            },
             valueRange = valueRange,
             modifier = Modifier.fillMaxWidth().testTag(tag),
         )
@@ -1860,43 +1879,40 @@ internal fun ViewportColorLoupeDialog(
                         modifier = Modifier
                             .fillMaxSize()
                             .onSizeChanged { canvasSize = it }
-                            .linkpointFocusable()
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                when (event.key) {
-                                    Key.DirectionLeft -> {
-                                        updateSampleAt(normX - LOUPE_NUDGE_STEP, normY)
-                                        true
-                                    }
+                            .linkpointDpadCapture(
+                                baseStateDescription = stateDesc,
+                                onCapturedKeyEvent = { event ->
+                                    if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                                    when (event.key) {
+                                        Key.DirectionLeft -> {
+                                            updateSampleAt(normX - LOUPE_NUDGE_STEP, normY)
+                                            true
+                                        }
 
-                                    Key.DirectionRight -> {
-                                        updateSampleAt(normX + LOUPE_NUDGE_STEP, normY)
-                                        true
-                                    }
+                                        Key.DirectionRight -> {
+                                            updateSampleAt(normX + LOUPE_NUDGE_STEP, normY)
+                                            true
+                                        }
 
-                                    Key.DirectionUp -> {
-                                        updateSampleAt(normX, normY - LOUPE_NUDGE_STEP)
-                                        true
-                                    }
+                                        Key.DirectionUp -> {
+                                            updateSampleAt(normX, normY - LOUPE_NUDGE_STEP)
+                                            true
+                                        }
 
-                                    Key.DirectionDown -> {
-                                        updateSampleAt(normX, normY + LOUPE_NUDGE_STEP)
-                                        true
-                                    }
+                                        Key.DirectionDown -> {
+                                            updateSampleAt(normX, normY + LOUPE_NUDGE_STEP)
+                                            true
+                                        }
 
-                                    Key.Enter, Key.Spacebar -> {
-                                        onColorSelected(sampledColor)
-                                        true
-                                    }
+                                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                                            onColorSelected(sampledColor)
+                                            true
+                                        }
 
-                                    Key.Escape -> {
-                                        onDismiss()
-                                        true
+                                        else -> false
                                     }
-
-                                    else -> false
-                                }
-                            }
+                                },
+                            )
                             .pointerInput(snapshotBitmap) {
                                 detectTapGestures { offset ->
                                     updateSampleFromOffset(offset)

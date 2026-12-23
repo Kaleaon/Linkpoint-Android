@@ -14,6 +14,8 @@ import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -214,24 +216,34 @@ class AeroGlossContrastContractTest {
                 val look = LookResolver.resolve(pack, cs, extra)
                 val tag = "${palette.key}×${pack.key}"
 
-                // Primary & tonal buttons against both specularHighlight and surfaceContainerLowest/onSurface
-                val controlHighlight = if (ColorContrast.relativeLuminance(cs.surface) > 0.35) {
-                    cs.surfaceContainerLowest
-                } else {
-                    cs.onSurface
+                // Exercise live resolveFrutigerAeroGlossColors(cs) directly instead of a local proxy
+                val liveGloss = resolveFrutigerAeroGlossColors(cs)
+                assertEquals("$tag accent must bind cs.secondary", cs.secondary, liveGloss.accent)
+                assertEquals(
+                    "$tag highlight must match ColorContrast.specularHighlightFor(cs)",
+                    ColorContrast.specularHighlightFor(cs),
+                    liveGloss.highlight,
+                )
+                if (ColorContrast.relativeLuminance(cs.surface) > 0.35) {
+                    assertTrue(
+                        "$tag light palette gloss highlight must stay bright and never invert to dark onSurface",
+                        liveGloss.highlight != cs.onSurface &&
+                            ColorContrast.relativeLuminance(liveGloss.highlight) > ColorContrast.relativeLuminance(cs.onSurface),
+                    )
                 }
 
-                for ((highlightName, hl) in listOf("specular" to extra.specularHighlight, "control" to controlHighlight)) {
+                // Verify outer rim contrast contract holds against opaque base
+                val outerRim = resolveFrutigerAeroOuterRimColor(look.cardContrastSurface, liveGloss.accent)
+                val outerRimRatio = ColorContrast.contrastRatio(outerRim, look.cardContrastSurface.copy(alpha = 1f))
+                if (outerRimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$tag outerRim vs cardContrastSurface ${"%.2f".format(outerRimRatio)}:1 < 3.0:1"
+                }
+
+                // Primary & tonal buttons against live shader highlight and extra.specularHighlight
+                for ((highlightName, hl) in listOf("live" to liveGloss.highlight, "specular" to extra.specularHighlight)) {
                     val glossPrimary = ColorContrast.aeroGlossCompositedSurface(look.primaryButtonContainer, hl)
-                    val primaryFg = ColorContrast.bestOnGlossedColor(
-                        base = look.primaryButtonContainer,
-                        highlight = hl,
-                        preferred = look.primaryButtonContent,
-                        alternate = cs.onSurface,
-                        minRatio = ColorContrast.WCAG_AA_TEXT,
-                    )
-                    val primaryGlossedRatio = ColorContrast.contrastRatio(primaryFg, glossPrimary)
-                    val primaryBaseRatio = ColorContrast.contrastRatio(primaryFg, look.primaryButtonContainer)
+                    val primaryGlossedRatio = ColorContrast.contrastRatio(look.primaryButtonContent, glossPrimary)
+                    val primaryBaseRatio = ColorContrast.contrastRatio(look.primaryButtonContent, look.primaryButtonContainer)
                     if (primaryGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
                         failures += "$tag primaryButton($highlightName) vs glossed ${"%.2f".format(primaryGlossedRatio)}:1 < 4.5:1"
                     }
@@ -240,15 +252,8 @@ class AeroGlossContrastContractTest {
                     }
 
                     val glossTonal = ColorContrast.aeroGlossCompositedSurface(look.tonalButtonContainer, hl)
-                    val tonalFg = ColorContrast.bestOnGlossedColor(
-                        base = look.tonalButtonContainer,
-                        highlight = hl,
-                        preferred = look.tonalButtonContent,
-                        alternate = cs.onSurface,
-                        minRatio = ColorContrast.WCAG_AA_TEXT,
-                    )
-                    val tonalGlossedRatio = ColorContrast.contrastRatio(tonalFg, glossTonal)
-                    val tonalBaseRatio = ColorContrast.contrastRatio(tonalFg, look.tonalButtonContainer)
+                    val tonalGlossedRatio = ColorContrast.contrastRatio(look.tonalButtonContent, glossTonal)
+                    val tonalBaseRatio = ColorContrast.contrastRatio(look.tonalButtonContent, look.tonalButtonContainer)
                     if (tonalGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
                         failures += "$tag tonalButton($highlightName) vs glossed ${"%.2f".format(tonalGlossedRatio)}:1 < 4.5:1"
                     }
@@ -257,14 +262,99 @@ class AeroGlossContrastContractTest {
                     }
                 }
 
-                // LookResolver card content & card border under peak gloss
-                val glossCard = ColorContrast.aeroGlossCompositedSurface(look.cardContrastSurface, extra.specularHighlight)
+                // Outlined buttons, text buttons, chips, and segmented controls under live gloss compositing
+                val glossCard = ColorContrast.aeroGlossCompositedSurface(look.cardContrastSurface, liveGloss.highlight)
+                val glossSurface = ColorContrast.aeroGlossCompositedSurface(cs.surface, liveGloss.highlight)
+                val outlinedBorderGlossed = ColorContrast.contrastRatio(look.outlinedButtonBorder, glossCard)
+                val outlinedBorderBase = ColorContrast.contrastRatio(look.outlinedButtonBorder, look.cardContrastSurface)
+                if (outlinedBorderGlossed < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$tag outlinedButtonBorder vs glossed card ${"%.2f".format(outlinedBorderGlossed)}:1 < 3.0:1"
+                }
+                if (outlinedBorderBase < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$tag outlinedButtonBorder vs base card ${"%.2f".format(outlinedBorderBase)}:1 < 3.0:1"
+                }
+                val outlinedFgGlossed = ColorContrast.contrastRatio(look.outlinedButtonContent, glossCard)
+                val outlinedFgBase = ColorContrast.contrastRatio(look.outlinedButtonContent, look.cardContrastSurface)
+                if (outlinedFgGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag outlinedButtonContent vs glossed card ${"%.2f".format(outlinedFgGlossed)}:1 < 4.5:1"
+                }
+                if (outlinedFgBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag outlinedButtonContent vs base card ${"%.2f".format(outlinedFgBase)}:1 < 4.5:1"
+                }
+                val textBtnCardGlossed = ColorContrast.contrastRatio(look.textButtonContent, glossCard)
+                val textBtnCardBase = ColorContrast.contrastRatio(look.textButtonContent, look.cardContrastSurface)
+                val textBtnSurfGlossed = ColorContrast.contrastRatio(look.textButtonContent, glossSurface)
+                val textBtnSurfBase = ColorContrast.contrastRatio(look.textButtonContent, cs.surface)
+                if (textBtnCardGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag textButtonContent vs glossed card ${"%.2f".format(textBtnCardGlossed)}:1 < 4.5:1"
+                }
+                if (textBtnCardBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag textButtonContent vs base card ${"%.2f".format(textBtnCardBase)}:1 < 4.5:1"
+                }
+                if (textBtnSurfGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag textButtonContent vs glossed surface ${"%.2f".format(textBtnSurfGlossed)}:1 < 4.5:1"
+                }
+                if (textBtnSurfBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag textButtonContent vs base surface ${"%.2f".format(textBtnSurfBase)}:1 < 4.5:1"
+                }
+
+                val glossChipActive = ColorContrast.aeroGlossCompositedSurface(look.chipActiveContainer, liveGloss.highlight)
+                val chipActiveGlossed = ColorContrast.contrastRatio(look.chipActiveContent, glossChipActive)
+                val chipActiveBase = ColorContrast.contrastRatio(look.chipActiveContent, look.chipActiveContainer)
+                if (chipActiveGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag chipActiveContent vs glossed ${"%.2f".format(chipActiveGlossed)}:1 < 4.5:1"
+                }
+                if (chipActiveBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag chipActiveContent vs base ${"%.2f".format(chipActiveBase)}:1 < 4.5:1"
+                }
+
+                val glossChipInactive = ColorContrast.aeroGlossCompositedSurface(look.chipInactiveContainer, liveGloss.highlight)
+                val chipInactiveGlossed = ColorContrast.contrastRatio(look.chipInactiveContent, glossChipInactive)
+                val chipInactiveBase = ColorContrast.contrastRatio(look.chipInactiveContent, look.chipInactiveContainer)
+                if (chipInactiveGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag chipInactiveContent vs glossed ${"%.2f".format(chipInactiveGlossed)}:1 < 4.5:1"
+                }
+                if (chipInactiveBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag chipInactiveContent vs base ${"%.2f".format(chipInactiveBase)}:1 < 4.5:1"
+                }
+                val chipBorderGlossed = ColorContrast.contrastRatio(look.chipBorderColor, glossChipInactive)
+                val chipBorderBase = ColorContrast.contrastRatio(look.chipBorderColor, look.chipInactiveContainer)
+                if (chipBorderGlossed < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$tag chipBorder vs glossed ${"%.2f".format(chipBorderGlossed)}:1 < 3.0:1"
+                }
+                if (chipBorderBase < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$tag chipBorder vs base ${"%.2f".format(chipBorderBase)}:1 < 3.0:1"
+                }
+
+                val segActiveRefBg = if (look.segActiveContainer == Color.Transparent) cs.surface else look.segActiveContainer
+                val glossSegActive = ColorContrast.aeroGlossCompositedSurface(segActiveRefBg, liveGloss.highlight)
+                val segActiveGlossed = ColorContrast.contrastRatio(look.segActiveContent, glossSegActive)
+                val segActiveBase = ColorContrast.contrastRatio(look.segActiveContent, segActiveRefBg)
+                if (segActiveGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag segActiveContent vs glossed ${"%.2f".format(segActiveGlossed)}:1 < 4.5:1"
+                }
+                if (segActiveBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag segActiveContent vs base ${"%.2f".format(segActiveBase)}:1 < 4.5:1"
+                }
+
+                val segInactiveRefBg = if (look.segInactiveContainer == Color.Transparent) cs.surface else look.segInactiveContainer
+                val glossSegInactive = ColorContrast.aeroGlossCompositedSurface(segInactiveRefBg, liveGloss.highlight)
+                val segInactiveGlossed = ColorContrast.contrastRatio(look.segInactiveContent, glossSegInactive)
+                val segInactiveBase = ColorContrast.contrastRatio(look.segInactiveContent, segInactiveRefBg)
+                if (segInactiveGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag segInactiveContent vs glossed ${"%.2f".format(segInactiveGlossed)}:1 < 4.5:1"
+                }
+                if (segInactiveBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag segInactiveContent vs base ${"%.2f".format(segInactiveBase)}:1 < 4.5:1"
+                }
+
+                // LookResolver card content under peak gloss
                 val cardRatio = ColorContrast.contrastRatio(look.cardContentColor, glossCard)
                 if (cardRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
                     failures += "$tag cardContent vs glossed card ${"%.2f".format(cardRatio)}:1 < 4.5:1"
                 }
 
-                // ThemedSurface across all roles under peak gloss
+                // ThemedSurface across all roles under live peak gloss
                 for (role in ThemedSurfaceRole.entries) {
                     val style = resolveThemedSurfaceStyle(look = look, colorScheme = cs, role = role)
                     val baseBg = if (style.containerColor == Color.Transparent) {
@@ -272,8 +362,8 @@ class AeroGlossContrastContractTest {
                     } else {
                         style.containerColor.copy(alpha = 1f)
                     }
-                    val glossSurface = ColorContrast.aeroGlossCompositedSurface(baseBg, controlHighlight)
-                    val roleGlossedRatio = ColorContrast.contrastRatio(style.contentColor, glossSurface)
+                    val glossRoleSurface = ColorContrast.aeroGlossCompositedSurface(baseBg, liveGloss.highlight)
+                    val roleGlossedRatio = ColorContrast.contrastRatio(style.contentColor, glossRoleSurface)
                     val roleBaseRatio = ColorContrast.contrastRatio(style.contentColor, baseBg)
                     if (roleGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
                         failures += "$tag ThemedSurface($role) vs glossed ${"%.2f".format(roleGlossedRatio)}:1 < 4.5:1"

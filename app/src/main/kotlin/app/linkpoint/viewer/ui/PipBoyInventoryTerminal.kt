@@ -108,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
@@ -496,7 +497,7 @@ internal fun PipBoyInventoryCommandBar(
                             selected = recentWindow == window,
                             enabled = !mutationBusy,
                             onClick = { onRecentWindowChange(window) },
-                            label = { Text(stringResource(window.labelRes), maxLines = 1) },
+                            label = { Text(stringResource(window.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             shape = look.badgeShape,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -509,7 +510,7 @@ internal fun PipBoyInventoryCommandBar(
                         selected = filterState.demosOnly,
                         enabled = !mutationBusy,
                         onClick = onToggleDemosOnly,
-                        label = { Text(stringResource(R.string.inventory_demo_filter_chip), maxLines = 1) },
+                        label = { Text(stringResource(R.string.inventory_demo_filter_chip), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = if (filterState.demosOnly) {
                             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else {
@@ -545,6 +546,7 @@ internal fun PipBoyInventoryCommandBar(
                                 Text(
                                     text = stringResource(R.string.inventory_demo_trash_action, demoTrashPlan.totalTrashableCount),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp)) },
@@ -564,7 +566,7 @@ internal fun PipBoyInventoryCommandBar(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         ) {
-                            Text(text = filtersLabel, maxLines = 1)
+                            Text(text = filtersLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (activeFilterCount > 0) {
                                 LinkpointBadge(
                                     count = activeFilterCount,
@@ -589,7 +591,7 @@ internal fun PipBoyInventoryCommandBar(
                         selected = false,
                         enabled = !mutationBusy,
                         onClick = onClearSearchAndFilters,
-                        label = { Text(stringResource(R.string.inventory_multi_select_clear), maxLines = 1) },
+                        label = { Text(stringResource(R.string.inventory_multi_select_clear), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         shape = look.badgeShape,
                         modifier = Modifier
@@ -665,6 +667,7 @@ private fun PipBoyBreadcrumbRow(
             fontWeight = FontWeight.Bold,
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
         )
     }
@@ -916,6 +919,7 @@ private fun PipBoyCommandButton(
             letterSpacing = 0.6.sp,
             color = fg,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
         )
     }
@@ -1010,6 +1014,7 @@ internal fun PipBoyInventoryInspectorPane(
                     fontWeight = FontWeight.Bold,
                     color = cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     softWrap = false,
                 )
             }
@@ -1029,6 +1034,7 @@ internal fun PipBoyInventoryInspectorPane(
                     letterSpacing = 1.sp,
                     color = cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (target != null) {
                     Text(
@@ -1447,6 +1453,7 @@ private fun PipBoyTelemetryFieldRow(
             fontWeight = FontWeight.Bold,
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
             modifier = Modifier.defaultMinSize(minWidth = 48.dp),
         )
@@ -1500,6 +1507,7 @@ private fun PipBoyInspectorActionButton(
             letterSpacing = 0.8.sp,
             color = fg,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
         )
     }
@@ -1560,6 +1568,7 @@ internal fun PipBoyInventoryThumbTabs(
                         .audioSelectable(
                             selected = selected,
                             role = Role.Tab,
+                            sound = UiInteractionSound.TAB_SWITCH,
                             onClick = { onSelect(entry.id) },
                         )
                         .testTag("inventory_tab_${entry.id}"),
@@ -1576,6 +1585,7 @@ internal fun PipBoyInventoryThumbTabs(
                             letterSpacing = 0.8.sp,
                             color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             softWrap = false,
                         )
                         if (badgeCount > 0) {
@@ -2336,7 +2346,7 @@ internal fun InventorySearchInputAndUtilityRow(
                             clearActiveSelection()
                             recentWindow = window
                         },
-                        label = { Text(stringResource(window.labelRes), maxLines = 1) },
+                        label = { Text(stringResource(window.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         shape = LocalLinkpointLook.current.badgeShape,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -2364,6 +2374,7 @@ internal fun InventorySearchInputAndUtilityRow(
                             },
                         ),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 leadingIcon = {
@@ -2393,7 +2404,7 @@ internal fun InventorySearchInputAndUtilityRow(
                         baseFilterState = next.filterState
                         selectedAssetTypes = next.selectedAssetTypes
                     },
-                    label = { Text(stringResource(R.string.inventory_demo_filter_chip), maxLines = 1) },
+                    label = { Text(stringResource(R.string.inventory_demo_filter_chip), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = if (filterState.demosOnly) {
                         {
                             Icon(
@@ -2435,6 +2446,7 @@ internal fun InventorySearchInputAndUtilityRow(
                             Text(
                                 text = stringResource(R.string.inventory_demo_trash_action, demoTrashPlan.totalTrashableCount),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         leadingIcon = {
@@ -2460,7 +2472,7 @@ internal fun InventorySearchInputAndUtilityRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        Text(text = filtersLabel, maxLines = 1)
+                        Text(text = filtersLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (activeFilterCount > 0) {
                             LinkpointBadge(
                                 count = activeFilterCount,
@@ -2491,7 +2503,7 @@ internal fun InventorySearchInputAndUtilityRow(
                     selected = false,
                     enabled = !mutationBusy,
                     onClick = { clearSearchAndFilters() },
-                    label = { Text(stringResource(R.string.inventory_multi_select_clear), maxLines = 1) },
+                    label = { Text(stringResource(R.string.inventory_multi_select_clear), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Clear,

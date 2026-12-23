@@ -49,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -83,6 +82,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -212,12 +212,12 @@ internal fun ProfileScreen(
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
 
-    val subViews by host.subViews.activeSubViews.collectAsState()
+    val subViews by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViews[ScreenSubViewRegistry.SCREEN_PROFILE] ?: "2nd_life"
-    val connectionState by host.session.state.collectAsState()
-    val activeRegion by host.session.region.collectAsState()
-    val sessionGroups by host.session.groups.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val activeRegion by host.session.region.collectAsStateWithLifecycle()
+    val sessionGroups by host.session.groups.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
     val avatarGroupsMap by host.session.avatarGroups.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
@@ -413,6 +413,8 @@ internal fun ProfileScreen(
         }
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
+
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
@@ -423,8 +425,13 @@ internal fun ProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("profile_scroll_container"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            contentPadding = PaddingValues(
+                start = density.screenPadding,
+                end = density.screenPadding,
+                top = density.rowVerticalPadding,
+                bottom = density.screenPadding,
+            ),
         ) {
             item(key = "profile_hero_header") {
                 ProfileHeroHeader(
@@ -778,7 +785,7 @@ private fun ProfileHeroHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 14.dp, end = 12.dp, top = 86.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalAlignment = Alignment.Bottom,
         ) {
             Box(
@@ -803,7 +810,7 @@ private fun ProfileHeroHeader(
                 modifier = Modifier
                     .weight(1f)
                     .padding(bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
             ) {
                 Text(
                     text = displayName,
@@ -948,7 +955,7 @@ private fun ProfileActionBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_action_bar"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isOwnProfile) {
@@ -1306,11 +1313,14 @@ private fun ProfileSecondLifeCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_2nd_life"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+        ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
         ) {
             ThemedSectionTitle(stringResource(R.string.social_profile_card_second_life))
             Text(
@@ -1360,12 +1370,16 @@ private fun ProfileGroupsCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_groups"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+        ),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         if (groupNames.isEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
@@ -1383,13 +1397,13 @@ private fun ProfileGroupsCard(
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     groupNames.forEach { groupName ->
                         ThemedSurface(
@@ -1426,15 +1440,19 @@ private fun ProfileRezzedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_rezzed"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+        ),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
@@ -1495,6 +1513,7 @@ private fun ProfilePickRowCard(
     onTeleportToPick: (String, Float, Float, Float) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val untitledLabel = stringResource(R.string.social_profile_untitled_pick)
     val displayTitle = pick.name.ifBlank { untitledLabel }
 
@@ -1508,8 +1527,8 @@ private fun ProfilePickRowCard(
                 onClick = onToggleSelect,
                 role = Role.Button,
                 contentDescription = displayTitle,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .semantics {
@@ -1549,8 +1568,8 @@ private fun ProfilePickRowCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     when (pickDetailState) {
                         is AsyncLoadState.Loading -> {
@@ -1567,7 +1586,7 @@ private fun ProfilePickRowCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("profile_pick_detail_error"),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                             ) {
                                 Text(
                                     text = pickDetailState.message
@@ -1593,7 +1612,7 @@ private fun ProfilePickRowCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("profile_pick_detail_content"),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                                 verticalAlignment = Alignment.Top,
                             ) {
                                 if (detail.snapshotId != Messages.NULL_UUID) {
@@ -1612,7 +1631,7 @@ private fun ProfilePickRowCard(
                                 }
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                                 ) {
                                     Text(
                                         text = detail.description.ifBlank {
