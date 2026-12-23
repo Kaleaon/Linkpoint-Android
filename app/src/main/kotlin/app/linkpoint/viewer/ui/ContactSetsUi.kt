@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,29 +21,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -85,10 +72,12 @@ import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -109,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 import java.util.UUID
 
@@ -155,21 +145,21 @@ internal fun ContactSetBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val swatch = Color(set.colorArgb)
-    Surface(
+    ThemedSurface(
         modifier = modifier,
         shape = LocalLinkpointLook.current.badgeShape,
-        color = swatch.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, swatch.copy(alpha = 0.60f)),
+        containerColor = swatch.copy(alpha = 0.16f),
+        border = LocalLinkpointLook.current.borderStroke(color = swatch.copy(alpha = 0.60f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(CircleShape)
+                    .clip(LocalLinkpointLook.current.swatchShape)
                     .background(swatch),
             )
             Text(
@@ -204,7 +194,7 @@ internal fun ContactSetFilterBar(
             .fillMaxWidth()
             .testTag("contact_sets_filter_bar"),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = "all") {
@@ -221,13 +211,10 @@ internal fun ContactSetFilterBar(
             }
             val selected = selectedSetId == set.id
             val swatch = Color(set.colorArgb)
-            Surface(
+            ThemedSurface(
                 shape = LocalLinkpointLook.current.badgeShape,
-                color = if (selected) swatch.copy(alpha = 0.24f) else cs.surfaceContainerHigh,
-                border = BorderStroke(
-                    width = if (selected) 1.5.dp else 1.dp,
-                    color = if (selected) swatch else cs.outlineVariant,
-                ),
+                containerColor = if (selected) swatch.copy(alpha = 0.24f) else cs.surfaceContainerHigh,
+                border = LocalLinkpointLook.current.borderStroke(color = if (selected) swatch else cs.outlineVariant, width = if (selected) 1.5.dp else 1.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
@@ -243,12 +230,12 @@ internal fun ContactSetFilterBar(
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)
-                            .clip(CircleShape)
+                            .clip(LocalLinkpointLook.current.swatchShape)
                             .background(swatch),
                     )
                     Text(
@@ -261,7 +248,7 @@ internal fun ContactSetFilterBar(
                     )
                     if (!set.notifyPresence) {
                         Icon(
-                            imageVector = Icons.Filled.NotificationsOff,
+                            imageVector = LinkpointIcons.Comms.NotificationsMuted,
                             contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
@@ -273,7 +260,7 @@ internal fun ContactSetFilterBar(
         item(key = "manage") {
             ThemedHudChip(
                 label = stringResource(R.string.social_contact_sets_manage),
-                icon = Icons.Filled.Tune,
+                icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenManager,
                 modifier = Modifier.testTag("contact_sets_manage_button"),
             )
@@ -302,7 +289,7 @@ internal fun ContactSetBatchActionBar(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag("contact_set_batch_bar"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         LinkpointInlineStatusBanner(
             feedback = feedback,
@@ -311,21 +298,21 @@ internal fun ContactSetBatchActionBar(
         )
         ThemedCard(
             modifier = Modifier.fillMaxWidth(),
-            border = BorderStroke(1.dp, swatch.copy(alpha = 0.55f)),
+            border = LocalLinkpointLook.current.borderStroke(color = swatch.copy(alpha = 0.55f)),
             containerColor = swatch.copy(alpha = 0.08f),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(10.dp)
-                            .clip(CircleShape)
+                            .clip(LocalLinkpointLook.current.swatchShape)
                             .background(swatch),
                     )
                     Text(
@@ -347,8 +334,8 @@ internal fun ContactSetBatchActionBar(
                     )
                 }
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_contact_sets_conference),
@@ -419,7 +406,7 @@ internal fun BatchTeleportConfirmDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             if (recipients.isNotEmpty()) {
                 Text(
                     text = pluralStringResource(
@@ -591,14 +578,14 @@ internal fun TeleportMessageDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = recipientLine,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("teleport_message_recipient"),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 ThemedTextField(
                     value = message,
                     onValueChange = { message = truncateTeleportMessageUtf8(it) },
@@ -621,7 +608,7 @@ internal fun TeleportMessageDialog(
                         .fillMaxWidth()
                         .testTag("teleport_message_friend_policy_card"),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                         Text(
                             text = stringResource(R.string.social_teleport_dialog_friend_policy_title),
                             style = MaterialTheme.typography.titleSmall,
@@ -788,7 +775,7 @@ internal fun ContactSetsManagerContent(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("contact_sets_manager_content"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         when (val currentMode = mode) {
             ContactSetManagerMode.ListSets -> {
@@ -809,7 +796,7 @@ internal fun ContactSetsManagerContent(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("contact_sets_create_button"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.social_contact_sets_new))
                     }
@@ -828,7 +815,7 @@ internal fun ContactSetsManagerContent(
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         items(sets, key = { it.id }) { set ->
                             val swatch = Color(set.colorArgb)
@@ -843,7 +830,7 @@ internal fun ContactSetsManagerContent(
                                         Box(
                                             modifier = Modifier
                                                 .size(20.dp)
-                                                .clip(CircleShape)
+                                                .clip(LocalLinkpointLook.current.swatchShape)
                                                 .background(swatch),
                                         )
                                     },
@@ -892,7 +879,7 @@ internal fun ContactSetsManagerContent(
                                                     .testTag("contact_set_edit_btn_${set.id}"),
                                             ) {
                                                 Icon(
-                                                    Icons.Filled.Edit,
+                                                    LinkpointIcons.Action.Edit,
                                                     contentDescription = stringResource(R.string.social_contact_sets_edit),
                                                 )
                                             }
@@ -903,7 +890,7 @@ internal fun ContactSetsManagerContent(
                                                     .testTag("contact_set_delete_btn_${set.id}"),
                                             ) {
                                                 Icon(
-                                                    Icons.Filled.Delete,
+                                                    LinkpointIcons.Action.Trash,
                                                     contentDescription = stringResource(R.string.social_contact_sets_delete),
                                                     tint = cs.error,
                                                 )
@@ -946,18 +933,18 @@ internal fun ContactSetsManagerContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedIconButton(
                             onClick = { mode = ContactSetManagerMode.ListSets },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                LinkpointIcons.Nav.Back,
                                 contentDescription = stringResource(R.string.chat_action_back_cd),
                             )
                         }
@@ -984,9 +971,10 @@ internal fun ContactSetsManagerContent(
                         style = MaterialTheme.typography.labelLarge,
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
+                        val swatchShape = LocalLinkpointLook.current.swatchShape
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
                             val swatchCd = stringResource(R.string.social_contact_set_color_swatch_cd, idx + 1)
@@ -994,7 +982,7 @@ internal fun ContactSetsManagerContent(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
+                                    .clip(swatchShape)
                                     .audioClickable(
                                         role = Role.Button,
                                         sound = UiInteractionSound.SELECTION_TICK,
@@ -1009,11 +997,15 @@ internal fun ContactSetsManagerContent(
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .clip(CircleShape)
+                                        .clip(swatchShape)
                                         .background(swatchColor)
                                         .then(
                                             if (isPicked) {
-                                                Modifier.border(2.5.dp, cs.onSurface, CircleShape)
+                                                Modifier.themedBorder(
+                                                    color = cs.onSurface,
+                                                    width = 2.5.dp,
+                                                    shape = swatchShape,
+                                                )
                                             } else {
                                                 Modifier
                                             },
@@ -1022,7 +1014,7 @@ internal fun ContactSetsManagerContent(
                                 ) {
                                     if (isPicked) {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
+                                            imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
                                             tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface),
                                             modifier = Modifier.size(18.dp),
@@ -1047,7 +1039,7 @@ internal fun ContactSetsManagerContent(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1085,14 +1077,14 @@ internal fun ContactSetsManagerContent(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedIconButton(
                         onClick = { mode = ContactSetManagerMode.ListSets },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            LinkpointIcons.Nav.Back,
                             contentDescription = stringResource(R.string.chat_action_back_cd),
                         )
                     }
@@ -1126,7 +1118,7 @@ internal fun ContactSetsManagerContent(
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .heightIn(max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         items(sortedFriends, key = { it.id }) { friend ->
                             val isMember = friend.id in selectedIds
@@ -1162,7 +1154,7 @@ internal fun ContactSetsManagerContent(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 ) {
                     ThemedButton(
                         onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1208,7 +1200,7 @@ internal fun FriendAliasAndSetsSection(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedHorizontalDivider()
         ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_alias_section))
@@ -1229,7 +1221,7 @@ internal fun FriendAliasAndSetsSection(
                 .testTag("friend_alias_input"),
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
@@ -1261,8 +1253,8 @@ internal fun FriendAliasAndSetsSection(
         ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_title))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             for (set in allSets) {
                 val isMember = set.id in memberSetIds
@@ -1276,7 +1268,7 @@ internal fun FriendAliasAndSetsSection(
             }
             ThemedHudChip(
                 label = stringResource(R.string.social_contact_sets_manage),
-                icon = Icons.Filled.Tune,
+                icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenSetsManager,
                 modifier = Modifier.testTag("friend_detail_manage_sets_button"),
             )
@@ -1342,6 +1334,7 @@ internal fun AvatarMarkColorPickerStrip(
             horizontalSpacing = 2.dp,
             verticalSpacing = 2.dp,
         ) {
+            val swatchShape = LocalLinkpointLook.current.swatchShape
             for (preset in MiniMapMarkColor.entries) {
                 val isSelected = selectedColor == preset
                 val swatchLabel = stringResource(preset.labelRes())
@@ -1356,7 +1349,7 @@ internal fun AvatarMarkColorPickerStrip(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(CircleShape)
+                        .clip(swatchShape)
                         .audioClickable(
                             role = Role.Button,
                             sound = UiInteractionSound.SELECTION_TICK,
@@ -1371,18 +1364,18 @@ internal fun AvatarMarkColorPickerStrip(
                     Box(
                         modifier = Modifier
                             .size(30.dp)
-                            .clip(CircleShape)
+                            .clip(swatchShape)
                             .background(swatchColor)
-                            .border(
-                                width = if (isSelected) 2.dp else 1.dp,
+                            .themedBorder(
                                 color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.45f),
-                                shape = CircleShape,
+                                width = if (isSelected) 2.dp else 1.dp,
+                                shape = swatchShape,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isSelected) {
                             Icon(
-                                imageVector = Icons.Filled.Check,
+                                imageVector = LinkpointIcons.Status.Confirm,
                                 contentDescription = null,
                                 tint = checkTint,
                                 modifier = Modifier.size(16.dp),
@@ -1573,7 +1566,7 @@ internal fun TeleportRallyStatusCard(
                     modifier = Modifier.testTag("teleport_rally_dismiss_btn"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.social_rally_action_dismiss),
                     )
                 }
@@ -1625,7 +1618,7 @@ internal fun TeleportRallyStatusCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_rally_action_resend),
-                    icon = Icons.Filled.Refresh,
+                    icon = LinkpointIcons.Action.Refresh,
                     enabled = isConnected && pendingIds.isNotEmpty(),
                     onClick = onResendPending,
                     modifier = Modifier.testTag("teleport_rally_resend_btn"),
@@ -1690,6 +1683,7 @@ internal fun TeleportRallyDetailContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
     val spacing = look.densityTokens.listSpacing
     val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
     val pendingIds = rally.pendingOrDeclinedOnlineIds
@@ -1726,11 +1720,15 @@ internal fun TeleportRallyDetailContent(
                 modifier = Modifier.weight(1f),
             )
             ThemedIconButton(
-                onClick = onCloseSheet,
+                onClick = {
+                    emitModalCloseAudio?.invoke()
+                    onCloseSheet()
+                },
                 modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
+                playInteractionSound = false,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.social_rally_action_dismiss),
                 )
             }
@@ -1759,7 +1757,7 @@ internal fun TeleportRallyDetailContent(
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.social_rally_action_resend),
-                icon = Icons.Filled.Refresh,
+                icon = LinkpointIcons.Action.Refresh,
                 enabled = isConnected && pendingIds.isNotEmpty(),
                 onClick = onResendPending,
                 modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
@@ -1773,7 +1771,7 @@ internal fun TeleportRallyDetailContent(
             )
             ThemedHudChip(
                 label = stringResource(R.string.social_rally_action_dismiss),
-                icon = Icons.Filled.Close,
+                icon = LinkpointIcons.Action.Close,
                 onClick = onDismissRally,
                 modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
             )
@@ -1904,7 +1902,7 @@ internal fun ConferenceSelectionActionBar(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalSpacing = 8.dp,
             verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
         ) {
             ThemedButton(
                 onClick = onCancel,

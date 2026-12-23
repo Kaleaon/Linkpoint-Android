@@ -288,7 +288,7 @@ internal fun OfflineInventoryTab(
                 .horizontalScroll(rememberScrollState())
                 .selectableGroup()
                 .testTag("offline_hub_inventory_filters"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (filter in OfflineInventoryAssetFilter.entries) {
@@ -393,7 +393,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
                         itemsIndexed(
@@ -418,7 +418,7 @@ internal fun OfflineInventoryTab(
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .testTag("offline_hub_inventory_breadcrumbs"),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
@@ -462,7 +462,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
                         items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->
@@ -558,7 +558,7 @@ private fun OfflineInventoryFolderRow(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Inventory.Folder,
@@ -612,7 +612,7 @@ private fun OfflineInventoryItemRow(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = assetTypeIcon(item.assetType),
@@ -622,7 +622,7 @@ private fun OfflineInventoryItemRow(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = item.name,
@@ -700,7 +700,7 @@ private fun OfflineNotecardReaderSheet(
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = notecard.bodyText.ifBlank {
@@ -718,7 +718,7 @@ private fun OfflineNotecardReaderSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = cs.onSurfaceVariant,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     notecard.slurls.forEachIndexed { idx, dest ->
                         val landmark = OfflineCompanionHubLogic.slurlToOfflineLandmarkItem(dest)
                         val cleanGridHost = dest.gridHost?.trim()?.takeIf { it.isNotEmpty() }
@@ -732,10 +732,10 @@ private fun OfflineNotecardReaderSheet(
                                 .fillMaxWidth()
                                 .testTag("offline_notecard_slurl_card_$idx"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.World.LandmarkPin,
@@ -803,7 +803,7 @@ private fun OfflineNotecardReaderSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = {
