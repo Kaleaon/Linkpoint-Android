@@ -276,11 +276,19 @@
         <item quantity="other">%1$d getragene Gegenstände oder Ordner mit getragenen Gegenständen werden übersprungen.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Demos in den Papierkorb verschieben?</string>
+    <string name="inventory_filter_date_days">Tage</string>
+    <string name="inventory_filter_date_hours">Stunden</string>
+    <string name="inventory_filter_date_newer_than">Neuer als</string>
+    <string name="inventory_filter_date_older_than">Älter als</string>
     <string name="inventory_filter_more_types_helper">Die Auswahl eines weiteren Typs setzt den Kategoriefilter zurück.</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>
+    <string name="inventory_filter_section_date">Datum</string>
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_permissions">Berechtigungen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_scope">Bereich</string>
+    <string name="inventory_filter_since_logoff">Seit Abmeldung</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Noch keine vorherige Abmeldung; aktuelle Anmeldezeit wird verwendet.</string>
+    <string name="inventory_filter_since_logoff_summary">Seit Ende der vorherigen Sitzung</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filter, %1$d aktiv</item>
         <item quantity="other">Filter, %1$d aktiv</item>
@@ -799,6 +807,8 @@
     <string name="social_display_name_format_display_only">Nur Anzeigename</string>
     <string name="social_display_name_format_legacy_only">Nur Legacy-Benutzername</string>
     <string name="social_display_name_format_title">Anzeigenamenformat</string>
+    <string name="social_group_notice_meta_from">Von %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · Von %2$s</string>
     <string name="social_group_tab_bans">Sperren</string>
     <string name="social_group_tab_land_and_money">Land &amp; Geld</string>
     <string name="social_group_tab_members">Mitglieder</string>
