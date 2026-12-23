@@ -5,6 +5,7 @@ import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -91,16 +92,14 @@ class MobileMaterialCompilerParityTest {
 
     @Test
     fun canonicalLitMaterialsMapToExpectedBuilderEnums() {
-        val expectedPostBlend = mapOf(
+        val depthWritingPostBlend = mapOf(
             "prim_lit.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
             "prim_lit_mask.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
-            "prim_lit_blend.mat" to MaterialBuilder.BlendingMode.ADD,
-            "prim_lit_blend_2pass.mat" to MaterialBuilder.BlendingMode.ADD,
             "terrain.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
             "prim_mirror.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
         )
 
-        for ((name, expectedMode) in expectedPostBlend) {
+        for ((name, expectedMode) in depthWritingPostBlend) {
             val parsed = MatFileParser.parse(expandedMat(name))
             assertTrue("$name: specularAntiAliasing must be true", parsed.specularAntiAliasing)
             assertTrue("$name: multiBounceAmbientOcclusion must be true", parsed.multiBounceAmbientOcclusion)
@@ -110,11 +109,44 @@ class MobileMaterialCompilerParityTest {
                 MobileMaterialCompiler.mapSpecularAmbientOcclusion(parsed.specularAmbientOcclusion!!),
             )
             assertEquals(
+                "$name: reflections must map to SCREEN_SPACE",
+                MaterialBuilder.ReflectionMode.SCREEN_SPACE,
+                MobileMaterialCompiler.mapReflectionMode(parsed.reflections),
+            )
+            assertEquals(
                 "$name: postLightingBlending must map to $expectedMode",
                 expectedMode,
                 MobileMaterialCompiler.mapBlending(parsed.postLightingBlending!!),
             )
         }
+
+        for (name in listOf("prim_lit_blend.mat", "prim_lit_blend_2pass.mat")) {
+            val parsed = MatFileParser.parse(expandedMat(name))
+            assertTrue("$name: specularAntiAliasing must be true", parsed.specularAntiAliasing)
+            assertFalse("$name: multiBounceAmbientOcclusion must be false", parsed.multiBounceAmbientOcclusion)
+            assertNull("$name: specularAmbientOcclusion must be omitted", parsed.specularAmbientOcclusion)
+            assertEquals(
+                "$name: reflections must map to DEFAULT",
+                MaterialBuilder.ReflectionMode.DEFAULT,
+                MobileMaterialCompiler.mapReflectionMode(parsed.reflections),
+            )
+            assertEquals(
+                "$name: postLightingBlending must map to ADD",
+                MaterialBuilder.BlendingMode.ADD,
+                MobileMaterialCompiler.mapBlending(parsed.postLightingBlending!!),
+            )
+        }
+
+        val waterLit = MatFileParser.parse(expandedMat("water_lit.mat"))
+        assertTrue("water_lit.mat: specularAntiAliasing must be true", waterLit.specularAntiAliasing)
+        assertFalse("water_lit.mat: multiBounceAmbientOcclusion must be false", waterLit.multiBounceAmbientOcclusion)
+        assertNull("water_lit.mat: specularAmbientOcclusion must be omitted", waterLit.specularAmbientOcclusion)
+        assertEquals(
+            "water_lit.mat: reflections must map to SCREEN_SPACE",
+            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
+            MobileMaterialCompiler.mapReflectionMode(waterLit.reflections),
+        )
+        assertNull("water_lit.mat: postLightingBlending must be omitted", waterLit.postLightingBlending)
     }
 
     @Test

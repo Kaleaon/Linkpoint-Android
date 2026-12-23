@@ -90,10 +90,10 @@ class SpotProjectorMaterialTest {
             assertTrue("$name: center", src.contains("{ type : float3, name : uProjCenter }"))
             assertTrue("$name: shadow", src.contains("{ type : float,  name : uProjShadow }"))
             assertTrue("$name: use shadow map", src.contains("{ type : float,  name : uUseProjShadowMap }"))
-            assertTrue("$name: light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix }"))
-            assertTrue("$name: slot 1 light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix1 }"))
-            assertTrue("$name: shadow texel size", src.contains("{ type : float4, name : uProjShadowTexelSize }"))
-            assertTrue("$name: shadow map sampler", src.contains("{ type : sampler2d, name : uProjShadowMap }"))
+            assertTrue("$name: light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix, precision : high }"))
+            assertTrue("$name: slot 1 light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix1, precision : high }"))
+            assertTrue("$name: shadow texel size", src.contains("{ type : float4, name : uProjShadowTexelSize, precision : high }"))
+            assertTrue("$name: shadow map sampler", src.contains("{ type : sampler2d, name : uProjShadowMap, precision : high }"))
             assertTrue("$name: map sampler", src.contains("{ type : sampler2d, name : uProjMap }"))
             assertTrue("$name: slot 1 use flag", src.contains("{ type : float,  name : uUseProjector1 }"))
         }
@@ -355,5 +355,35 @@ class SpotProjectorMaterialTest {
         assertTrue("ambiance albedo over pi", ambLine.contains("(material.baseColor.rgb / 3.14159265)"))
         assertTrue("ambiance metallic attenuation", ambLine.contains("(1.0 - material.metallic)"))
         assertTrue("ambiance occlusion attenuation", ambLine.contains("material.ambientOcclusion"))
+    }
+
+    @Test fun projectorShadowPcfBlocksUseHighpForDepth24Precision() {
+        for ((name, src) in allStaticLit) {
+            // Slot 0 shadow projection, bias, texel coords, and DEPTH24 fetches.
+            assertTrue("$name: slot 0 projPos highp", src.contains("highp vec3 projPos = getWorldPosition();"))
+            assertTrue("$name: slot 0 projClip highp", src.contains("highp vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(projPos, 1.0);"))
+            assertTrue("$name: slot 0 projNdc highp", src.contains("highp vec3 projNdc = projClip.xyz / projClip.w;"))
+            assertTrue("$name: slot 0 projTileUv highp", src.contains("highp vec2 projTileUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));"))
+            assertTrue("$name: slot 0 projBias highp", src.contains("highp float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;"))
+            assertTrue("$name: slot 0 projRefDepth highp", src.contains("highp float projRefDepth = projNdc.z + projBias;"))
+            assertTrue("$name: slot 0 projTexel highp", src.contains("highp vec2 projTexel = materialParams.uProjShadowTexelSize.xy;"))
+            assertTrue("$name: slot 0 projAtlasDims highp", src.contains("highp vec2 projAtlasDims = materialParams.uProjShadowTexelSize.zw;"))
+            assertTrue("$name: slot 0 projTexelPos highp", src.contains("highp vec2 projTexelPos = projAtlasUv * projAtlasDims - vec2(0.5);"))
+            assertTrue("$name: slot 0 projBaseUv highp", src.contains("highp vec2 projBaseUv = (floor(projTexelPos) + vec2(0.5)) * projTexel;"))
+            assertTrue("$name: slot 0 DEPTH24 fetches highp", src.contains("highp float projD00 = texture(materialParams_uProjShadowMap,"))
+
+            // Slot 1 shadow projection, bias, texel coords, and DEPTH24 fetches.
+            assertTrue("$name: slot 1 projPos1 highp", src.contains("highp vec3 projPos1 = getWorldPosition();"))
+            assertTrue("$name: slot 1 projClip1 highp", src.contains("highp vec4 projClip1 = materialParams.uProjLightSpaceMatrix1 * vec4(projPos1, 1.0);"))
+            assertTrue("$name: slot 1 projNdc1 highp", src.contains("highp vec3 projNdc1 = projClip1.xyz / projClip1.w;"))
+            assertTrue("$name: slot 1 projTileUv1 highp", src.contains("highp vec2 projTileUv1 = uvToRenderTargetUV(projNdc1.xy * 0.5 + vec2(0.5));"))
+            assertTrue("$name: slot 1 projBias1 highp", src.contains("highp float projBias1 = max(0.005 * (1.0 - projNl1), 0.001) * projNdc1.z;"))
+            assertTrue("$name: slot 1 projRefDepth1 highp", src.contains("highp float projRefDepth1 = projNdc1.z + projBias1;"))
+            assertTrue("$name: slot 1 projTexel1 highp", src.contains("highp vec2 projTexel1 = materialParams.uProjShadowTexelSize.xy;"))
+            assertTrue("$name: slot 1 projAtlasDims1 highp", src.contains("highp vec2 projAtlasDims1 = materialParams.uProjShadowTexelSize.zw;"))
+            assertTrue("$name: slot 1 projTexelPos1 highp", src.contains("highp vec2 projTexelPos1 = projAtlasUv1 * projAtlasDims1 - vec2(0.5);"))
+            assertTrue("$name: slot 1 projBaseUv1 highp", src.contains("highp vec2 projBaseUv1 = (floor(projTexelPos1) + vec2(0.5)) * projTexel1;"))
+            assertTrue("$name: slot 1 DEPTH24 fetches highp", src.contains("highp float projD00_1 = texture(materialParams_uProjShadowMap,"))
+        }
     }
 }

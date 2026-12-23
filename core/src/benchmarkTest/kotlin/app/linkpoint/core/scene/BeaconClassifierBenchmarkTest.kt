@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -141,14 +142,18 @@ class BeaconClassifierBenchmarkTest {
         val indexedMissNs = LongArray(frameCount)
         val cachedNs = LongArray(frameCount)
         val collector = CategoryBeaconCollector()
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         for (frame in 0 until frameCount) {
             val t0 = System.nanoTime()
-            val _ = referenceFullScan(scene, cam, allCategories, range, BeaconClassifier.DEFAULT_MAX_BEACONS)
+            val baseline = referenceFullScan(scene, cam, allCategories, range, BeaconClassifier.DEFAULT_MAX_BEACONS)
+            blackhole.consume(baseline.size)
             baselineNs[frame] = System.nanoTime() - t0
 
             val t1 = System.nanoTime()
             val indexed = BeaconClassifier.collectCategoryBeacons(scene, cam, allCategories, range)
+            blackhole.consume(indexed.size)
             indexedMissNs[frame] = System.nanoTime() - t1
             if (frame == 0) assertEquals(expected, indexed)
 
@@ -167,9 +172,14 @@ class BeaconClassifierBenchmarkTest {
                 refreshIntervalNs = 2_000_000_000L,
                 nowNanos = 1_000_000_000L + frame * 16_666_667L,
             )
+            blackhole.consume(cached.size)
             cachedNs[frame] = System.nanoTime() - t2
             if (frame == 0) assertEquals(expected, cached)
         }
+
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         baselineNs.sort()
         indexedMissNs.sort()

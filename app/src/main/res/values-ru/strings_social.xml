@@ -347,6 +347,19 @@
     <string name="inventory_preview_stop">Остановить</string>
     <string name="inventory_sheet_edit_script">Редактировать скрипт</string>
     <string name="inventory_sheet_view_script">Просмотреть скрипт</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Навсегда удалить %1$d элемент в корзине? Это действие нельзя отменить.</item>
+        <item quantity="few">Навсегда удалить %1$d элемента в корзине? Это действие нельзя отменить.</item>
+        <item quantity="many">Навсегда удалить %1$d элементов в корзине? Это действие нельзя отменить.</item>
+        <item quantity="other">Навсегда удалить %1$d элемента в корзине? Это действие нельзя отменить.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">Корзина пуста</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d элемент в корзине</item>
+        <item quantity="few">%1$d элемента в корзине</item>
+        <item quantity="many">%1$d элементов в корзине</item>
+        <item quantity="other">%1$d элемента в корзине</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Отмена</string>
     <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
     <string name="mic_permission_recovery_dictation_title">Доступ к микрофону для диктовки</string>
@@ -792,10 +805,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Телепортировать набор</string>
     <string name="social_contact_sets_title">Наборы контактов</string>
+    <string name="social_contacts_add_contact">Добавить контакт</string>
+    <string name="social_contacts_add_dialog_hint">Выберите несохранённого друга или недавнего жителя либо введите имя и UUID.</string>
+    <string name="social_contacts_add_dialog_title">Добавить контакт</string>
+    <string name="social_contacts_add_error_empty_name">Введите имя жителя.</string>
+    <string name="social_contacts_add_error_invalid_uuid">Введите корректный UUID жителя.</string>
+    <string name="social_contacts_add_manual_section">Или введите данные жителя</string>
+    <string name="social_contacts_add_name_label">Имя жителя</string>
+    <string name="social_contacts_add_note_label">Заметка (необязательно)</string>
+    <string name="social_contacts_add_pick_section">Друзья и недавние жители</string>
+    <string name="social_contacts_add_uuid_label">UUID жителя</string>
+    <string name="social_contacts_blocked_empty">Нет заблокированных жителей, объектов или групп.</string>
+    <string name="social_contacts_blocked_filter_empty">Нет заблокированных записей по запросу «%1$s».</string>
+    <string name="social_contacts_clear_search">Очистить поиск</string>
     <string name="social_contacts_delete_cd">Удалить контакт %1$s</string>
-    <string name="social_contacts_empty_hint">Сохраняйте друзей на вкладке «Люди», чтобы они отображались здесь.</string>
+    <string name="social_contacts_edit_cd">Редактировать контакт %1$s</string>
+    <string name="social_contacts_empty_hint">Сохраняйте здесь заметки и внешние ссылки жителей. Нажмите «Добавить контакт», чтобы сохранить первый контакт.</string>
+    <string name="social_contacts_filter_empty">Нет контактов по запросу «%1$s».</string>
+    <string name="social_contacts_groups_empty">Вы ещё не вступили ни в одну группу.</string>
+    <string name="social_contacts_groups_filter_empty">Нет групп по запросу «%1$s».</string>
     <string name="social_contacts_no_note_or_links">Нет заметки или ссылок</string>
     <string name="social_contacts_open_profile_cd">Открыть профиль %1$s</string>
+    <string name="social_contacts_search_label">Поиск по каталогу</string>
+    <string name="social_contacts_search_placeholder">Поиск контактов, заметок или ссылок</string>
     <string name="social_contacts_send_im_cd">Отправить ЛС для %1$s</string>
     <string name="social_display_name_format_display_and_username">Отображаемое имя (логин)</string>
     <string name="social_display_name_format_display_only">Только отображаемое имя</string>

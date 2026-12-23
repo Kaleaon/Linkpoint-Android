@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -49,6 +51,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -377,6 +380,7 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
     @Test
     fun linkpointSnackbarHostRendersPackChromeAndEnforces48DpTouchTargets() {
         val packs = listOf(
+            LayoutPacks.METRO,
             LayoutPacks.STARGATE,
             LayoutPacks.CYBERPUNK,
             LayoutPacks.WIN95,
@@ -412,6 +416,72 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             assertTrue("${pack.key} snackbar action width >= 48dp", actionBounds.width >= 48.dp)
             assertTrue("${pack.key} snackbar dismiss height >= 48dp", dismissBounds.height >= 48.dp)
             assertTrue("${pack.key} snackbar dismiss width >= 48dp", dismissBounds.width >= 48.dp)
+        }
+    }
+
+    @Test
+    fun metroSnackbarAndHudSurfaceUseViewportOverlayTokens() {
+        val pack = LayoutPacks.METRO
+        val typography = Typography()
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            val snackStyle = resolveLinkpointSnackbarStyle(look, cs)
+            val snackBorder = requireNotNull(snackStyle.border) {
+                "${palette.key} x metro snackbar must resolve non-null viewport overlay border"
+            }
+            assertEquals("${palette.key} x metro snackbar elevation must be 0.dp", 0.dp, snackStyle.elevation)
+            val snackBorderColor = requireNotNull((snackBorder.brush as? SolidColor)?.value) {
+                "${palette.key} x metro snackbar border must use SolidColor"
+            }
+            val borderContrast = ColorContrast.contrastRatio(snackBorderColor, snackStyle.containerColor)
+            assertTrue(
+                "${palette.key} x metro snackbar border contrast ($borderContrast) must meet WCAG AA chrome",
+                borderContrast >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val hudStyle = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+            val effectiveHudContainer = resolveChromeSurfaceContainerColor(
+                pack = pack,
+                fallbackContainerColor = hudStyle.containerColor,
+                hasContainerColorOverride = false,
+            )
+            assertEquals(
+                "${palette.key} x metro ThemedHudSurface must use viewportOverlaySurface",
+                look.viewportOverlaySurface,
+                effectiveHudContainer,
+            )
+            val overrideColor = cs.errorContainer
+            val overriddenHudContainer = resolveChromeSurfaceContainerColor(
+                pack = pack,
+                fallbackContainerColor = overrideColor,
+                hasContainerColorOverride = true,
+            )
+            assertEquals(
+                "${palette.key} x metro ThemedHudSurface must honor containerColorOverride",
+                overrideColor,
+                overriddenHudContainer,
+            )
+            val hudBorderPolicy = resolveHudSurfaceBorderPolicy(
+                pack = pack,
+                styleBorder = hudStyle.border,
+                fallbackBorder = look.viewportOverlayBorder ?: look.panelBorder,
+            )
+            assertNotNull("${palette.key} x metro ThemedHudSurface must resolve non-null border", hudBorderPolicy.surfaceBorder)
+            assertEquals(
+                "${palette.key} x metro ThemedHudSurface must use viewportOverlayBorder",
+                look.viewportOverlayBorder,
+                hudBorderPolicy.surfaceBorder,
+            )
         }
     }
 
