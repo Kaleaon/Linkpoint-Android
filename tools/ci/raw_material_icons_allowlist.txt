@@ -17,8 +17,8 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsScreen.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarComplexityComponents.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt 15
-app/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt 15
+app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt 7
+app/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt 28
@@ -41,7 +41,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatIntelligenceUi.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 24
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt 15
+app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/CockpitDragAndDrop.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ConnectedSessionActions.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactSetsUi.kt 26
@@ -88,10 +88,10 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt 17
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 15
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt 15
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/LandExperiencesPanel.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/LandWatchdogPanel.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 8
