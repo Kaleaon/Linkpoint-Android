@@ -118,7 +118,7 @@
     <string name="dest_teleport_go">انتقال فوري</string>
     <string name="dest_teleport_slurl_label">المنطقة، SLurl، أو المنطقة/x/y/z</string>
     <string name="dest_transactions_subtitle">الرصيد الحي</string>
-    <string name="dest_transactions_title">معاملات L$</string>
+    <string name="dest_transactions_title">معاملات &#x2066;L$&#x2069;</string>
     <string name="dev_open_grid_console">فتح وحدة قياس الشبكة</string>
     <string name="dev_open_offline_grid">فتح بيئة الشبكة المحلية دون اتصال</string>
     <string name="enum_bug_report_severity_fatal_crash">تعطل فادح</string>
@@ -355,7 +355,7 @@
     <string name="more_sound_subtitle">مزج الصوت وبث القطعة وWebRTC</string>
     <string name="more_teleport_label">انتقال فوري</string>
     <string name="more_teleport_subtitle">المعالم والسجل الحديث وSLurl</string>
-    <string name="more_transactions_label">المعاملات و L$</string>
+    <string name="more_transactions_label">المعاملات و &#x2066;L$&#x2069;</string>
     <string name="more_transactions_subtitle">تاريخ السداد في الدورة</string>
     <string name="notif_channel_app_updates_desc">إشعارات عندما يكون تحديث Linkpoint الذي تم تنزيله جاهزًا للتثبيت</string>
     <string name="notif_channel_app_updates_name">تحديثات التطبيق</string>
