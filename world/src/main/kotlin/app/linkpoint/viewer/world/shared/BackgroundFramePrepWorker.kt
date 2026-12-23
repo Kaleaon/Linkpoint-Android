@@ -266,6 +266,7 @@ class BackgroundFramePrepWorker(
             ).apply { isDaemon = true }
         }
     private val cullLock = Any()
+    private val sceneCullerScratch = SharedSceneCuller.Scratch()
     private var cullRunning = false
     private var cullGeneration = 0L
     private var activeCullKey: CullingKey? = null
@@ -604,6 +605,7 @@ class BackgroundFramePrepWorker(
                     reflectionCuller = request.reflectionCuller,
                     localProbeVolume = request.localProbeVolume,
                     planarMirrorCuller = request.planarMirrorCuller,
+                    scratch = sceneCullerScratch,
                 )
             val prepared =
                 PreparedScene(

@@ -2230,6 +2230,13 @@
     <string name="group_filter_role_all">所有角色</string>
     <string name="group_filter_roles_cd">按角色过滤成员</string>
     <string name="group_filter_roles_state_active">已按 %1$s 筛选</string>
+    <string name="group_insignia_choose">选择</string>
+    <string name="group_insignia_clear">清除</string>
+    <string name="group_insignia_manual_uuid_hide">隐藏手动贴图 UUID</string>
+    <string name="group_insignia_manual_uuid_show">手动输入贴图 UUID</string>
+    <string name="group_insignia_not_set">未选择徽章</string>
+    <string name="group_insignia_picker_title">选择群组徽章</string>
+    <string name="group_insignia_title">群组徽章</string>
     <string name="group_invite_candidates_empty">选择一个朋友, 附近的阿凡达, 或按名称搜索 。</string>
     <string name="group_invite_failed">发送群组邀请失败。</string>
     <string name="group_invite_role_everyone">每个人</string>
@@ -2272,6 +2279,7 @@
     <string name="group_land_parcels_panel_title">群组地块</string>
     <string name="group_land_parcels_panel_title_count">群组地块 (%1$d)</string>
     <string name="group_land_refresh_button">刷新</string>
+    <string name="group_land_request_timeout_error">请求超时。</string>
     <string name="group_land_teleport_button">传送</string>
     <string name="group_land_teleport_failed">无法传送到此地块。</string>
     <string name="group_land_tier_panel_title">土地与配额贡献</string>
@@ -3355,6 +3363,7 @@
     <string name="my_land_parcels_heading">自有地块</string>
     <string name="my_land_parcels_loading">正在加载您的自有地块…</string>
     <string name="my_land_parcels_search_placeholder">按名称或区域搜索地块…</string>
+    <string name="my_land_parcels_timeout_error">等待模拟器返回土地持有数据超时。</string>
     <string name="my_land_refresh_cd">刷新我的土地</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">无法传送到该地块</string>
@@ -5548,7 +5557,10 @@
     <string name="settings_graphics_max_texture_res_title">最大纹理分辨率</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 双眼立体模式</string>
     <string name="settings_graphics_openxr_stereo_summary_active">运行时：%1$s · 已启用（%2$s 毫米 IPD）</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">省电模式开启时已暂停，以避免双眼渲染带来的 GPU 负载</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">在受限设备上已禁用，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_off">运行时：%1$s · 已关闭</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">温控保护生效期间已暂停，以降低 GPU 发热</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="other">%1$s · 视距 %2$dm · %3$d 物体 · %4$sx LOD%5$s</item>
     </plurals>
@@ -11708,6 +11720,23 @@
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="other">%1$d 个问题</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">闭合符号 \'%1$s\' 不匹配（第 %4$d 行的 \'%3$s\' 需要 \'%2$s\'）</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">语句末尾缺少 \';\'</string>
+    <string name="world_lsl_script_editor_lint_severity_error">错误</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">警告</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">第 %1$d 行的 \'repeat\' 代码块必须使用 \'until\' 闭合，而不是 \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">未闭合的 \'%1$s\' 代码块（缺少 \'%2$s\'）</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">意外的 \'end\'，缺少对应的代码块开始标记</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">意外的 \'until\'，缺少对应的 \'repeat\'</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">未闭合的 \'%1$s\'（缺少 \'%2$s\'）</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">意外的闭合符号 \'%1$s\'，缺少对应的 \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">未知的 LSL 函数 \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">未知的 SLua 函数 \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">未闭合的块注释 \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">未闭合的多行字符串字面量</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">未闭合的 SLua 块注释</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">未闭合的字符串字面量</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' 需要 %2$d 个参数，实际收到 %3$d 个：%4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s 服务器上的直播脚本没有变化.</string>
     <string name="world_lsl_script_editor_load_error_fallback">模拟资产下载失败</string>
     <string name="world_lsl_script_editor_load_error_title">无法装入脚本源</string>

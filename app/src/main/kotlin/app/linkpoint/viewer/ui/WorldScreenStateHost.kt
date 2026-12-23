@@ -234,6 +234,7 @@ internal class WorldScreenState(
     var onOpenWorldMap: () -> Unit = {}
     var isSplitCockpitDocked by mutableStateOf(false)
     var onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
+    var viewportFocusReturnNonce by mutableIntStateOf(0)
     var onFirstViewportFrameReady: () -> Unit = {}
     var audioSettings by mutableStateOf(host.audioSettings.value)
     var renderEngineBackend by mutableStateOf(host.renderEngineBackend.value)
@@ -1214,8 +1215,8 @@ internal class WorldScreenState(
                 if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
                 }
-                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
-                    { passthroughPreviewViewRef?.bitmap }
+                val passthroughBgProvider: (suspend () -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
+                    { passthroughPreviewViewRef?.let { previewView -> capturePassthroughPreviewBitmap(previewView) } }
                 } else {
                     null
                 }

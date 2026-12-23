@@ -2278,6 +2278,13 @@
     <string name="group_filter_role_all">Alle Rollen</string>
     <string name="group_filter_roles_cd">Filtern Sie Mitglieder nach Rolle</string>
     <string name="group_filter_roles_state_active">Gefiltert nach %1$s</string>
+    <string name="group_insignia_choose">Auswählen</string>
+    <string name="group_insignia_clear">Entfernen</string>
+    <string name="group_insignia_manual_uuid_hide">Manuelle Textur-UUID ausblenden</string>
+    <string name="group_insignia_manual_uuid_show">Textur-UUID manuell eingeben</string>
+    <string name="group_insignia_not_set">Kein Wappen ausgewählt</string>
+    <string name="group_insignia_picker_title">Gruppenwappen auswählen</string>
+    <string name="group_insignia_title">Gruppenwappen</string>
     <string name="group_invite_candidates_empty">Wählen sie einen freund, einen nahe gelegenen avatar, oder suchen sie nach namen.</string>
     <string name="group_invite_failed">Gruppeneinladung konnte nicht gesendet werden.</string>
     <string name="group_invite_role_everyone">Jedermann</string>
@@ -2320,6 +2327,7 @@
     <string name="group_land_parcels_panel_title">Gruppenparzellen</string>
     <string name="group_land_parcels_panel_title_count">Gruppenparzellen (%1$d)</string>
     <string name="group_land_refresh_button">Aktualisieren</string>
+    <string name="group_land_request_timeout_error">Zeitüberschreitung der Anfrage.</string>
     <string name="group_land_teleport_button">Teleportieren</string>
     <string name="group_land_teleport_failed">Teleport zu dieser Parzelle fehlgeschlagen.</string>
     <string name="group_land_tier_panel_title">Land- &amp; Kontingentbeitrag</string>
@@ -3452,6 +3460,7 @@
     <string name="my_land_parcels_heading">Eigene Parzellen</string>
     <string name="my_land_parcels_loading">Eigene Parzellen werden geladen…</string>
     <string name="my_land_parcels_search_placeholder">Parzellen nach Name oder Region suchen…</string>
+    <string name="my_land_parcels_timeout_error">Zeitüberschreitung beim Warten auf Landbesitzdaten vom Simulator.</string>
     <string name="my_land_refresh_cd">Mein Land aktualisieren</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">Teleport zur Parzelle fehlgeschlagen</string>
@@ -5711,7 +5720,10 @@
     <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo-Doppelaugenmodus</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Laufzeit: %1$s · Aktiv (%2$s mm IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um doppelte GPU-Last zu vermeiden</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">Auf leistungsschwachen Geräten deaktiviert, um doppelte GPU-Last zu vermeiden</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Laufzeit: %1$s · Aus</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="one">%1$s · %2$dm Sicht · %3$d Obj. · %4$sx LOD%5$s</item>
         <item quantity="other">%1$s · %2$dm Sicht · %3$d Obj. · %4$sx LOD%5$s</item>
@@ -12089,6 +12101,23 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Problem</item>
         <item quantity="other">%1$d Probleme</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Nicht passendes schließendes \'%1$s\' (erwartet \'%2$s\' für \'%3$s\' in Zeile %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">Fehlendes \';\' am Ende der Anweisung</string>
+    <string name="world_lsl_script_editor_lint_severity_error">FEHLER</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">WARNUNG</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">\'repeat\'-Block in Zeile %1$d muss mit \'until\' geschlossen werden, nicht mit \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Nicht geschlossener \'%1$s\'-Block (\'%2$s\' fehlt)</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">Unerwartetes \'end\' ohne passenden Blockbeginn</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">Unerwartetes \'until\' ohne passendes \'repeat\'</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">Nicht geschlossenes \'%1$s\' (\'%2$s\' fehlt)</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Unerwartetes schließendes \'%1$s\' ohne passendes \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Unbekannte LSL-Funktion \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Unbekannte SLua-Funktion \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Nicht abgeschlossener Blockkommentar \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Nicht abgeschlossene mehrzeilige Zeichenkette</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Nicht abgeschlossener SLua-Blockkommentar</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Nicht abgeschlossene Zeichenkette</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' erwartet %2$d Argument(e), erhalten: %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Ihr Live-Script auf dem Server ist unverändert.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator Asset Download fehlgeschlagen</string>
     <string name="world_lsl_script_editor_load_error_title">Konnte die Skriptquelle nicht laden</string>

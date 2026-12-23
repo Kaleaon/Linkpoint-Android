@@ -2230,6 +2230,13 @@
     <string name="group_filter_role_all">모든 역할</string>
     <string name="group_filter_roles_cd">필터 멤버 by 역할</string>
     <string name="group_filter_roles_state_active">%1$s 필터 적용됨</string>
+    <string name="group_insignia_choose">선택</string>
+    <string name="group_insignia_clear">지우기</string>
+    <string name="group_insignia_manual_uuid_hide">수동 텍스처 UUID 숨기기</string>
+    <string name="group_insignia_manual_uuid_show">텍스처 UUID 직접 입력</string>
+    <string name="group_insignia_not_set">선택된 휘장 없음</string>
+    <string name="group_insignia_picker_title">그룹 휘장 선택</string>
+    <string name="group_insignia_title">그룹 휘장</string>
     <string name="group_invite_candidates_empty">친구를 선택, 가까운 아바타, 또는 이름으로 검색.</string>
     <string name="group_invite_failed">그룹 초대를 보내지 못했습니다.</string>
     <string name="group_invite_role_everyone">- 한국어</string>
@@ -2272,6 +2279,7 @@
     <string name="group_land_parcels_panel_title">그룹 구획</string>
     <string name="group_land_parcels_panel_title_count">그룹 구획 (%1$d)</string>
     <string name="group_land_refresh_button">새로고침</string>
+    <string name="group_land_request_timeout_error">요청 시간이 초과되었습니다.</string>
     <string name="group_land_teleport_button">텔레포트</string>
     <string name="group_land_teleport_failed">이 구획으로 텔레포트할 수 없습니다.</string>
     <string name="group_land_tier_panel_title">토지 및 티어 기여</string>
@@ -3355,6 +3363,7 @@
     <string name="my_land_parcels_heading">소유 구획</string>
     <string name="my_land_parcels_loading">소유 구획 불러오는 중…</string>
     <string name="my_land_parcels_search_placeholder">이름 또는 리전으로 구획 검색…</string>
+    <string name="my_land_parcels_timeout_error">시뮬레이터에서 토지 보유 데이터를 기다리는 중 시간이 초과되었습니다.</string>
     <string name="my_land_refresh_cd">내 토지 새로고침</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">구획으로 텔레포트할 수 없습니다</string>
@@ -5548,7 +5557,10 @@
     <string name="settings_graphics_max_texture_res_title">최대 텍스처 해상도</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 스테레오 양안 모드</string>
     <string name="settings_graphics_openxr_stereo_summary_active">런타임: %1$s · 활성 (%2$s mm IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">양안 렌더링의 GPU 부하를 줄이기 위해 배터리 절약 모드 중 일시 중지됨</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">양안 렌더링의 GPU 부하를 피하기 위해 저사양 기기에서는 비활성화됨</string>
     <string name="settings_graphics_openxr_stereo_summary_off">런타임: %1$s · 꺼짐</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="other">%1$s · 가시 %2$dm · %3$d개 · LOD %4$sx%5$s</item>
     </plurals>
@@ -11708,6 +11720,23 @@
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="other">문제 %1$d개</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">닫는 기호 \'%1$s\'이(가) 일치하지 않습니다 (%4$d번 줄의 \'%3$s\'에는 \'%2$s\'이(가) 필요함)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">문장 끝에 \';\'이(가) 없습니다</string>
+    <string name="world_lsl_script_editor_lint_severity_error">오류</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">경고</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">%1$d번 줄의 \'repeat\' 블록은 \'end\'가 아니라 \'until\'로 닫아야 합니다</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">닫히지 않은 \'%1$s\' 블록 (\'%2$s\' 누락)</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">일치하는 블록 시작 없이 예기치 않은 \'end\'가 있습니다</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">일치하는 \'repeat\' 없이 예기치 않은 \'until\'이 있습니다</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">닫히지 않은 \'%1$s\' (\'%2$s\' 누락)</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">일치하는 \'%2$s\' 없이 예기치 않은 닫는 기호 \'%1$s\'이(가) 있습니다</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">알 수 없는 LSL 함수 \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">알 수 없는 SLua 함수 \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">닫히지 않은 블록 주석 \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">닫히지 않은 여러 줄 문자열 리터럴</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">닫히지 않은 SLua 블록 주석</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">닫히지 않은 문자열 리터럴</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\'은(는) 인수 %2$d개를 기대하지만 %3$d개를 받았습니다: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. 서버의 라이브 스크립트는 변경되지 않습니다.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator 자산 다운로드 실패</string>
     <string name="world_lsl_script_editor_load_error_title">스크립트 소스를로드 할 수 없습니다</string>

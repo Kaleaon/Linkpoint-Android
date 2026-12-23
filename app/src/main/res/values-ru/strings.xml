@@ -2374,6 +2374,13 @@
     <string name="group_filter_role_all">Все роли</string>
     <string name="group_filter_roles_cd">Фильтр участников по роли</string>
     <string name="group_filter_roles_state_active">Фильтр: %1$s</string>
+    <string name="group_insignia_choose">Выбрать</string>
+    <string name="group_insignia_clear">Очистить</string>
+    <string name="group_insignia_manual_uuid_hide">Скрыть ручной ввод UUID текстуры</string>
+    <string name="group_insignia_manual_uuid_show">Ввести UUID текстуры вручную</string>
+    <string name="group_insignia_not_set">Эмблема не выбрана</string>
+    <string name="group_insignia_picker_title">Выбор эмблемы группы</string>
+    <string name="group_insignia_title">Эмблема группы</string>
     <string name="group_invite_candidates_empty">Выберите друга, аватара рядом или найдите по имени.</string>
     <string name="group_invite_failed">Не удалось отправить приглашение в группу.</string>
     <string name="group_invite_role_everyone">Все</string>
@@ -2416,6 +2423,7 @@
     <string name="group_land_parcels_panel_title">Участки группы</string>
     <string name="group_land_parcels_panel_title_count">Участки группы (%1$d)</string>
     <string name="group_land_refresh_button">Обновить</string>
+    <string name="group_land_request_timeout_error">Время ожидания запроса истекло.</string>
     <string name="group_land_teleport_button">Телепорт</string>
     <string name="group_land_teleport_failed">Не удалось телепортироваться на этот участок.</string>
     <string name="group_land_tier_panel_title">Земля и вклад в лимит</string>
@@ -3646,6 +3654,7 @@
     <string name="my_land_parcels_heading">Собственные участки</string>
     <string name="my_land_parcels_loading">Загрузка ваших участков…</string>
     <string name="my_land_parcels_search_placeholder">Поиск участков по названию или региону…</string>
+    <string name="my_land_parcels_timeout_error">Время ожидания данных о земельных участках от симулятора истекло.</string>
     <string name="my_land_refresh_cd">Обновить Мои земли</string>
     <string name="my_land_sqm_format">%1$s м²</string>
     <string name="my_land_teleport_failed">Не удалось телепортироваться на участок</string>
@@ -6037,7 +6046,10 @@
     <string name="settings_graphics_max_texture_res_title">Максимальное разрешение текстур</string>
     <string name="settings_graphics_openxr_stereo">Режим OpenXR / стерео (два глаза)</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Среда: %1$s · Активно (%2$s мм IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">Приостановлено при активной экономии заряда для снижения двойной нагрузки на ГП</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">Отключено на устройствах с ограниченными ресурсами во избежание двойной нагрузки на ГП</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Среда: %1$s · Выкл.</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">Приостановлено при активной термозащите для снижения нагрева ГП</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="one">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</item>
         <item quantity="few">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</item>
@@ -12851,6 +12863,23 @@
         <item quantity="many">%1$d ошибок</item>
         <item quantity="other">%1$d ошибки</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Несоответствующий закрывающий символ \'%1$s\' (ожидался \'%2$s\' для \'%3$s\' в строке %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">Отсутствует \';\' в конце оператора</string>
+    <string name="world_lsl_script_editor_lint_severity_error">ОШИБКА</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">ПРЕДУПРЕЖДЕНИЕ</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">Блок \'repeat\' в строке %1$d должен закрываться \'until\', а не \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Незакрытый блок \'%1$s\' (отсутствует \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">Неожиданный \'end\' без соответствующего начала блока</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">Неожиданный \'until\' без соответствующего \'repeat\'</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">Незакрытый \'%1$s\' (отсутствует \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Неожиданный закрывающий символ \'%1$s\' без соответствующего \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Неизвестная функция LSL \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Неизвестная функция SLua \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Незакрытый блочный комментарий \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Незакрытый многострочный строковый литерал</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Незакрытый блочный комментарий SLua</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Незакрытый строковый литерал</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' ожидает %2$d аргумент(ов), получено %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>

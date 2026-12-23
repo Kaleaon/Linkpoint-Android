@@ -2326,6 +2326,13 @@
     <string name="group_filter_role_all">Todos os papéis.</string>
     <string name="group_filter_roles_cd">Filtrar membros por papel.</string>
     <string name="group_filter_roles_state_active">Filtrado por %1$s</string>
+    <string name="group_insignia_choose">Escolher</string>
+    <string name="group_insignia_clear">Limpar</string>
+    <string name="group_insignia_manual_uuid_hide">Ocultar UUID de textura manual</string>
+    <string name="group_insignia_manual_uuid_show">Inserir UUID de textura manualmente</string>
+    <string name="group_insignia_not_set">Nenhuma insígnia selecionada</string>
+    <string name="group_insignia_picker_title">Escolher insígnia do grupo</string>
+    <string name="group_insignia_title">Insígnia do grupo</string>
     <string name="group_invite_candidates_empty">Escolha um amigo, avatar próximo, ou procure pelo nome.</string>
     <string name="group_invite_failed">Falha ao enviar o convite do grupo.</string>
     <string name="group_invite_role_everyone">Todo mundo.</string>
@@ -2368,6 +2375,7 @@
     <string name="group_land_parcels_panel_title">Terrenos do grupo</string>
     <string name="group_land_parcels_panel_title_count">Terrenos do grupo (%1$d)</string>
     <string name="group_land_refresh_button">Atualizar</string>
+    <string name="group_land_request_timeout_error">A solicitação atingiu o tempo limite.</string>
     <string name="group_land_teleport_button">Teleportar</string>
     <string name="group_land_teleport_failed">Não foi possível teleportar para este terreno.</string>
     <string name="group_land_tier_panel_title">Terreno e contribuição de cota</string>
@@ -3549,6 +3557,7 @@
     <string name="my_land_parcels_heading">Parcelas próprias</string>
     <string name="my_land_parcels_loading">Carregando suas parcelas…</string>
     <string name="my_land_parcels_search_placeholder">Pesquisar parcelas por nome ou região…</string>
+    <string name="my_land_parcels_timeout_error">Tempo esgotado ao aguardar os dados de terrenos do simulador.</string>
     <string name="my_land_refresh_cd">Atualizar Meus terrenos</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">Não foi possível teletransportar para a parcela</string>
@@ -5874,7 +5883,10 @@
     <string name="settings_graphics_max_texture_res_title">Resolução máxima de texturas</string>
     <string name="settings_graphics_openxr_stereo">Modo OpenXR / estéreo binocular</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Ativo (%2$s mm IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">Pausado enquanto a Economia de Bateria está ativa para evitar carga dupla de GPU</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">Desativado em dispositivos limitados para evitar carga dupla de GPU</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Runtime: %1$s · Desativado</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">Pausado enquanto a proteção térmica está ativa para reduzir o calor da GPU</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="one">%1$s · %2$dm visão · %3$d obj · %4$sx LOD%5$s</item>
         <item quantity="many">%1$s · %2$dm visão · %3$d objs · %4$sx LOD%5$s</item>
@@ -12463,6 +12475,23 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d problemas</item>
         <item quantity="other">%1$d problemas</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Fechamento \'%1$s\' incompatível (esperado \'%2$s\' para \'%3$s\' na linha %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">Faltando \';\' no final da instrução</string>
+    <string name="world_lsl_script_editor_lint_severity_error">ERRO</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">AVISO</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">O bloco \'repeat\' na linha %1$d deve ser fechado com \'until\', não com \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Bloco \'%1$s\' não fechado (faltando \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">\'end\' inesperado sem abertura de bloco correspondente</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">\'until\' inesperado sem \'repeat\' correspondente</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' não fechado (faltando \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Fechamento inesperado \'%1$s\' sem \'%2$s\' correspondente</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Função LSL desconhecida \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Função SLua desconhecida \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Comentário de bloco \'/*\' não fechado</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">String multilinha não fechada</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Comentário de bloco SLua não fechado</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">String literal não fechada</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' espera %2$d argumento(s), recebeu %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Seu script ativo no servidor não foi alterado.</string>
     <string name="world_lsl_script_editor_load_error_fallback">O download do ativo do simulador falhou.</string>
     <string name="world_lsl_script_editor_load_error_title">Não foi possível carregar a fonte do script</string>
