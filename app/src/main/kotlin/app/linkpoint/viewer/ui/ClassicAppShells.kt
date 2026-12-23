@@ -523,7 +523,7 @@ internal fun Win95ClassicShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail
+    val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail && !state.isDesktopMode
 
     Row(
         modifier = Modifier
@@ -601,6 +601,7 @@ internal fun Win95ClassicShell(
             containerColor = cs.background,
             hideBottomBarOnWide = false,
             hideBottomBarOnIme = !state.isDesktopMode,
+            hideTopBarWhenHeaderMerged = !state.isDesktopMode,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
