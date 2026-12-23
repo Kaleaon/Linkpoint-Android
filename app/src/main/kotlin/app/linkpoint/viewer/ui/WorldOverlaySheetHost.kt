@@ -1740,6 +1740,20 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             hudEditLayoutMode = true
                             hudMenuOpen = false
                         },
+                        loupeModeEnabled = hudLoupeModeEnabled,
+                        macroRecordModeEnabled = hudMacroRecordModeEnabled,
+                        onToggleLoupeMode = {
+                            hudLoupeModeEnabled = !hudLoupeModeEnabled
+                            if (hudLoupeModeEnabled) {
+                                hudMenuOpen = false
+                            }
+                        },
+                        onToggleMacroRecordMode = {
+                            hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                            if (hudMacroRecordModeEnabled) {
+                                hudMenuOpen = false
+                            }
+                        },
                         onDismiss = { hudMenuOpen = false },
                     )
                 }

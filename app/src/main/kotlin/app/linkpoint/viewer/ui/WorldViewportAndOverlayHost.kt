@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +24,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
 import kotlinx.coroutines.launch
@@ -306,6 +310,66 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     )
                 }
                 WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
+                val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
+                val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
+                if (
+                    !zenMode &&
+                    !anyOverlayOpen &&
+                    !hudLoupeActive &&
+                    hudMacroStripVisible &&
+                    (hudTapMacros.isNotEmpty() || hudMacroRecordModeEnabled)
+                ) {
+                    HudMacroStripOverlay(
+                        macros = hudTapMacros,
+                        canShowHuds = rlvaCanShowHud,
+                        recordModeEnabled = hudMacroRecordModeEnabled,
+                        onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
+                        onToggleRecordMode = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                        },
+                        onCollapse = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            host.setHudMacroStripVisible(false)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                bottom = stackedHudBottomClearance + 8.dp,
+                                start = 12.dp,
+                                end = 12.dp,
+                            ),
+                    )
+                }
+                if (hudLoupeActive) {
+                    HudPrecisionLoupeOverlay(
+                        snapshotBitmap = hudLoupeSnapshotBitmap,
+                        reticleX = hudLoupeX,
+                        reticleY = hudLoupeY,
+                        pinOnRelease = hudLoupePinOnRelease,
+                        onTogglePinOnRelease = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            hudLoupePinOnRelease = !hudLoupePinOnRelease
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                pendingMacroDraftHit?.let { draftHit ->
+                    val hudOptionLabel = wornHuds.firstOrNull { it.localId == draftHit.hudRootId }?.label.orEmpty()
+                    val defaultLabel = remember(draftHit, hudOptionLabel) {
+                        val childObj = host.session.scene.get(draftHit.pick.localId)
+                        childObj?.fullId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                            ?: hudOptionLabel
+                    }
+                    HudTapMacroNameDialog(
+                        title = stringResource(R.string.world_hud_macro_pin_title),
+                        initialLabel = defaultLabel,
+                        hudLabel = hudOptionLabel.ifBlank { defaultLabel },
+                        confirmLabel = stringResource(R.string.world_hud_macro_save_button),
+                        onConfirm = { label -> savePendingHudMacro(label) },
+                        onDismiss = { pendingMacroDraftHit = null },
+                    )
+                }
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
                 val isDesktopViewport = isDesktopHudViewport(
