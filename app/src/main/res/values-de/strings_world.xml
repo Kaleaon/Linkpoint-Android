@@ -13,7 +13,10 @@
     <string name="automation_custom_chip">Benutzerdefiniert</string>
     <string name="automation_custom_cooldown_label">Eigene Abklingzeit (%1$d–%2$d Sek.)</string>
     <string name="automation_custom_debounce_label">Eigene Verzögerung (%1$d–%2$d Sek.)</string>
-    <string name="automation_custom_range_error">Gib eine ganze Zahl zwischen %1$d und %2$d Sekunden ein.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Gib eine ganze Zahl zwischen %1$d und %2$d Sekunde ein.</item>
+        <item quantity="other">Gib eine ganze Zahl zwischen %1$d und %2$d Sekunden ein.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Benutzerdefinierte Routine</string>
     <string name="automation_custom_routines_heading">Eigene Routinen</string>
     <string name="automation_custom_seconds_chip">Eigene: %1$d s</string>
@@ -388,6 +391,8 @@
     <string name="land_watchdog_field_box_name">Name der Mietbox</string>
     <string name="land_watchdog_field_cycle_days">Zyklus (T)</string>
     <string name="land_watchdog_field_expiry">Ablauf (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Ablaufdatum</string>
+    <string name="land_watchdog_field_expiry_time">Ablaufzeit</string>
     <string name="land_watchdog_field_parcel_name">Parzellenname</string>
     <string name="land_watchdog_field_slurl">Mietbox-SLURL</string>
     <string name="land_watchdog_group_fallback">Gruppenland</string>

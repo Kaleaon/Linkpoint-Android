@@ -788,9 +788,6 @@
     <string name="inbound_share_login_ready_text_choose">登录后即可为分享文本选择目标。</string>
     <string name="inbound_share_login_ready_texture_mode">登录后将打开贴图上传工作室。</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_progress">照片 %1$d / %2$d（已处理 %3$d）</string>
-    <string name="inbound_share_queue_skip">跳过</string>
-    <string name="inbound_share_queue_uploaded_cd">已上传</string>
     <string name="inbound_share_recent_conversations">最近会话</string>
     <string name="inbound_share_sheet_close_cd">关闭分享面板</string>
     <string name="inbound_share_sheet_title">分享到 Linkpoint</string>
@@ -946,6 +943,8 @@
     <string name="inventory_marketplace_error_invalid_response">收到来自 Marketplace 的无效响应。</string>
     <string name="inventory_marketplace_error_load_failed">无法加载 Marketplace 商品。</string>
     <string name="inventory_marketplace_error_missing_capability">此区域不支持 Direct Delivery。</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">此商品没有可同步的库存文件夹。</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">无法获取此商品的库存文件夹。请重试。</string>
     <string name="inventory_marketplace_error_unsupported_grid">此网格不支持 Direct Delivery Marketplace。</string>
     <string name="inventory_marketplace_fallback_listing_title">商品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">已上架</string>

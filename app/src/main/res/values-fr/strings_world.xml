@@ -13,7 +13,11 @@
     <string name="automation_custom_chip">Personnalisé</string>
     <string name="automation_custom_cooldown_label">Temps de recharge personnalisé (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Délai personnalisé (%1$d–%2$d s)</string>
-    <string name="automation_custom_range_error">Saisissez un nombre entier entre %1$d et %2$d secondes.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Saisissez un nombre entier entre %1$d et %2$d seconde.</item>
+        <item quantity="many">Saisissez un nombre entier entre %1$d et %2$d secondes.</item>
+        <item quantity="other">Saisissez un nombre entier entre %1$d et %2$d secondes.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Routine personnalisée</string>
     <string name="automation_custom_routines_heading">Routines personnalisées</string>
     <string name="automation_custom_seconds_chip">Perso : %1$ds</string>
@@ -388,6 +392,8 @@
     <string name="land_watchdog_field_box_name">Nom de la boîte de location</string>
     <string name="land_watchdog_field_cycle_days">Cycle (j)</string>
     <string name="land_watchdog_field_expiry">Expiration (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Date d\'expiration</string>
+    <string name="land_watchdog_field_expiry_time">Heure d\'expiration</string>
     <string name="land_watchdog_field_parcel_name">Nom de la parcelle</string>
     <string name="land_watchdog_field_slurl">SLURL de la boîte de location</string>
     <string name="land_watchdog_group_fallback">Terrain du groupe</string>
