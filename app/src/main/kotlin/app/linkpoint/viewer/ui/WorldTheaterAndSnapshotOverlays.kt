@@ -49,33 +49,8 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     down = downInteraction,
                 )
             }
-            WorldTouchCockpit(
-                host = host,
-                presentationState = externalPresentationState,
-                cameraRig = renderer.cameraRig,
-                selectedTab = theaterCockpitTab,
-                onSelectTab = { theaterCockpitTab = it },
-                worldKeyboardFocusActive = isActive && viewportHoldsFocus && inputConfig.keyboardEnabled,
-                driveState = TouchCockpitDriveState(
-                    isConnected = isConnected,
-                    isSeated = isSeated,
-                    isGroundSitting = isGroundSitting,
-                    isFlying = isFlying,
-                    alwaysRun = alwaysRun,
-                    camMode = camMode,
-                    movementControlStyle = movementControlStyle,
-                    joystickHorizontalMode = joystickHorizontalMode,
-                    parcelAllowsFly = parcelAllowsFly,
-                    rlvaCanFly = rlvaCanFly,
-                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
-                    rlvaCanSitGround = rlvaCanSitGround,
-                    rlvaCanUnsit = rlvaCanUnsit,
-                    scriptControls = scriptControls,
-                    inputEnabled = !anyOverlayOpen,
-                    touchFirePressed = touchFirePressed,
-                    isMouselookForced = rlvaMouselookForced || renderer.cameraRig.isMouselookForced(),
-                ),
-                driveCallbacks = TouchCockpitDriveCallbacks(
+            val cockpitDriveCallbacks = remember(this) {
+                TouchCockpitDriveCallbacks(
                     onTouchJoystickStateChange = { touchJoystickState = it },
                     onPulseForwardStep = ::pulseForwardStep,
                     onPulseTurnStep = ::pulseTurnStep,
@@ -145,7 +120,35 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     onTouchFirePressedChange = ::setTouchFirePressedWithHaptic,
                     onReleaseScriptControls = ::releaseScriptControlsWithHaptic,
                     onToggleMouselook = ::toggleMouselookWithHaptic,
+                )
+            }
+            WorldTouchCockpit(
+                host = host,
+                presentationState = externalPresentationState,
+                cameraRig = renderer.cameraRig,
+                selectedTab = theaterCockpitTab,
+                onSelectTab = { theaterCockpitTab = it },
+                worldKeyboardFocusActive = isActive && viewportHoldsFocus && inputConfig.keyboardEnabled,
+                driveState = TouchCockpitDriveState(
+                    isConnected = isConnected,
+                    isSeated = isSeated,
+                    isGroundSitting = isGroundSitting,
+                    isFlying = isFlying,
+                    alwaysRun = alwaysRun,
+                    camMode = camMode,
+                    movementControlStyle = movementControlStyle,
+                    joystickHorizontalMode = joystickHorizontalMode,
+                    parcelAllowsFly = parcelAllowsFly,
+                    rlvaCanFly = rlvaCanFly,
+                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                    rlvaCanSitGround = rlvaCanSitGround,
+                    rlvaCanUnsit = rlvaCanUnsit,
+                    scriptControls = scriptControls,
+                    inputEnabled = !anyOverlayOpen,
+                    touchFirePressed = touchFirePressed,
+                    isMouselookForced = rlvaMouselookForced || renderer.cameraRig.isMouselookForced(),
                 ),
+                driveCallbacks = cockpitDriveCallbacks,
                 driveInteractions = cockpitInteractions,
                 phototoolsContent = {
                     WorldPhototoolsDrawer(
