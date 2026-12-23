@@ -975,6 +975,8 @@
     <string name="social_display_name_format_display_only">الاسم فقط</string>
     <string name="social_display_name_format_legacy_only">لقب مستعملي الجراثة فقط</string>
     <string name="social_display_name_format_title">الاسم الرمزي</string>
+    <string name="social_group_notice_meta_from">من %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · من %2$s</string>
     <string name="social_group_tab_bans">المحظورون</string>
     <string name="social_group_tab_land_and_money">الأرض والمال</string>
     <string name="social_group_tab_members">الأعضاء</string>
