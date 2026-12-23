@@ -256,6 +256,7 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
+import app.linkpoint.viewer.audio.SoundRadarVoiceCaption
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutDialogStrings
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
@@ -2569,6 +2570,35 @@ class ViewerHost(
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         weatherSettings = { weatherSettings.value },
         maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,
+        resolveVoiceSpeakerName = { id -> session.knownName(id) },
+        voiceRadarCaptionsProvider = {
+            val captionState = voiceLiveCaptions.state.value
+            if (!captionState.supported || !captionState.enabled || !captionState.layoutMode.showsEdgePills) {
+                emptyMap()
+            } else {
+                val nowMs = System.currentTimeMillis()
+                captionState.activeSpeakerCaptions(nowMs = nowMs).mapValues { (_, segment) ->
+                    SoundRadarVoiceCaption(
+                        text = segment.formattedCaptionText(
+                            translationEnabled = captionState.translationEnabled,
+                            displayMode = captionState.displayMode,
+                            compact = true,
+                        ),
+                        timestampMs = segment.timestampMs,
+                        isFinal = segment.isFinal,
+                        speakerName = segment.speakerName,
+                    )
+                }
+            }
+        },
+        allowVoiceRadarNamesProvider = {
+            val rlvaAllowsNames = !(rlvaEnabled.value && !session.rlva.canShowNames())
+            rlvaAllowsNames && !privacyShieldState.value.isActive
+        },
+        allowVoiceRadarCaptionsProvider = {
+            val rlvaCanReceiveChat = !rlvaEnabled.value || session.rlva.canReceiveChat()
+            rlvaCanReceiveChat && !privacyShieldState.value.isActive
+        },
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -2632,8 +2662,36 @@ class ViewerHost(
         effect: UiSoundEffect,
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
+        bypassSystemDnd: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+    ) {
+        dispatchUiSound(
+            effect = effect,
+            senderId = senderId,
+            respectDoNotDisturb = respectDoNotDisturb,
+            bypassSystemDnd = bypassSystemDnd,
+            channel = channel,
+            cooldownBucket = cooldownBucket,
+            play = { resolvedEffect, resolvedChannel, resolvedBucket, bypassDnd ->
+                uiSounds.play(
+                    effect = resolvedEffect,
+                    channel = resolvedChannel,
+                    cooldownBucket = resolvedBucket,
+                    bypassDnd = bypassDnd,
+                )
+            },
+        )
+    }
+
+    internal fun dispatchUiSound(
+        effect: UiSoundEffect,
+        senderId: UUID? = null,
+        respectDoNotDisturb: Boolean = true,
+        bypassSystemDnd: Boolean = false,
+        channel: BackgroundNotificationChannel? = null,
+        cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        play: (UiSoundEffect, BackgroundNotificationChannel?, UiSoundCooldownBucket, Boolean) -> Boolean,
     ) {
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
@@ -2649,12 +2707,7 @@ class ViewerHost(
                 cooldownBucket = cooldownBucket,
             )
         ) {
-            val played = uiSounds.play(
-                effect = effect,
-                channel = channel,
-                cooldownBucket = cooldownBucket,
-                bypassDnd = !respectDoNotDisturb,
-            )
+            val played = play(effect, channel, cooldownBucket, bypassSystemDnd)
             if (played) {
                 uiSoundPolicy.recordPlayed(cooldownBucket)
             }
@@ -2739,11 +2792,12 @@ class ViewerHost(
         scriptPermissions = session.scriptPermissions,
         paymentNotices = session.paymentNotices,
         groupNotices = session.groupNotices,
-        playSound = { effect, senderId, respectDoNotDisturb, channel, cooldownBucket ->
+        playSound = { effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
                 senderId = senderId,
                 respectDoNotDisturb = respectDoNotDisturb,
+                bypassSystemDnd = bypassSystemDnd,
                 channel = channel?.toNotificationChannel(),
                 cooldownBucket = cooldownBucket,
             )
@@ -7599,12 +7653,24 @@ class ViewerHost(
                 silencedIncomingCallId = silencedIncomingCallId,
                 audioPolicyState = systemAudioPolicyGate.policyState,
                 vipFriendIds = vipFriendIds,
+                systemDndActive = systemAudioPolicyGate.isDoNotDisturbActive,
             ).collect { snap ->
                 val incoming = snap.incoming
                 if (incoming == null || (snap.silencedCallId != null && snap.silencedCallId != incoming.callId)) {
                     if (silencedIncomingCallId.value != null) {
                         silencedIncomingCallId.value = null
                     }
+                }
+                val vipChannelCanBypassDnd = if (snap.appInForeground && snap.isVipCaller && snap.systemDndActive) {
+                    val revision = incomingVoiceCallChannelRevision.value
+                    withContext(Dispatchers.IO) {
+                        VoiceCallNotifications.canVipIncomingCallChannelAlertUnderDnd(
+                            context = app,
+                            revision = revision,
+                        )
+                    }
+                } else {
+                    false
                 }
                 val mode = resolveIncomingCallAlertMode(
                     incoming = incoming,
@@ -7614,6 +7680,8 @@ class ViewerHost(
                     silencedCallId = snap.silencedCallId,
                     audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
                     isVipCaller = snap.isVipCaller,
+                    systemDndActive = snap.systemDndActive,
+                    vipChannelCanBypassDnd = vipChannelCanBypassDnd,
                 )
                 when (mode) {
                     IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
@@ -7627,7 +7695,46 @@ class ViewerHost(
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
                                 spokenReadout.onVoiceOrRingtoneBecameActive()
-                                incomingCallRingtone.start(incoming.callId, bypassDnd = snap.isVipCaller)
+                                incomingCallRingtone.start(incoming.callId, bypassDnd = false)
+                            }
+                        }
+                    }
+
+                    IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION -> {
+                        withContext(Dispatchers.Main) {
+                            incomingCallRingtone.stop()
+                            soundController.cancelStereoPanTest()
+                            uiSounds.stop()
+                            notificationTonePreview.stop()
+                            inventorySoundPreview.stop()
+                            spokenReadout.onVoiceOrRingtoneBecameActive()
+                        }
+                        if (incoming != null) {
+                            val active = VoiceCallNotifications.activeIncomingCall
+                            if (active?.call?.callId != incoming.callId || !active.isVipCaller) {
+                                val revision = incomingVoiceCallChannelRevision.value
+                                val toneUri = incomingVoiceCallRingtoneUri.value
+                                val posted = withContext(Dispatchers.IO) {
+                                    VoiceCallNotifications.showIncomingCall(
+                                        context = app,
+                                        call = incoming,
+                                        channelRevision = revision,
+                                        toneUri = toneUri,
+                                        isVipCaller = true,
+                                    )
+                                }
+                                if (!posted) {
+                                    bugReporter.recordBreadcrumb(
+                                        "voice",
+                                        "Failed to post foreground VIP incoming call notification for callId=${incoming.callId}",
+                                    )
+                                    val _ = runCatching {
+                                        android.util.Log.w(
+                                            "ViewerHost",
+                                            "Failed to post foreground VIP incoming call notification for callId=${incoming.callId}",
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -15762,6 +15869,16 @@ class ViewerHost(
         if (_hudClusterVisibility.value.showBottomChatBar == visible) return
         prefs.hudShowBottomChatBar = visible
         _hudClusterVisibility.update { it.copy(showBottomChatBar = visible) }
+    }
+
+    fun setHudInlineCamGfxOverlayVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showInlineCamGfxOverlay == visible) return
+        prefs.hudShowInlineCamGfxOverlay = visible
+        _hudClusterVisibility.update { it.copy(showInlineCamGfxOverlay = visible) }
+    }
+
+    fun toggleHudInlineCamGfxOverlayVisible() {
+        setHudInlineCamGfxOverlayVisible(!_hudClusterVisibility.value.showInlineCamGfxOverlay)
     }
 
     fun setPerformanceOverlaysVisible(enabled: Boolean) {
