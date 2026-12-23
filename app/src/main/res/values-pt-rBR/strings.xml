@@ -1227,6 +1227,9 @@
     <string name="inventory_multi_select_done">Modo de seleção de saída</string>
     <string name="inventory_multi_select_select_all">Selecionar tudo</string>
     <string name="inventory_multi_select_toggle">Selecione os itens</string>
+    <string name="inventory_nav_back_cd">Voltar</string>
+    <string name="inventory_nav_forward_cd">Avançar</string>
+    <string name="inventory_nav_target_missing">A pasta anterior não está mais disponível.</string>
     <string name="inventory_open_folder_action">Abrir pasta</string>
     <string name="inventory_open_item_action">Abrir item</string>
     <string name="inventory_picker_root_my_inventory">Meu inventário</string>
@@ -1281,6 +1284,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Desproteger %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Recolher itens recentes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir itens recentes</string>
+    <string name="inventory_redo_applied">Refeito: %1$s</string>
+    <string name="inventory_redo_target_missing">Não é possível refazer: o item ou a pasta não existe mais.</string>
     <string name="inventory_search_placeholder">Pesquise todo o inventário…</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_marketplace">Anúncios do Marketplace</string>
@@ -1359,6 +1364,14 @@
     <string name="inventory_tab_recent">Recente.</string>
     <string name="inventory_tab_worn">Usado</string>
     <string name="inventory_takeoff_failed">Não foi possível retirar %1$s. Tente novamente.</string>
+    <string name="inventory_undo_action_move">movimentação</string>
+    <string name="inventory_undo_action_rename">renomeação</string>
+    <string name="inventory_undo_action_trash">envio para a Lixeira</string>
+    <string name="inventory_undo_applied">Desfeito: %1$s</string>
+    <string name="inventory_undo_moved">%1$s movido</string>
+    <string name="inventory_undo_renamed">Renomeado para %1$s</string>
+    <string name="inventory_undo_target_missing">Não é possível desfazer: o item ou a pasta não existe mais.</string>
+    <string name="inventory_undo_trashed">%1$s movido para a Lixeira</string>
     <string name="inventory_unprotect_folder">Desproteger pasta</string>
     <string name="link_manager_action_clean_up">Limpar</string>
     <string name="link_manager_affected_folders">Visuais e pastas afetados (%1$d)</string>
@@ -1746,8 +1759,10 @@
     <string name="outfits_collapse_contents_cd">Ocultar conteúdo do visual</string>
     <string name="outfits_detach_all">Desanexar tudo</string>
     <string name="outfits_detach_all_confirm_body">Desanexa todos os anexos corporais vestidos em uma etapa. HUDs e anexos bloqueados pelo RLVa permanecem vestidos.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Desanexa todos os anexos corporais e HUDs vestidos em uma etapa. Anexos bloqueados pelo RLVa permanecem vestidos.</string>
     <string name="outfits_detach_all_confirm_title">Desanexar todos os anexos?</string>
     <string name="outfits_detach_all_fallback_success">Anexos desanexados</string>
+    <string name="outfits_detach_all_include_huds_label">Também desanexar HUDs vestidos</string>
     <string name="outfits_diagnostics_collapse_cd">Recolher diagnóstico de aparência</string>
     <string name="outfits_diagnostics_expand_cd">Expandir diagnóstico de aparência</string>
     <string name="outfits_diagnostics_section_subtitle">Reprocessamento de textura BoM e ferramentas de integridade do avatar</string>

@@ -1139,6 +1139,9 @@
     <string name="inventory_multi_select_done">出口の選択モード</string>
     <string name="inventory_multi_select_select_all">全て選択</string>
     <string name="inventory_multi_select_toggle">アイテムを選択</string>
+    <string name="inventory_nav_back_cd">戻る</string>
+    <string name="inventory_nav_forward_cd">進む</string>
+    <string name="inventory_nav_target_missing">前のフォルダは利用できなくなりました。</string>
     <string name="inventory_open_folder_action">フォルダを開く</string>
     <string name="inventory_open_item_action">アイテムを開く</string>
     <string name="inventory_picker_root_my_inventory">マイインベントリ</string>
@@ -1191,6 +1194,8 @@
     <string name="inventory_protected_folders_unprotect_cd">%1$sの保護を解除</string>
     <string name="inventory_quick_recents_collapse_cd">最近のアイテムを折りたたむ</string>
     <string name="inventory_quick_recents_expand_cd">最近のアイテムを展開</string>
+    <string name="inventory_redo_applied">%1$sをやり直しました</string>
+    <string name="inventory_redo_target_missing">やり直せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
     <string name="inventory_section_library">ライブラリ</string>
     <string name="inventory_section_marketplace">Marketplace 出品</string>
@@ -1269,6 +1274,14 @@
     <string name="inventory_tab_recent">最近の投稿</string>
     <string name="inventory_tab_worn">ワーン</string>
     <string name="inventory_takeoff_failed">%1$s を外せませんでした。もう一度お試しください。</string>
+    <string name="inventory_undo_action_move">移動</string>
+    <string name="inventory_undo_action_rename">名前の変更</string>
+    <string name="inventory_undo_action_trash">ゴミ箱への移動</string>
+    <string name="inventory_undo_applied">%1$sを元に戻しました</string>
+    <string name="inventory_undo_moved">%1$sを移動しました</string>
+    <string name="inventory_undo_renamed">%1$sに名前を変更しました</string>
+    <string name="inventory_undo_target_missing">元に戻せません：アイテムまたはフォルダが存在しません。</string>
+    <string name="inventory_undo_trashed">%1$sをゴミ箱に移動しました</string>
     <string name="inventory_unprotect_folder">フォルダーの保護を解除</string>
     <string name="link_manager_action_clean_up">整理</string>
     <string name="link_manager_affected_folders">影響を受けるアウトフィットとフォルダー (%1$d)</string>
@@ -1622,8 +1635,10 @@
     <string name="outfits_collapse_contents_cd">アウトフィットの内容を非表示</string>
     <string name="outfits_detach_all">すべて取り外す</string>
     <string name="outfits_detach_all_confirm_body">装着中のボディアタッチメントをまとめて取り外します。HUD と RLVa でロックされたアタッチメントは残ります。</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">装着中のボディアタッチメントと HUD をまとめて取り外します。RLVa でロックされたアタッチメントは残ります。</string>
     <string name="outfits_detach_all_confirm_title">アタッチメントをすべて取り外しますか？</string>
     <string name="outfits_detach_all_fallback_success">アタッチメントを取り外しました</string>
+    <string name="outfits_detach_all_include_huds_label">装着中の HUD も取り外す</string>
     <string name="outfits_diagnostics_collapse_cd">外観診断を折りたたむ</string>
     <string name="outfits_diagnostics_expand_cd">外観診断を展開する</string>
     <string name="outfits_diagnostics_section_subtitle">BoMテクスチャ再ベイクとアバター状態ツール</string>

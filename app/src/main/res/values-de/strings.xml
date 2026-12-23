@@ -1183,6 +1183,9 @@
     <string name="inventory_multi_select_done">Ausstiegsauswahlmodus</string>
     <string name="inventory_multi_select_select_all">Alle auswählen</string>
     <string name="inventory_multi_select_toggle">Ausgewählte Positionen</string>
+    <string name="inventory_nav_back_cd">Zurück</string>
+    <string name="inventory_nav_forward_cd">Vorwärts</string>
+    <string name="inventory_nav_target_missing">Der vorherige Ordner ist nicht mehr verfügbar.</string>
     <string name="inventory_open_folder_action">Ordner öffnen</string>
     <string name="inventory_open_item_action">Objekt öffnen</string>
     <string name="inventory_picker_root_my_inventory">Mein Inventar</string>
@@ -1236,6 +1239,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Schutz für %1$s aufheben</string>
     <string name="inventory_quick_recents_collapse_cd">Kürzliche Objekte einklappen</string>
     <string name="inventory_quick_recents_expand_cd">Kürzliche Objekte ausklappen</string>
+    <string name="inventory_redo_applied">%1$s wiederholt</string>
+    <string name="inventory_redo_target_missing">Wiederholen nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
     <string name="inventory_search_placeholder">Suchen Sie alle Inventar …</string>
     <string name="inventory_section_library">Bibliothek</string>
     <string name="inventory_section_marketplace">Marketplace-Einträge</string>
@@ -1314,6 +1319,14 @@
     <string name="inventory_tab_recent">Jüngste</string>
     <string name="inventory_tab_worn">verschlissen</string>
     <string name="inventory_takeoff_failed">%1$s konnte nicht abgelegt werden. Bitte erneut versuchen.</string>
+    <string name="inventory_undo_action_move">Verschieben</string>
+    <string name="inventory_undo_action_rename">Umbenennen</string>
+    <string name="inventory_undo_action_trash">In den Papierkorb verschieben</string>
+    <string name="inventory_undo_applied">%1$s rückgängig gemacht</string>
+    <string name="inventory_undo_moved">%1$s verschoben</string>
+    <string name="inventory_undo_renamed">Umbenannt in %1$s</string>
+    <string name="inventory_undo_target_missing">Rückgängig nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
+    <string name="inventory_undo_trashed">%1$s in den Papierkorb verschoben</string>
     <string name="inventory_unprotect_folder">Ordnerschutz aufheben</string>
     <string name="link_manager_action_clean_up">Bereinigen</string>
     <string name="link_manager_affected_folders">Betroffene Outfits und Ordner (%1$d)</string>
@@ -1684,8 +1697,10 @@
     <string name="outfits_collapse_contents_cd">Outfit-Inhalt ausblenden</string>
     <string name="outfits_detach_all">Alle Anhänge abnehmen</string>
     <string name="outfits_detach_all_confirm_body">Nimmt alle getragenen Körperanhänge in einem Schritt ab. HUDs und RLVa-gesperrte Anhänge bleiben angelegt.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Nimmt alle getragenen Körperanhänge und HUDs in einem Schritt ab. RLVa-gesperrte Anhänge bleiben angelegt.</string>
     <string name="outfits_detach_all_confirm_title">Alle Anhänge abnehmen?</string>
     <string name="outfits_detach_all_fallback_success">Anhänge abgenommen</string>
+    <string name="outfits_detach_all_include_huds_label">Getragene HUDs ebenfalls abnehmen</string>
     <string name="outfits_diagnostics_collapse_cd">Aussehensdiagnose einklappen</string>
     <string name="outfits_diagnostics_expand_cd">Aussehensdiagnose ausklappen</string>
     <string name="outfits_diagnostics_section_subtitle">BoM-Textur-Rebake &amp; Avatar-Diagnosetools</string>
