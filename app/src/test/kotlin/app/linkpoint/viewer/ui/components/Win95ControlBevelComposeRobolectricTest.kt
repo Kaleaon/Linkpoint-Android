@@ -56,7 +56,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.DesktopChromeState
 import app.linkpoint.viewer.ui.DesktopMenuButtonsRow
-import app.linkpoint.viewer.ui.LiveDesignPreviewCard
+import app.linkpoint.viewer.ui.LiveDesignPreviewCardForTest
 import app.linkpoint.viewer.ui.LoginCardShell
 import app.linkpoint.viewer.ui.WorldChatBar
 import app.linkpoint.viewer.ui.defaultDesktopFloaters
@@ -711,7 +711,7 @@ class Win95ControlBevelComposeRobolectricTest {
                 palette = Palettes.byKey("win95_classic"),
                 layout = LayoutPacks.WIN95,
             ) {
-                LiveDesignPreviewCard(
+                LiveDesignPreviewCardForTest(
                     activeLayout = LayoutPacks.byKey(previewPackKey),
                     activePalette = Palettes.byKey("winamp_classic"),
                     crtEffectsEnabled = false,
