@@ -8023,6 +8023,7 @@ class WorldRenderer(
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
                     hasBlendSkinnedShader = true,
                     allowLitBlend = isLitBlendAllowed(),
+                    isUnlit = pbr?.unlit == true,
                 )
             ) {
                 anyFaceRequiresCpu = true
@@ -10031,6 +10032,7 @@ class WorldRenderer(
             hud = hud,
             allowLitBlend = allowLitBlend,
             allowLit = litMaterialSupported,
+            isUnlit = resolved?.unlit == true,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -11899,6 +11901,7 @@ class WorldRenderer(
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
                     hasBlendSkinnedShader = true,
                     allowLitBlend = allowLitBlend,
+                    isUnlit = pbr?.unlit == true,
                 )
             ) {
                 // Only fall back to CPU skinning when the required skinned masked/unlit shader is unavailable.
@@ -16360,7 +16363,7 @@ internal fun resolveBaseColorSpaceForFace(
     pbr: ResolvedPbr?,
     legacyMat: LegacyMaterial?,
 ): TextureColorSpace {
-    if (hud || fullbright) return TextureColorSpace.SRGB
+    if (hud || fullbright || pbr?.unlit == true) return TextureColorSpace.SRGB
     val resolvedAlpha = AlphaResolver.resolve(
         hud = false,
         isInvisibleTexture = false,
@@ -16380,6 +16383,7 @@ internal fun resolveBaseColorSpaceForFace(
             glow = glow,
             hud = false,
             allowLitBlend = allowLitBlend,
+            isUnlit = pbr?.unlit == true,
         )
     ) {
         WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
