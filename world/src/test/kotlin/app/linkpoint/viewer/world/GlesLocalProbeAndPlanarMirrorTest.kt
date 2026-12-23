@@ -25,9 +25,11 @@ import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCapturePass
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCrossFade
 import app.linkpoint.viewer.world.gles.GlesLocalProbeGgxPrefilterShaders
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesOffscreenGlHooks
 import app.linkpoint.viewer.world.gles.GlesOpaqueBatchScratch
 import app.linkpoint.viewer.world.gles.GlesPlanarMirrorPass
+import app.linkpoint.viewer.world.gles.GlesPlanarReflectionCullingState
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesReflectionCaptureColorPolicy
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.world.gles.runGlesConstrainedTierOffscreenRelease
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
+import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -1847,6 +1850,471 @@ class GlesLocalProbeAndPlanarMirrorTest {
                 frag.contains("outCol = max(outCol, vec3(0.0));"),
             )
         }
+    }
+
+    private fun meshDrawItemAt(
+        localId: Long,
+        pos: Vec3,
+        radius: Float = 2f,
+        isMirror: Boolean = false,
+        isRigged: Boolean = false,
+        alpha: Float = 1f,
+    ): GlesDrawItem<GlesMeshBuffer> = GlesDrawItem(
+        localId = localId,
+        mesh = GlesMeshBuffer(
+            vbo = localId.toInt(),
+            ibo = localId.toInt(),
+            indexCount = 36,
+            indexType = GLES20.GL_UNSIGNED_SHORT,
+            vertexCount = 24,
+            faceIndex = 0,
+            isRigged = isRigged,
+            boundsCenter = Vec3.ZERO,
+            boundsHalfExtents = Vec3(radius, radius, radius),
+        ),
+        modelMatrix = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            pos.x, pos.y, pos.z, 1f,
+        ),
+        textureGlId = 7,
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        colorA = alpha,
+        worldBoundingRadius = radius,
+        isRigged = isRigged,
+        isMirror = isMirror,
+    )
+
+    @Test
+    fun sharedSceneCullerTagsPerPassVisibilityFlagsAndMergesOverlappingSecondaryQueries() {
+        // Camera at (128, 128, 25) looking north (+Y) toward a mirror at y = 136 (normal -Y).
+        val camPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val mainCuller = FrustumCuller.fromCamera(camPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+        val reflectedPose = PlanarMirrorMath.reflectCameraPose(
+            cameraPose = camPose,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        val mirrorCuller = FrustumCuller.fromCamera(reflectedPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+        val probeVolume = LocalProbeCullingVolume.fromProbe(
+            probeLocalId = 950L,
+            center = Vec3(128f, 128f, 25f),
+            scale = Vec3(20f, 20f, 10f),
+            drawDistanceMeters = 128f,
+        )
+
+        val scene = SceneStore()
+        // Main-camera object in front.
+        val frontWall = testSimObject(1001L, Vec3(128f, 146f, 25f), Vec3(4f, 1f, 4f))
+        // Behind camera beyond 8m guard AND inside both probe volume (32m radius) and mirror frustum.
+        val sharedRearWall = testSimObject(1002L, Vec3(128f, 110f, 25f), Vec3(4f, 1f, 4f))
+        // Behind camera beyond probe radius (45m behind), still inside reflected mirror frustum.
+        val mirrorOnlyFarWall = testSimObject(1003L, Vec3(128f, 83f, 25f), Vec3(4f, 1f, 4f))
+        // Off to the east (26m east, 6m north of camera): outside both main & wide 16:9 mirror frustums, inside 32m probe volume.
+        val probeOnlySideWall = testSimObject(1004L, Vec3(154f, 134f, 25f), Vec3(4f, 4f, 4f))
+        scene.putForTest(frontWall)
+        scene.putForTest(sharedRearWall)
+        scene.putForTest(mirrorOnlyFarWall)
+        scene.putForTest(probeOnlySideWall)
+
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = mainCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            localProbeVolume = probeVolume,
+            planarMirrorCuller = mirrorCuller,
+        )
+        val scanned = SharedSceneCuller.collectCandidates(
+            all = listOf(frontWall, sharedRearWall, mirrorOnlyFarWall, probeOnlySideWall),
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = mainCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            localProbeVolume = probeVolume,
+            planarMirrorCuller = mirrorCuller,
+        )
+
+        for (result in listOf(indexed, scanned)) {
+            val byId = result.candidates.associateBy { it.obj.localId }
+            val front = byId.getValue(1001L)
+            assertFalse(front.reflectionOnly)
+            assertEquals(SceneDrawCandidate.PASS_MAIN, front.visibilityMask)
+
+            val sharedRear = byId.getValue(1002L)
+            assertTrue(sharedRear.reflectionOnly)
+            assertEquals(
+                SceneDrawCandidate.PASS_LOCAL_PROBE or SceneDrawCandidate.PASS_PLANAR_MIRROR,
+                sharedRear.visibilityMask,
+            )
+
+            val mirrorOnly = byId.getValue(1003L)
+            assertTrue(mirrorOnly.reflectionOnly)
+            assertEquals(SceneDrawCandidate.PASS_PLANAR_MIRROR, mirrorOnly.visibilityMask)
+
+            val probeOnly = byId.getValue(1004L)
+            assertTrue(probeOnly.reflectionOnly)
+            assertEquals(SceneDrawCandidate.PASS_LOCAL_PROBE, probeOnly.visibilityMask)
+        }
+    }
+
+    @Test
+    fun planarReflectionCullingStateFiltersMainWaterMirrorAndProbeDrawListsIndependently() {
+        val state = GlesPlanarReflectionCullingState()
+        val camPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val mirror = testMirror(
+            localId = 2000L,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        state.updateFrustum(
+            eligible = true,
+            pose = camPose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.1f,
+            farDist = 128f,
+            waterHeight = 20f,
+        )
+        state.updatePlanarMirrorFrustum(
+            eligible = true,
+            mirror = mirror,
+            pose = camPose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.1f,
+            farDist = 128f,
+        )
+        state.updateLocalProbeVolume(
+            eligible = true,
+            probeLocalId = 2099L,
+            probeCenter = Vec3(128f, 128f, 25f),
+            probeScale = Vec3(20f, 20f, 10f),
+            drawDistanceMeters = 128f,
+        )
+
+        val candidates = listOf(
+            SceneDrawCandidate(
+                obj = testSimObject(2000L, mirror.planePoint, reflectionProbe = testProbe(isMirror = true)),
+                pos = mirror.planePoint,
+                rot = Quat.IDENTITY,
+                distSq = 64f,
+                priorityTier = 2,
+                reflectionOnly = false,
+                visibilityMask = SceneDrawCandidate.PASS_MAIN,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2001L, Vec3(128f, 145f, 25f)),
+                pos = Vec3(128f, 145f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 289f,
+                priorityTier = 2,
+                reflectionOnly = false,
+                visibilityMask = SceneDrawCandidate.PASS_MAIN,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2002L, Vec3(128f, 110f, 25f)),
+                pos = Vec3(128f, 110f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 324f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2003L, Vec3(148f, 128f, 25f)),
+                pos = Vec3(148f, 128f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 400f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_LOCAL_PROBE,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2004L, Vec3(128f, 145f, 45f)),
+                pos = Vec3(128f, 145f, 45f),
+                rot = Quat.IDENTITY,
+                distSq = 689f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_WATER_REFLECTION,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2005L, Vec3(128f, 112f, 25f), isAvatar = true),
+                pos = Vec3(128f, 112f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 256f,
+                priorityTier = 1,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR or SceneDrawCandidate.PASS_LOCAL_PROBE,
+            ),
+        )
+        state.recordReflectionOnlyCandidates(candidates)
+
+        val opaque = listOf(
+            meshDrawItemAt(2000L, mirror.planePoint, isMirror = true),
+            meshDrawItemAt(2001L, Vec3(128f, 145f, 25f)),
+            meshDrawItemAt(2002L, Vec3(128f, 110f, 25f), isRigged = true),
+            meshDrawItemAt(2003L, Vec3(148f, 128f, 25f), isRigged = true),
+            meshDrawItemAt(2004L, Vec3(128f, 145f, 45f)),
+            meshDrawItemAt(2005L, Vec3(128f, 112f, 25f), isRigged = true),
+        )
+        val transparent = listOf(
+            meshDrawItemAt(2001L, Vec3(128f, 145f, 25f), alpha = 0.5f),
+            meshDrawItemAt(2002L, Vec3(128f, 110f, 25f), alpha = 0.5f),
+            meshDrawItemAt(2003L, Vec3(148f, 128f, 25f), alpha = 0.5f),
+        )
+
+        val mainOpaqueIds = state.filterMainOpaque(opaque).map { it.localId }.toSet()
+        assertEquals(setOf(2000L, 2001L), mainOpaqueIds)
+
+        val mainTransparentIds = state.filterMainTransparent(transparent).map { it.localId }.toSet()
+        assertEquals(setOf(2001L), mainTransparentIds)
+
+        // Water pass includes water-only (2004) and skips mirror-only (2002), probe-only (2003), and mirror+probe (2005) even though they are rigged.
+        val waterOpaqueIds = state.filterReflectionOpaque(opaque).map { it.localId }.toSet()
+        assertTrue("Water pass must include water-only candidate", 2004L in waterOpaqueIds)
+        assertFalse("Water pass must exclude mirror-only candidate", 2002L in waterOpaqueIds)
+        assertFalse("Water pass must exclude probe-only candidate", 2003L in waterOpaqueIds)
+        assertFalse("Water pass must exclude mirror+probe-only candidate", 2005L in waterOpaqueIds)
+
+        // Planar mirror pass excludes mirror prim (2000), probe-only (2003), and water-only (2004); includes mirror-only (2002) and mirror+probe (2005).
+        val mirrorOpaqueIds = state.filterPlanarMirrorOpaque(opaque).map { it.localId }.toSet()
+        assertFalse("Mirror pass must exclude mirror prim", 2000L in mirrorOpaqueIds)
+        assertTrue("Mirror pass must include mirror-only candidate", 2002L in mirrorOpaqueIds)
+        assertTrue("Mirror pass must include mirror+probe candidate", 2005L in mirrorOpaqueIds)
+        assertFalse("Mirror pass must exclude probe-only candidate", 2003L in mirrorOpaqueIds)
+        assertFalse("Mirror pass must exclude water-only candidate", 2004L in mirrorOpaqueIds)
+
+        // Local probe pass excludes mirror prim (2000), mirror-only (2002), and water-only (2004); includes probe-only (2003), mirror+probe (2005), and front wall (2001).
+        val probeOpaqueIds = state.filterLocalProbeOpaque(opaque).map { it.localId }.toSet()
+        assertFalse("Probe pass must exclude mirror prim", 2000L in probeOpaqueIds)
+        assertTrue("Probe pass must include main front wall inside probe volume", 2001L in probeOpaqueIds)
+        assertTrue("Probe pass must include probe-only candidate", 2003L in probeOpaqueIds)
+        assertTrue("Probe pass must include mirror+probe candidate", 2005L in probeOpaqueIds)
+        assertFalse("Probe pass must exclude mirror-only candidate", 2002L in probeOpaqueIds)
+        assertFalse("Probe pass must exclude water-only candidate", 2004L in probeOpaqueIds)
+    }
+
+    @Test
+    fun selectDrawBudgetCandidatesUsesSeparateSecondaryCapWithoutDisplacingMainCandidates() {
+        // 6 main-camera objects (farther away) + 5 very close behind-camera reflection-only objects.
+        val mainCandidates = (1..6).map { i ->
+            SceneDrawCandidate(
+                obj = testSimObject(3000L + i, Vec3(128f, 138f + i * 5f, 25f)),
+                pos = Vec3(128f, 138f + i * 5f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = (10f + i * 5f) * (10f + i * 5f),
+                priorityTier = 2,
+                reflectionOnly = false,
+                visibilityMask = SceneDrawCandidate.PASS_MAIN,
+            )
+        }
+        val secondaryCandidates = (1..5).map { i ->
+            SceneDrawCandidate(
+                obj = testSimObject(4000L + i, Vec3(128f, 128f - i, 25f)),
+                pos = Vec3(128f, 128f - i, 25f),
+                rot = Quat.IDENTITY,
+                distSq = (i * i).toFloat(),
+                priorityTier = 1,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+            )
+        }
+        val combinedSorted = (mainCandidates + secondaryCandidates)
+            .sortedWith(compareBy<SceneDrawCandidate> { it.priorityTier }.thenBy { it.distSq })
+
+        val selected = SharedSceneCuller.selectDrawBudgetCandidates(
+            candidates = combinedSorted,
+            maxDrawnObjects = 4,
+            minWorldGeometryShare = 0.25f,
+            maxSecondaryReflectionObjects = 2,
+        )
+
+        val selectedMain = selected.filter { !it.reflectionOnly }
+        val selectedSecondary = selected.filter { it.reflectionOnly }
+        assertEquals(
+            "Main-camera budget must retain all 4 nearest main candidates without eviction",
+            listOf(3001L, 3002L, 3003L, 3004L),
+            selectedMain.map { it.obj.localId },
+        )
+        assertEquals(
+            "Secondary budget must separately cap reflection-only candidates to 2 nearest",
+            listOf(4001L, 4002L),
+            selectedSecondary.map { it.obj.localId },
+        )
+    }
+
+    @Test
+    fun localProbeCapturePassWillCaptureFaceMatchesSchedulerWithoutMutatingState() {
+        val es2Harness = FakeGlHarness()
+        val es2Pass = es2Harness.createProbePass(isEs3 = false)
+        val staticProbe = testProbe(isMirror = false, isDynamic = false)
+        val mirrorProbe = testProbe(isMirror = true, isDynamic = false)
+
+        assertFalse(
+            "ES 2.0 pass must never report willCaptureFace = true",
+            es2Pass.willCaptureFace(
+                probeLocalId = 5001L,
+                probe = staticProbe,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+
+        val harness = FakeGlHarness()
+        val prefilterCalls = mutableListOf<Int>()
+        val fakePrefilter = object : GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer {
+            override fun ensureReady(): Boolean = true
+            override fun drawFace(sourceCubemapTex: Int, faceIndex: Int, roughness: Float, sourceSize: Float) {
+                prefilterCalls += faceIndex
+            }
+            override fun resetAfterContextLoss() = Unit
+            override fun destroy() = Unit
+        }
+        val pass = harness.createProbePass(
+            isEs3 = true,
+            enableGgxPrefilter = true,
+            prefilterRenderer = fakePrefilter,
+        )
+
+        assertFalse(
+            "Mirror probe must never trigger local probe face capture",
+            pass.willCaptureFace(
+                probeLocalId = 5001L,
+                probe = mirrorProbe,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+        assertFalse(
+            "Calling willCaptureFace must not allocate GPU targets",
+            pass.hasAllocatedTargets,
+        )
+
+        // All 6 initial capture faces report willCaptureFace = true and actually invoke renderFaceScene.
+        for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+            assertTrue(
+                "Capture face $face must report willCaptureFace = true",
+                pass.willCaptureFace(
+                    probeLocalId = 5001L,
+                    probe = staticProbe,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                ),
+            )
+            var rendered = false
+            val _ = pass.stepAndRender(
+                probeLocalId = 5001L,
+                probeCenter = Vec3(128f, 128f, 25f),
+                probe = staticProbe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 128f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+                wantHdrColorTarget = true,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1080,
+                restoreHeight = 1920,
+            ) { _, _, _ -> rendered = true }
+            assertTrue("Face $face must render scene when willCaptureFace was true", rendered)
+        }
+
+        // Prefilter mips (7 mips) report willCaptureFace = false and do NOT invoke renderFaceScene.
+        for (mip in 0 until pass.cubemapLevels) {
+            assertFalse(
+                "Prefilter mip $mip must report willCaptureFace = false",
+                pass.willCaptureFace(
+                    probeLocalId = 5001L,
+                    probe = staticProbe,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                ),
+            )
+            var rendered = false
+            val _ = pass.stepAndRender(
+                probeLocalId = 5001L,
+                probeCenter = Vec3(128f, 128f, 25f),
+                probe = staticProbe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 128f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+                wantHdrColorTarget = true,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1080,
+                restoreHeight = 1920,
+            ) { _, _, _ -> rendered = true }
+            assertFalse("Prefilter mip $mip must not render 3D scene", rendered)
+        }
+
+        // Cached static probe is now idle -> willCaptureFace = false; structural version bump -> true.
+        assertEquals(1, pass.cachedProbeCount)
+        assertFalse(
+            "Cached static probe with matching structuralVersion must report willCaptureFace = false",
+            pass.willCaptureFace(
+                probeLocalId = 5001L,
+                probe = staticProbe,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+        assertTrue(
+            "Cached static probe with bumped structuralVersion must report willCaptureFace = true",
+            pass.willCaptureFace(
+                probeLocalId = 5001L,
+                probe = staticProbe,
+                structuralVersion = 2L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
     }
 
     @Test
