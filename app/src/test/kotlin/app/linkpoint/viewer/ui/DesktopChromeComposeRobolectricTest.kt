@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
@@ -32,12 +33,15 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -56,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -1391,5 +1396,99 @@ class DesktopChromeComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun terminalPackDesktopChrome_usesJetBrainsMonoAnd12SpMetadataFloor() {
+        val inventoryShortcut = requireNotNull(DesktopShortcutCatalog.floaterShortcutLabel("inventory"))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopWorkspaceShell(
+                        state = makeDesktopState(),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Telemetry strip labels use Terminal's JETBRAINS_MONO and stay >= 12.sp
+        for (tag in listOf("desktop_status_balance", "desktop_status_fps", "desktop_status_clock")) {
+            val style = readTextStyle(composeRule.onNodeWithTag(tag), tag)
+            assertEquals("$tag fontFamily", PackFontRegistry.JETBRAINS_MONO, style.fontFamily)
+            assertTrue("$tag fontSize must be >= 12.sp, got ${style.fontSize}", style.fontSize.value >= 12f)
+        }
+
+        // Dock buttons use Terminal's JETBRAINS_MONO and clamp 10.sp up to 12.sp
+        val dockBtnTag = "desktop_dock_btn_${DesktopDockButtonId.entries.first().id}"
+        val dockStyle = readTextStyle(composeRule.onNodeWithTag(dockBtnTag), dockBtnTag)
+        assertEquals("dock button fontFamily", PackFontRegistry.JETBRAINS_MONO, dockStyle.fontFamily)
+        assertTrue("dock button fontSize must be >= 12.sp, got ${dockStyle.fontSize}", dockStyle.fontSize.value >= 12f)
+
+        // Open View menu and verify shortcut label uses JETBRAINS_MONO and clamps 10.sp up to 12.sp
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val shortcutStyle = readTextStyle(
+            composeRule.onNodeWithText(inventoryShortcut, useUnmergedTree = true),
+            "shortcut $inventoryShortcut",
+        )
+        assertEquals("shortcut fontFamily", PackFontRegistry.JETBRAINS_MONO, shortcutStyle.fontFamily)
+        assertTrue(
+            "shortcut fontSize must be >= 12.sp, got ${shortcutStyle.fontSize}",
+            shortcutStyle.fontSize.value >= 12f,
+        )
+    }
+
+    @Test
+    fun defaultPackDesktopChrome_keeps10SpShortcutAndDockLabelsWithDefaultMonoFont() {
+        val inventoryShortcut = requireNotNull(DesktopShortcutCatalog.floaterShortcutLabel("inventory"))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopWorkspaceShell(
+                        state = makeDesktopState(),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBtnTag = "desktop_dock_btn_${DesktopDockButtonId.entries.first().id}"
+        val dockStyle = readTextStyle(composeRule.onNodeWithTag(dockBtnTag), dockBtnTag)
+        assertEquals("default dock fontFamily", LayoutPacks.DEFAULT.monoFontFamily, dockStyle.fontFamily)
+        assertEquals("default dock fontSize", 10f, dockStyle.fontSize.value, 1e-3f)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val shortcutStyle = readTextStyle(
+            composeRule.onNodeWithText(inventoryShortcut, useUnmergedTree = true),
+            "default shortcut $inventoryShortcut",
+        )
+        assertEquals("default shortcut fontFamily", LayoutPacks.DEFAULT.monoFontFamily, shortcutStyle.fontFamily)
+        assertEquals("default shortcut fontSize", 10f, shortcutStyle.fontSize.value, 1e-3f)
+    }
+
+    private fun readTextStyle(
+        node: SemanticsNodeInteraction,
+        label: String,
+    ): TextStyle {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        return results.first().layoutInput.style
     }
 }

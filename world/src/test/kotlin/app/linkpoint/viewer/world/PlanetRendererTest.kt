@@ -93,6 +93,83 @@ class PlanetRendererTest {
     }
 
     @Test
+    fun `evaluatePlanetPreFlight and resolvePlanetFilamentApi honor Auto-mode Vulkan latch and allow explicit Vulkan bypass`() {
+        val eligible = vulkanCapability(major = 1, minor = 3, hardwareLevel = 1, sdkInt = 34)
+        val initLatch = VulkanAutoFallbackLatch(
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = "VK_ERROR_INCOMPATIBLE_DRIVER",
+        )
+
+        val latchedAutoDecision = evaluatePlanetPreFlight(
+            vulkanCapability = eligible,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initLatch,
+        )
+        assertTrue(latchedAutoDecision.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, latchedAutoDecision.activeFilamentApi)
+        assertEquals(
+            RenderFallbackReason.VulkanInitFailed("VK_ERROR_INCOMPATIBLE_DRIVER"),
+            latchedAutoDecision.fallbackReason,
+        )
+
+        val latchedAutoStatus = resolvePlanetBackendStatus(
+            vulkanCapability = eligible,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initLatch,
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, latchedAutoStatus.activeFilamentApi)
+        assertEquals(
+            VulkanAutoSelectionReason.InitFailureLatched("VK_ERROR_INCOMPATIBLE_DRIVER"),
+            latchedAutoStatus.autoSelectionReason,
+        )
+        assertEquals(
+            FilamentBackendApi.OPENGL_ES,
+            resolvePlanetFilamentApi(
+                vulkanCapability = eligible,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                filamentInitError = null,
+                vulkanRuntimeFallbackActive = true,
+                vulkanRuntimeFallbackLatch = initLatch,
+            ),
+        )
+
+        val explicitVulkanBypass = evaluatePlanetPreFlight(
+            vulkanCapability = eligible,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initLatch,
+        )
+        assertTrue(explicitVulkanBypass.isFilamentSupported)
+        assertEquals(FilamentBackendApi.VULKAN, explicitVulkanBypass.activeFilamentApi)
+        assertNull(explicitVulkanBypass.fallbackReason)
+        assertEquals(
+            FilamentBackendApi.VULKAN,
+            resolvePlanetFilamentApi(
+                vulkanCapability = eligible,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.VULKAN,
+                filamentInitError = null,
+                vulkanRuntimeFallbackActive = true,
+                vulkanRuntimeFallbackLatch = initLatch,
+            ),
+        )
+    }
+
+    @Test
     fun `resolveRenderProfile applies device-tier, thermal, and battery-saver budgets`() {
         val constrainedNormal = PlanetRendererConfig.resolveRenderProfile(
             deviceTier = DeviceTier.CONSTRAINED,
