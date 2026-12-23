@@ -49,6 +49,18 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun noNonLiveCoreTestsMixRunTestWithUnisolatedUdp() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("core")
+        val errors = WallClockPollingScanner.verifyNoVirtualTimeUdpMixing("core", testRoot)
+
+        assertTrue(
+            "Virtual-time UDP isolation guardrail failed in :core tests:\n" +
+                errors.joinToString("\n\n"),
+            errors.isEmpty(),
+        )
+    }
+
+    @Test
     fun rejectsLocalEventuallyAndWaitUntilHelpers() {
         val sample =
             """
@@ -564,5 +576,72 @@ class NoWallClockPollingGuardrailTest {
         assertEquals(1, increasedErrors.size)
         assertTrue(increasedErrors.single().contains("increased real-dispatcher violations from ceiling 2 to 3"))
         assertTrue(increasedErrors.single().contains("runTest"))
+    }
+
+    @Test
+    fun virtualTimeUdpScannerRejectsUnisolatedConnectAndDatagramSocketInRunTest() {
+        val badSample =
+            """
+            package app.linkpoint.core
+            class BadVirtualTimeUdpTest {
+                fun unisolatedHandshakeAndSocket() = runTest {
+                    val socket = DatagramSocket(0)
+                    session.connect(login(socket.localPort))
+                    advanceTimeBy(1_000L)
+                }
+            }
+            """.trimIndent()
+
+        val violations = WallClockPollingScanner.scanVirtualTimeUdpSource("BadVirtualTimeUdpTest.kt", badSample)
+        assertEquals("Expected 2 unisolated virtual-time UDP violations, got: $violations", 2, violations.size)
+        assertEquals(1, violations.count { it.reason.contains("DatagramSocket") })
+        assertEquals(1, violations.count { it.reason.contains(".connect()") })
+
+        val testRoot = tempFolder.newFolder("core-virtual-time-udp-bad")
+        val pkgDir = testRoot.resolve("app/linkpoint/core").apply { val _ = mkdirs() }
+        pkgDir.resolve("BadVirtualTimeUdpTest.kt").writeText(badSample)
+        val errors = WallClockPollingScanner.verifyNoVirtualTimeUdpMixing("core", testRoot)
+        assertEquals(1, errors.size)
+        assertTrue(errors.single().contains("withContext(Dispatchers.Default)"))
+    }
+
+    @Test
+    fun virtualTimeUdpScannerAcceptsIsolatedWithContextDefaultAndRunBlocking() {
+        val goodSample =
+            """
+            package app.linkpoint.core
+            class GoodVirtualTimeUdpTest {
+                fun isolatedHandshake() = runTest {
+                    withContext(Dispatchers.Default) {
+                        val socket = DatagramSocket(0)
+                        session.connect(login(socket.localPort))
+                    }
+                    advanceTimeBy(1_000L)
+                    runCurrent()
+                    withContext(Dispatchers.Default) {
+                        session.logout()
+                    }
+                }
+                fun realWallClockRunBlocking() = runBlocking {
+                    val socket = DatagramSocket(0)
+                    session.connect(login(socket.localPort))
+                    session.logout()
+                }
+                fun commentsAndStringsIgnored() = runTest {
+                    // session.connect(login(sim))
+                    val text = "DatagramSocket(0) session.connect(login(sim))"
+                    assertTrue(text.isNotEmpty())
+                }
+            }
+            """.trimIndent()
+
+        val violations = WallClockPollingScanner.scanVirtualTimeUdpSource("GoodVirtualTimeUdpTest.kt", goodSample)
+        assertTrue("Isolated virtual-time UDP calls and runBlocking must pass: $violations", violations.isEmpty())
+
+        val realDispatcherViolations = WallClockPollingScanner.scanRealDispatcherSource("GoodVirtualTimeUdpTest.kt", goodSample)
+        assertTrue(
+            "withContext(Dispatchers.Default) inside runTest must not trigger real-dispatcher violations: $realDispatcherViolations",
+            realDispatcherViolations.isEmpty(),
+        )
     }
 }

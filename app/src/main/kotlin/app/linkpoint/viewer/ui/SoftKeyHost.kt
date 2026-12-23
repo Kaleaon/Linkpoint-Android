@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -39,12 +40,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
-/** Single soft-key slot binding (label + callback) displayed in [SoftKeyBar]. */
+/**
+ * Single soft-key slot binding (label + callback) displayed in [SoftKeyBar].
+ *
+ * Set [legendOnly] to `true` for non-dispatchable hardware cues (such as the center D-pad
+ * "Select" legend) so they render at full WCAG AA foreground contrast without intercepting
+ * soft-key events.
+ */
 @Immutable
 data class SoftKeyAction(
     val label: String,
     val enabled: Boolean = true,
-    val onInvoke: () -> Unit,
+    val legendOnly: Boolean = false,
+    val onInvoke: () -> Unit = {},
 )
 
 /**
@@ -139,7 +147,7 @@ class SoftKeyHost(
                 else -> null
             }
         } ?: return false
-        if (!targetAction.enabled) return false
+        if (!targetAction.enabled || targetAction.legendOnly) return false
         return when (action) {
             KeyEvent.ACTION_DOWN -> {
                 if (repeatCount == 0) {
@@ -234,6 +242,7 @@ fun RegisterSoftKeys(
             SoftKeyAction(
                 label = action.label,
                 enabled = action.enabled,
+                legendOnly = action.legendOnly,
                 onInvoke = { currentLeft?.onInvoke?.invoke() },
             )
         },
@@ -241,6 +250,7 @@ fun RegisterSoftKeys(
             SoftKeyAction(
                 label = action.label,
                 enabled = action.enabled,
+                legendOnly = action.legendOnly,
                 onInvoke = { currentCenter?.onInvoke?.invoke() },
             )
         },
@@ -248,6 +258,7 @@ fun RegisterSoftKeys(
             SoftKeyAction(
                 label = action.label,
                 enabled = action.enabled,
+                legendOnly = action.legendOnly,
                 onInvoke = { currentRight?.onInvoke?.invoke() },
             )
         },
@@ -269,17 +280,30 @@ fun RegisterSoftKeys(
     }
 }
 
+internal fun softKeySlotColor(
+    action: SoftKeyAction?,
+    foregroundColor: Color,
+    disabledColor: Color,
+): Color = when {
+    action == null -> foregroundColor
+    action.legendOnly -> foregroundColor
+    action.enabled -> foregroundColor
+    else -> disabledColor
+}
+
 /**
  * Compact, theme-aware bottom soft-key legend bar for flip phones and keypad handsets.
  *
- * Keeps vertical footprint compact (`32.dp`) for 320x533dp displays while guaranteeing
- * WCAG 2.1 AA foreground contrast across all palettes via [ColorContrast.bestOnColor].
+ * Keeps vertical footprint compact (`>= 32.dp`) for 320x533dp displays while expanding cleanly
+ * at 2.0x font scale and guaranteeing WCAG 2.1 AA foreground contrast across all palettes via
+ * [ColorContrast.bestOnColor].
  */
 @Composable
 internal fun SoftKeyBar(
     modifier: Modifier = Modifier,
     registry: SoftKeyHost? = LocalSoftKeyRegistry.current,
     applySystemBarPadding: Boolean = true,
+    tagPrefix: String = "soft_key",
 ) {
     val entryState = registry?.activeEntry?.collectAsStateWithLifecycle()
     val activeEntry = entryState?.value
@@ -301,7 +325,7 @@ internal fun SoftKeyBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("soft_key_bar")
+            .testTag("${tagPrefix}_bar")
             .semantics {
                 stateDescription = listOf(leftLabel, centerLabel, rightLabel)
                     .filter { it.isNotBlank() }
@@ -321,8 +345,8 @@ internal fun SoftKeyBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(SOFT_KEY_BAR_HEIGHT_DP.dp)
-                    .padding(horizontal = 8.dp),
+                    .heightIn(min = SOFT_KEY_BAR_HEIGHT_DP.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -330,40 +354,63 @@ internal fun SoftKeyBar(
                     text = leftLabel,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    color = if (activeEntry?.left?.enabled != false) foregroundColor else disabledColor,
+                    color = softKeySlotColor(activeEntry?.left, foregroundColor, disabledColor),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Start,
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("soft_key_left"),
+                        .testTag("${tagPrefix}_left"),
                 )
                 Text(
                     text = centerLabel,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (activeEntry?.center?.enabled != false) foregroundColor else disabledColor,
+                    color = softKeySlotColor(activeEntry?.center, foregroundColor, disabledColor),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("soft_key_center"),
+                        .testTag("${tagPrefix}_center"),
                 )
                 Text(
                     text = rightLabel,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    color = if (activeEntry?.right?.enabled != false) foregroundColor else disabledColor,
+                    color = softKeySlotColor(activeEntry?.right, foregroundColor, disabledColor),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.End,
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("soft_key_right"),
+                        .testTag("${tagPrefix}_right"),
                 )
             }
         }
+    }
+}
+
+/**
+ * In-modal [SoftKeyBar] rendered inside separate [androidx.compose.ui.window.Dialog] and
+ * [androidx.compose.material3.ModalBottomSheet] windows when keypad mode is active and the
+ * software IME is hidden, ensuring soft-key hints stay visible above the modal scrim.
+ */
+@Composable
+internal fun ModalSoftKeyBar(
+    modifier: Modifier = Modifier,
+    registry: SoftKeyHost? = LocalSoftKeyRegistry.current,
+    applySystemBarPadding: Boolean = true,
+) {
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val imeVisible = rememberImeVisible()
+    if (keypadActive && !imeVisible) {
+        SoftKeyBar(
+            modifier = modifier,
+            registry = registry,
+            applySystemBarPadding = applySystemBarPadding,
+            tagPrefix = "modal_soft_key",
+        )
     }
 }
 
