@@ -3596,6 +3596,7 @@ private fun SliderNumericValueChip(
             border = chipBorder,
         )
         ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
             containerColor = resolvedChipColors.containerColor,
             contentColor = resolvedChipColors.contentColor,
