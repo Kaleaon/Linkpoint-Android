@@ -632,6 +632,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas do Diário de Viagem</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartilhados entre todos os grids</string>
     <string name="settings_cache_shared_storage_title">Armazenamento compartilhado do app</string>
+    <string name="settings_cache_shared_studio_local_assets_label">Texturas locais do Build Studio</string>
     <string name="settings_cache_shared_translation_models_label">Pacotes de idiomas de tradução offline (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Outro armazenamento do app</string>
     <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartilhada do WebView</string>

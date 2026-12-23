@@ -1600,6 +1600,9 @@ class ViewerHost(
     @Volatile
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
+    @Volatile
+    private var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1782,6 +1785,15 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_ASSETS,
+                purgePriority = 14,
+                bytesUsedProvider = { studioLocalAssetStoreRef?.totalBytesOnDisk() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    studioLocalAssetStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -2017,7 +2029,7 @@ class ViewerHost(
         filesDir = app.filesDir,
         deviceTier = deviceTier,
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
-    )
+    ).also { studioLocalAssetStoreRef = it }
 
     private val localTextureController = ViewerHostLocalTextureController(this)
 
@@ -3140,9 +3152,6 @@ class ViewerHost(
 
     init {
         syncLookAtPrivacyToSession()
-        val _ = scope.launch(Dispatchers.IO) {
-            studioLocalAssetStore.loadFromDisk()
-        }
     }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */

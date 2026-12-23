@@ -96,6 +96,9 @@ internal fun BuildStudioTextureTab(
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
     val studioLocalEntries by host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
+    LaunchedEffect(host.studioLocalAssetStore) {
+        host.studioLocalAssetStore.ensureLoadedAsync()
+    }
     val sessionLocalEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
     val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
         if (sessionLocalEntries.isEmpty()) {

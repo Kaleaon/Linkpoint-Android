@@ -8,6 +8,7 @@ import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -608,5 +609,64 @@ class ExternalStorageGovernanceTest {
         assertEquals(expectedAllGridsPreserved, ov.allGridsPreservedBytes)
         assertEquals(expectedAllGridsReclaimable + expectedAllGridsPreserved, ov.allGridsBytesUsed)
         assertEquals(expectedAllGridsReclaimable + 32L * mib, ov.clearAllReclaimableBytes)
+    }
+
+    @Test
+    fun studioLocalAssetsContributorReportsBytesPreservesOnManualClearAndReclaimsUnderLowDisk() {
+        val studioDir = File(tempRoot, "studio-local-assets")
+        var nowMs = 1_000L
+        val studioStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = studioDir,
+            deviceTier = DeviceTier.CONSTRAINED,
+            clockMs = {
+                nowMs += 100L
+                nowMs
+            },
+        )
+        val rgba = ByteArray(32 * 32 * 4) { i -> (i * 13 and 0xFF).toByte() }
+        val (first, _) = studioStore.register("First", 32, 32, rgba, false)
+        val (second, _) = studioStore.register("Second", 32, 32, rgba, false)
+
+        val simulatedFreeDisk = AtomicLong(4L * AssetCacheManager.BYTES_PER_GIB)
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "studio-cache-root"),
+            initialTotalLimitBytes = 256L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 200L * AssetCacheManager.BYTES_PER_MIB,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { simulatedFreeDisk.get() },
+            initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_ASSETS,
+                    purgePriority = 14,
+                    bytesUsedProvider = { studioStore.totalBytesOnDisk() },
+                    reclaimer = { bytesToFree -> studioStore.reclaimBytes(bytesToFree) },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+
+        val before = manager.overview()
+        val expectedBytes = studioStore.totalBytesOnDisk()
+        assertTrue(expectedBytes > 0L)
+        assertEquals(expectedBytes, before.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_ASSETS])
+        assertEquals(expectedBytes, before.sharedPreservedExternalBytes)
+        assertEquals(0L, before.sharedReclaimableExternalBytes)
+
+        // Manual cache clears must preserve studio_local_assets.
+        manager.clearAll()
+        assertEquals(2, studioStore.size)
+        assertTrue(studioStore.pngFileFor(first.id).isFile)
+        assertTrue(studioStore.pngFileFor(second.id).isFile)
+
+        // Under low-disk pressure, autoPurgeIfNeeded invokes StudioLocalAssetStore.reclaimBytes().
+        simulatedFreeDisk.set(100L * AssetCacheManager.BYTES_PER_MIB)
+        val report = manager.autoPurgeIfNeeded(forceSweep = true)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, report.reason)
+        assertTrue(report.bytesFreed > 0L)
+        assertEquals(0, studioStore.size)
+        assertTrue(studioStore.activeEntries.value.isEmpty())
     }
 }
