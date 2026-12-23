@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
@@ -184,7 +183,7 @@ fun SaveOutfitDialog(
                     modifier = Modifier.padding(12.dp).testTag("save_outfit_thumbnail_fallback"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Checkroom,
+                        imageVector = LinkpointIcons.Avatar.Outfit,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(28.dp),
