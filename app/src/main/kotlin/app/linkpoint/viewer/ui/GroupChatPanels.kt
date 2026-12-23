@@ -17,10 +17,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupMembersState
+import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.isLocalGroupModerator
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -30,6 +33,9 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -278,11 +284,16 @@ internal fun LiveGroupRosterPanel(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val fallbackError = stringResource(R.string.social_chat_group_roster_moderation_failed)
+    val ejectFailedCopy = stringResource(R.string.group_eject_failed)
     var pendingMuteOverrides by remember(groupId) { mutableStateOf<Map<UUID, Pair<Boolean, Boolean>>>(emptyMap()) }
+    var pendingEjectIds by remember(groupId) { mutableStateOf<Set<UUID>>(emptySet()) }
+    var confirmEjectTarget by remember(groupId) { mutableStateOf<Pair<UUID, String>?>(null) }
     var moderationError by remember(groupId) { mutableStateOf<String?>(null) }
 
     val groups by host.session.groups.collectAsStateWithLifecycle()
+    val groupProfiles by host.session.groupProfiles.collectAsStateWithLifecycle()
     val groupRosters by host.session.groupSessionRosters.collectAsStateWithLifecycle()
     val liveRoster = remember(groupRosters, groupId) { groupRosters[groupId].orEmpty() }
     val canModerate = remember(groupId, host.session.selfId, groups, liveRoster) {
@@ -292,6 +303,22 @@ internal fun LiveGroupRosterPanel(
             groups = groups,
             liveRoster = liveRoster,
         )
+    }
+    val canEject = remember(groupId, groups, groupProfiles) {
+        val currentGroup = groups.firstOrNull { it.id == groupId }
+        val profile = groupProfiles[groupId]
+        val effectivePowers = (currentGroup?.groupPowers ?: 0L) or (profile?.powersMask ?: 0L)
+        GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_EJECT)
+    }
+
+    LaunchedEffect(groupId) {
+        if (host.session.groupProfiles.value[groupId] == null) {
+            val _ = runCatching { host.session.requestGroupProfile(groupId) }
+        }
+        val cachedMembers = host.session.groupMembers.value[groupId]
+        if (cachedMembers == null || (cachedMembers.members.isEmpty() && !cachedMembers.loading && !cachedMembers.complete)) {
+            val _ = runCatching { host.session.requestGroupMembers(groupId) }
+        }
     }
 
     GroupRosterStateCollector(
@@ -303,6 +330,10 @@ internal fun LiveGroupRosterPanel(
         selfId = host.session.selfId,
         liveParticipants = liveRoster,
         knownNamesFlow = host.session.knownNames,
+        groupId = groupId,
+        groupMembersFlow = host.session.groupMembers,
+        voiceParticipantsFlow = host.session.voice.participants,
+        isSpatialVoiceFlow = host.session.voice.isSpatialChannel,
     ) { rosterParticipants ->
         GroupRosterPanel(
             groupName = groupName,
@@ -333,8 +364,61 @@ internal fun LiveGroupRosterPanel(
                     }
                 }
             },
+            canEject = canEject,
+            pendingEjectIds = pendingEjectIds,
+            onRequestEject = { targetId, targetName ->
+                confirmEjectTarget = targetId to targetName
+            },
             modifier = modifier,
         )
+    }
+
+    confirmEjectTarget?.let { (targetId, targetName) ->
+        ThemedDialog(
+            title = stringResource(R.string.group_eject_confirm_title, LocaleFormatters.isolateBidi(targetName)),
+            onDismissRequest = { confirmEjectTarget = null },
+            confirmButton = {
+                ThemedButton(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                    ),
+                    modifier = Modifier.testTag("group_roster_eject_confirm"),
+                    onClick = {
+                        confirmEjectTarget = null
+                        moderationError = null
+                        pendingEjectIds = pendingEjectIds + targetId
+                        scope.launch {
+                            try {
+                                val ok = runCatching {
+                                    host.session.ejectGroupMember(groupId, targetId)
+                                }.getOrDefault(false)
+                                if (!ok) {
+                                    moderationError = ejectFailedCopy
+                                }
+                            } finally {
+                                pendingEjectIds = pendingEjectIds - targetId
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.group_eject_confirm_action)) }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { confirmEjectTarget = null },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.testTag("group_roster_eject_cancel"),
+                ) { Text(stringResource(R.string.action_cancel)) }
+            },
+        ) {
+            Text(
+                stringResource(
+                    R.string.group_eject_confirm_body,
+                    LocaleFormatters.isolateBidi(targetName),
+                    LocaleFormatters.isolateBidi(groupName),
+                ),
+            )
+        }
     }
 }
 
@@ -349,6 +433,10 @@ internal fun GroupRosterStateCollector(
     onComposed: (() -> Unit)? = null,
     liveParticipants: Map<UUID, GroupSessionParticipant> = emptyMap(),
     knownNamesFlow: StateFlow<Map<UUID, String>>? = null,
+    groupId: UUID? = null,
+    groupMembersFlow: StateFlow<Map<UUID, GroupMembersState>>? = null,
+    voiceParticipantsFlow: StateFlow<Map<UUID, VoiceParticipant>>? = null,
+    isSpatialVoiceFlow: StateFlow<Boolean>? = null,
     content: @Composable (List<GroupRosterParticipant>) -> Unit,
 ) {
     onComposed?.invoke()
@@ -356,6 +444,15 @@ internal fun GroupRosterStateCollector(
     val nearby by nearbyFlow.collectAsStateWithLifecycle()
     val contacts by contactsFlow.collectAsStateWithLifecycle()
     val knownNames = knownNamesFlow?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val groupMembersMap = groupMembersFlow?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val rawVoiceParticipants = voiceParticipantsFlow?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val isSpatialVoice = isSpatialVoiceFlow?.collectAsStateWithLifecycle()?.value ?: false
+    val groupMembers = remember(groupId, groupMembersMap) {
+        groupId?.let { groupMembersMap[it]?.members }.orEmpty()
+    }
+    val voiceParticipants = remember(isSpatialVoice, rawVoiceParticipants) {
+        if (isSpatialVoice) emptyMap() else rawVoiceParticipants
+    }
     val defaultLocale = Locale.getDefault()
     val rosterParticipants = remember(
         lines,
@@ -366,6 +463,8 @@ internal fun GroupRosterStateCollector(
         selfId,
         liveParticipants,
         knownNames,
+        groupMembers,
+        voiceParticipants,
         defaultLocale,
     ) {
         buildGroupRosterParticipants(
@@ -378,6 +477,8 @@ internal fun GroupRosterStateCollector(
             liveParticipants = liveParticipants,
             knownNames = knownNames,
             locale = defaultLocale,
+            groupMembers = groupMembers,
+            voiceParticipants = voiceParticipants,
         )
     }
     content(rosterParticipants)

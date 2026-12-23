@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -182,7 +181,7 @@ internal fun OutfitLookbookThumbnailBox(
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 modifier = Modifier.padding(8.dp).testTag("outfit_thumb_fallback_${folder.id}"),
             ) {
                 Icon(
@@ -207,9 +206,9 @@ internal fun OutfitLookbookThumbnailBox(
             }
         }
         if (isActive) {
-            Surface(
+            ThemedSurface(
                 shape = LocalLinkpointLook.current.badgeShape,
-                color = cs.primaryContainer,
+                containerColor = cs.primaryContainer,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
@@ -496,7 +495,7 @@ fun OutfitLookbookSheet(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedHudChip(
@@ -567,8 +566,8 @@ fun OutfitLookbookSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("outfit_lookbook_grid"),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(visibleOutfits, key = { it.id }) { folder ->
@@ -591,13 +590,13 @@ fun OutfitLookbookSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("lookbook_outfit_card_${folder.id}"),
-                        border = if (isActive) BorderStroke(2.dp, cs.primary) else null,
+                        border = if (isActive) LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp) else null,
                         accentBarColor = if (isActive) cs.primary else null,
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             OutfitLookbookThumbnailBox(
                                 host = host,
@@ -614,7 +613,7 @@ fun OutfitLookbookSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
                                 val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
@@ -663,7 +662,7 @@ fun OutfitLookbookSheet(
                                         )
                                         .testTag("lookbook_outfit_expand_${folder.id}"),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
                                     Text(
                                         text = folder.name,

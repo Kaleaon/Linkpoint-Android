@@ -45,34 +45,75 @@ data class ParsedMatFile(
 
 object MatFileParser {
     private val includeDirectiveRegex = Regex("""^\s*//!include\s+(\S+)\s*$""")
+    private val defineDirectiveRegex = Regex("""^\s*//!define\s+([A-Za-z_][A-Za-z0-9_]*)\s*$""")
+    private val ifndefDirectiveRegex = Regex("""^\s*//!ifndef\s+([A-Za-z_][A-Za-z0-9_]*)\s*$""")
+    private val ifdefDirectiveRegex = Regex("""^\s*//!ifdef\s+([A-Za-z_][A-Za-z0-9_]*)\s*$""")
+    private val endifDirectiveRegex = Regex("""^\s*//!endif\s*$""")
     private val keyValRegex = Regex("""(\w+)\s*:\s*([A-Za-z0-9_.\-]+)""")
     private val paramBlockRegex = Regex("""\{([^{}]*)\}""")
 
     /**
-     * Expand `//!include <file>` directives in [source] using [resolveInclude], matching
-     * `tools/compile_materials.sh` so runtime `.mat` compilation and shader unit tests
-     * see the exact same expanded source that `matc` compiles.
+     * Expand `//!include <file>` and conditional `//!define` / `//!ifdef` / `//!ifndef` / `//!endif`
+     * directives in [source] using [resolveInclude], matching `tools/compile_materials.sh` so
+     * runtime `.mat` compilation and shader unit tests see the exact same expanded source that
+     * `matc` compiles.
      */
     fun expandIncludes(
         source: String,
         resolveInclude: (String) -> String?,
     ): String {
         val sb = StringBuilder(source.length)
-        val lines = source.lines()
-        for ((index, line) in lines.withIndex()) {
-            val match = includeDirectiveRegex.matchEntire(line)
-            if (match != null) {
-                val incName = match.groupValues[1].trim('"')
-                val incContent = resolveInclude(incName)
-                    ?: throw IllegalArgumentException("Include file '$incName' referenced by //!include not found")
-                sb.append(incContent)
-                if (!incContent.endsWith('\n')) sb.append('\n')
-                sb.append('\n')
-            } else {
+        val defines = HashSet<String>()
+        val activeStack = ArrayDeque<Boolean>().apply { addLast(true) }
+
+        fun processLines(lines: List<String>, appendFinalNewline: Boolean) {
+            for ((index, line) in lines.withIndex()) {
+                val ifndefMatch = ifndefDirectiveRegex.matchEntire(line)
+                if (ifndefMatch != null) {
+                    val macro = ifndefMatch.groupValues[1]
+                    activeStack.addLast(activeStack.last() && macro !in defines)
+                    continue
+                }
+                val ifdefMatch = ifdefDirectiveRegex.matchEntire(line)
+                if (ifdefMatch != null) {
+                    val macro = ifdefMatch.groupValues[1]
+                    activeStack.addLast(activeStack.last() && macro in defines)
+                    continue
+                }
+                if (endifDirectiveRegex.matches(line)) {
+                    require(activeStack.size > 1) { "Unmatched //!endif directive in .mat source" }
+                    activeStack.removeLast()
+                    continue
+                }
+                if (!activeStack.last()) continue
+                val defineMatch = defineDirectiveRegex.matchEntire(line)
+                if (defineMatch != null) {
+                    defines += defineMatch.groupValues[1]
+                    continue
+                }
+                val includeMatch = includeDirectiveRegex.matchEntire(line)
+                if (includeMatch != null) {
+                    val incName = includeMatch.groupValues[1].trim('"')
+                    val incContent = resolveInclude(incName)
+                        ?: throw IllegalArgumentException("Include file '$incName' referenced by //!include not found")
+                    val incLines = incContent.lines().let { raw ->
+                        if (raw.isNotEmpty() && raw.last().isEmpty() && incContent.endsWith('\n')) {
+                            raw.dropLast(1)
+                        } else {
+                            raw
+                        }
+                    }
+                    processLines(incLines, appendFinalNewline = true)
+                    sb.append('\n')
+                    continue
+                }
                 sb.append(line)
-                if (index < lines.lastIndex) sb.append('\n')
+                if (appendFinalNewline || index < lines.lastIndex) sb.append('\n')
             }
         }
+
+        processLines(source.lines(), appendFinalNewline = false)
+        require(activeStack.size == 1) { "Unclosed //!ifdef or //!ifndef directive in .mat source" }
         return sb.toString()
     }
 
