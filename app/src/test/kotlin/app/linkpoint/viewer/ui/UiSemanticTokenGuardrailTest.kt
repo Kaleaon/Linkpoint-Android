@@ -281,7 +281,6 @@ class UiSemanticTokenGuardrailTest {
         "BomLayerCards.kt",
         "BomLayerManagerTab.kt",
         "BuyLandModal.kt",
-        "ChatRichContent.kt",
         "ChatTranslationComponents.kt",
         "ChatTranslationSettingsSection.kt",
         "CockpitDragAndDrop.kt",
