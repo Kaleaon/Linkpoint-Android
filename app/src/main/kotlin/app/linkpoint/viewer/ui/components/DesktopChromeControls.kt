@@ -156,6 +156,7 @@ internal fun DesktopMenuBarTrigger(
             color = contentColor,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -227,7 +228,7 @@ internal fun DesktopDropdownMenuItemRow(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (checked != null) {
             Box(
@@ -265,6 +266,7 @@ internal fun DesktopDropdownMenuItemRow(
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -344,7 +346,7 @@ internal fun DesktopInlineChatInput(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty()) {
@@ -402,7 +404,7 @@ internal fun DesktopInlineChatInput(
                     role = Role.Button,
                     onClick = onSubmit,
                 )
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
                 .testTag("desktop_taskbar_chat_say"),
             contentAlignment = Alignment.Center,
         ) {
@@ -413,6 +415,7 @@ internal fun DesktopInlineChatInput(
                 color = cs.onPrimary,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -477,9 +480,9 @@ internal fun DesktopTaskbarWindowPill(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         when {
             isFocused -> {
@@ -530,7 +533,7 @@ internal fun DesktopTaskbarToggleButton(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
     frameModifier: Modifier? = null,
     content: @Composable RowScope.(contentColor: Color) -> Unit,
@@ -563,7 +566,7 @@ internal fun DesktopTaskbarToggleButton(
             )
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (active) {
             Icon(

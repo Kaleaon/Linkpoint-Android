@@ -384,7 +384,10 @@ object InboundShareParser {
     fun extractFirstSlurl(text: String): String? {
         if (text.isBlank()) return null
         val inlineLinks = SlurlParser.extractInlineLinks(text)
-        val firstSlurl = inlineLinks.firstOrNull { it.action !is ViewerUriAction.WebUrl }
+        val firstSlurl =
+            inlineLinks.firstOrNull {
+                it.action !is ViewerUriAction.WebUrl && it.action !is ViewerUriAction.UnsupportedAppCommand
+            }
         if (firstSlurl != null) {
             return firstSlurl.rawUri
         }
@@ -393,7 +396,7 @@ object InboundShareParser {
             if (rawBare.isEmpty()) continue
             val candidate = "https://$rawBare"
             val action = SlurlParser.parseAction(candidate)
-            if (action != null && action !is ViewerUriAction.WebUrl) {
+            if (action != null && action !is ViewerUriAction.WebUrl && action !is ViewerUriAction.UnsupportedAppCommand) {
                 return candidate
             }
         }

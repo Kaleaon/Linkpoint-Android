@@ -300,13 +300,12 @@ internal fun WinampClassicShell(
                     if (state.isDesktopMode) {
                         Row(
                             modifier = Modifier
+                                .testTag("shell_winamp_desktop_menu_bar")
                                 .fillMaxWidth()
                                 .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
-                                .height(IntrinsicSize.Min)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
-                                .padding(horizontal = 6.dp)
-                                .testTag("shell_winamp_desktop_menu_bar"),
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -697,8 +696,7 @@ internal fun Win95ClassicShell(
                                         desktopChrome = state.desktopChrome,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 28.dp)
-                                            .height(IntrinsicSize.Min),
+                                            .heightIn(min = 28.dp),
                                     )
                                 } else {
                                     Win95MenuBarStrip(
