@@ -812,7 +812,6 @@ class ThemedModalChromeContractTest {
      * count increases fail CI.
      */
     private val legacyRawSurfaceAndBorderBaseline = mapOf(
-        "AdaptiveSplitCockpit.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "AddCustomGridDialog.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
         "AnimationExplorerPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "AreaSearchPanel.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),

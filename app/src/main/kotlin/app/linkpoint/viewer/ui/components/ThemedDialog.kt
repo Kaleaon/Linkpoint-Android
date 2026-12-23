@@ -437,6 +437,7 @@ internal fun modalChromeTokens(
 @Composable
 fun ThemedModalDialog(
     onDismissRequest: () -> Unit,
+    paneTitle: String,
     properties: DialogProperties = DialogProperties(decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -474,6 +475,7 @@ fun ThemedModalDialog(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         SoftKeyAction(
             label = defaultDialogCloseLabel,
+            sound = null,
             onInvoke = handleDismiss,
         )
     } else {
@@ -531,6 +533,13 @@ fun ThemedModalDialog(
                         false
                     }
                 }
+                val rootModifier = if (paneTitle.isNotBlank()) {
+                    Modifier
+                        .accessibleOverlayPane(paneTitle)
+                        .then(keyDispatchModifier)
+                } else {
+                    keyDispatchModifier
+                }
                 val dialogBody: @Composable () -> Unit = {
                     if (hingeSafe) {
                         HingeSafeModalFrame(
@@ -564,7 +573,7 @@ fun ThemedModalDialog(
                     }
                 }
                 if (renderSoftKeyBar) {
-                    Column(modifier = keyDispatchModifier) {
+                    Column(modifier = rootModifier) {
                         Box(modifier = Modifier.weight(1f, fill = false)) {
                             dialogBody()
                         }
@@ -573,7 +582,7 @@ fun ThemedModalDialog(
                         )
                     }
                 } else {
-                    Box(modifier = keyDispatchModifier) {
+                    Box(modifier = rootModifier) {
                         dialogBody()
                     }
                 }
@@ -764,6 +773,7 @@ internal fun ThemedDialog(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         app.linkpoint.viewer.ui.SoftKeyAction(
             label = defaultDialogCloseLabel,
+            sound = null,
             onInvoke = handleDismiss,
         )
     } else {
