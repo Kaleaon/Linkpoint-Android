@@ -2184,7 +2184,7 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
     internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
 
-    internal data class MemoryTrimEvent(
+    data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
     )
@@ -2205,6 +2205,15 @@ class ViewerHost(
      * recycle thumbnails while preserving spooled payload files on disk.
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active live face puppeteering and
+     * Poser Studio camera capture sessions release CameraX pipelines and native ML detectors under
+     * memory pressure.
+     */
+    internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -14533,6 +14542,10 @@ class ViewerHost(
         )
         _bulkUploadTrimEvent.value = MemoryTrimEvent(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _poserCaptureTrimEvent.value = MemoryTrimEvent(
+            sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L

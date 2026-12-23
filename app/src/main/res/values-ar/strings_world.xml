@@ -2992,6 +2992,7 @@
     <string name="world_live_face_camera_denied">يلزم إذن الكاميرا لتحريك الوجه المباشر. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_camera_error">تم إيقاف كاميرا الوجه المباشر بسبب خطأ في الكاميرا. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_battery">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل موفر البطارية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_live_face_paused_low_memory">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب انخفاض ذاكرة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_privacy">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل درع الخصوصية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_thermal">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب حرارة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_lsl_script_editor_close">محرر النصوص المغلقة</string>
@@ -3898,6 +3899,7 @@
     <string name="world_poser_capture_mode_face">الوجه</string>
     <string name="world_poser_capture_no_face">لم يتم اكتشاف تعبير وجه. جرب إضاءة أفضل وواجه الكاميرا مباشرة.</string>
     <string name="world_poser_capture_no_pose">لم يتم اكتشاف وضعية جسم واضحة. جرّب إضاءة أفضل أو منظوراً أوضح للشخص.</string>
+    <string name="world_poser_capture_paused_low_memory">تم إيقاف التقاط الكاميرا المباشرة مؤقتًا بسبب انخفاض ذاكرة الجهاز.</string>
     <string name="world_poser_capture_pick_photo">اختيار صورة</string>
     <string name="world_poser_capture_pose_action">التقاط وضعية</string>
     <string name="world_poser_capture_processing">جارٍ اكتشاف نقاط الوضعية ثلاثية الأبعاد…</string>
