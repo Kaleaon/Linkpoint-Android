@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -515,16 +516,22 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
 
 /**
  * Resolves the leading focus indicator shape for [DesktopTaskbarWindowPill] from [look].
- * Sharp [CardStyle.BOX] and [CardStyle.RULE] layouts (such as Brutalist, Terminal, and Art Deco)
- * use [RectangleShape] to preserve their 0dp sharp grid; other layouts use [CircleShape].
+ * [CardStyle.CHAMFER] layouts use [CutCornerShape] (`2.dp`);
+ * sharp [CardStyle.BOX], [CardStyle.BEVEL], and [CardStyle.RULE] layouts (such as Brutalist,
+ * Terminal, Win95, and Art Deco) use [RectangleShape] to preserve their 0dp sharp grid;
+ * other layouts use [CircleShape].
  */
-internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = if (
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
+    look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
+
     look.cornerProfile == CornerProfile.SHARP &&
-    (look.look.card == CardStyle.BOX || look.look.card == CardStyle.RULE)
-) {
-    RectangleShape
-} else {
-    CircleShape
+        (
+            look.look.card == CardStyle.BOX ||
+                look.look.card == CardStyle.BEVEL ||
+                look.look.card == CardStyle.RULE
+            ) -> RectangleShape
+
+    else -> CircleShape
 }
 
 /**
