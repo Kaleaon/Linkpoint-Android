@@ -21782,12 +21782,22 @@ class ViewerSession(
                             val staleLinkIds = buildList {
                                 for (cofEntry in freshInv.items[cofId].orEmpty()) {
                                     val cofTargetId = freshInv.linkTargetId(cofEntry)
+                                    val validatedTargetId = freshInv.validatedLinkTargetId(cofEntry)
                                     val cofEffType = freshInv.effectiveAssetType(cofEntry)
                                     val cofIsBodyPart = isBodyPartItem(cofEntry, freshInv)
                                     val cofSlot = resolveWearableSlot(cofEntry, freshInv)
                                     val isUnresolvedAmbiguousWearable = freshInv.isUnresolvedAmbiguousWearableLink(cofEntry)
+                                    val confirmedMissingTargetId =
+                                        validatedTargetId?.takeIf {
+                                            cofEntry.assetType == AT_LINK &&
+                                                it in confirmedMissingInventoryItemIds &&
+                                                freshInv.findItem(it) == null
+                                        }
                                     when {
                                         cofEntry.assetType == AT_LINK_FOLDER -> add(cofEntry.id)
+
+                                        // Purge broken AT_LINK entries (null/zero target or cyclic chain).
+                                        cofEntry.assetType == AT_LINK && validatedTargetId == null -> add(cofEntry.id)
 
                                         // Never remove mandatory base body parts without explicit replacement.
                                         cofIsBodyPart -> Unit
@@ -21796,8 +21806,11 @@ class ViewerSession(
                                         cofTargetId in incomingTargetIds -> Unit
 
                                         // Protect unresolved zero-flag wearable links unless server wearables
-                                        // are synced and live worn state confirms the entry is not a body part.
-                                        isUnresolvedAmbiguousWearable && (!wornWearablesStore.isSyncedFromServer || cofIsBodyPart) -> Unit
+                                        // are synced and live worn state confirms the entry is not a body part,
+                                        // or the target is already confirmed missing from inventory.
+                                        confirmedMissingTargetId == null &&
+                                            isUnresolvedAmbiguousWearable &&
+                                            (!wornWearablesStore.isSyncedFromServer || cofIsBodyPart) -> Unit
 
                                         cofSlot != null || cofEffType == 5 -> {
                                             val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
@@ -21808,12 +21821,25 @@ class ViewerSession(
                                         }
 
                                         cofEffType == 6 || cofEffType == 49 -> {
-                                            if (cofTargetId != Messages.NULL_UUID && cofTargetId in detachedAttachmentTargetIds) {
+                                            val isDetached =
+                                                cofTargetId != Messages.NULL_UUID &&
+                                                    cofTargetId in detachedAttachmentTargetIds
+                                            val canPurgeConfirmedMissing =
+                                                confirmedMissingTargetId != null &&
+                                                    attachmentRlvaGate.canDetachInventoryItem(
+                                                        itemId = cofEntry.id,
+                                                        targetId = confirmedMissingTargetId,
+                                                        rawPointName = resolveAttachmentPointName(confirmedMissingTargetId).orEmpty(),
+                                                    ).isAllowed
+                                            if (isDetached || canPurgeConfirmedMissing) {
                                                 add(cofEntry.id)
                                             }
                                         }
 
                                         cofEffType == AT_GESTURE -> add(cofEntry.id)
+
+                                        // Purge remaining unclassified (raw AT_LINK) and non-outfit AT_LINK entries.
+                                        cofEntry.assetType == AT_LINK -> add(cofEntry.id)
                                     }
                                 }
                             }
@@ -25182,7 +25208,22 @@ class ViewerSession(
      * reconciler-tracked attachments fall back to [Messages.detachAttachmentIntoInv]. Respects RLVa
      * `@detach=n` restrictions and performs a single [CofSyncCoordinator] sync.
      */
-    fun detachAllAttachmentsResult(includeHuds: Boolean = false): OutfitActionResult {
+    fun detachAllAttachmentsResult(includeHuds: Boolean = false): OutfitActionResult = detachAttachmentsBatchResult(includeBody = true, includeHuds = includeHuds)
+
+    /**
+     * Detach all currently worn HUD attachments while keeping body attachments worn.
+     *
+     * Scene-resolved HUD roots are batched via [Messages.objectDetach] in chunks of up to
+     * [MAX_OBJECT_DETACH_BATCH] (255) local IDs per packet. Unresolved COF HUD links and
+     * reconciler-tracked HUDs fall back to [Messages.detachAttachmentIntoInv]. Respects RLVa
+     * `@detach=n` restrictions and performs a single [CofSyncCoordinator] sync.
+     */
+    fun detachAllHudsResult(): OutfitActionResult = detachAttachmentsBatchResult(includeBody = false, includeHuds = true)
+
+    private fun detachAttachmentsBatchResult(
+        includeBody: Boolean,
+        includeHuds: Boolean,
+    ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
@@ -25194,6 +25235,7 @@ class ViewerSession(
             return OutfitActionResult.BlockedByRlva(globalDetachDecision.reason)
         }
 
+        val hudOnly = !includeBody && includeHuds
         val inv = _inventory.value
         val cofId = currentOutfitFolderId()
         val wornWearableIds = allWornWearables().map { it.itemId }.toSet()
@@ -25205,6 +25247,7 @@ class ViewerSession(
         val tempSceneItemIds = HashSet<UUID>()
         val lockedItemIds = HashSet<UUID>()
         val skippedHudItemIds = HashSet<UUID>()
+        val skippedBodyItemIds = HashSet<UUID>()
         val detachedTargetIds = LinkedHashSet<UUID>()
         val rlvaReleaseIds = LinkedHashSet<UUID>()
         var skippedRlvaCount = 0
@@ -25249,6 +25292,11 @@ class ViewerSession(
             val bodyAttachments = scene.bodyAttachmentsOf(selfObj.localId)
             for (obj in bodyAttachments) {
                 if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
+                if (!includeBody) {
+                    obj.attachItemId?.let { skippedBodyItemIds.add(it) }
+                    obj.fullId?.let { skippedBodyItemIds.add(it) }
+                    continue
+                }
                 if (!attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed) {
                     skippedRlvaCount++
                     obj.attachItemId?.let { lockedItemIds.add(it) }
@@ -25303,12 +25351,19 @@ class ViewerSession(
                 }
                 if (item.id in lockedItemIds || targetId in lockedItemIds) continue
                 if (item.id in skippedHudItemIds || targetId in skippedHudItemIds) continue
+                if (item.id in skippedBodyItemIds || targetId in skippedBodyItemIds) continue
 
                 val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(item.id)
-                if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+                val isHudPoint = resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)
+                if (!includeHuds && isHudPoint) {
                     skippedHudCount++
                     skippedHudItemIds.add(item.id)
                     skippedHudItemIds.add(targetId)
+                    continue
+                }
+                if (!includeBody && !isHudPoint) {
+                    skippedBodyItemIds.add(item.id)
+                    skippedBodyItemIds.add(targetId)
                     continue
                 }
                 if (!attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed) {
@@ -25351,14 +25406,21 @@ class ViewerSession(
             }
             if (attachedId in lockedItemIds || targetId in lockedItemIds) continue
             if (attachedId in skippedHudItemIds || targetId in skippedHudItemIds) continue
+            if (attachedId in skippedBodyItemIds || targetId in skippedBodyItemIds) continue
             if (targetId in fallbackSeenTargets) continue
 
             val resolvedPointId = resolveAttachmentPointId(targetId)
                 ?: if (attachedId != targetId) resolveAttachmentPointId(attachedId) else null
-            if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+            val isHudPoint = resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)
+            if (!includeHuds && isHudPoint) {
                 skippedHudCount++
                 skippedHudItemIds.add(attachedId)
                 skippedHudItemIds.add(targetId)
+                continue
+            }
+            if (!includeBody && !isHudPoint) {
+                skippedBodyItemIds.add(attachedId)
+                skippedBodyItemIds.add(targetId)
                 continue
             }
             if (!attachmentRlvaGate.canDetachInventoryItem(attachedId, targetId).isAllowed) {
@@ -25378,14 +25440,20 @@ class ViewerSession(
         val detachedCount = sceneLocalIdsToDetach.size + fallbackItemIdsToDetach.size
         if (detachedCount == 0) {
             if (skippedRlvaCount > 0) {
-                val msg = "All worn attachments are restricted by RLVa ($skippedRlvaCount locked)"
+                val msg = if (hudOnly) {
+                    "All worn HUDs are restricted by RLVa ($skippedRlvaCount locked)"
+                } else {
+                    "All worn attachments are restricted by RLVa ($skippedRlvaCount locked)"
+                }
                 _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaAllAttachmentsRestricted(skippedRlvaCount)))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             if (skippedHudCount > 0) {
                 return OutfitActionResult.NotWorn("Only HUD attachments are currently worn.")
             }
-            return OutfitActionResult.NotWorn("No attachments are currently worn.")
+            return OutfitActionResult.NotWorn(
+                if (hudOnly) "No HUDs are currently worn." else "No attachments are currently worn.",
+            )
         }
 
         val c = circuit!!
@@ -25420,7 +25488,11 @@ class ViewerSession(
             }
         }
 
-        val itemWord = if (detachedCount == 1) "attachment" else "attachments"
+        val itemWord = if (hudOnly) {
+            if (detachedCount == 1) "HUD" else "HUDs"
+        } else {
+            if (detachedCount == 1) "attachment" else "attachments"
+        }
         val detail =
             if (skippedRlvaCount > 0) {
                 "Detached $detachedCount $itemWord ($skippedRlvaCount locked by RLVa)"
@@ -39548,21 +39620,28 @@ class ViewerSession(
         flags = 0L,
     )
 
+    // Leaf lock (order: sitStateLock -> autoPilotLock -> agentUpdateSendLock -> Circuit.sendLock)
+    // serializing AgentUpdate snapshot/flag reads with root/child circuit transmission so an
+    // earlier agentUpdateLoop() snapshot cannot overtake a newer state transition on the wire.
+    private val agentUpdateSendLock = Any()
+
     /** Transmit the active camera pose, draw distance, and movement flags to root and (when foreground) active child circuits. */
     private fun sendAgentUpdate(includeChildrenWhenPaused: Boolean = false) {
-        if (tearingDown) return
-        val identity = snapshotSessionIdentity() ?: return
-        val root = circuit ?: return
-        val snapshot = currentAgentCameraSnapshot()
-        root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
-        buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
-        if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
-            val rootHandle = currentRootRegionHandle()
-            for (child in children.values) {
-                child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
+        synchronized(agentUpdateSendLock) {
+            if (tearingDown) return
+            val identity = snapshotSessionIdentity() ?: return
+            val root = circuit ?: return
+            val snapshot = currentAgentCameraSnapshot()
+            root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
+            buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
+            if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
+                val rootHandle = currentRootRegionHandle()
+                for (child in children.values) {
+                    child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
+                }
             }
+            agentUpdateCoordinator.recordSent(snapshot)
         }
-        agentUpdateCoordinator.recordSent(snapshot)
     }
 
     /** The simulator tells us where our avatar is through ordinary object updates; compose parent transforms when seated. */
