@@ -573,6 +573,13 @@
     <string name="group_filter_role_all">Alle Rollen</string>
     <string name="group_filter_roles_cd">Filtern Sie Mitglieder nach Rolle</string>
     <string name="group_filter_roles_state_active">Gefiltert nach %1$s</string>
+    <string name="group_insignia_choose">Auswählen</string>
+    <string name="group_insignia_clear">Entfernen</string>
+    <string name="group_insignia_manual_uuid_hide">Manuelle Textur-UUID ausblenden</string>
+    <string name="group_insignia_manual_uuid_show">Textur-UUID manuell eingeben</string>
+    <string name="group_insignia_not_set">Kein Wappen ausgewählt</string>
+    <string name="group_insignia_picker_title">Gruppenwappen auswählen</string>
+    <string name="group_insignia_title">Gruppenwappen</string>
     <string name="group_invite_candidates_empty">Wählen sie einen freund, einen nahe gelegenen avatar, oder suchen sie nach namen.</string>
     <string name="group_invite_failed">Gruppeneinladung konnte nicht gesendet werden.</string>
     <string name="group_invite_role_everyone">Jedermann</string>
@@ -615,6 +622,7 @@
     <string name="group_land_parcels_panel_title">Gruppenparzellen</string>
     <string name="group_land_parcels_panel_title_count">Gruppenparzellen (%1$d)</string>
     <string name="group_land_refresh_button">Aktualisieren</string>
+    <string name="group_land_request_timeout_error">Zeitüberschreitung der Anfrage.</string>
     <string name="group_land_teleport_button">Teleportieren</string>
     <string name="group_land_teleport_failed">Teleport zu dieser Parzelle fehlgeschlagen.</string>
     <string name="group_land_tier_panel_title">Land- &amp; Kontingentbeitrag</string>
@@ -1023,11 +1031,16 @@
         <item quantity="one">%1$d-Position</item>
         <item quantity="other">%1$d-Positionen</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Ordner · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Bibliothek (schreibgeschützt) · %1$s</string>
+    <string name="inventory_folder_meta_system">Systemordner · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d-Position indexiert</item>
         <item quantity="other">%1$d-Positionen indexiert</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexierungsordner (%1$d/%2$d)</string>
+    <string name="inventory_item_subtitle_attached">Angehängt · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Getragen · Ebene %1$s</string>
     <string name="inventory_layout_switch_to_grid">Zur Rasteransicht wechseln</string>
     <string name="inventory_layout_switch_to_list">Zur Listenansicht wechseln</string>
     <string name="inventory_load_failed">Konnte diesen Ordner nicht laden</string>
@@ -1816,6 +1829,11 @@
     <string name="radar_alerts_section_delivery">Zustellung</string>
     <string name="radar_alerts_section_zones">Hinweiszonen</string>
     <string name="radar_alerts_sheet_title">Radar-Präsenzhinweise</string>
+    <string name="relative_age_days_ago">vor %1$s Tg.</string>
+    <string name="relative_age_hours_ago">vor %1$s Std.</string>
+    <string name="relative_age_just_now">Gerade eben</string>
+    <string name="relative_age_minutes_ago">vor %1$s Min.</string>
+    <string name="relative_age_months_ago">vor %1$s Mon.</string>
     <string name="render_engine_status_gpu">GPU erkannt: %1$s · Aktiv: %2$s</string>
     <string name="render_fallback_dismiss_cd">Kündigungsfrist für Render-Ausweichhinweise</string>
     <string name="render_fallback_settings_action">Grafikeinstellungen</string>

@@ -13,6 +13,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.BackgroundPowerProfile
@@ -389,6 +390,7 @@ import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.formatStatusLocalized
+import app.linkpoint.viewer.ui.toUserFacingError
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -5439,6 +5441,8 @@ class ViewerHost(
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
+    val pendingDesktopBuildCommand = MutableStateFlow<PendingDesktopBuildCommand?>(null)
+    val buildUndoRedoAvailability = MutableStateFlow(BuildUndoRedoAvailability())
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val pendingGroupLandNavigation = MutableStateFlow<Pair<Long, UUID>?>(null)
@@ -5576,6 +5580,9 @@ class ViewerHost(
     }
 
     init {
+        studioLocalAssetStore.setOnDiskEvictedListener { evictedIds ->
+            localTextureController.handleStudioLocalTexturesDiskEvicted(evictedIds)
+        }
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             releaseResources()
         }
@@ -9373,6 +9380,8 @@ class ViewerHost(
         inventoryShareFeedback.value = null
         pendingInventoryReveal.value = null
         pendingBuildStudioEdit.value = null
+        pendingDesktopBuildCommand.value = null
+        buildUndoRedoAvailability.value = BuildUndoRedoAvailability()
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -10732,23 +10741,56 @@ class ViewerHost(
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
     fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean = uriRouter.route(rawUri, sourceLabel = sourceLabel)
 
-    fun openGroupInspector(groupId: UUID) {
-        groupInspectorJob?.cancel()
-        groupInspectorState.value = UriGroupInspectorState.Loading(groupId)
-        groupInspectorJob = scope.launch {
-            val result = runCatching { session.requestGroupProfileAsync(groupId) }
+    internal fun <T, S> launchUriInspectorLoad(
+        priorJob: Job?,
+        stateFlow: MutableStateFlow<S?>,
+        loadingState: S,
+        @StringRes fallbackErrorResId: Int,
+        logTag: String,
+        load: suspend () -> T?,
+        onLoaded: (T) -> S,
+        onError: (String) -> S,
+    ): Job {
+        priorJob?.cancel()
+        stateFlow.value = loadingState
+        return scope.launch {
+            val result = runCatching { load() }
             val failure = result.exceptionOrNull()
             if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val profile = result.getOrNull()
-            groupInspectorState.value = if (profile != null) {
-                UriGroupInspectorState.Loaded(profile)
+            val loaded = result.getOrNull()
+            stateFlow.value = if (loaded != null) {
+                onLoaded(loaded)
             } else {
-                UriGroupInspectorState.Error(
-                    groupId = groupId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                val localizedContext = resolveLocalizedContext(
+                    languageTag = appLanguageTag.value,
+                    forceTarget = false,
                 )
+                val message = failure?.toUserFacingError(
+                    context = localizedContext,
+                    fallbackResId = fallbackErrorResId,
+                    logTag = logTag,
+                ) ?: localizedContext.getString(fallbackErrorResId)
+                onError(message)
             }
         }
+    }
+
+    fun openGroupInspector(groupId: UUID) {
+        groupInspectorJob = launchUriInspectorLoad(
+            priorJob = groupInspectorJob,
+            stateFlow = groupInspectorState,
+            loadingState = UriGroupInspectorState.Loading(groupId),
+            fallbackErrorResId = R.string.uri_group_inspector_unavailable,
+            logTag = "UriGroupInspector",
+            load = { session.requestGroupProfileAsync(groupId) },
+            onLoaded = { profile -> UriGroupInspectorState.Loaded(profile) },
+            onError = { message ->
+                UriGroupInspectorState.Error(
+                    groupId = groupId,
+                    message = message,
+                )
+            },
+        )
     }
 
     fun dismissGroupInspector() {
@@ -10757,22 +10799,21 @@ class ViewerHost(
     }
 
     fun openParcelInspector(parcelId: UUID) {
-        parcelInspectorJob?.cancel()
-        parcelInspectorState.value = UriParcelInspectorState.Loading(parcelId)
-        parcelInspectorJob = scope.launch {
-            val result = runCatching { session.requestParcelInfo(parcelId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val info = result.getOrNull()
-            parcelInspectorState.value = if (info != null) {
-                UriParcelInspectorState.Loaded(info)
-            } else {
+        parcelInspectorJob = launchUriInspectorLoad(
+            priorJob = parcelInspectorJob,
+            stateFlow = parcelInspectorState,
+            loadingState = UriParcelInspectorState.Loading(parcelId),
+            fallbackErrorResId = R.string.uri_parcel_inspector_unavailable,
+            logTag = "UriParcelInspector",
+            load = { session.requestParcelInfo(parcelId) },
+            onLoaded = { info -> UriParcelInspectorState.Loaded(info) },
+            onError = { message ->
                 UriParcelInspectorState.Error(
                     parcelId = parcelId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissParcelInspector() {
@@ -10845,22 +10886,21 @@ class ViewerHost(
     }
 
     fun openExperienceInspector(experienceId: UUID) {
-        experienceInspectorJob?.cancel()
-        experienceInspectorState.value = UriExperienceInspectorState.Loading(experienceId)
-        experienceInspectorJob = scope.launch {
-            val result = runCatching { session.requestExperienceSummary(experienceId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val summary = result.getOrNull()
-            experienceInspectorState.value = if (summary != null) {
-                UriExperienceInspectorState.Loaded(summary)
-            } else {
+        experienceInspectorJob = launchUriInspectorLoad(
+            priorJob = experienceInspectorJob,
+            stateFlow = experienceInspectorState,
+            loadingState = UriExperienceInspectorState.Loading(experienceId),
+            fallbackErrorResId = R.string.uri_experience_inspector_unavailable,
+            logTag = "UriExperienceInspector",
+            load = { session.requestExperienceSummary(experienceId) },
+            onLoaded = { summary -> UriExperienceInspectorState.Loaded(summary) },
+            onError = { message ->
                 UriExperienceInspectorState.Error(
                     experienceId = experienceId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissExperienceInspector() {
@@ -10869,22 +10909,21 @@ class ViewerHost(
     }
 
     fun openClassifiedInspector(classifiedId: UUID) {
-        classifiedInspectorJob?.cancel()
-        classifiedInspectorState.value = UriClassifiedInspectorState.Loading(classifiedId)
-        classifiedInspectorJob = scope.launch {
-            val result = runCatching { session.requestClassifiedDetail(classifiedId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val detail = result.getOrNull()
-            classifiedInspectorState.value = if (detail != null) {
-                UriClassifiedInspectorState.Loaded(detail)
-            } else {
+        classifiedInspectorJob = launchUriInspectorLoad(
+            priorJob = classifiedInspectorJob,
+            stateFlow = classifiedInspectorState,
+            loadingState = UriClassifiedInspectorState.Loading(classifiedId),
+            fallbackErrorResId = R.string.uri_classified_inspector_unavailable,
+            logTag = "UriClassifiedInspector",
+            load = { session.requestClassifiedDetail(classifiedId) },
+            onLoaded = { detail -> UriClassifiedInspectorState.Loaded(detail) },
+            onError = { message ->
                 UriClassifiedInspectorState.Error(
                     classifiedId = classifiedId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissClassifiedInspector() {
@@ -10893,22 +10932,21 @@ class ViewerHost(
     }
 
     fun openEventInspector(eventId: Long) {
-        eventInspectorJob?.cancel()
-        eventInspectorState.value = UriEventInspectorState.Loading(eventId)
-        eventInspectorJob = scope.launch {
-            val result = runCatching { session.requestEventInfo(eventId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val info = result.getOrNull()
-            eventInspectorState.value = if (info != null) {
-                UriEventInspectorState.Loaded(info)
-            } else {
+        eventInspectorJob = launchUriInspectorLoad(
+            priorJob = eventInspectorJob,
+            stateFlow = eventInspectorState,
+            loadingState = UriEventInspectorState.Loading(eventId),
+            fallbackErrorResId = R.string.uri_event_inspector_unavailable,
+            logTag = "UriEventInspector",
+            load = { session.requestEventInfo(eventId) },
+            onLoaded = { info -> UriEventInspectorState.Loaded(info) },
+            onError = { message ->
                 UriEventInspectorState.Error(
                     eventId = eventId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissEventInspector() {
@@ -13285,6 +13323,70 @@ class ViewerHost(
 
     fun consumeBuildStudioEdit(requestId: Long) {
         if (pendingBuildStudioEdit.value?.requestId == requestId) pendingBuildStudioEdit.value = null
+    }
+
+    /**
+     * Queues a one-shot desktop build command for `WorldScreen` / `BuildStudioSheet`.
+     *
+     * `UNDO` and `REDO` are ignored when Build Studio is closed or has no available history so
+     * they never unexpectedly open Build Studio. `TOGGLE_BUILD_TOOLS` only navigates to `WORLD`
+     * when opening Build Studio.
+     */
+    fun requestDesktopBuildCommand(command: DesktopBuildCommand) {
+        val isBuildStudioOpen = activeWorldToolName.value.equals("BUILD_STUDIO", ignoreCase = true)
+        when (command) {
+            DesktopBuildCommand.UNDO -> {
+                if (!isBuildStudioOpen || !buildUndoRedoAvailability.value.canUndo) return
+            }
+
+            DesktopBuildCommand.REDO -> {
+                if (!isBuildStudioOpen || !buildUndoRedoAvailability.value.canRedo) return
+            }
+
+            DesktopBuildCommand.TOGGLE_BUILD_TOOLS -> {
+                val requestId = navigationRequestSeq.incrementAndGet()
+                pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+                    requestId = requestId,
+                    command = command,
+                )
+                if (!isBuildStudioOpen) {
+                    val _ = requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+                }
+                return
+            }
+
+            DesktopBuildCommand.MODE_FOCUS,
+            DesktopBuildCommand.MODE_MOVE,
+            DesktopBuildCommand.MODE_ROTATE,
+            DesktopBuildCommand.MODE_STRETCH,
+            -> {
+                val requestId = navigationRequestSeq.incrementAndGet()
+                pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+                    requestId = requestId,
+                    command = command,
+                )
+                val _ = requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+                return
+            }
+        }
+        val requestId = navigationRequestSeq.incrementAndGet()
+        pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+            requestId = requestId,
+            command = command,
+        )
+    }
+
+    fun consumeDesktopBuildCommand(requestId: Long) {
+        if (pendingDesktopBuildCommand.value?.requestId == requestId) {
+            pendingDesktopBuildCommand.value = null
+        }
+    }
+
+    fun reportBuildUndoRedoAvailability(canUndo: Boolean, canRedo: Boolean) {
+        val next = BuildUndoRedoAvailability(canUndo = canUndo, canRedo = canRedo)
+        if (buildUndoRedoAvailability.value != next) {
+            buildUndoRedoAvailability.value = next
+        }
     }
 
     fun reportMoreSubscreen(screenName: String?) {

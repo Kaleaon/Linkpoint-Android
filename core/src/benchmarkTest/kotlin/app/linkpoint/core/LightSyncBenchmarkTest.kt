@@ -59,8 +59,8 @@ class LightSyncBenchmarkTest {
     @Test
     fun benchmarkLightSyncBaselineVsGatedAndReusedScratch() {
         val lightCount = 100
-        val warmupFrames = 200
-        val measureFrames = 1_500
+        val warmupFrames = 400
+        val measureFrames = 3_000
         val store = buildLitScene(lightCount)
         val baseCam = Vec3(128f, 128f, 25f)
         val blackhole = BenchmarkBlackhole()
@@ -186,7 +186,7 @@ class LightSyncBenchmarkTest {
         val _ = runBaseline(warmupFrames, movingCamera = true)
         val _ = runOptimized(warmupFrames, movingCamera = true)
 
-        val sampleCount = 15
+        val sampleCount = 30
         val framesPerSample = measureFrames / sampleCount
         val optStationarySamplesNs = LongArray(sampleCount)
         val optActiveSamplesNs = LongArray(sampleCount)
@@ -225,7 +225,8 @@ class LightSyncBenchmarkTest {
             suite = "LightSyncBenchmarkTest",
             metric = "stationary_optimized_100frames",
             samplesNanos = optStationarySamplesNs,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
         BenchmarkReporter.recordNanos(
             suite = "LightSyncBenchmarkTest",

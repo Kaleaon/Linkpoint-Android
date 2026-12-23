@@ -1040,7 +1040,7 @@ class LocaleFormattersRtlRobolectricTest {
                     onOpenMyProfile = {},
                     onOpenAppearance = {},
                     onLogout = {},
-                    selectedDestination = NavDestination.WORLD,
+                    selectedDestination = NavDestination.INVENTORY,
                     onSelectDestination = {},
                 )
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {

@@ -520,6 +520,7 @@
     <string name="my_land_parcels_heading">自有地块</string>
     <string name="my_land_parcels_loading">正在加载您的自有地块…</string>
     <string name="my_land_parcels_search_placeholder">按名称或区域搜索地块…</string>
+    <string name="my_land_parcels_timeout_error">等待模拟器返回土地持有数据超时。</string>
     <string name="my_land_refresh_cd">刷新我的土地</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">无法传送到该地块</string>
@@ -2543,6 +2544,23 @@
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="other">%1$d 个问题</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">闭合符号 \'%1$s\' 不匹配（第 %4$d 行的 \'%3$s\' 需要 \'%2$s\'）</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">语句末尾缺少 \';\'</string>
+    <string name="world_lsl_script_editor_lint_severity_error">错误</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">警告</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">第 %1$d 行的 \'repeat\' 代码块必须使用 \'until\' 闭合，而不是 \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">未闭合的 \'%1$s\' 代码块（缺少 \'%2$s\'）</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">意外的 \'end\'，缺少对应的代码块开始标记</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">意外的 \'until\'，缺少对应的 \'repeat\'</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">未闭合的 \'%1$s\'（缺少 \'%2$s\'）</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">意外的闭合符号 \'%1$s\'，缺少对应的 \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">未知的 LSL 函数 \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">未知的 SLua 函数 \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">未闭合的块注释 \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">未闭合的多行字符串字面量</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">未闭合的 SLua 块注释</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">未闭合的字符串字面量</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' 需要 %2$d 个参数，实际收到 %3$d 个：%4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s 服务器上的直播脚本没有变化.</string>
     <string name="world_lsl_script_editor_load_error_fallback">模拟资产下载失败</string>
     <string name="world_lsl_script_editor_load_error_title">无法装入脚本源</string>
@@ -3068,8 +3086,10 @@
     <string name="world_perf_overlay_thermal">温控: %1$s · %2$s (余量 %3$s) · GM %4$s · GPU过载 %5$s</string>
     <string name="world_phototools_aperture_label">光圈 (f 值)</string>
     <string name="world_phototools_arcore_exit_cd">退出相机透视</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">为保障设备性能，正在使用 2D 透视模式。</string>
     <string name="world_phototools_arcore_fallback_front_camera">前置摄像头使用 2D 透视模式。</string>
     <string name="world_phototools_arcore_fallback_install_required">安装面向 AR 的 Google Play 服务以启用 6DoF 追踪；当前使用 2D 透视模式。</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">帧预算受限时正在使用 2D 透视模式。</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCore 追踪不可用，已切换至 2D 透视模式。</string>
     <string name="world_phototools_arcore_fallback_unsupported">此设备不支持 ARCore，已切换至 2D 透视模式。</string>
     <string name="world_phototools_arcore_hint">点按表面锚定，拖动旋转，双指缩放。</string>

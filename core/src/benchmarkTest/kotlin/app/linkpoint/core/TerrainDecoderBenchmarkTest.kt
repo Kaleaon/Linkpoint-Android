@@ -51,8 +51,8 @@ class TerrainDecoderBenchmarkTest {
         }
         assertEquals(64, verifyMap.patchCount)
 
-        val warmupRounds = 5
-        val sampleCount = 15
+        val warmupRounds = 10
+        val sampleCount = 30
 
         repeat(warmupRounds) {
             val hm = Heightmap()

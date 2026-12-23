@@ -195,6 +195,9 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 WorldAction.OPEN_QUICK_MENU -> {
                     val openDocked = currentOnOpenDockedPane
                     if (currentSplitCockpitDocked && openDocked != null) {
+                        haltWorldInputs()
+                        surfaceHasViewFocus = false
+                        host.worldInput.viewportFocused = false
                         openDocked(SplitCockpitPane.SEARCH)
                     } else {
                         toggleTool(ActiveWorldTool.TOOLS_MENU)

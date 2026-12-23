@@ -62,12 +62,14 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -117,14 +119,18 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -515,10 +521,41 @@ fun MoreScreen(
         backStack = MoreRouteStack.encode(step.stack)
         step.restoredDestination?.let(onReturnToDestination)
     }
+    val shellHeaderHost = LocalMoreSubscreenHeaderHost.current
+    val hostSubscreenHeaderInShell = shellHeaderHost != null
+    val currentNavigateBack by rememberUpdatedState(navigateBack)
+    val activeHeaderTitle = s?.let { stringResource(it.labelRes) }
+    val activeReturnLabel = if (s != null && returnDestination != null && routeStack.size == 1) {
+        stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes))
+    } else {
+        null
+    }
+    DisposableEffect(s, activeHeaderTitle, activeReturnLabel, shellHeaderHost) {
+        if (shellHeaderHost != null && s != null && activeHeaderTitle != null) {
+            shellHeaderHost(
+                ShellSubscreenHeader(
+                    title = activeHeaderTitle,
+                    onBack = { currentNavigateBack() },
+                    returnToTabLabel = activeReturnLabel,
+                    onReturnToTab = if (activeReturnLabel != null) {
+                        { currentNavigateBack() }
+                    } else {
+                        null
+                    },
+                ),
+            )
+        } else {
+            shellHeaderHost?.invoke(null)
+        }
+        onDispose {
+            shellHeaderHost?.invoke(null)
+        }
+    }
     if (s == null) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
         val look = LocalLinkpointLook.current
+        val densityTokens = look.densityTokens
         val glassEnabled = LocalGlassEffectsEnabled.current
         val navChrome = layout.navChrome
         val isMetro = navChrome == NavChrome.TOP_PIVOT
@@ -601,6 +638,7 @@ fun MoreScreen(
                 modifier = Modifier.fillMaxSize(),
                 listModifier = Modifier.testTag("more_menu_list"),
                 maxWidth = listMaxWidth,
+                verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
                 item(key = "my_profile") {
                     MoreProfileCard(
@@ -629,7 +667,7 @@ fun MoreScreen(
                     item(key = "section_${section.name}") {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
                             MoreSectionToggleHeader(
                                 section = section,
@@ -758,14 +796,25 @@ fun MoreScreen(
                                                 )
                                             }
 
+                                            cardBorder == null && hubChrome.topRuleWidth > 0.dp -> {
+                                                Modifier.drawTopHairlineRule(
+                                                    width = hubChrome.topRuleWidth,
+                                                    color = hubChrome.topRuleColor,
+                                                )
+                                            }
+
                                             else -> Modifier
                                         }
-                                    Surface(
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.CARD,
                                         shape = sectionShape,
-                                        color = sectionSurfaceColor,
+                                        containerColor = sectionSurfaceColor,
                                         border = cardBorder,
+                                        useDefaultBorder = false,
                                         tonalElevation = sectionElevation,
                                         shadowElevation = sectionElevation,
+                                        applySurfaceTreatment = !isFrosted && navChrome != NavChrome.SKEUOMORPH,
+                                        contentPadding = densityTokens.cardContentPadding,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .then(sectionDecor)
@@ -783,7 +832,6 @@ fun MoreScreen(
                                             isFrosted = isFrosted,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(8.dp)
                                                 .testTag("more_section_grid_${section.name.lowercase()}"),
                                         )
                                     }
@@ -802,33 +850,35 @@ fun MoreScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ThemedIconButton(
-                    onClick = navigateBack,
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("more_back_button"),
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.shell_more_back_cd)) }
-                Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
-                if (returnDestination != null && routeStack.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                    ThemedChip(
+            if (!hostSubscreenHeaderInShell) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ThemedIconButton(
                         onClick = navigateBack,
-                        label = {
-                            Text(
-                                stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
-                            )
-                        },
-                        respectLookChips = true,
                         modifier =
                         Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("more_return_tab_chip"),
-                    )
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("more_back_button"),
+                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.shell_more_back_cd)) }
+                    Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
+                    if (returnDestination != null && routeStack.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                        ThemedChip(
+                            onClick = navigateBack,
+                            label = {
+                                Text(
+                                    stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
+                                )
+                            },
+                            respectLookChips = true,
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("more_return_tab_chip"),
+                        )
+                    }
                 }
+                ThemedHorizontalDivider()
             }
-            ThemedHorizontalDivider()
             MoreSubscreenContent(
                 host = host,
                 screen = s,
@@ -862,14 +912,15 @@ private fun MoreHubTileGrid(
     isFrosted: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val densityTokens = look.densityTokens
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         tiles.chunked(columns).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 rowItems.forEach { tile ->
                     MoreHubTile(
@@ -962,16 +1013,33 @@ private fun MoreHubTile(
                 )
             }
 
+            profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
+                Modifier.drawTopHairlineRule(
+                    width = hubChrome.topRuleWidth,
+                    color = hubChrome.topRuleColor,
+                )
+            }
+
             else -> {
                 Modifier
             }
         }
-    Surface(
+    val densityTokens = look.densityTokens
+    val hasCustomTileDecor = isFrosted ||
+        navChrome == NavChrome.WINAMP_CLASSIC ||
+        navChrome == NavChrome.WIN95_CLASSIC ||
+        navChrome == NavChrome.SKEUOMORPH ||
+        (navChrome == NavChrome.FRUTIGER_AERO && hubChrome.useAeroTileGloss) ||
+        navChrome == NavChrome.STARGATE_COMMAND
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = tileShape,
-        color = tileSurfaceColor,
+        containerColor = tileSurfaceColor,
         border = profileAndTileBorder,
+        useDefaultBorder = false,
         tonalElevation = tileElevation,
         shadowElevation = tileElevation,
+        applySurfaceTreatment = !hasCustomTileDecor,
         modifier =
         modifier
             .defaultMinSize(minHeight = 64.dp)
@@ -985,9 +1053,9 @@ private fun MoreHubTile(
             Modifier
                 .fillMaxWidth()
                 .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(densityTokens.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -1590,6 +1658,17 @@ private fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.SWISS_HAIRLINE -> {
+                if (hubChrome.profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp) {
+                    Modifier.drawTopHairlineRule(
+                        width = hubChrome.topRuleWidth,
+                        color = hubChrome.topRuleColor,
+                    )
+                } else {
+                    Modifier
+                }
+            }
+
             PreviewCardChrome.CYBERPUNK_CHAMFER -> {
                 val tactical = cyberpunkTacticalColors(
                     colorScheme = cs,
@@ -1617,7 +1696,6 @@ private fun MoreProfileCard(
             }
 
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-            PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
@@ -1753,6 +1831,8 @@ internal data class MoreHubChromeConfig(
     val sectionSurfaceColor: Color,
     val profileAndTileBorder: BorderStroke?,
     val sectionCardBorder: BorderStroke?,
+    val topRuleWidth: Dp,
+    val topRuleColor: Color,
     val useAeroProfileGloss: Boolean,
     val useAeroTileGloss: Boolean,
     val profileGlossCornerRadius: Dp,
@@ -1776,6 +1856,12 @@ internal fun resolveMoreHubChromeConfig(
         } else {
             look.cardBorder
         }
+    val topRuleStyle = resolveThemedCardRuleStyle(
+        look = look,
+        accentBarColor = null,
+        useDefaultBorder = !isFrosted && look.previewCardChrome != PreviewCardChrome.BEVEL_3D,
+        border = sectionCardBorder,
+    )
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
             isFrosted || aeroGlossActive -> Color.Transparent
@@ -1794,6 +1880,8 @@ internal fun resolveMoreHubChromeConfig(
         },
         profileAndTileBorder = if (aeroGlossActive || navChrome == NavChrome.STARGATE_COMMAND) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,
+        topRuleWidth = topRuleStyle.topRuleWidth,
+        topRuleColor = if (topRuleStyle.topRuleWidth > 0.dp) topRuleStyle.ruleColor else Color.Transparent,
         useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
         useAeroTileGloss = aeroGlossActive,
         profileGlossCornerRadius = layout.cornerMedium,
@@ -1833,7 +1921,7 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     navChrome: NavChrome,
     shapes: Shapes,
 ): Shape = when (navChrome) {
-    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO -> shapes.medium
+    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.ORBITAL_HUD -> shapes.medium
     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
     else -> shapes.small
 }

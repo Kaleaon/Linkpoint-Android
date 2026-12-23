@@ -143,6 +143,122 @@ class HudOverlayContrastAndSafeAreaTest {
     }
 
     @Test
+    fun viewportOverlayScrimTokensMeetWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val brightSky = Color(red = 184f / 255f, green = 220f / 255f, blue = 1f, alpha = 1f)
+        val backdrops = listOf(
+            "#FFFFFF" to Color.White,
+            "#B8DCFF" to brightSky,
+            "#000000" to Color.Black,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra)
+                val tokens = resolveViewportOverlayScrimColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                )
+                val tag = "${palette.key}+$modeName"
+
+                if (tokens.scrimFeather.alpha != 0f) {
+                    failures += "$tag: scrimFeather alpha ${tokens.scrimFeather.alpha} != 0f"
+                }
+                if (tokens.topScrimControl.alpha < VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA - 0.005f) {
+                    failures += "$tag: topScrimControl alpha ${tokens.topScrimControl.alpha} < $VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA"
+                }
+                if (tokens.bottomScrimControl.alpha < VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA - 0.005f) {
+                    failures += "$tag: bottomScrimControl alpha ${tokens.bottomScrimControl.alpha} < $VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA"
+                }
+
+                for ((backdropName, backdrop) in backdrops) {
+                    // 1. Top status title, exit icon, and Reset Anchor / Recenter over top scrim stops
+                    for ((stopName, stopColor) in listOf(
+                        "topStrong" to tokens.topScrimStrong,
+                        "topControl" to tokens.topScrimControl,
+                    )) {
+                        val bg = compositeOver(stopColor, backdrop)
+                        val titleRatio = ColorContrast.contrastRatio(tokens.onScrimText, bg)
+                        if (titleRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($stopName over $backdropName): status title ${"%.2f".format(titleRatio)}:1 < 4.5:1"
+                        }
+                        val iconRatio = ColorContrast.contrastRatio(tokens.onScrimIcon, bg)
+                        if (iconRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($stopName over $backdropName): exit icon ${"%.2f".format(iconRatio)}:1 < 4.5:1"
+                        }
+                        val resetRatio = ColorContrast.contrastRatio(tokens.onScrimAccent, bg)
+                        if (resetRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($stopName over $backdropName): reset/recenter ${"%.2f".format(resetRatio)}:1 < 4.5:1"
+                        }
+                    }
+
+                    // 2. Mode-toggle selected & unselected labels, plus glass/active pill buttons
+                    val selectedBg = compositeOver(tokens.modeSelectedContainer, backdrop)
+                    val selectedRatio = ColorContrast.contrastRatio(tokens.modeSelectedContent, selectedBg)
+                    if (selectedRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag (modeSelected over $backdropName): selected label ${"%.2f".format(selectedRatio)}:1 < 4.5:1"
+                    }
+
+                    val activePillBg = compositeOver(tokens.activeAccentContainer, backdrop)
+                    val activePillRatio = ColorContrast.contrastRatio(tokens.activeAccentContent, activePillBg)
+                    if (activePillRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag (activePill over $backdropName): active pill ${"%.2f".format(activePillRatio)}:1 < 4.5:1"
+                    }
+
+                    val pillOverScene = compositeOver(tokens.glassPillContainer, backdrop)
+                    val pillOverBottom = compositeOver(
+                        tokens.glassPillContainer,
+                        compositeOver(tokens.bottomScrimControl, backdrop),
+                    )
+                    for ((pillSurfaceName, pillBg) in listOf(
+                        "glassPillDirect" to pillOverScene,
+                        "glassPillOverBottomScrim" to pillOverBottom,
+                    )) {
+                        val unselectedRatio = ColorContrast.contrastRatio(tokens.modeUnselectedContent, pillBg)
+                        if (unselectedRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($pillSurfaceName over $backdropName): mode unselected ${"%.2f".format(unselectedRatio)}:1 < 4.5:1"
+                        }
+                        val pillTextRatio = ColorContrast.contrastRatio(tokens.glassPillContent, pillBg)
+                        if (pillTextRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($pillSurfaceName over $backdropName): glass pill text ${"%.2f".format(pillTextRatio)}:1 < 4.5:1"
+                        }
+                    }
+
+                    // 3. Shutter ring and video record indicator over bottom scrim stops (WCAG AA non-text >= 3.0:1)
+                    for ((stopName, stopColor) in listOf(
+                        "bottomControl" to tokens.bottomScrimControl,
+                        "bottomStrong" to tokens.bottomScrimStrong,
+                    )) {
+                        val bg = compositeOver(stopColor, backdrop)
+                        val recordRatio = ColorContrast.contrastRatio(tokens.recordIndicatorColor, bg)
+                        if (recordRatio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$tag ($stopName over $backdropName): video record indicator ${"%.2f".format(recordRatio)}:1 < 3.0:1"
+                        }
+                        val ringRatio = ColorContrast.contrastRatio(tokens.shutterRingColor, bg)
+                        if (ringRatio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$tag ($stopName over $backdropName): shutter ring ${"%.2f".format(ringRatio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "ViewportOverlayScrimColors failed WCAG 2.1 AA across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun worldHudOverlaySurfaceAndFrozenResumeButtonMeetWcagAaAcrossAll128PaletteModes() {
         assertEquals(64, Palettes.ALL.size)
         assertEquals(0.95f, HUD_OVERLAY_SURFACE_ALPHA, 0.0001f)
@@ -213,6 +329,77 @@ class HudOverlayContrastAndSafeAreaTest {
 
         assertTrue(
             "World HUD overlays failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun migratedFloatingHudOverlaysMeetWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(0.95f, HUD_OVERLAY_SURFACE_ALPHA, 0.0001f)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val backdrops = listOf(
+            "black" to Color.Black,
+            "white" to Color.White,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val hudFill = cs.hudOverlaySurface()
+                val lensScrim = cs.scrim.copy(alpha = 0.58f)
+                val tag = "${palette.key}+$modeName"
+
+                val migratedOverlayPairs = listOf(
+                    Triple("HudPrecisionLoupeOverlay.zoomBadge", "primary", cs.primary),
+                    Triple("HudPrecisionLoupeOverlay.actionPill", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.headerTitle", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.headerHint", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VisualLensCropOverlay.bottomBar.onSurface", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.bottomBar.primary", "primary", cs.primary),
+                    Triple("WorldQuickTouchBanner.message", "onSurface", cs.onSurface),
+                    Triple("WorldQuickTouchBanner.actionText", "primary", cs.primary),
+                    Triple("MapScreen.map_grid_hud", "onSurface", cs.onSurface),
+                    Triple("MapScreen.WorldMapDirectionalPanBar", "onSurface", cs.onSurface),
+                    Triple("MapScreen.MiniMapNearbyCountBadge", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("RootZenExitChromePreview.topTitle", "onSurface", cs.onSurface),
+                    Triple("RootZenExitChromePreview.activeNavLabel", "primary", cs.primary),
+                    Triple("RootZenExitChromePreview.inactiveNavLabel", "onSurfaceVariant", cs.onSurfaceVariant),
+                )
+
+                for ((backdropName, backdrop) in backdrops) {
+                    val compositedHudBg = compositeOver(hudFill, backdrop)
+                    for ((overlayName, fgName, fgColor) in migratedOverlayPairs) {
+                        val ratio = ColorContrast.contrastRatio(fgColor, compositedHudBg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($overlayName/$fgName over $backdropName): ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+
+                    // VisualLensCropOverlay header/bar may also sit over the 0.58f outside-crop scrim band.
+                    val scrimOverBackdrop = compositeOver(lensScrim, backdrop)
+                    val lensOverScrimBg = compositeOver(hudFill, scrimOverBackdrop)
+                    for ((fgName, fgColor) in listOf(
+                        "onSurface" to cs.onSurface,
+                        "onSurfaceVariant" to cs.onSurfaceVariant,
+                        "primary" to cs.primary,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fgColor, lensOverScrimBg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag (VisualLensCropOverlay/$fgName over 0.58f scrim+$backdropName): ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Migrated floating HUD overlays failed WCAG AA (4.5:1) across 128 palette modes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
@@ -306,6 +493,8 @@ class HudOverlayContrastAndSafeAreaTest {
             LayoutPacks.METRO,
             LayoutPacks.CYBERPUNK,
             LayoutPacks.LCARS,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
         )
         val chatPacks = LayoutPacks.ALL.filter {
             it.navChrome != NavChrome.LIQUID_GLASS &&
@@ -362,6 +551,14 @@ class HudOverlayContrastAndSafeAreaTest {
                     val tooltipStyle = resolveViewportHoverTooltipFrameStyle(pack, look, cs)
                     if (tooltipStyle.fillColor.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
                         failures += "$tag/HoverTooltip(${pack.key}): alpha ${tooltipStyle.fillColor.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                    if (pack == LayoutPacks.WIN95) {
+                        if (tooltipStyle.fillColor.alpha < 1f) {
+                            failures += "$tag/HoverTooltip(${pack.key}): must be opaque (alpha=${tooltipStyle.fillColor.alpha})"
+                        }
+                        if (tooltipStyle.cornerStyle != HudOverlayCornerStyle.SHARP) {
+                            failures += "$tag/HoverTooltip(${pack.key}): expected SHARP corners, got ${tooltipStyle.cornerStyle}"
+                        }
                     }
                     val calloutChrome = resolveMinimapResidentCalloutChrome(pack, look, cs)
                     if (calloutChrome.containerColor.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
