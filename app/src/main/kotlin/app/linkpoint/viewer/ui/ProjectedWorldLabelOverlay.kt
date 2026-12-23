@@ -19,6 +19,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -73,7 +75,9 @@ fun ProjectedWorldLabelOverlay(
     modifier: Modifier = Modifier,
     safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
     allowChatBubbles: Boolean = true,
+    allowVoiceCaptionBubbles: Boolean = true,
     chatBubbleOpacity: Float = WorldLabelProjector.DEFAULT_CHAT_BUBBLE_OPACITY,
+    bottomHudClearance: Dp = 0.dp,
     complexityXRayEnabled: Boolean = false,
     onSelectXRayAvatar: ((ProjectedWorldLabel) -> Unit)? = null,
 ) {
@@ -145,6 +149,9 @@ fun ProjectedWorldLabelOverlay(
     val chatBubbleBaseFill = remember(cs, clampedBubbleOpacity) {
         cs.surfaceContainer.copy(alpha = clampedBubbleOpacity)
     }
+    val voiceBubbleBaseFill = remember(cs, clampedBubbleOpacity) {
+        cs.surfaceContainer.copy(alpha = maxOf(clampedBubbleOpacity, 0.88f))
+    }
     val pillBorderColor = frameStyle.borderColor
     val chatBubbleBorderBaseColor = remember(lp, frameStyle) {
         when (frameStyle.cornerStyle) {
@@ -155,6 +162,20 @@ fun ProjectedWorldLabelOverlay(
             -> lp.trackOutline.copy(alpha = 0.55f)
         }
     }
+    val voiceBubbleLiveBorderColor = remember(cs.primary, voiceBubbleBaseFill) {
+        ColorContrast.ensureMinContrast(
+            fg = cs.primary,
+            bg = voiceBubbleBaseFill,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val voiceBubbleRecentBorderColor = remember(lp.trackOutline, voiceBubbleBaseFill) {
+        ColorContrast.ensureMinContrast(
+            fg = lp.trackOutline,
+            bg = voiceBubbleBaseFill,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
     val nameplateTextColor = remember(cs.onSurface, nameplateFill) {
         resolveNameplateTextColor(cs.onSurface, nameplateFill)
     }
@@ -163,6 +184,9 @@ fun ProjectedWorldLabelOverlay(
     }
     val chatBubbleTextColor = remember(cs.onSurface, chatBubbleBaseFill) {
         resolveNameplateTextColor(cs.onSurface, chatBubbleBaseFill)
+    }
+    val voiceBubbleTextColor = remember(cs.onSurface, voiceBubbleBaseFill) {
+        resolveNameplateTextColor(cs.onSurface, voiceBubbleBaseFill)
     }
     val hoverColorCache = remember(hoverFill) { HoverTextColorCache(hoverFill) }
     val xraySeverityColors = remember(cs, lp, nameplateFill) {
@@ -200,6 +224,7 @@ fun ProjectedWorldLabelOverlay(
             val edgeInset = 8.dp.toPx()
             val minLeftBound = safeLeftPx + edgeInset
             val minTopBound = safeTopPx + edgeInset
+            val effectiveBottomInsetPx = maxOf(safeBottomPx, bottomHudClearance.toPx())
             val safeWidth = (size.width - safeLeftPx - safeRightPx - edgeInset * 2f).coerceAtLeast(48f)
             val maxPillWidthPx = minOf(260.dp.toPx(), safeWidth).coerceAtLeast(48f)
             val maxTextWidthPx = (maxPillWidthPx - padH * 2f).roundToInt().coerceAtLeast(16)
@@ -211,13 +236,23 @@ fun ProjectedWorldLabelOverlay(
             val pointerWidthPx = 10.dp.toPx()
             val pointerHeightPx = 6.dp.toPx()
             val bubbleNameplateGapPx = 8.dp.toPx()
+            val voiceMicSizePx = 14.dp.toPx()
+            val voiceMicGapPx = 6.dp.toPx()
+            val voiceBorderWidthPx = 1.5.dp.toPx()
             val maxBubbleWidthPx = minOf(220.dp.toPx(), safeWidth).coerceAtLeast(48f)
             val maxBubbleTextWidthPx = (maxBubbleWidthPx - bubblePadH * 2f).roundToInt().coerceAtLeast(16)
+            val maxVoiceBubbleTextWidthPx = (maxBubbleWidthPx - bubblePadH * 2f - voiceMicSizePx - voiceMicGapPx)
+                .roundToInt()
+                .coerceAtLeast(16)
 
-            // Track rendered nameplate top Y per avatar localId so overhead chat bubbles always clear
-            // the avatar's nameplate pill cleanly at every distance and font scale.
+            // Track rendered nameplate top Y per avatar localId so overhead chat bubbles and 3D
+            // voice caption bubbles always clear the avatar's nameplate pill cleanly at every
+            // distance and font scale.
+            val hasChatBubbles = allowChatBubbles && labels.any { it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE }
+            val hasVoiceBubbles = allowVoiceCaptionBubbles &&
+                labels.any { it.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE }
             var nameplateTopByLocalId: HashMap<Long, Float>? = null
-            if (allowAvatarNames && allowChatBubbles && labels.any { it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE }) {
+            if (allowAvatarNames && (hasChatBubbles || hasVoiceBubbles)) {
                 for (j in labels.indices) {
                     val candidate = labels[j]
                     if (candidate.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
@@ -264,8 +299,35 @@ fun ProjectedWorldLabelOverlay(
                     }
                     val pillH = (titleLayout?.size?.height?.toFloat() ?: 0f) + subHeight + arcHeight + padV * 2f
                     val top = (candidate.screenY - pillH)
-                        .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+                        .coerceIn(minTopBound, (size.height - effectiveBottomInsetPx - edgeInset - pillH).coerceAtLeast(minTopBound))
                     val map = nameplateTopByLocalId ?: HashMap<Long, Float>().also { nameplateTopByLocalId = it }
+                    map[candidate.localId] = top
+                }
+            }
+
+            // Track rendered CHAT_BUBBLE top Y per avatar localId so VOICE_CAPTION_BUBBLE stacks
+            // cleanly above both the nameplate and any active text chat bubble.
+            var chatBubbleTopByLocalId: HashMap<Long, Float>? = null
+            if (hasChatBubbles && hasVoiceBubbles) {
+                for (j in labels.indices) {
+                    val candidate = labels[j]
+                    if (candidate.kind != ProjectedWorldLabelKind.CHAT_BUBBLE) continue
+                    if (candidate.alpha.coerceIn(0f, 1f) <= 0.01f) continue
+                    val bubbleLayout = textMeasurer.measure(
+                        text = AnnotatedString(candidate.text),
+                        style = chatBubbleTextStyle,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 4,
+                        constraints = Constraints(maxWidth = maxBubbleTextWidthPx),
+                    )
+                    val bubbleH = bubbleLayout.size.height.toFloat() + bubblePadV * 2f
+                    val desiredBottom = nameplateTopByLocalId?.get(candidate.localId)?.let { nameplateTop ->
+                        minOf(candidate.screenY, nameplateTop - bubbleNameplateGapPx)
+                    } ?: candidate.screenY
+                    val maxBubbleTop = (size.height - effectiveBottomInsetPx - edgeInset - bubbleH - pointerHeightPx)
+                        .coerceAtLeast(minTopBound)
+                    val top = (desiredBottom - pointerHeightPx - bubbleH).coerceIn(minTopBound, maxBubbleTop)
+                    val map = chatBubbleTopByLocalId ?: HashMap<Long, Float>().also { chatBubbleTopByLocalId = it }
                     map[candidate.localId] = top
                 }
             }
@@ -278,8 +340,142 @@ fun ProjectedWorldLabelOverlay(
                     if (!allowAvatarNames && !hasArcBadge) continue
                 }
                 if (label.kind == ProjectedWorldLabelKind.CHAT_BUBBLE && !allowChatBubbles) continue
+                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE && !allowVoiceCaptionBubbles) continue
 
-                if (label.kind == ProjectedWorldLabelKind.CHAT_BUBBLE) {
+                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
+                    val fadeAlpha = label.alpha.coerceIn(0f, 1f)
+                    if (fadeAlpha <= 0.01f) continue
+                    val voiceLayout = textMeasurer.measure(
+                        text = AnnotatedString(label.text),
+                        style = chatBubbleTextStyle,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 3,
+                        constraints = Constraints(maxWidth = maxVoiceBubbleTextWidthPx),
+                    )
+                    val bubbleEdgeInsetPx = when (frameStyle.cornerStyle) {
+                        HudOverlayCornerStyle.CHAMFER -> chamferCutPx
+                        HudOverlayCornerStyle.SHARP -> 0f
+                        HudOverlayCornerStyle.ROUNDED -> bubbleCornerPx
+                    }
+                    val bubbleW = (voiceLayout.size.width.toFloat() + voiceMicSizePx + voiceMicGapPx + bubblePadH * 2f)
+                        .coerceAtLeast(pointerWidthPx + bubbleEdgeInsetPx * 2f)
+                    val bubbleH = maxOf(voiceLayout.size.height.toFloat(), voiceMicSizePx) + bubblePadV * 2f
+                    val left = (label.screenX - bubbleW * 0.5f)
+                        .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - bubbleW).coerceAtLeast(minLeftBound))
+                    val maxBubbleTop = (size.height - effectiveBottomInsetPx - edgeInset - bubbleH - pointerHeightPx)
+                        .coerceAtLeast(minTopBound)
+                    val top = computeVoiceBubbleStackedTop(
+                        anchorScreenY = label.screenY,
+                        nameplateTop = nameplateTopByLocalId?.get(label.localId),
+                        chatBubbleTop = chatBubbleTopByLocalId?.get(label.localId),
+                        bubbleHeightPx = bubbleH,
+                        pointerHeightPx = pointerHeightPx,
+                        stackGapPx = bubbleNameplateGapPx,
+                        minTopPx = minTopBound,
+                        maxTopPx = maxBubbleTop,
+                    )
+                    val fillColor = voiceBubbleBaseFill.copy(alpha = voiceBubbleBaseFill.alpha * fadeAlpha)
+                    val baseBorder = if (label.isLiveVoice) {
+                        voiceBubbleLiveBorderColor
+                    } else {
+                        voiceBubbleRecentBorderColor
+                    }
+                    val borderColor = baseBorder.copy(alpha = fadeAlpha)
+                    val textColor = voiceBubbleTextColor.copy(alpha = fadeAlpha)
+                    val micColor = voiceBubbleLiveBorderColor.copy(alpha = fadeAlpha)
+                    val bubbleBorderWidth = if (label.isLiveVoice) voiceBorderWidthPx else borderWidth
+
+                    when (frameStyle.cornerStyle) {
+                        HudOverlayCornerStyle.CHAMFER -> {
+                            buildChamferedRectPath(
+                                path = framePath,
+                                left = left,
+                                top = top,
+                                width = bubbleW,
+                                height = bubbleH,
+                                cutPx = chamferCutPx,
+                            )
+                            drawPath(path = framePath, color = fillColor)
+                            drawPath(
+                                path = framePath,
+                                color = borderColor,
+                                style = Stroke(width = bubbleBorderWidth),
+                            )
+                        }
+
+                        HudOverlayCornerStyle.SHARP -> {
+                            drawRect(
+                                color = fillColor,
+                                topLeft = Offset(left, top),
+                                size = Size(bubbleW, bubbleH),
+                            )
+                            drawRect(
+                                color = borderColor,
+                                topLeft = Offset(left, top),
+                                size = Size(bubbleW, bubbleH),
+                                style = Stroke(width = bubbleBorderWidth),
+                            )
+                        }
+
+                        HudOverlayCornerStyle.ROUNDED -> {
+                            val corner = CornerRadius(bubbleCornerPx, bubbleCornerPx)
+                            drawRoundRect(
+                                color = fillColor,
+                                topLeft = Offset(left, top),
+                                size = Size(bubbleW, bubbleH),
+                                cornerRadius = corner,
+                            )
+                            drawRoundRect(
+                                color = borderColor,
+                                topLeft = Offset(left, top),
+                                size = Size(bubbleW, bubbleH),
+                                cornerRadius = corner,
+                                style = Stroke(width = bubbleBorderWidth),
+                            )
+                        }
+                    }
+
+                    val minPointerCenter = left + bubbleEdgeInsetPx + pointerWidthPx * 0.5f
+                    val maxPointerCenter = (left + bubbleW - bubbleEdgeInsetPx - pointerWidthPx * 0.5f)
+                        .coerceAtLeast(minPointerCenter)
+                    val pointerCenterX = label.screenX.coerceIn(minPointerCenter, maxPointerCenter)
+                    val pointerBaseY = top + bubbleH - bubbleBorderWidth * 0.5f
+                    val pointerTipY = top + bubbleH + pointerHeightPx
+                    pointerPath.reset()
+                    pointerPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
+                    pointerPath.lineTo(pointerCenterX, pointerTipY)
+                    pointerPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
+                    pointerPath.close()
+                    drawPath(path = pointerPath, color = fillColor)
+
+                    pointerBorderPath.reset()
+                    pointerBorderPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
+                    pointerBorderPath.lineTo(pointerCenterX, pointerTipY)
+                    pointerBorderPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
+                    drawPath(
+                        path = pointerBorderPath,
+                        color = borderColor,
+                        style = Stroke(width = bubbleBorderWidth),
+                    )
+
+                    drawVoiceBubbleMicrophoneGlyph(
+                        topLeft = Offset(
+                            x = left + bubblePadH,
+                            y = top + bubblePadV + 1.dp.toPx(),
+                        ),
+                        sizePx = voiceMicSizePx,
+                        color = micColor,
+                    )
+
+                    drawText(
+                        textLayoutResult = voiceLayout,
+                        color = textColor,
+                        topLeft = Offset(
+                            x = left + bubblePadH + voiceMicSizePx + voiceMicGapPx,
+                            y = top + bubblePadV,
+                        ),
+                    )
+                } else if (label.kind == ProjectedWorldLabelKind.CHAT_BUBBLE) {
                     val fadeAlpha = label.alpha.coerceIn(0f, 1f)
                     if (fadeAlpha <= 0.01f) continue
                     val bubbleLayout = textMeasurer.measure(
@@ -896,5 +1092,90 @@ private fun compositeOverOpaque(
         green = fg.green * a + bg.green * inv,
         blue = fg.blue * a + bg.blue * inv,
         alpha = 1f,
+    )
+}
+
+/**
+ * Pure vertical stacking calculation for [ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE].
+ * Stacks above the avatar's nameplate and any active text [ProjectedWorldLabelKind.CHAT_BUBBLE]
+ * so voice captions never overlap either element while remaining clamped inside viewport bounds.
+ */
+internal fun computeVoiceBubbleStackedTop(
+    anchorScreenY: Float,
+    nameplateTop: Float?,
+    chatBubbleTop: Float?,
+    bubbleHeightPx: Float,
+    pointerHeightPx: Float,
+    stackGapPx: Float,
+    minTopPx: Float,
+    maxTopPx: Float,
+): Float {
+    var desiredBottom = anchorScreenY
+    if (nameplateTop != null) {
+        desiredBottom = minOf(desiredBottom, nameplateTop - stackGapPx)
+    }
+    if (chatBubbleTop != null) {
+        desiredBottom = minOf(desiredBottom, chatBubbleTop - stackGapPx)
+    }
+    return (desiredBottom - pointerHeightPx - bubbleHeightPx)
+        .coerceIn(minTopPx, maxTopPx.coerceAtLeast(minTopPx))
+}
+
+/**
+ * Draws a crisp vector microphone indicator inside a 3D voice caption bubble with zero
+ * allocation overhead and full Canvas contrast control.
+ */
+private fun DrawScope.drawVoiceBubbleMicrophoneGlyph(
+    topLeft: Offset,
+    sizePx: Float,
+    color: Color,
+) {
+    if (sizePx <= 0f) return
+    val centerX = topLeft.x + sizePx * 0.5f
+    val strokePx = (sizePx * 0.11f).coerceAtLeast(1.25f)
+
+    // Capsule body
+    val capsuleW = sizePx * 0.36f
+    val capsuleH = sizePx * 0.52f
+    val capsuleLeft = centerX - capsuleW * 0.5f
+    val capsuleTop = topLeft.y + sizePx * 0.06f
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(capsuleLeft, capsuleTop),
+        size = Size(capsuleW, capsuleH),
+        cornerRadius = CornerRadius(capsuleW * 0.5f, capsuleW * 0.5f),
+    )
+
+    // Cradle arc
+    val arcW = sizePx * 0.66f
+    val arcH = sizePx * 0.44f
+    val arcLeft = centerX - arcW * 0.5f
+    val arcTop = topLeft.y + sizePx * 0.28f
+    drawArc(
+        color = color,
+        startAngle = 0f,
+        sweepAngle = 180f,
+        useCenter = false,
+        topLeft = Offset(arcLeft, arcTop),
+        size = Size(arcW, arcH),
+        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+    )
+
+    // Stem & base
+    val stemTop = arcTop + arcH
+    val stemBottom = topLeft.y + sizePx * 0.92f
+    drawLine(
+        color = color,
+        start = Offset(centerX, stemTop),
+        end = Offset(centerX, stemBottom),
+        strokeWidth = strokePx,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = color,
+        start = Offset(centerX - sizePx * 0.20f, stemBottom),
+        end = Offset(centerX + sizePx * 0.20f, stemBottom),
+        strokeWidth = strokePx,
+        cap = StrokeCap.Round,
     )
 }

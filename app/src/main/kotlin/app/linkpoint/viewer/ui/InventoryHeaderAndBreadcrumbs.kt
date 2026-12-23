@@ -4,20 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
@@ -40,6 +32,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -232,7 +225,7 @@ internal fun InventoryHeaderAndBreadcrumbs(
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    LinkpointIcons.Nav.Back,
                                     contentDescription = if (hasActiveSearch) {
                                         stringResource(R.string.inventory_share_clear_search_cd)
                                     } else {
@@ -362,7 +355,7 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     val isCurrentSegment = index == breadcrumbFolders.lastIndex
                     if (index > 0) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            imageVector = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
@@ -470,7 +463,7 @@ private fun InventoryHeaderToolbarActions(
                 imageVector = if (isGridMode) {
                     Icons.AutoMirrored.Filled.ViewList
                 } else {
-                    Icons.Filled.GridView
+                    LinkpointIcons.Nav.TilesGrid
                 },
                 contentDescription = stringResource(
                     if (isGridMode) {
@@ -507,7 +500,7 @@ private fun InventoryHeaderToolbarActions(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("inventory_refresh"),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
             }
         } else if (tabContext.canCreateInFolder) {
             val actionFolderId = tabContext.actionFolderId
@@ -523,7 +516,7 @@ private fun InventoryHeaderToolbarActions(
                         .testTag("inventory_toolbar_new_folder"),
                 ) {
                     Icon(
-                        Icons.Filled.CreateNewFolder,
+                        LinkpointIcons.Inventory.FolderCreate,
                         contentDescription = stringResource(R.string.social_info_new_folder),
                     )
                 }
@@ -540,7 +533,7 @@ private fun InventoryHeaderToolbarActions(
                         .testTag("inventory_create_menu"),
                 ) {
                     Icon(
-                        Icons.Filled.Add,
+                        LinkpointIcons.Action.Add,
                         contentDescription = stringResource(R.string.inventory_create_menu),
                     )
                 }
@@ -553,7 +546,7 @@ private fun InventoryHeaderToolbarActions(
                             .testTag("inventory_folder_actions_menu"),
                     ) {
                         Icon(
-                            Icons.Filled.MoreVert,
+                            LinkpointIcons.Action.MoreVertical,
                             contentDescription = stringResource(R.string.inventory_preview_more_actions),
                         )
                     }
@@ -563,7 +556,7 @@ private fun InventoryHeaderToolbarActions(
                     ) {
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_info_new_folder)) },
-                            leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
                             onClick = {
                                 folderActionsMenuExpanded = false
                                 newFolderName = ""
@@ -602,7 +595,7 @@ private fun InventoryHeaderToolbarActions(
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
-                            leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
                             onClick = {
                                 folderActionsMenuExpanded = false
                                 linkManagerRequest = LinkManagerLaunchRequest(
@@ -614,7 +607,7 @@ private fun InventoryHeaderToolbarActions(
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
-                            leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
                             enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
                             onClick = {
                                 folderActionsMenuExpanded = false
@@ -638,7 +631,7 @@ private fun InventoryHeaderToolbarActions(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("inventory_refresh"),
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+                    Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
                 }
             }
         } else {
@@ -653,7 +646,7 @@ private fun InventoryHeaderToolbarActions(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("inventory_refresh"),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
             }
         }
     }

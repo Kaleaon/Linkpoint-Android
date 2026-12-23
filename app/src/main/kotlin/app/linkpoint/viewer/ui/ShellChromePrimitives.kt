@@ -2201,7 +2201,6 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
@@ -2236,7 +2235,6 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
-            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
@@ -2467,6 +2465,9 @@ internal fun AdaptiveM3NavigationRail(
     contentColor: Color,
     windowInsets: WindowInsets,
     modifier: Modifier = Modifier,
+    baseWidth: Dp? = null,
+    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
+    packGeometry: LpPackGeometry? = null,
     baseGap: Dp = 4.dp,
     topSpacerHeight: Dp = 8.dp,
     itemCount: Int = NavDestination.ALL_ITEMS.size,
@@ -2475,6 +2476,19 @@ internal fun AdaptiveM3NavigationRail(
     overflowFadeColor: Color = containerColor,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
+    val resolvedBaseWidth = packGeometry?.let(::resolvePackRailBaseWidth) ?: baseWidth
+    val adaptiveWidthModifier = if (resolvedBaseWidth != null) {
+        Modifier.width(rememberAdaptiveRailWidth(resolvedBaseWidth, maxWidth = maxWidth))
+    } else {
+        val windowWidthDp = rememberWindowWidthDp()
+        val viewportCap = if (windowWidthDp > 0.dp) {
+            windowWidthDp * SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION
+        } else {
+            maxWidth
+        }
+        val fallbackMaxWidth = minOf(maxWidth, viewportCap).coerceAtLeast(SHELL_PACK_RAIL_MIN_WIDTH)
+        Modifier.widthIn(max = fallbackMaxWidth)
+    }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val overflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
@@ -2497,7 +2511,9 @@ internal fun AdaptiveM3NavigationRail(
         containerColor = containerColor,
         contentColor = contentColor,
         windowInsets = windowInsets,
-        modifier = modifier.fillMaxHeight(),
+        modifier = modifier
+            .fillMaxHeight()
+            .then(adaptiveWidthModifier),
     ) {
         BoxWithConstraints(
             modifier = Modifier

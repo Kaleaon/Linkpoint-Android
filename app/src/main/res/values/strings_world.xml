@@ -455,6 +455,8 @@
     <string name="hud_visibility_action_cluster_title">Action Cluster</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Local chat composer and quick history</string>
     <string name="hud_visibility_bottom_chat_bar_title">Bottom Chat Bar</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Quick camera preset and graphics readout strip</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Inline CAM / GFX Strip</string>
     <string name="hud_visibility_minimap_summary">Floating 3D region mini-map overlay</string>
     <string name="hud_visibility_minimap_title">Mini-Map</string>
     <string name="hud_visibility_movement_pad_summary">On-screen joystick or directional buttons</string>
@@ -2082,6 +2084,7 @@
     <string name="world_cam_state_following">Following %1$s</string>
     <string name="world_cam_state_orbit">Free orbit active</string>
     <string name="world_cam_state_pan">Camera pan active</string>
+    <string name="world_cam_toggle_inline_strip_action">Toggle inline CAM / GFX strip</string>
     <string name="world_chat_channel_label">Ch %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Division by zero</string>
     <string name="world_chat_error_calc_expected_number">Expected a number</string>
@@ -3154,10 +3157,12 @@
     <string name="world_oxp_backup_deny_not_owner">Not owned by you</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">Missing %1$d assets and %2$d content items that failed to download.</string>
     <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Bundle permitted scripts, notecards, sounds, and animations</string>
     <string name="world_oxp_backup_include_contents_title">Include object contents</string>
     <string name="world_oxp_backup_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during export (%1$d of %2$d assets downloaded).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Could not load task inventory for: %1$s. Some contents may be missing.</string>
     <string name="world_oxp_backup_item_permitted">Permitted</string>
     <string name="world_oxp_backup_open_output_error">Could not open destination file for writing.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecting prims: %1$s</string>
