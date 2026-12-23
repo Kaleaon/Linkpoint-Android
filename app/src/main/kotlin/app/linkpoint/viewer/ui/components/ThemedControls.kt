@@ -73,6 +73,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -2581,8 +2582,8 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
-    enabled: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -3228,7 +3229,7 @@ fun ThemedIconButton(
                 content = content,
             )
         } else if (minSize < 40.dp) {
-            val contentColor = if (enabled) containerStyle.contentColor else baseColors.disabledContentColor
+            val contentColor = if (enabled) containerStyle.contentColor else resolvedDisabledContentColor
             Box(
                 modifier = sizedModifier
                     .clip(buttonShape)
@@ -3623,14 +3624,25 @@ fun ThemedDropdownMenu(
         surfacePolicy = surfacePolicy,
         shape = shape,
     )
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = expanded,
+        canDismiss = expanded,
+        lifecycleKey = expanded,
+        autoEmitOpen = false,
+    )
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val handleDismissRequest: () -> Unit = {
+        transitionAudio.emitCloseOnce()
+        currentOnDismissRequest()
+    }
     DropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismissRequest,
         modifier = modifier
             .then(surfaceModifier)
             .onPreviewKeyEvent { keyEvent ->
                 if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, properties.dismissOnBackPress)) {
-                    onDismissRequest()
+                    handleDismissRequest()
                     true
                 } else {
                     false
@@ -3689,15 +3701,26 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         surfacePolicy = surfacePolicy,
         shape = shape,
     )
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = expanded,
+        canDismiss = expanded,
+        lifecycleKey = expanded,
+        autoEmitOpen = false,
+    )
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val handleDismissRequest: () -> Unit = {
+        transitionAudio.emitCloseOnce()
+        currentOnDismissRequest()
+    }
     ExposedDropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismissRequest,
         modifier = modifier
             .semantics { testTagsAsResourceId = true }
             .then(surfaceModifier)
             .onPreviewKeyEvent { keyEvent ->
                 if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                    onDismissRequest()
+                    handleDismissRequest()
                     true
                 } else {
                     false
