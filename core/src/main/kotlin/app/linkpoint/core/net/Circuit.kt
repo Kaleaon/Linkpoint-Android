@@ -1,6 +1,7 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.diagnostics.NetworkTelemetry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -242,8 +243,15 @@ class Circuit @JvmOverloads constructor(
     private val pending = ConcurrentHashMap<Int, Pending>()
     private val toAck = java.util.Collections.synchronizedList(ArrayList<Int>())
     private var ackDeadlineAt: Long = Long.MAX_VALUE
+    private sealed interface SendOp {
+        class Datagram(val bytes: ByteArray) : SendOp
+        class Flush(val ack: CompletableDeferred<Unit>) : SendOp
+    }
+
     private val seen = LinkedHashSet<Int>()
-    private val sendQueue = Channel<ByteArray>(Channel.UNLIMITED)
+    private val sendQueue = Channel<SendOp>(Channel.UNLIMITED)
+
+    @Volatile private var sendJob: Job? = null
     private val maintenanceWake = Channel<Unit>(Channel.CONFLATED)
     private val _maintenanceWakeCount = MutableStateFlow(0L)
     private val _maintenanceWakeRequestCount = MutableStateFlow(0L)
@@ -342,7 +350,9 @@ class Circuit @JvmOverloads constructor(
             jobs.forEach { it.cancel() }
             return
         }
-        jobs += scope.launch(Dispatchers.IO) { sendLoop() }
+        val launchedSendJob = scope.launch(Dispatchers.IO) { sendLoop() }
+        sendJob = launchedSendJob
+        jobs += launchedSendJob
         jobs += scope.launch(Dispatchers.IO) { receiveLoop() }
         jobs += scope.launch(maintenanceDispatcher) { maintenanceLoop() }
         if (closed) {
@@ -421,28 +431,65 @@ class Circuit @JvmOverloads constructor(
 
     private fun transmit(bytes: ByteArray) {
         if (closed) return
-        sendQueue.trySend(bytes)
+        val _ = sendQueue.trySend(SendOp.Datagram(bytes))
+    }
+
+    /**
+     * Suspends until all datagrams queued prior to this call have been processed by [sendLoop],
+     * exiting immediately if the circuit or socket is already closed or [sendLoop] is not active.
+     */
+    internal suspend fun flushPendingSends() {
+        if (closed || isSocketClosed) return
+        val job = sendJob ?: return
+        if (!job.isActive) return
+        val fence = CompletableDeferred<Unit>()
+        if (!sendQueue.trySend(SendOp.Flush(fence)).isSuccess) return
+        val handle = job.invokeOnCompletion { val _ = fence.complete(Unit) }
+        try {
+            if (closed || isSocketClosed || !job.isActive) return
+            fence.await()
+        } finally {
+            handle.dispose()
+        }
     }
 
     private suspend fun sendLoop() {
-        for (bytes in sendQueue) {
-            if (closed) return
-            val s = socket
-            try {
-                s.send(DatagramPacket(bytes, bytes.size, remote))
-                val size = bytes.size.toLong()
-                val _ = bytesSentCount.addAndGet(size)
-                recordWindowSample(monotonicClock(), bytesOut = size)
-            } catch (_: java.io.IOException) {
-                if (!closed && socket !== s) {
-                    val sentFallback = runCatching { socket.send(DatagramPacket(bytes, bytes.size, remote)) }.isSuccess
-                    if (sentFallback) {
-                        val size = bytes.size.toLong()
-                        val _ = bytesSentCount.addAndGet(size)
-                        recordWindowSample(monotonicClock(), bytesOut = size)
+        try {
+            for (op in sendQueue) {
+                when (op) {
+                    is SendOp.Flush -> {
+                        val _ = op.ack.complete(Unit)
+                    }
+
+                    is SendOp.Datagram -> {
+                        if (closed) return
+                        val bytes = op.bytes
+                        val s = socket
+                        try {
+                            s.send(DatagramPacket(bytes, bytes.size, remote))
+                            val size = bytes.size.toLong()
+                            val _ = bytesSentCount.addAndGet(size)
+                            recordWindowSample(monotonicClock(), bytesOut = size)
+                        } catch (_: java.io.IOException) {
+                            if (!closed && socket !== s) {
+                                val sentFallback = runCatching { socket.send(DatagramPacket(bytes, bytes.size, remote)) }.isSuccess
+                                if (sentFallback) {
+                                    val size = bytes.size.toLong()
+                                    val _ = bytesSentCount.addAndGet(size)
+                                    recordWindowSample(monotonicClock(), bytesOut = size)
+                                }
+                            }
+                            /* socket closed or network down; resend logic covers reliable messages */
+                        }
                     }
                 }
-                /* socket closed or network down; resend logic covers reliable messages */
+            }
+        } finally {
+            while (true) {
+                val op = sendQueue.tryReceive().getOrNull() ?: break
+                if (op is SendOp.Flush) {
+                    val _ = op.ack.complete(Unit)
+                }
             }
         }
     }

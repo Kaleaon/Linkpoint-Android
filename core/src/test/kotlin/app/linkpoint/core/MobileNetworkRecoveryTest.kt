@@ -2390,6 +2390,7 @@ class MobileNetworkRecoveryTest {
 
                 monitor.setOnlineStatus(false)
                 val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+                sim.silent = true
 
                 // Advance monotonic clock past silenceTimeoutMs so WATCHDOG enters RECONNECTING offline wait.
                 fakeMono.addAndGet(6_000L)
@@ -2406,6 +2407,7 @@ class MobileNetworkRecoveryTest {
                 assertEquals("Must not rebind while offline", clientsBefore, sim.distinctClients)
 
                 // Connectivity returns within silenceTimeoutMs: session recovers in place.
+                sim.silent = false
                 monitor.setOnlineStatus(true)
                 withTimeout(2_000) { handoverJob.join() }
                 val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.CONNECTED }

@@ -1909,59 +1909,62 @@ class AssetCacheManager(
             for (child in children) {
                 if (shouldAbort()) return emptyList()
                 val atomicPriority = ATOMIC_AUXILIARY_DIRS[child.name]
-                if (child.isDirectory && atomicPriority != null) {
-                    var fileCount = 0
-                    var totalBytes = 0L
-                    var newestMtime = Long.MIN_VALUE
-                    for (f in child.walkTopDown()) {
-                        if (shouldAbort()) return emptyList()
-                        if (f.isFile) {
-                            fileCount++
-                            totalBytes += f.length().coerceAtLeast(0L)
-                            val mtime = f.lastModified()
-                            if (mtime > newestMtime) newestMtime = mtime
+                synchronized(mutationLock) {
+                    if (shouldAbort()) return emptyList()
+                    if (child.isDirectory && atomicPriority != null) {
+                        var fileCount = 0
+                        var totalBytes = 0L
+                        var newestMtime = Long.MIN_VALUE
+                        for (f in child.walkTopDown()) {
+                            if (shouldAbort()) return emptyList()
+                            if (f.isFile) {
+                                fileCount++
+                                totalBytes += f.length().coerceAtLeast(0L)
+                                val mtime = f.lastModified()
+                                if (mtime > newestMtime) newestMtime = mtime
+                            }
                         }
-                    }
-                    if (fileCount > 0) {
+                        if (fileCount > 0) {
+                            units += InactiveEvictionUnit(
+                                gridKey = gridKey,
+                                gridDir = gridDir,
+                                target = child,
+                                isAtomicDir = true,
+                                purgePriority = atomicPriority,
+                                lastModifiedMs = newestMtime,
+                                sizeBytes = totalBytes,
+                                fileCount = fileCount,
+                            )
+                        }
+                    } else if (child.isDirectory) {
+                        val priority = MANAGED_INACTIVE_DIRS[child.name] ?: UNKNOWN_INACTIVE_PURGE_PRIORITY
+                        for (f in child.walkTopDown()) {
+                            if (shouldAbort()) return emptyList()
+                            if (f.isFile) {
+                                units += InactiveEvictionUnit(
+                                    gridKey = gridKey,
+                                    gridDir = gridDir,
+                                    target = f,
+                                    isAtomicDir = false,
+                                    purgePriority = priority,
+                                    lastModifiedMs = f.lastModified(),
+                                    sizeBytes = f.length().coerceAtLeast(0L),
+                                    fileCount = 1,
+                                )
+                            }
+                        }
+                    } else if (child.isFile) {
                         units += InactiveEvictionUnit(
                             gridKey = gridKey,
                             gridDir = gridDir,
                             target = child,
-                            isAtomicDir = true,
-                            purgePriority = atomicPriority,
-                            lastModifiedMs = newestMtime,
-                            sizeBytes = totalBytes,
-                            fileCount = fileCount,
+                            isAtomicDir = false,
+                            purgePriority = UNKNOWN_INACTIVE_PURGE_PRIORITY,
+                            lastModifiedMs = child.lastModified(),
+                            sizeBytes = child.length().coerceAtLeast(0L),
+                            fileCount = 1,
                         )
                     }
-                } else if (child.isDirectory) {
-                    val priority = MANAGED_INACTIVE_DIRS[child.name] ?: UNKNOWN_INACTIVE_PURGE_PRIORITY
-                    for (f in child.walkTopDown()) {
-                        if (shouldAbort()) return emptyList()
-                        if (f.isFile) {
-                            units += InactiveEvictionUnit(
-                                gridKey = gridKey,
-                                gridDir = gridDir,
-                                target = f,
-                                isAtomicDir = false,
-                                purgePriority = priority,
-                                lastModifiedMs = f.lastModified(),
-                                sizeBytes = f.length().coerceAtLeast(0L),
-                                fileCount = 1,
-                            )
-                        }
-                    }
-                } else if (child.isFile) {
-                    units += InactiveEvictionUnit(
-                        gridKey = gridKey,
-                        gridDir = gridDir,
-                        target = child,
-                        isAtomicDir = false,
-                        purgePriority = UNKNOWN_INACTIVE_PURGE_PRIORITY,
-                        lastModifiedMs = child.lastModified(),
-                        sizeBytes = child.length().coerceAtLeast(0L),
-                        fileCount = 1,
-                    )
                 }
             }
         }
