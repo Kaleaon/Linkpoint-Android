@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
@@ -54,6 +52,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -106,6 +105,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
+import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -323,12 +323,14 @@ internal fun FloaterWindowFrame(
         val isMacAquaChrome = chrome.isMacAquaChrome
         val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
+        val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
+            ?: if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = if (isGlossChrome) null else chrome.border,
+            border = if (isGlossChrome || isGeometricSteppedChrome) null else chrome.border,
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
@@ -353,10 +355,26 @@ internal fun FloaterWindowFrame(
                             )
                         }
 
+                        chrome.isCyberpunkCornerTicksFrame -> {
+                            val cyberpunkTickColor = ColorContrast.ensureMinContrast(
+                                fg = if (isFocused) cs.primary else cs.outlineVariant,
+                                bg = chrome.windowSurface,
+                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            )
+                            Modifier
+                                .cyberpunkCornerTicks(
+                                    color = cyberpunkTickColor,
+                                    cutSize = if (shaded) 4.dp else 6.dp,
+                                )
+                                .testTag("floater_cyberpunk_frame_$panelId")
+                        }
+
                         isGeometricSteppedChrome -> {
                             Modifier
                                 .artDecoSteppedFrame(
+                                    fallbackAccent = artDecoAccentColor,
                                     outerStrokeWidth = chrome.borderWidth,
+                                    isFocused = isFocused,
                                 )
                                 .testTag("floater_art_deco_frame_$panelId")
                         }
@@ -679,6 +697,8 @@ internal fun FloaterWindowFrame(
                     if (isGeometricSteppedChrome) {
                         ArtDecoRuleHeaderDivider(
                             modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
+                            fallbackAccent = artDecoAccentColor,
+                            isFocused = isFocused,
                         )
                     } else if (chrome.headerStyle != DesktopHeaderStyle.FLAT &&
                         chrome.headerStyle != DesktopHeaderStyle.RULE &&
@@ -761,7 +781,7 @@ internal fun FloaterWindowFrame(
                                 contentAlignment = Alignment.BottomEnd,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.DragHandle,
+                                    imageVector = LinkpointIcons.Layout.DragHandle,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier
@@ -880,7 +900,7 @@ private fun FloaterStandardCaptionButtons(
     if (canClose) {
         FloaterCaptionButton(
             chrome = chrome,
-            icon = Icons.Filled.Close,
+            icon = LinkpointIcons.Action.Close,
             contentDescription = closeCd,
             chromeTestTag = "floater_close_chrome_$panelId",
             sound = UiInteractionSound.DRAWER_CLOSE,

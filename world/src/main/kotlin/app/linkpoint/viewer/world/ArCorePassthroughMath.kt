@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.Vec3
 import kotlin.math.abs
 import kotlin.math.cos
@@ -78,6 +79,20 @@ object ArCoreCoordinateBridge {
 
     /** Convert a direction or point vector from ARCore Y-up `(x, y, z)` to Linkpoint Z-up `(x, -z, y)`. */
     fun arVectorToWorldZUp(x: Float, y: Float, z: Float): Vec3 = Vec3(x, -z, y)
+
+    /**
+     * Resolve the avatar's sole/foot position in Linkpoint Z-up space from its center/pelvis
+     * position [avatarCenterPos], subtracting [soleToPelvisOffsetMeters] (defaulting to
+     * [AvatarRig.SOLE_TO_PELVIS]).
+     */
+    fun resolveAvatarFootPosition(
+        avatarCenterPos: Vec3,
+        soleToPelvisOffsetMeters: Float = AvatarRig.SOLE_TO_PELVIS,
+    ): Vec3 = Vec3(
+        avatarCenterPos.x,
+        avatarCenterPos.y,
+        avatarCenterPos.z - soleToPelvisOffsetMeters,
+    )
 
     /**
      * Compute a column-major 4x4 Filament camera model matrix (`DoubleArray(16)`) in Linkpoint's
@@ -205,6 +220,55 @@ object ArCoreCoordinateBridge {
         if (displayAspect.isFinite() && targetAspect.isFinite() && displayAspect > 1e-4 && targetAspect > 1e-4) {
             out[0] = out[0] * (displayAspect / targetAspect)
         }
+        return out
+    }
+
+    /**
+     * Compute aspect-adjusted fullscreen camera quad UVs matching [adaptProjectionForAspect] for
+     * [targetAspect] while preserving vertical FOV and display center alignment.
+     *
+     * Expects 8 floats in quad vertex order `(-1,-1), (+1,-1), (-1,+1), (+1,+1)` as produced by
+     * ARCore `transformCoordinates2d`. Works across all 0°/90°/180°/270° sensor orientations by
+     * scaling each horizontal edge `(v0->v1)` and `(v2->v3)` about its midpoint by
+     * `targetAspect / displayAspect`. Writes into [out] to avoid per-frame allocations.
+     */
+    fun adaptCameraQuadUvsForAspect(
+        displayUvs: FloatArray,
+        displayAspect: Double,
+        targetAspect: Double,
+        out: FloatArray = FloatArray(8),
+    ): FloatArray {
+        require(displayUvs.size >= 8) { "displayUvs must have at least 8 floats" }
+        require(out.size >= 8) { "out must have at least 8 floats" }
+        if (!displayAspect.isFinite() || !targetAspect.isFinite() || displayAspect <= 1e-4 || targetAspect <= 1e-4) {
+            displayUvs.copyInto(out, 0, 0, 8)
+            return out
+        }
+        val scaleX = (targetAspect / displayAspect).toFloat()
+        if (!scaleX.isFinite() || abs(scaleX - 1f) <= 1e-5f) {
+            displayUvs.copyInto(out, 0, 0, 8)
+            return out
+        }
+
+        // Bottom edge: vertex 0 (-1, -1) to vertex 1 (+1, -1)
+        val uBottomCenter = 0.5f * (displayUvs[0] + displayUvs[2])
+        val vBottomCenter = 0.5f * (displayUvs[1] + displayUvs[3])
+        val duBottomHalf = 0.5f * (displayUvs[2] - displayUvs[0]) * scaleX
+        val dvBottomHalf = 0.5f * (displayUvs[3] - displayUvs[1]) * scaleX
+        out[0] = uBottomCenter - duBottomHalf
+        out[1] = vBottomCenter - dvBottomHalf
+        out[2] = uBottomCenter + duBottomHalf
+        out[3] = vBottomCenter + dvBottomHalf
+
+        // Top edge: vertex 2 (-1, +1) to vertex 3 (+1, +1)
+        val uTopCenter = 0.5f * (displayUvs[4] + displayUvs[6])
+        val vTopCenter = 0.5f * (displayUvs[5] + displayUvs[7])
+        val duTopHalf = 0.5f * (displayUvs[6] - displayUvs[4]) * scaleX
+        val dvTopHalf = 0.5f * (displayUvs[7] - displayUvs[5]) * scaleX
+        out[4] = uTopCenter - duTopHalf
+        out[5] = vTopCenter - dvTopHalf
+        out[6] = uTopCenter + duTopHalf
+        out[7] = vTopCenter + dvTopHalf
         return out
     }
 }

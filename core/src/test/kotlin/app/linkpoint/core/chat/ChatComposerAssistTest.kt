@@ -154,5 +154,10 @@ class ChatComposerAssistTest {
         assertTrue(ChatMentionMatcher.shouldHandleHistoryKey("hello", isCtrlPressed = true))
         assertFalse(ChatMentionMatcher.shouldHandleHistoryKey("line 1\nline 2", isCtrlPressed = false))
         assertTrue(ChatMentionMatcher.shouldHandleHistoryKey("line 1\nline 2", isCtrlPressed = true))
+        assertFalse(ChatMentionMatcher.shouldHandleHistoryKey("hello", isCtrlPressed = false, isKeypadMode = true))
+        assertFalse(ChatMentionMatcher.shouldHandleHistoryKey("", isCtrlPressed = false, isKeypadMode = true))
+        assertTrue(ChatMentionMatcher.shouldHandleHistoryKey("hello", isCtrlPressed = true, isKeypadMode = true))
+        assertFalse(ChatMentionMatcher.shouldHandleHistoryKey("line 1\nline 2", isCtrlPressed = false, isKeypadMode = true))
+        assertTrue(ChatMentionMatcher.shouldHandleHistoryKey("line 1\nline 2", isCtrlPressed = true, isKeypadMode = true))
     }
 }
