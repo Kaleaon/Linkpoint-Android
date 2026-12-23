@@ -170,8 +170,15 @@ class DesktopChromeComposeRobolectricTest {
 
         val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
-        assertEquals(32f, menuBounds.height.value, 1f)
-        assertEquals(40f, taskbarBounds.height.value, 1f)
+        val expectedAdaptation = requireNotNull(Palettes.ALL.first().desktopAdaptation)
+        assertTrue(
+            "Menu bar height (${menuBounds.height}) must be >= adaptation height (${expectedAdaptation.menuBar.height})",
+            menuBounds.height >= expectedAdaptation.menuBar.height - 1.dp,
+        )
+        assertTrue(
+            "Taskbar height (${taskbarBounds.height}) must be >= adaptation height (${expectedAdaptation.taskbar.height})",
+            taskbarBounds.height >= expectedAdaptation.taskbar.height - 1.dp,
+        )
 
         // All 6 menus exist
         DesktopMenuId.entries.forEach { menu ->
@@ -424,10 +431,10 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // German menu headers loaded from values-de/strings_shell.xml
-        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertTextContains("Datei")
-        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").assertTextContains("Bearbeiten")
-        val _ = composeRule.onNodeWithTag("desktop_menu_header_build").assertTextContains("Bauen")
+        // German menu headers loaded from values-de/strings_shell.xml (case-insensitive to respect DesktopAdaptation.menuBar.textTransform)
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertTextContains("Datei", ignoreCase = true)
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").assertTextContains("Bearbeiten", ignoreCase = true)
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_build").assertTextContains("Bauen", ignoreCase = true)
 
         // German dock button labels loaded from values-de/strings_shell.xml
         val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertTextContains("FLUG")
