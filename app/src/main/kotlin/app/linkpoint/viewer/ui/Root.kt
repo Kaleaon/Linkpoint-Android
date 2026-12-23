@@ -142,6 +142,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
@@ -3234,7 +3235,7 @@ internal fun ShellHeaderRow(
 ) {
     val compactHeight = state.isCompactHeight
     val density = LocalDensity.current
-    val effectiveFontScale = density.fontScale.coerceAtLeast(1f)
+    val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
     val scaledTitleLineHeightDp = with(density) {
         val lineHeight = titleStyle.lineHeight
         when {
