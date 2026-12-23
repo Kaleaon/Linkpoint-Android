@@ -426,6 +426,15 @@ internal class AvatarRenderer(
 
     private fun resolveRiggedPose(ownerLocalId: Long?, isAnimesh: Boolean, fallbackScaleZ: Float): AvatarPose = resolveRiggedPose(coordinator, ownerLocalId, isAnimesh, fallbackScaleZ)
 
+    /**
+     * Filament bone upload encoding used for Second Life skeletons.
+     * Always [MATRICES] (`setBonesAsMatrices`), never quaternions, because Fitted Mesh and
+     * Bento collision volumes rely on non-uniform bone scaling.
+     */
+    internal enum class BoneUploadMode {
+        MATRICES,
+    }
+
     internal companion object {
         /**
          * Hysteresis threshold (meters) guarding Filament `RenderableManager.setAxisAlignedBoundingBox`
@@ -556,6 +565,37 @@ internal class AvatarRenderer(
                     isAnimesh = false,
                     fallbackScaleZ = fallbackScaleZ,
                 )
+        }
+
+        internal inline fun uploadStagedBonePalette(
+            coordinator: SharedAvatarPoseCoordinator,
+            staging: SharedBoneStagingBuffer,
+            skin: LlMesh.MeshSkin,
+            pose: AvatarPose,
+            boneCount: Int,
+            activeJointIndices: IntArray?,
+            hasSkinningBuffer: Boolean,
+            hasPrimaryRenderable: Boolean,
+            hasBlendRenderable: Boolean,
+            uploadToSkinningBuffer: (ByteBuffer, Int, BoneUploadMode) -> Unit,
+            uploadToPrimaryRenderable: (ByteBuffer, Int, BoneUploadMode) -> Unit,
+            uploadToBlendRenderable: (ByteBuffer, Int, BoneUploadMode) -> Unit,
+        ): Boolean {
+            if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return false
+            if (!hasPrimaryRenderable) return false
+            val buf = staging.stage(boneCount) { scratch ->
+                coordinator.flattenBonePalette(skin, pose, activeJointIndices, scratch)
+            } ?: return false
+            if (hasSkinningBuffer) {
+                uploadToSkinningBuffer(buf, boneCount, BoneUploadMode.MATRICES)
+            } else {
+                uploadToPrimaryRenderable(buf, boneCount, BoneUploadMode.MATRICES)
+                if (hasBlendRenderable) {
+                    buf.rewind()
+                    uploadToBlendRenderable(buf, boneCount, BoneUploadMode.MATRICES)
+                }
+            }
+            return true
         }
 
         internal inline fun uploadResolvedBonesToEntity(
@@ -713,8 +753,10 @@ internal class AvatarRenderer(
         rm: RenderableManager,
     ) {
         if (!drawn.isGpuSkinned || drawn.boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return
-        val ri = rm.getInstance(entity)
-        if (ri == 0) return
+        val skinningBuffer = drawn.skinningBuffer
+        val targetUsesSharedBuffer = skinningBuffer != null && (entity == drawn.entity || entity == drawn.blendEntity)
+        val ri = if (targetUsesSharedBuffer) 0 else rm.getInstance(entity)
+        if (!targetUsesSharedBuffer && ri == 0) return
         val _ = uploadResolvedBonesToEntity(
             coordinator = coordinator,
             staging = boneStaging,
@@ -729,7 +771,11 @@ internal class AvatarRenderer(
             fallbackScaleZ = fallbackScaleZ,
             activeJointIndices = drawn.activeJointIndices,
         ) { buf, count ->
-            rm.setBonesAsMatrices(ri, buf, count, 0)
+            if (targetUsesSharedBuffer) {
+                skinningBuffer.setBonesAsMatrices(engine, buf, count, 0)
+            } else {
+                rm.setBonesAsMatrices(ri, buf, count, 0)
+            }
         }
     }
 
@@ -743,18 +789,29 @@ internal class AvatarRenderer(
         if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return
         val ri = rm.getInstance(drawn.entity)
         if (ri == 0) return
-        val activeJointIndices = drawn.activeJointIndices
-        val buf = boneStaging.stage(boneCount) { scratch ->
-            coordinator.flattenBonePalette(skin, pose, activeJointIndices, scratch)
-        } ?: return
-        rm.setBonesAsMatrices(ri, buf, boneCount, 0)
-        if (drawn.blendEntity != 0) {
-            val blendRi = rm.getInstance(drawn.blendEntity)
-            if (blendRi != 0) {
-                buf.rewind()
-                rm.setBonesAsMatrices(blendRi, buf, boneCount, 0)
-            }
-        }
+        val skinningBuffer = drawn.skinningBuffer
+        val blendRi = if (skinningBuffer == null && drawn.blendEntity != 0) rm.getInstance(drawn.blendEntity) else 0
+        val uploaded = uploadStagedBonePalette(
+            coordinator = coordinator,
+            staging = boneStaging,
+            skin = skin,
+            pose = pose,
+            boneCount = boneCount,
+            activeJointIndices = drawn.activeJointIndices,
+            hasSkinningBuffer = skinningBuffer != null,
+            hasPrimaryRenderable = true,
+            hasBlendRenderable = blendRi != 0,
+            uploadToSkinningBuffer = { buf, count, _ ->
+                skinningBuffer!!.setBonesAsMatrices(engine, buf, count, 0)
+            },
+            uploadToPrimaryRenderable = { buf, count, _ ->
+                rm.setBonesAsMatrices(ri, buf, count, 0)
+            },
+            uploadToBlendRenderable = { buf, count, _ ->
+                rm.setBonesAsMatrices(blendRi, buf, count, 0)
+            },
+        )
+        if (!uploaded) return
         val flatPalette = boneStaging.scratch
         val jb = drawn.jointBounds
         if (flatPalette != null && jb != null) {

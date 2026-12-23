@@ -993,6 +993,71 @@ class BugReportAndMatParserTest {
     }
 
     @Test
+    fun matFileParserExpandsConditionalDirectivesInsideIncludes() {
+        val sharedParams = """
+            //!ifndef SKIP_PROBE
+            { type : float, name : uLocalProbeWeight },
+            //!endif
+            //!ifdef LOW_TIER
+            { type : float, name : uLowOnly },
+            //!endif
+            { type : float, name : uAmblitWeight }
+        """.trimIndent()
+        val lowSrc = """
+            //!define SKIP_PROBE
+            //!define LOW_TIER
+            material {
+                name : prim_lit_low,
+                parameters : [
+                    //!include pbr_params.glsl
+                ]
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+        val highSrc = """
+            material {
+                name : prim_lit,
+                parameters : [
+                    //!include pbr_params.glsl
+                ]
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+
+        val lowParsed = MatFileParser.parse(MatFileParser.expandIncludes(lowSrc) { if (it == "pbr_params.glsl") sharedParams else null })
+        assertEquals(listOf("uLowOnly", "uAmblitWeight"), lowParsed.parameters.map { it.name })
+
+        val highParsed = MatFileParser.parse(MatFileParser.expandIncludes(highSrc) { if (it == "pbr_params.glsl") sharedParams else null })
+        assertEquals(listOf("uLocalProbeWeight", "uAmblitWeight"), highParsed.parameters.map { it.name })
+
+        var unclosedThrew = false
+        try {
+            val _ = MatFileParser.expandIncludes("//!ifndef UNCLOSED\nline") { null }
+        } catch (_: IllegalArgumentException) {
+            unclosedThrew = true
+        }
+        assertTrue("Unclosed //!ifndef must throw IllegalArgumentException", unclosedThrew)
+
+        var unmatchedThrew = false
+        try {
+            val _ = MatFileParser.expandIncludes("//!endif") { null }
+        } catch (_: IllegalArgumentException) {
+            unmatchedThrew = true
+        }
+        assertTrue("Unmatched //!endif must throw IllegalArgumentException", unmatchedThrew)
+    }
+
+    @Test
     fun matFileParserExtractsVariantFilterEntries() {
         val filteredSrc = """
             material {

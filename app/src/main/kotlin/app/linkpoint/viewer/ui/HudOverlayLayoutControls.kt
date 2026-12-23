@@ -312,6 +312,7 @@ fun HudOverlayLayoutControls(
     onBottomChatBarVisibleChange: ((Boolean) -> Unit)? = null,
     onMiniMapVisibleChange: ((Boolean) -> Unit)? = null,
     onPerformanceOverlaysVisibleChange: ((Boolean) -> Unit)? = null,
+    onInlineCamGfxOverlayVisibleChange: ((Boolean) -> Unit)? = null,
     onShowAllClusters: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -575,6 +576,7 @@ fun HudOverlayLayoutControls(
                 onBottomChatBarVisibleChange = onBottomChatBarVisibleChange,
                 onMiniMapVisibleChange = onMiniMapVisibleChange,
                 onPerformanceOverlaysVisibleChange = onPerformanceOverlaysVisibleChange,
+                onInlineCamGfxOverlayVisibleChange = onInlineCamGfxOverlayVisibleChange,
                 onShowAllClusters = onShowAllClusters,
                 tagPrefix = tagPrefix,
             )
@@ -593,6 +595,7 @@ private fun HudClusterVisibilityControls(
     onPerformanceOverlaysVisibleChange: (Boolean) -> Unit,
     onShowAllClusters: () -> Unit,
     tagPrefix: String,
+    onInlineCamGfxOverlayVisibleChange: ((Boolean) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -643,6 +646,15 @@ private fun HudClusterVisibilityControls(
             onCheckedChange = onPerformanceOverlaysVisibleChange,
             modifier = Modifier.testTag("${tagPrefix}_toggle_performance"),
         )
+        if (onInlineCamGfxOverlayVisibleChange != null) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.hud_visibility_inline_cam_gfx_title),
+                summary = stringResource(R.string.hud_visibility_inline_cam_gfx_summary),
+                checked = visibility.showInlineCamGfxOverlay,
+                onCheckedChange = onInlineCamGfxOverlayVisibleChange,
+                modifier = Modifier.testTag("${tagPrefix}_toggle_inline_cam_gfx"),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,

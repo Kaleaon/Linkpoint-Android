@@ -648,9 +648,9 @@ internal fun DesktopTaskbarWindowPill(
     val look = LocalLinkpointLook.current
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && frameModifier == null
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val pillContainerColor = when {
         useAquaGel -> Color.Transparent
         isFocused -> cs.primaryContainer
@@ -795,9 +795,9 @@ internal fun DesktopTaskbarToggleButton(
     val look = LocalLinkpointLook.current
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && frameModifier == null
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val containerColor = when {
         useAquaGel -> Color.Transparent
         active -> cs.primaryContainer

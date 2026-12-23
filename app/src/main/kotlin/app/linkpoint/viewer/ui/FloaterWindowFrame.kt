@@ -433,7 +433,9 @@ internal fun FloaterWindowFrame(
                         drawRim = false,
                     )
 
-                    isMacAqua && !isMacAquaChrome -> Modifier.macAquaPinstripe(
+                    isMacAquaChrome -> Modifier.macAquaPinstripe()
+
+                    isMacAqua -> Modifier.macAquaPinstripe(
                         base = titleBarBackground,
                         stripeColor = chrome.titleBarForeground,
                     )
@@ -530,8 +532,8 @@ internal fun FloaterWindowFrame(
                         .heightIn(min = headerHeightDp)
                         .height(IntrinsicSize.Min)
                         .then(
-                            if (isMacAquaChrome) {
-                                Modifier.macAquaPinstripe()
+                            if (isMacAquaChrome || isMacAqua) {
+                                Modifier
                             } else {
                                 Modifier.background(titleBarBackground)
                             },
@@ -868,47 +870,45 @@ private fun FloaterAquaTrafficLightsRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    Box(modifier = Modifier.testTag("mac_aqua_traffic_lights")) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.testTag("floater_aqua_traffic_lights_$panelId"),
-        ) {
-            if (canClose) {
-                MacAquaTrafficLightButton(
-                    chrome = chrome,
-                    dotColor = if (isFocused) cs.error else cs.outlineVariant,
-                    contentDescription = closeCd,
-                    chromeTestTag = "floater_close_chrome_$panelId",
-                    sound = UiInteractionSound.DRAWER_CLOSE,
-                    onClick = onClose,
-                    modifier = Modifier.testTag("floater_close_$panelId"),
-                )
-            }
-            if (canMinimise) {
-                MacAquaTrafficLightButton(
-                    chrome = chrome,
-                    dotColor = if (isFocused) lp.warn else cs.outlineVariant,
-                    contentDescription = minimiseCd,
-                    chromeTestTag = "floater_minimise_chrome_$panelId",
-                    sound = UiInteractionSound.DRAWER_CLOSE,
-                    onClick = onMinimise,
-                    modifier = Modifier.testTag("floater_minimise_$panelId"),
-                )
-            }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.testTag("floater_aqua_traffic_lights_$panelId"),
+    ) {
+        if (canClose) {
             MacAquaTrafficLightButton(
                 chrome = chrome,
-                dotColor = if (isFocused) lp.ok else cs.outlineVariant,
-                contentDescription = shadeCd,
-                stateDescription = shadeStateDescription,
-                chromeTestTag = "floater_shade_chrome_$panelId",
-                sound = UiInteractionSound.SELECTION_TICK,
-                onClick = {
-                    onFocus()
-                    onToggleShade()
-                },
-                modifier = Modifier.testTag("floater_shade_$panelId"),
+                dotColor = if (isFocused) cs.error else cs.outlineVariant,
+                contentDescription = closeCd,
+                chromeTestTag = "floater_close_chrome_$panelId",
+                sound = UiInteractionSound.DRAWER_CLOSE,
+                onClick = onClose,
+                modifier = Modifier.testTag("floater_close_$panelId"),
             )
         }
+        if (canMinimise) {
+            MacAquaTrafficLightButton(
+                chrome = chrome,
+                dotColor = if (isFocused) lp.warn else cs.outlineVariant,
+                contentDescription = minimiseCd,
+                chromeTestTag = "floater_minimise_chrome_$panelId",
+                sound = UiInteractionSound.DRAWER_CLOSE,
+                onClick = onMinimise,
+                modifier = Modifier.testTag("floater_minimise_$panelId"),
+            )
+        }
+        MacAquaTrafficLightButton(
+            chrome = chrome,
+            dotColor = if (isFocused) lp.ok else cs.outlineVariant,
+            contentDescription = shadeCd,
+            stateDescription = shadeStateDescription,
+            chromeTestTag = "floater_shade_chrome_$panelId",
+            sound = UiInteractionSound.SELECTION_TICK,
+            onClick = {
+                onFocus()
+                onToggleShade()
+            },
+            modifier = Modifier.testTag("floater_shade_$panelId"),
+        )
     }
 }
 
