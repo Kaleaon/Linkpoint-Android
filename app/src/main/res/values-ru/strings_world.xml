@@ -2675,6 +2675,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · тени</string>
     <string name="world_hud_status_drop_requested">Запрошен сброс для %1$s.</string>
+    <string name="world_hud_targets_chip">Цели</string>
+    <string name="world_hud_targets_chip_cd">Открыть выбор цели</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
     <string name="world_inline_cam_front">СПЕРЕДИ</string>
     <string name="world_inline_cam_front_cd">Установить камеру на вид спереди</string>
@@ -4146,6 +4148,17 @@
     <string name="world_sound_world_master_note">Отключает 3D-звук, музыку и медиа участка. Сигналы интерфейса остаются независимыми.</string>
     <string name="world_sound_world_master_percent">Общий звук %1$d%%</string>
     <string name="world_sound_world_master_volume">Общая громкость мира</string>
+    <string name="world_target_picker_close_cd">Закрыть выбор цели</string>
+    <string name="world_target_picker_empty_all">Поблизости нет аватаров или объектов в пределах %1$s.</string>
+    <string name="world_target_picker_empty_avatars">Поблизости нет аватаров в пределах %1$s.</string>
+    <string name="world_target_picker_empty_objects">Поблизости нет объектов в пределах %1$s.</string>
+    <string name="world_target_picker_meta_friend">Друг</string>
+    <string name="world_target_picker_meta_scripted">Со скриптом</string>
+    <string name="world_target_picker_open_area_search">Открыть полный поиск в области</string>
+    <string name="world_target_picker_subtitle">Коснитесь, сядьте или отправьте ЛС выбранному</string>
+    <string name="world_target_picker_title">Выбрать цель</string>
+    <string name="world_target_picker_type_avatar">Аватар</string>
+    <string name="world_target_picker_type_object">Объект</string>
     <string name="world_teleport_destination_fallback">Пункт назначения</string>
     <string name="world_teleport_failed_destination">Телепортация не удалась · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Свернуть список недавних точек телепортации</string>

@@ -2571,6 +2571,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ombre</string>
     <string name="world_hud_status_drop_requested">Richiesta di rilascio inviata per %1$s.</string>
+    <string name="world_hud_targets_chip">Bersagli</string>
+    <string name="world_hud_targets_chip_cd">Apri selettore bersagli</string>
     <string name="world_hud_toggle_cd">Attiva o disattiva la visibilità di %1$s</string>
     <string name="world_inline_cam_front">FRONTE</string>
     <string name="world_inline_cam_front_cd">Allinea la fotocamera alla vista frontale</string>
@@ -4006,6 +4008,17 @@
     <string name="world_sound_world_master_note">Silenzia audio 3D, musica del lotto e media del lotto. I segnali UI restano indipendenti.</string>
     <string name="world_sound_world_master_percent">Master mondo %1$d%%</string>
     <string name="world_sound_world_master_volume">Volume principale del mondo</string>
+    <string name="world_target_picker_close_cd">Chiudi selettore bersagli</string>
+    <string name="world_target_picker_empty_all">Nessun avatar o oggetto vicino entro %1$s.</string>
+    <string name="world_target_picker_empty_avatars">Nessun avatar vicino entro %1$s.</string>
+    <string name="world_target_picker_empty_objects">Nessun oggetto vicino entro %1$s.</string>
+    <string name="world_target_picker_meta_friend">Amico</string>
+    <string name="world_target_picker_meta_scripted">Con script</string>
+    <string name="world_target_picker_open_area_search">Apri ricerca area completa</string>
+    <string name="world_target_picker_subtitle">Tocca, siediti o invia un IM a ciò che selezioni</string>
+    <string name="world_target_picker_title">Scegli un bersaglio</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Oggetto</string>
     <string name="world_teleport_destination_fallback">Destinazione</string>
     <string name="world_teleport_failed_destination">Teletrasporto non riuscito · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Comprimi elenco delle posizioni di teletrasporto recenti</string>
