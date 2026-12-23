@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement

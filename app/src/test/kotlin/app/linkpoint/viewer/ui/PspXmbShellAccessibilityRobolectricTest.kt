@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
@@ -32,10 +34,13 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -485,6 +490,212 @@ class PspXmbShellAccessibilityRobolectricTest {
     }
 
     @Test
+    fun compactPivotStripRendersUnreadBadgesWithUniqueTagsAndTalkBackSemanticsWithoutDuplicateLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var badges by mutableStateOf(
+            mapOf(
+                NavDestination.CHAT to 5,
+                NavDestination.FRIENDS to 120,
+                NavDestination.RADAR to 2,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(411.dp).height(891.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            destinationBadges = badges,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+
+        // Pivot badges use unique xmb_pivot_badge_* tags that do not collide with crossbar nav_tab_badge_* tags.
+        val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.FRIENDS.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.RADAR.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.INVENTORY.testTagKey}", useUnmergedTree = true).assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.FRIENDS.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+
+        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            val node = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}").fetchSemanticsNode()
+            val expectedLabel = app.getString(dest.labelRes)
+            assertEquals(Role.Tab, node.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(
+                "Pivot tab ${dest.name} must expose only its localized label in SemanticsProperties.Text",
+                listOf(expectedLabel),
+                node.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            val count = badges[dest] ?: 0
+            val contentDescriptions = node.config.getOrNull(SemanticsProperties.ContentDescription)
+            if (count > 0) {
+                val expectedUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, count, count)
+                assertEquals(
+                    "Badged pivot tab ${dest.name} must expose localized unread plural without duplicating tab label",
+                    listOf(expectedUnread),
+                    contentDescriptions,
+                )
+                assertFalse(contentDescriptions.orEmpty().contains(expectedLabel))
+            } else {
+                assertNull(
+                    "Unbadged pivot tab ${dest.name} must not set duplicate contentDescription",
+                    contentDescriptions,
+                )
+            }
+        }
+
+        // Clearing badge counts hides all pivot badges and clears unread ContentDescription.
+        badges = emptyMap()
+        composeRule.waitForIdle()
+
+        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            composeRule.onNodeWithTag("xmb_pivot_badge_${dest.testTagKey}", useUnmergedTree = true).assertDoesNotExist()
+            val node = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}").fetchSemanticsNode()
+            assertNull(node.config.getOrNull(SemanticsProperties.ContentDescription))
+        }
+    }
+
+    @Test
+    fun compactPivotStripShowsInlineActiveBarCueSynchronizedWithTabSwitchesAndDotAxis() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(411.dp).height(891.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = selected,
+                            onSelectDestination = { selected = it },
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+
+        fun assertActiveBarOnlyFor(expectedActive: NavDestination) {
+            for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+                val barTag = "xmb_pivot_active_bar_${dest.testTagKey}"
+                if (dest == expectedActive) {
+                    val barNode = composeRule.onNodeWithTag(barTag, useUnmergedTree = true)
+                    val _ = barNode.assertIsDisplayed()
+                    val bounds = barNode.getUnclippedBoundsInRoot()
+                    assertTrue("Active bar width (${bounds.width}) must be > 0.dp", bounds.width > 0.dp)
+                    assertTrue("Active bar height (${bounds.height}) must be >= 1.5.dp", bounds.height >= 1.5.dp)
+                } else {
+                    composeRule.onNodeWithTag(barTag, useUnmergedTree = true).assertDoesNotExist()
+                }
+            }
+        }
+
+        assertActiveBarOnlyFor(NavDestination.WORLD)
+
+        val _ = composeRule.onNodeWithTag("xmb_pivot_tab_${NavDestination.CHAT.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+        assertActiveBarOnlyFor(NavDestination.CHAT)
+        val chatDotWidth = composeRule.onNodeWithTag("xmb_pivot_dot_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot().width
+        val worldDotWidth = composeRule.onNodeWithTag("xmb_pivot_dot_${NavDestination.WORLD.testTagKey}").getUnclippedBoundsInRoot().width
+        assertTrue("Active CHAT dot ($chatDotWidth) should be wider than WORLD dot ($worldDotWidth)", chatDotWidth > worldDotWidth)
+
+        // Switching to RADAR moves the active bar and dot to RADAR while projecting crossbar selection to FRIENDS.
+        val _ = composeRule.onNodeWithTag("xmb_pivot_tab_${NavDestination.RADAR.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.RADAR, selected)
+        assertActiveBarOnlyFor(NavDestination.RADAR)
+        val radarDotWidth = composeRule.onNodeWithTag("xmb_pivot_dot_${NavDestination.RADAR.testTagKey}").getUnclippedBoundsInRoot().width
+        val inactiveChatDotWidth = composeRule.onNodeWithTag("xmb_pivot_dot_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot().width
+        assertTrue("Active RADAR dot ($radarDotWidth) should be wider than inactive CHAT dot ($inactiveChatDotWidth)", radarDotWidth > inactiveChatDotWidth)
+        assertEquals(
+            true,
+            composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected),
+        )
+    }
+
+    @Test
+    fun compactPivotStripWithBadgesMeets48dpTouchTargetsAt360dpAnd411dpWidths() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var viewportWidth by mutableStateOf(360.dp)
+        val badges = mapOf(
+            NavDestination.CHAT to 7,
+            NavDestination.FRIENDS to 120,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(viewportWidth).height(800.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            destinationBadges = badges,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+
+        for (width in listOf(360.dp, 411.dp)) {
+            viewportWidth = width
+            composeRule.waitForIdle()
+
+            for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+                val pivotTab = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}")
+                val _ = pivotTab.assertExists()
+                val _ = pivotTab.assertWidthIsAtLeast(48.dp)
+                val _ = pivotTab.assertHeightIsAtLeast(48.dp)
+            }
+            val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("xmb_pivot_badge_${NavDestination.FRIENDS.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("xmb_pivot_active_bar_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun allCanonicalPalettesPassWcagContrastOverFrostedWaveScrim() {
         assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
         val glassAlpha = 0.82f
@@ -526,6 +737,94 @@ class PspXmbShellAccessibilityRobolectricTest {
                         primaryRatio >= ColorContrast.WCAG_AA_CHROME,
                     )
                 }
+            }
+        }
+    }
+
+    @Test
+    fun allCanonicalPalettesPassDirectWcagContrastOverClampedXmbSilkWaveCrests() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        var palettesWithVisibleCrests = 0
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette = palette, layout = LayoutPacks.PSP_XMB)
+            val backdropBases = listOf(
+                cs.background,
+                cs.surfaceContainerLow,
+                cs.surfaceContainerLow.copy(alpha = ColorContrast.XMB_WAVE_BACKDROP_MID_ALPHA).compositeOver(cs.background),
+            )
+            val ribbons = ColorContrast.resolveXmbSilkWaveRibbons(cs)
+            assertEquals("Expected 3 silk wave ribbons", 3, ribbons.size)
+
+            if (ribbons.any { it.crestColor.alpha > it.fillColor.alpha && it.fillColor.alpha > 0f }) {
+                palettesWithVisibleCrests++
+            }
+
+            for (base in backdropBases) {
+                for (ribbon in ribbons) {
+                    val waveRibbon = ribbon.fillColor.compositeOver(base)
+                    val waveCrestOverRibbon = ribbon.crestColor.compositeOver(waveRibbon)
+                    val waveCrestOverBase = ribbon.crestColor.compositeOver(base)
+
+                    for (surface in listOf(waveRibbon, waveCrestOverRibbon, waveCrestOverBase)) {
+                        val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
+                        assertTrue(
+                            "Palette ${palette.key}: direct onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                            onSurfaceRatio >= ColorContrast.WCAG_AA_TEXT,
+                        )
+
+                        val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
+                        assertTrue(
+                            "Palette ${palette.key}: direct onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                            onSurfaceVariantRatio >= ColorContrast.WCAG_AA_TEXT,
+                        )
+
+                        val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
+                        assertTrue(
+                            "Palette ${palette.key}: direct primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                            primaryRatio >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Palettes with contrast headroom must preserve visible silk wave bands and top crest highlights",
+            palettesWithVisibleCrests > 0,
+        )
+    }
+
+    @Test
+    fun allCanonicalPalettesMeetNonTextContrastForPspXmbFrostedCardBorders() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette = palette, layout = LayoutPacks.PSP_XMB)
+            val extra = buildLinkpointExtraColors(palette = palette, layout = LayoutPacks.PSP_XMB, scheme = cs)
+            val look = LookResolver.resolve(LayoutPacks.PSP_XMB, cs, extra)
+
+            val border = previewCardBorder(
+                previewLook = look,
+                colorScheme = cs,
+                activeLayout = LayoutPacks.PSP_XMB,
+            )
+            assertNotNull("Palette ${palette.key}: PSP_XMB_FROSTED preview card must define a border", border)
+            val borderColor = (border!!.brush as SolidColor).value
+
+            assertEquals(
+                "Palette ${palette.key}: previewCardBorder must match ColorContrast.resolveXmbFrostedCardBorder",
+                ColorContrast.resolveXmbFrostedCardBorder(cs),
+                borderColor,
+            )
+
+            for (bg in listOf(cs.background, cs.surfaceContainerLow)) {
+                val compositedBorder = borderColor.compositeOver(bg)
+                val borderRatio = ColorContrast.contrastRatio(compositedBorder, bg)
+                assertTrue(
+                    "Palette ${palette.key}: PSP_XMB_FROSTED border contrast $borderRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                    borderRatio >= ColorContrast.WCAG_AA_CHROME,
+                )
             }
         }
     }
