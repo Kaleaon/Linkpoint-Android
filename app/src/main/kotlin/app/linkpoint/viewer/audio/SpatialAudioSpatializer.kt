@@ -466,6 +466,7 @@ internal class AndroidSpatialAudioEngine(
     private val voices = HashMap<Int, ActiveVoice>()
     private val pcmCache = LinkedHashMap<UUID, ShortArray>(16, 0.75f, true)
     private var pcmCacheBytes: Long = 0L
+    private var cacheGeneration: Long = 0L
     private var released = false
     private var renderThread: Thread? = null
 
@@ -482,15 +483,17 @@ internal class AndroidSpatialAudioEngine(
         loop: Boolean,
         initialSpatial: ChannelSpatialState,
     ): Boolean {
+        val decodeGen: Long
         val cached = synchronized(lock) {
             if (released) return false
+            decodeGen = cacheGeneration
             pcmCache[soundId]
         }
         val pcm = cached ?: decodeOgg(oggFile) ?: return false
         if (pcm.isEmpty()) return false
 
         synchronized(lock) {
-            if (released) return false
+            if (released || cacheGeneration != decodeGen) return false
             if (soundId !in pcmCache) {
                 putCacheLocked(soundId, pcm)
             }
@@ -529,6 +532,7 @@ internal class AndroidSpatialAudioEngine(
 
     override fun clearCache() {
         synchronized(lock) {
+            cacheGeneration++
             pcmCache.clear()
             pcmCacheBytes = 0L
         }

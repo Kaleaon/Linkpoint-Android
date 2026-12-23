@@ -323,6 +323,69 @@ class MapTileLoaderTest {
     }
 
     @Test
+    fun clearMemoryCacheAfterDecodeAndBeforePutMemoryRejectsStaleTile() = runBlocking {
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, byteArrayOf(1, 2, 3, 4))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        val decodeStarted = CompletableDeferred<Unit>()
+        val allowDecodeReturn = CompletableDeferred<Unit>()
+        val decodedBitmap = FakeImageBitmap(tag = "post-decode-race")
+        val loader = MapTileLoader(
+            http = http,
+            bitmapDecoder = { _, _ ->
+                val _ = decodeStarted.complete(Unit)
+                runBlocking { allowDecodeReturn.await() }
+                DecodedMapTile(decodedBitmap, byteSize = 256L)
+            },
+        )
+        val url = "https://map.secondlife.com/map-1-1000-1000-objects.jpg"
+
+        // 1. Clear memory after HTTP fetch completes and decode finishes, before loadBitmap inserts.
+        val loadJob = async { loader.loadBitmap(url) }
+        decodeStarted.await()
+        val staleGen = loader.currentCacheGeneration()
+        loader.clearMemoryCache()
+        val _ = allowDecodeReturn.complete(Unit)
+        val returned = loadJob.await()
+
+        assertSame("Active caller still receives decoded bitmap on clear race", decodedBitmap, returned)
+        assertNull("Post-decode clear must prevent stale tile from entering memory cache", loader.peekMemory(url))
+        assertEquals(0, loader.memoryEntryCount())
+        assertEquals(0L, loader.memoryBytesUsed())
+
+        // 2. Direct pre-insert race window: putMemory re-checks expectedGeneration under cacheLock.
+        loader.putMemory(
+            url = url,
+            tile = DecodedMapTile(FakeImageBitmap(tag = "pre-insert-stale"), byteSize = 512L),
+            expectedGeneration = staleGen,
+        )
+        assertNull("putMemory must reject stale expectedGeneration", loader.peekMemory(url))
+        assertEquals(0, loader.memoryEntryCount())
+        assertEquals(0L, loader.memoryBytesUsed())
+
+        // 3. Matching current generation still inserts normally.
+        val freshBitmap = FakeImageBitmap(tag = "current-gen")
+        loader.putMemory(
+            url = url,
+            tile = DecodedMapTile(freshBitmap, byteSize = 512L),
+            expectedGeneration = loader.currentCacheGeneration(),
+        )
+        assertSame(freshBitmap, loader.peekMemory(url))
+        assertEquals(1, loader.memoryEntryCount())
+        assertEquals(512L, loader.memoryBytesUsed())
+    }
+
+    @Test
     fun computeInSampleSizeBoundsLargeTiles() {
         assertEquals(1, MapTileLoader.computeInSampleSize(256, 256, 512))
         assertEquals(1, MapTileLoader.computeInSampleSize(512, 512, 512))
