@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -144,6 +145,9 @@ internal fun ResponsiveAxisTripleRow(
                 )
             }
         }
+        val firstFocusRequester = remember { FocusRequester() }
+        val secondFocusRequester = remember { FocusRequester() }
+        val thirdFocusRequester = remember { FocusRequester() }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             if (maxWidth >= 360.dp) {
                 Column(
@@ -171,6 +175,7 @@ internal fun ResponsiveAxisTripleRow(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = fieldModifier
+                                .preserveBuildStudioFocus(firstFocusRequester)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
                         )
@@ -196,6 +201,7 @@ internal fun ResponsiveAxisTripleRow(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = fieldModifier
+                                .preserveBuildStudioFocus(secondFocusRequester)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
                         )
@@ -221,6 +227,7 @@ internal fun ResponsiveAxisTripleRow(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = fieldModifier
+                                .preserveBuildStudioFocus(thirdFocusRequester)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier),
                         )
@@ -253,6 +260,7 @@ internal fun ResponsiveAxisTripleRow(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .preserveBuildStudioFocus(firstFocusRequester)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
                         )
@@ -279,6 +287,7 @@ internal fun ResponsiveAxisTripleRow(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .preserveBuildStudioFocus(secondFocusRequester)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
                         )
@@ -305,6 +314,7 @@ internal fun ResponsiveAxisTripleRow(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .preserveBuildStudioFocus(thirdFocusRequester)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier),
                         )

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
@@ -87,12 +88,17 @@ internal fun BuildStudioTextureTab(
     onClose: () -> Unit,
     host: ViewerHost? = null,
     colorSampler: BuildStudioColorSamplerState? = null,
+    localTextureStore: LocalTextureStore? = null,
+    localTextureEntriesOverride: List<app.linkpoint.core.image.LocalTextureEntry> = emptyList(),
+    onApplyLocalTextureOverride: ((localId: Long, faceIdx: Int, textureId: UUID) -> Boolean)? = null,
+    onClearLocalTextureOverride: ((localId: Long, faceIdx: Int) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
     val canMutate = backend.canMutate
-    val studioLocalEntries = if (host != null) {
-        host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle().value
+    val resolvedTextureStore = localTextureStore ?: host?.studioLocalAssetStore
+    val studioLocalEntries = if (resolvedTextureStore != null) {
+        resolvedTextureStore.activeEntries.collectAsStateWithLifecycle().value
     } else {
         emptyList()
     }
@@ -104,19 +110,26 @@ internal fun BuildStudioTextureTab(
     } else {
         emptyList()
     }
-    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
-        if (sessionLocalEntries.isEmpty()) {
-            studioLocalEntries
-        } else if (studioLocalEntries.isEmpty()) {
-            sessionLocalEntries
-        } else {
-            val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
-                studioLocalEntries.size + sessionLocalEntries.size,
-            )
-            for (entry in studioLocalEntries) merged[entry.id] = entry
-            for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
-            merged.values.toList()
+    val resolvedApplyLocalTextureOverride = onApplyLocalTextureOverride
+        ?: host?.let { h ->
+            { id: Long, face: Int, texId: UUID ->
+                h.session.applyLocalTextureOverride(id, face, texId)
+            }
         }
+    val resolvedClearLocalTextureOverride = onClearLocalTextureOverride
+        ?: host?.let { h ->
+            { id: Long, face: Int ->
+                h.session.clearLocalTextureOverride(id, face)
+            }
+        }
+    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries, localTextureEntriesOverride) {
+        val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
+            studioLocalEntries.size + sessionLocalEntries.size + localTextureEntriesOverride.size,
+        )
+        for (entry in studioLocalEntries) merged[entry.id] = entry
+        for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
+        for (entry in localTextureEntriesOverride) merged.putIfAbsent(entry.id, entry)
+        merged.values.toList()
     }
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(backend.sceneVersion) }
@@ -327,6 +340,8 @@ internal fun BuildStudioTextureTab(
             BuildStudioLegacyTextureCard(
                 host = host,
                 supportsInventoryBrowse = backend.supportsServerInventory,
+                canOpenLocalTexturePicker = resolvedTextureStore != null && resolvedApplyLocalTextureOverride != null,
+                canRevertLocalTexture = resolvedClearLocalTextureOverride != null,
                 texUuidStr = texUuidStr,
                 pickedLegacyTexName = pickedLegacyTexName,
                 assetDisplayNames = assetDisplayNames,
@@ -355,7 +370,7 @@ internal fun BuildStudioTextureTab(
                     onClose()
                 },
                 onRevertLocalTexture = {
-                    host?.session?.clearLocalTextureOverride(liveObject.localId, faceIdx)
+                    resolvedClearLocalTextureOverride?.invoke(liveObject.localId, faceIdx)
                     val restoredUuid = backend.getObject(liveObject.localId)
                         ?.textures
                         ?.let { entry ->
@@ -392,6 +407,7 @@ internal fun BuildStudioTextureTab(
                     modifier =
                     Modifier
                         .weight(1f)
+                        .preserveBuildStudioFocus()
                         .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                         .testTag("build_repeat_u"),
                 )
@@ -414,6 +430,7 @@ internal fun BuildStudioTextureTab(
                     modifier =
                     Modifier
                         .weight(1f)
+                        .preserveBuildStudioFocus()
                         .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                         .testTag("build_repeat_v"),
                 )
@@ -625,11 +642,13 @@ internal fun BuildStudioTextureTab(
         }
     }
 
-    if (showLocalTexturePicker && host != null) {
+    if (showLocalTexturePicker && resolvedTextureStore != null && resolvedApplyLocalTextureOverride != null) {
         BuildStudioLocalTexturePickerHost(
             host = host,
+            textureStore = resolvedTextureStore,
             liveObjectLocalId = liveObject.localId,
             faceIdx = faceIdx,
+            onApplyLocalTextureOverride = resolvedApplyLocalTextureOverride,
             onApplied = { entry ->
                 texUuidStr = entry.id.toString()
                 pickedLegacyTexName = entry.displayName
@@ -640,7 +659,7 @@ internal fun BuildStudioTextureTab(
             onStatus = onStatus,
             onPromoteToUpload = { localId ->
                 showLocalTexturePicker = false
-                host.promoteLocalTextureToUpload(localId)
+                host?.promoteLocalTextureToUpload(localId)
                 onClose()
             },
             onDismiss = { showLocalTexturePicker = false },
@@ -785,9 +804,11 @@ private fun BuildStudioLegacySurfaceFinishSection(
 
 @Composable
 private fun BuildStudioLocalTexturePickerHost(
-    host: ViewerHost,
+    host: ViewerHost?,
+    textureStore: LocalTextureStore,
     liveObjectLocalId: Long,
     faceIdx: Int,
+    onApplyLocalTextureOverride: (Long, Int, UUID) -> Boolean,
     onApplied: (app.linkpoint.core.image.LocalTextureEntry) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onPromoteToUpload: (UUID) -> Unit,
@@ -796,9 +817,9 @@ private fun BuildStudioLocalTexturePickerHost(
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
         host = host,
-        textureStore = host.studioLocalAssetStore,
+        textureStore = textureStore,
         onApplyLocalTexture = { entry ->
-            val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
+            val applied = onApplyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
             if (applied) {
                 onApplied(entry)
                 onStatus(
@@ -822,6 +843,8 @@ private fun BuildStudioLocalTexturePickerHost(
 private fun BuildStudioLegacyTextureCard(
     host: ViewerHost?,
     supportsInventoryBrowse: Boolean,
+    canOpenLocalTexturePicker: Boolean,
+    canRevertLocalTexture: Boolean,
     texUuidStr: String,
     pickedLegacyTexName: String?,
     assetDisplayNames: Map<UUID, String>,
@@ -916,7 +939,7 @@ private fun BuildStudioLegacyTextureCard(
                 }
             }
 
-            if (supportsInventoryBrowse || host != null) {
+            if (supportsInventoryBrowse || canOpenLocalTexturePicker) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -934,7 +957,7 @@ private fun BuildStudioLegacyTextureCard(
                             Text(stringResource(R.string.world_build_studio_browse))
                         }
                     }
-                    if (host != null) {
+                    if (canOpenLocalTexturePicker) {
                         ThemedButton(
                             onClick = onOpenLocalTexturePicker,
                             variant = ThemedButtonVariant.OUTLINED,
@@ -968,45 +991,51 @@ private fun BuildStudioLegacyTextureCard(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.tertiary,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedButton(
-                                onClick = { onPromoteLocalTexture(parsedLegacyUuid) },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("build_local_tex_upload"),
+                        if (host != null || canRevertLocalTexture) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CloudUpload,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.world_build_studio_local_texture_upload),
-                                    modifier = Modifier.padding(start = 6.dp),
-                                )
-                            }
-                            ThemedButton(
-                                onClick = onRevertLocalTexture,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("build_local_tex_revert"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.ResetUndo,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.world_build_studio_local_texture_revert),
-                                    modifier = Modifier.padding(start = 6.dp),
-                                )
+                                if (host != null) {
+                                    ThemedButton(
+                                        onClick = { onPromoteLocalTexture(parsedLegacyUuid) },
+                                        modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("build_local_tex_upload"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CloudUpload,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.world_build_studio_local_texture_upload),
+                                            modifier = Modifier.padding(start = 6.dp),
+                                        )
+                                    }
+                                }
+                                if (canRevertLocalTexture) {
+                                    ThemedButton(
+                                        onClick = onRevertLocalTexture,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("build_local_tex_revert"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.ResetUndo,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.world_build_studio_local_texture_revert),
+                                            modifier = Modifier.padding(start = 6.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
