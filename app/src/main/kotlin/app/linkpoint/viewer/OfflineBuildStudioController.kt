@@ -5,9 +5,12 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.toLocalScenePrim
 import app.linkpoint.core.scene.toSimObject
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsExportResult
 import app.linkpoint.core.sim.PfsImportResult
 import app.linkpoint.core.sim.PfsManifest
@@ -34,6 +37,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class OfflineBuildStudioPersistenceState(
@@ -81,6 +86,9 @@ internal class OfflineBuildStudioController(
     private val initialized = AtomicBoolean(false)
     private val autosaveJobLock = Any()
     private var debouncedAutosaveJob: Job? = null
+    private var retainedManifest: PfsManifest? = null
+    private var retainedPbrMaterials: Map<UUID, GltfMaterial> = emptyMap()
+    private var retainedNonTextureAssets: Map<UUID, PfsBundledAsset> = emptyMap()
 
     init {
         state.setOnSceneMutatedListener {
@@ -125,6 +133,7 @@ internal class OfflineBuildStudioController(
                         discardedTempFile = recovery.discardedTempFile
                         val project = recovery.project
                         if (project != null && !userEditedBeforeInit.get()) {
+                            retainProjectMetadata(project)
                             val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
                                 project = project,
                                 assetStore = studioLocalAssetStore,
@@ -227,6 +236,7 @@ internal class OfflineBuildStudioController(
                     val result = store.openWithRecovery(limits = tierDefaultsProvider().pfsReadLimits)
                     val project = result.project
                     if (project != null) {
+                        retainProjectMetadata(project)
                         val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
                             project = project,
                             assetStore = studioLocalAssetStore,
@@ -311,9 +321,21 @@ internal class OfflineBuildStudioController(
                             notifyMutation = false,
                         )
                     }
-                    dirty.set(false)
+                    retainProjectMetadata(imported.project)
+                    dirty.set(true)
                     val store = projectStore()
-                    val _ = runCatching { store.saveAtomic(imported.project, clearJournal = true) }
+                    var saveError: String? = null
+                    var savedTimestampMs: Long? = _persistenceState.value.lastAutosaveTimestampMs
+                    try {
+                        val _ = store.saveAtomic(imported.project, clearJournal = true)
+                        dirty.set(false)
+                        savedTimestampMs = clockMs()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        dirty.set(true)
+                        saveError = e.message ?: e::class.java.simpleName
+                    }
                     val statusAfter = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
                     _persistenceState.update { current ->
@@ -324,8 +346,8 @@ internal class OfflineBuildStudioController(
                             showRecoveryBanner = false,
                             recoveredFromBackup = false,
                             discardedTempFile = false,
-                            lastAutosaveTimestampMs = clockMs(),
-                            lastErrorMessage = null,
+                            lastAutosaveTimestampMs = savedTimestampMs,
+                            lastErrorMessage = saveError,
                         )
                     }
                     imported
@@ -363,19 +385,43 @@ internal class OfflineBuildStudioController(
         }
     }
 
+    private fun retainProjectMetadata(project: PrimforgeProject) {
+        retainedManifest = project.manifest
+        retainedPbrMaterials = project.pbrMaterials.toMap()
+        retainedNonTextureAssets = project.assets.filterValues { it.kind != PfsAssetKind.TEXTURE }
+    }
+
     private fun buildProjectSnapshot(projectName: String): PrimforgeProject {
         val prims = state.scene.snapshot()
             .sortedBy { it.localId }
             .map { it.toLocalScenePrim() }
-        val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+        val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
             prims = prims,
             textureStore = studioLocalAssetStore,
         )
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(retainedNonTextureAssets.size + textureAssets.size)
+        mergedAssets.putAll(retainedNonTextureAssets)
+        mergedAssets.putAll(textureAssets)
+        val baseManifest = retainedManifest
+        val effectiveName = if (
+            projectName == DEFAULT_PROJECT_NAME &&
+            baseManifest != null &&
+            baseManifest.projectName.isNotBlank()
+        ) {
+            baseManifest.projectName
+        } else {
+            projectName
+        }
+        val manifest = baseManifest?.copy(
+            projectName = effectiveName,
+            updatedAtUtc = Instant.now().toString(),
+        ) ?: PfsManifest(projectName = effectiveName)
         return PrimforgeProject(
-            manifest = PfsManifest(projectName = projectName),
-            regionName = projectName,
+            manifest = manifest,
+            regionName = effectiveName,
             prims = prims,
-            assets = assets,
+            pbrMaterials = retainedPbrMaterials,
+            assets = mergedAssets,
         )
     }
 

@@ -340,6 +340,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun setGriefGuard(coordinator: app.linkpoint.core.scene.GriefGuardCoordinator?) = Unit
     fun setGriefPanicShieldActive(active: Boolean) = Unit
+    fun setSafeArrivalOverrideActive(active: Boolean) = Unit
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
     fun selfComplexityReport(): AvatarComplexityReport?
