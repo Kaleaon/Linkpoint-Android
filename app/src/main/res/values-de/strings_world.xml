@@ -3516,8 +3516,17 @@
     <string name="world_poser_publish_dialog_title">Posen-Animation veröffentlichen</string>
     <string name="world_poser_publish_ease_in_label">Einblenden (s)</string>
     <string name="world_poser_publish_ease_out_label">Ausblenden (s)</string>
+    <string name="world_poser_publish_emote_anger">Wut</string>
+    <string name="world_poser_publish_emote_frown">Stirnrunzeln</string>
+    <string name="world_poser_publish_emote_kiss">Kuss</string>
     <string name="world_poser_publish_emote_label">Klassischer Emote-Fallback (Optional)</string>
+    <string name="world_poser_publish_emote_laugh">Lachen</string>
     <string name="world_poser_publish_emote_none">Keine</string>
+    <string name="world_poser_publish_emote_sad">Traurig</string>
+    <string name="world_poser_publish_emote_smile">Lächeln</string>
+    <string name="world_poser_publish_emote_surprise">Überraschung</string>
+    <string name="world_poser_publish_emote_tooth_smile">Breites Lächeln</string>
+    <string name="world_poser_publish_emote_wink">Zwinkern</string>
     <string name="world_poser_publish_error_compile">.anim-Nutzdaten konnten nicht kompiliert werden.</string>
     <string name="world_poser_publish_error_quote">Upload-Gebührenangebot konnte nicht vom Grid abgerufen werden.</string>
     <string name="world_poser_publish_error_upload">Hochladen der Animation fehlgeschlagen.</string>

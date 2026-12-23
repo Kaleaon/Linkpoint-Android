@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -49,6 +50,9 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.viewer.CrowdReadinessLevel
+import app.linkpoint.viewer.PreTeleportCrowdAdvisor
+import app.linkpoint.viewer.PreTeleportOrigin
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -78,6 +82,7 @@ internal data class TeleportLandmarkMetadata(
     val health: MapTiles.RegionHealth,
     val rating: RegionRatingKind?,
     val avatarCount: Int?,
+    val crowdLevel: CrowdReadinessLevel? = null,
 )
 
 /**
@@ -89,6 +94,7 @@ internal fun resolveTeleportLandmarkMetadata(
     block: MapBlockInfo?,
     fetchedAtMs: Long,
     nowMs: Long = System.currentTimeMillis(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): TeleportLandmarkMetadata {
     val health = MapTiles.regionHealth(block, fetchedAtMs, nowMs)
     if (block == null || !MapTiles.showsDestinationBadge(health)) {
@@ -96,6 +102,7 @@ internal fun resolveTeleportLandmarkMetadata(
             health = MapTiles.RegionHealth.UNKNOWN,
             rating = null,
             avatarCount = null,
+            crowdLevel = null,
         )
     }
     val rating = MapTiles.ratingKind(block.access).takeIf {
@@ -108,10 +115,12 @@ internal fun resolveTeleportLandmarkMetadata(
     } else {
         null
     }
+    val crowdLevel = avatarCount?.let { PreTeleportCrowdAdvisor.classify(it, deviceTier) }
     return TeleportLandmarkMetadata(
         health = health,
         rating = rating,
         avatarCount = avatarCount,
+        crowdLevel = crowdLevel,
     )
 }
 
@@ -193,6 +202,7 @@ internal fun TeleportScreen(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
     val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
 
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
@@ -353,17 +363,22 @@ internal fun TeleportScreen(
         if (target != null && canLocationTeleport) {
             slurlError = null
             statusMessage = null
-            scope.launch {
-                val _ = runConnectedSessionAction(
-                    session = host.session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = {
-                        statusIsError = true
-                        statusMessage = it
-                    },
-                ) {
-                    host.session.teleport(target.region, target.x, target.y, target.z)
-                }
+            val _ = runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = {
+                    statusIsError = true
+                    statusMessage = it
+                },
+            ) {
+                host.requestPreTeleportLocation(
+                    regionName = target.region,
+                    x = target.x,
+                    y = target.y,
+                    z = target.z,
+                    displayTitle = target.region,
+                    origin = PreTeleportOrigin.TELEPORT_SCREEN,
+                )
             }
         } else if (target == null) {
             slurlError = invalidSlurlMsg
@@ -377,7 +392,8 @@ internal fun TeleportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("teleport_screen"),
-            contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing),
+            contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing)
+                .withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (!isConnected) {
@@ -499,7 +515,11 @@ internal fun TeleportScreen(
                             key = { "history_${it.regionName}_${it.x}_${it.y}_${it.z}_${it.timestampMs}" },
                         ) { entry ->
                             val block = resolveTeleportHistoryBlock(entry, mapBlocks)
-                            val metadata = resolveTeleportLandmarkMetadata(block, mapBlocksFetchedAtMs)
+                            val metadata = resolveTeleportLandmarkMetadata(
+                                block = block,
+                                fetchedAtMs = mapBlocksFetchedAtMs,
+                                deviceTier = deviceTier,
+                            )
                             TeleportHistoryCard(
                                 entry = entry,
                                 hideLocation = hideLocation,
@@ -507,7 +527,10 @@ internal fun TeleportScreen(
                                 metadata = metadata,
                                 onTeleport = {
                                     if (canLocationTeleport) {
-                                        host.teleportToHistoryLocation(entry)
+                                        host.requestPreTeleportHistory(
+                                            entry = entry,
+                                            origin = PreTeleportOrigin.TELEPORT_SCREEN,
+                                        )
                                     }
                                 },
                             )
@@ -597,7 +620,11 @@ internal fun TeleportScreen(
                             resolvedLandmarks = resolvedLandmarks,
                         )
                         val block = resolveTeleportLandmarkBlock(item, inv, resolvedLandmarks, mapBlocks)
-                        val metadata = resolveTeleportLandmarkMetadata(block, mapBlocksFetchedAtMs)
+                        val metadata = resolveTeleportLandmarkMetadata(
+                            block = block,
+                            fetchedAtMs = mapBlocksFetchedAtMs,
+                            deviceTier = deviceTier,
+                        )
                         val targetItem = inv.resolveItem(item)
                         val isPinned = item.id in favoriteTargetIds || targetItem.id in favoriteTargetIds
                         val canTogglePin = isConnected && PlacesUiLogic.canToggleLandmarkFavorite(item, inv)
@@ -630,7 +657,20 @@ internal fun TeleportScreen(
                                             statusMessage = it
                                         },
                                     ) {
-                                        host.session.teleportToLandmark(assetId, item.name)
+                                        val resolvedRecord = resolvedLandmarks[item.id]
+                                            ?: resolvedLandmarks[targetItem.id]
+                                        val dest = resolved?.destination
+                                        host.requestPreTeleportLandmark(
+                                            assetId = assetId,
+                                            landmarkName = item.name,
+                                            regionName = dest?.region ?: resolvedRecord?.regionName,
+                                            x = dest?.x ?: resolvedRecord?.localX?.toInt(),
+                                            y = dest?.y ?: resolvedRecord?.localY?.toInt(),
+                                            z = dest?.z ?: resolvedRecord?.localZ?.toInt(),
+                                            gridX = resolvedRecord?.gridX,
+                                            gridY = resolvedRecord?.gridY,
+                                            origin = PreTeleportOrigin.TELEPORT_SCREEN,
+                                        )
                                     }
                                 }
                             },
@@ -1100,7 +1140,7 @@ private fun TeleportHistoryCard(
 }
 
 @Composable
-private fun TeleportMetadataBadgesRow(
+internal fun TeleportMetadataBadgesRow(
     metadata: TeleportLandmarkMetadata,
     tagPrefix: String,
     itemKey: String,
@@ -1130,19 +1170,62 @@ private fun TeleportMetadataBadgesRow(
             }
         }
         metadata.avatarCount?.let { agents ->
+            val crowdLevel = metadata.crowdLevel
+            val badgeContainer = when (crowdLevel) {
+                CrowdReadinessLevel.CROWDED -> cs.errorContainer
+                CrowdReadinessLevel.BUSY -> cs.tertiaryContainer
+                CrowdReadinessLevel.NORMAL, null -> cs.surfaceContainerHigh
+            }
+            val badgeBorder = when (crowdLevel) {
+                CrowdReadinessLevel.CROWDED -> cs.error
+                CrowdReadinessLevel.BUSY -> cs.tertiary
+                CrowdReadinessLevel.NORMAL, null -> cs.outlineVariant
+            }
+            val badgeTextColor = when (crowdLevel) {
+                CrowdReadinessLevel.CROWDED -> cs.onErrorContainer
+                CrowdReadinessLevel.BUSY -> cs.onTertiaryContainer
+                CrowdReadinessLevel.NORMAL, null -> cs.onSurfaceVariant
+            }
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.tileShape,
-                containerColor = cs.surfaceContainerHigh,
-                border = look.borderStroke(cs.outlineVariant),
+                containerColor = badgeContainer,
+                border = look.borderStroke(badgeBorder),
                 modifier = Modifier.testTag("${tagPrefix}_agents_$itemKey"),
             ) {
                 Text(
                     text = stringResource(R.string.teleport_screen_agents_in_region, agents),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    fontWeight = if (crowdLevel == CrowdReadinessLevel.CROWDED || crowdLevel == CrowdReadinessLevel.BUSY) {
+                        FontWeight.SemiBold
+                    } else {
+                        FontWeight.Normal
+                    },
+                    color = badgeTextColor,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
+            }
+            if (crowdLevel == CrowdReadinessLevel.CROWDED || crowdLevel == CrowdReadinessLevel.BUSY) {
+                val crowdLabel = if (crowdLevel == CrowdReadinessLevel.CROWDED) {
+                    stringResource(R.string.teleport_readiness_level_crowded)
+                } else {
+                    stringResource(R.string.teleport_readiness_level_busy)
+                }
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.tileShape,
+                    containerColor = badgeContainer,
+                    border = look.borderStroke(badgeBorder),
+                    modifier = Modifier.testTag("${tagPrefix}_crowd_$itemKey"),
+                ) {
+                    Text(
+                        text = crowdLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = badgeTextColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
             }
         }
         if (hasHealth) {
