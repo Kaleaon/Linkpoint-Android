@@ -6,8 +6,10 @@ import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -375,5 +377,102 @@ class OfflineBuildStudioStateTest {
 
         val torus = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.TORUS)!!
         assertEquals(OfflinePrimShapePreset.TORUS, OfflinePrimShapePreset.fromParams(torus.params))
+    }
+
+    @Test
+    fun sceneGeometryAndTransformDirtyVersionsTrackMutationsAndUndoRedo() {
+        val state = OfflineBuildStudioState()
+        assertEquals(0, state.sceneGeometryVersion)
+        assertEquals(0, state.sceneTransformVersion)
+
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX)
+        assertEquals(1, state.sceneGeometryVersion)
+        assertEquals(0, state.sceneTransformVersion)
+
+        val _ = state.updatePosition(prim.localId, Vec3(130f, 128f, 25f))
+        assertEquals(1, state.sceneGeometryVersion)
+        assertEquals(1, state.sceneTransformVersion)
+
+        val _ = state.nudgePosition(prim.localId, TransformAxis.X, +1)
+        assertEquals(1, state.sceneGeometryVersion)
+        assertEquals(2, state.sceneTransformVersion)
+
+        val _ = state.updateRotationEuler(prim.localId, Vec3(0f, 0f, 45f))
+        assertEquals(1, state.sceneGeometryVersion)
+        assertEquals(3, state.sceneTransformVersion)
+
+        val _ = state.updateScale(prim.localId, Vec3(1f, 1f, 1f))
+        assertEquals(1, state.sceneGeometryVersion)
+        assertEquals(4, state.sceneTransformVersion)
+
+        val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.SPHERE)
+        assertEquals(2, state.sceneGeometryVersion)
+        assertEquals(4, state.sceneTransformVersion)
+
+        val _ = state.updatePrimParams(prim.localId) { it.copy(profileHollow = 0.25f) }
+        assertEquals(3, state.sceneGeometryVersion)
+
+        val _ = state.updateFaceAppearance(prim.localId) { it.copy(fullbright = true) }
+        assertEquals(4, state.sceneGeometryVersion)
+
+        // Undo & Redo bump geometry version so any reverted shape/texture/membership change rebuilds cleanly.
+        val _ = state.undo()
+        assertEquals(5, state.sceneGeometryVersion)
+        val _ = state.redo()
+        assertEquals(6, state.sceneGeometryVersion)
+
+        val _ = state.deleteSelectedPrims()
+        assertEquals(7, state.sceneGeometryVersion)
+    }
+
+    @Test
+    fun gizmoTransformUpdatesApplyLiveAndRecordSingleUndoStepOnFinalRelease() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(position = Vec3(128f, 128f, 25f), scale = Vec3(1f, 1f, 1f))
+        val initialHistoryEntryId = state.nextUndoEntry!!.id
+
+        // Live drag updates mutate scene and bump transformVersion without pushing history entries.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = prim.localId, position = Vec3(129f, 128f, 25f))),
+            isFinal = false,
+            beforePositions = mapOf(prim.localId to Vec3(128f, 128f, 25f)),
+        )
+        assertEquals(129f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+        assertEquals(initialHistoryEntryId, state.nextUndoEntry!!.id)
+
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = prim.localId, position = Vec3(131f, 128f, 25f))),
+            isFinal = false,
+            beforePositions = mapOf(prim.localId to Vec3(128f, 128f, 25f)),
+        )
+        assertEquals(131f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+        assertEquals(initialHistoryEntryId, state.nextUndoEntry!!.id)
+
+        // Final release records a single reversible POSITION entry from 128 -> 132.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = prim.localId, position = Vec3(132f, 128f, 25f))),
+            isFinal = true,
+            beforePositions = mapOf(prim.localId to Vec3(128f, 128f, 25f)),
+        )
+        assertEquals(OfflineSceneEditKind.POSITION, state.nextUndoEntry!!.kind)
+        assertEquals(132f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+
+        // Single Undo restores original pre-drag position (128).
+        val undone = state.undo()
+        assertEquals(OfflineSceneEditKind.POSITION, undone?.kind)
+        assertEquals(128f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+
+        // Rotate gizmo drag restores original rotation in one undo step even if scene was optimistically mutated first.
+        val targetRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 90f))
+        state.scene.updateObjectLocal(prim.localId) { it.copy(rotation = targetRot) }
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = prim.localId, rotation = targetRot)),
+            isFinal = true,
+            beforePositions = mapOf(prim.localId to Vec3(128f, 128f, 25f)),
+        )
+        assertEquals(OfflineSceneEditKind.ROTATION, state.nextUndoEntry!!.kind)
+        val undoneRot = state.undo()
+        assertEquals(OfflineSceneEditKind.ROTATION, undoneRot?.kind)
+        assertEquals(Quat.IDENTITY, state.scene.get(prim.localId)!!.rotation)
     }
 }

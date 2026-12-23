@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureStore
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
@@ -128,6 +130,9 @@ internal fun LocalTexturePickerSheet(
     val scope = rememberCoroutineScope()
     val accessibilityManager = LocalAccessibilityManager.current
     val entries by textureStore.activeEntries.collectAsState()
+    LaunchedEffect(textureStore) {
+        (textureStore as? StudioLocalAssetStore)?.ensureLoadedAsync()
+    }
 
     val cameraCaptureFocusRequester = remember { FocusRequester() }
     var showCameraDialog by remember { mutableStateOf(false) }

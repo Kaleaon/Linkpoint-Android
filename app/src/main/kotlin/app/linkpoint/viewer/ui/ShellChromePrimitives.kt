@@ -946,15 +946,18 @@ internal data class ShellCompactHeightPolicy(
  * - Wide landscape phones (`isWide = true, isCompactHeight = true`) keep the start rail, fold
  *   header actions into the rail, and omit the top bar.
  * - Tablets (`isWide = true, isCompactHeight = false`) keep their standard wide rail and top bar.
+ * - Keypad / flip-phone mode (`keypadActive = true`) always retains bottom-tab navigation and
+ *   suppresses rail switching while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
     isCompactHeight: Boolean,
     windowWidthDp: Dp,
+    keypadActive: Boolean = false,
 ): ShellCompactHeightPolicy {
-    val compactLandscapeRail = isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
-    val useStartRail = isWide || compactLandscapeRail
-    val mergeHeaderIntoRail = isWide && isCompactHeight
+    val compactLandscapeRail = !keypadActive && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
+    val useStartRail = !keypadActive && (isWide || compactLandscapeRail)
+    val mergeHeaderIntoRail = !keypadActive && isWide && isCompactHeight
     return ShellCompactHeightPolicy(
         isCompactHeight = isCompactHeight,
         useStartRail = useStartRail,
@@ -967,10 +970,12 @@ internal fun resolveShellCompactHeightPolicy(
 @Composable
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
     return resolveShellCompactHeightPolicy(
         isWide = state.isWide,
         isCompactHeight = state.isCompactHeight,
         windowWidthDp = resolvedWidth,
+        keypadActive = keypadActive,
     )
 }
 
@@ -1441,6 +1446,7 @@ internal fun ShellTabBadge(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -2556,7 +2562,7 @@ internal fun ShellStackedRailWordmark(
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = SHELL_STACKED_WORDMARK_LINE_BOTTOM,
@@ -2565,7 +2571,7 @@ internal fun ShellStackedRailWordmark(
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -2802,6 +2808,7 @@ internal fun MetroCompactPivotTab(
                 letterSpacing = if (compactPhoneMode) (-0.25).sp else (-0.5).sp,
                 color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             LinkpointBadge(
                 count = badgeCount,

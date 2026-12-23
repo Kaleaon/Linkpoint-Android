@@ -174,7 +174,7 @@ internal fun SwissGridShell(
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Clip,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = SWISS_WORDMARK_LINE_BOTTOM,
@@ -183,7 +183,7 @@ internal fun SwissGridShell(
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Clip,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (!isCompressed) {
@@ -800,7 +800,6 @@ internal data class CyberpunkShellChromeColors(
     val inactiveTabBorder: Color,
     val railDivider: Color,
     val topBarDivider: Color,
-    val bottomBarDivider: Color,
 )
 
 internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors = CyberpunkShellChromeColors(
@@ -822,11 +821,6 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
     topBarDivider = ColorContrast.ensureMinContrast(
         cs.primary,
         cs.surfaceContainerLow,
-        ColorContrast.WCAG_AA_CHROME,
-    ),
-    bottomBarDivider = ColorContrast.ensureMinContrast(
-        cs.primary,
-        cs.surfaceContainerLowest,
         ColorContrast.WCAG_AA_CHROME,
     ),
 )
@@ -936,7 +930,11 @@ internal fun CyberpunkShell(
                 )
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.45f))
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("shell_cyberpunk_compact_rail_divider"),
+                        thickness = chromeRuleWidth,
+                        color = cyberpunkChrome.railDivider,
+                    )
                 }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)

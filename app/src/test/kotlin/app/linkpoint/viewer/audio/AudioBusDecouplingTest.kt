@@ -35,11 +35,16 @@ import kotlin.math.abs
 class AudioBusDecouplingTest {
 
     private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        val nested = File("app/$relativePath")
-        if (nested.exists()) return nested
-        error("Could not locate $relativePath from ${File(".").absolutePath}")
+        val candidates = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../media-audio/$relativePath"),
+            File("media-audio/$relativePath"),
+            File("../viewer-data/$relativePath"),
+            File("viewer-data/$relativePath"),
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
     }
 
     @Test

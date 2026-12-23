@@ -472,7 +472,7 @@ class ThemeAndLayoutTest {
         assertTrue("Expected curated featured design combos", LayoutPacks.FEATURED_COMBOS.size >= 12)
         assertEquals("m3_expressive_dark", LayoutPacks.FEATURED_COMBOS.first().id)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
-        val paletteKeys = Palettes.ALL.map { it.key }.toSet()
+        val paletteKeys = Palettes.ALL.map { it.key }.toSet() + Palettes.MATERIAL_YOU_KEY
         val comboIds = LayoutPacks.FEATURED_COMBOS.map { it.id }
         assertEquals("Featured combo IDs must be unique", comboIds.size, comboIds.toSet().size)
         for (combo in LayoutPacks.FEATURED_COMBOS) {
