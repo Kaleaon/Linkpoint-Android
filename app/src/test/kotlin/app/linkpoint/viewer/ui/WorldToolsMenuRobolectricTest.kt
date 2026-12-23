@@ -96,6 +96,7 @@ class WorldToolsMenuRobolectricTest {
             "world_teleports_chip",
             "world_minimap_chip",
             "world_quick_touch_chip",
+            "world_tools_target_picker_chip",
         )) {
             assertInCategory("world_tools_category_navigation_world", tag)
         }

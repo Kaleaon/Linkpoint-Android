@@ -195,6 +195,25 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     .focusRequester(toolsMenuTriggerFocusRequester)
                     .testTag("world_tools_menu_chip"),
             )
+            val targetsChipCd = stringResource(R.string.world_hud_targets_chip_cd)
+            ThemedHudChip(
+                label = stringResource(R.string.world_hud_targets_chip),
+                icon = LinkpointIcons.World.TargetCrosshair,
+                checked = activeTool == ActiveWorldTool.TARGET_PICKER,
+                accent = cs.primary,
+                playInteractionSound = false,
+                onClick = {
+                    selectedPick = null
+                    camControlsExpanded = false
+                    lastToolTriggerFocus = targetPickerTriggerFocusRequester
+                    activeTool = if (activeTool == ActiveWorldTool.TARGET_PICKER) ActiveWorldTool.NONE else ActiveWorldTool.TARGET_PICKER
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                    .focusRequester(targetPickerTriggerFocusRequester)
+                    .semantics { contentDescription = targetsChipCd }
+                    .testTag("world_target_picker_chip"),
+            )
             WorldScriptDebugHudChip(
                 host = host,
                 active = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
