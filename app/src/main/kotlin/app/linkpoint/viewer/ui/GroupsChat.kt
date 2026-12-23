@@ -5,16 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +39,7 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -311,7 +303,7 @@ internal fun GroupsChat(
                                 containerColor = Color.Transparent,
                                 leadingContent = {
                                     Icon(
-                                        Icons.Filled.Groups,
+                                        LinkpointIcons.Avatar.NearbyGroup,
                                         contentDescription = null,
                                         tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -330,7 +322,7 @@ internal fun GroupsChat(
                                         )
                                         if (isSilenced) {
                                             Icon(
-                                                imageVector = Icons.Filled.NotificationsOff,
+                                                imageVector = LinkpointIcons.Comms.NotificationsMuted,
                                                 contentDescription = stringResource(R.string.group_chat_muted_cd),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier
@@ -507,7 +499,7 @@ internal fun GroupsChat(
                     val groupSecondaryHeaderActions = listOf(
                         AdaptiveActionItem(
                             label = stringResource(R.string.social_chat_roster),
-                            icon = Icons.Filled.Groups,
+                            icon = LinkpointIcons.Avatar.NearbyGroup,
                             selected = showRoster,
                             stateDescription = groupRosterStateDesc,
                             onClick = { showRoster = !showRoster },
@@ -547,7 +539,7 @@ internal fun GroupsChat(
                                 onClick = { chatNavigationState.clearActiveGroup() },
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+                                Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
                             }
                         },
                         title = {
@@ -611,9 +603,9 @@ internal fun GroupsChat(
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (activeSilenceRule != null) {
-                                            Icons.Filled.NotificationsOff
+                                            LinkpointIcons.Comms.NotificationsMuted
                                         } else {
-                                            Icons.Filled.Notifications
+                                            LinkpointIcons.Comms.Notifications
                                         },
                                         contentDescription = null,
                                     )
@@ -647,12 +639,12 @@ internal fun GroupsChat(
                             ThemedDropdownMenuItem(
                                 text = { Text(groupAutoTranslateLabel) },
                                 leadingIcon = {
-                                    Icon(Icons.Filled.Translate, contentDescription = null)
+                                    Icon(LinkpointIcons.System.Locale, contentDescription = null)
                                 },
                                 trailingIcon = if (groupAutoTranslate) {
                                     {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
+                                            imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
@@ -680,12 +672,12 @@ internal fun GroupsChat(
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Filled.Campaign, contentDescription = null)
+                                    Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null)
                                 },
                                 trailingIcon = if (showNotices) {
                                     {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
+                                            imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
@@ -706,7 +698,7 @@ internal fun GroupsChat(
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                                     leadingIcon = {
-                                        Icon(Icons.Filled.History, contentDescription = null)
+                                        Icon(LinkpointIcons.Nav.History, contentDescription = null)
                                     },
                                     onClick = {
                                         dismiss()
@@ -729,7 +721,7 @@ internal fun GroupsChat(
                                     },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                            imageVector = LinkpointIcons.System.Logout,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.error,
                                         )
@@ -834,8 +826,9 @@ internal fun GroupsChat(
                     }
                     val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
                     val windowLayoutClass = LocalWindowLayoutClass.current
+                    val splitSelection = LocalNonWorldSplitSelection.current
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val isWide = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
+                        val isWide = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,

@@ -2466,9 +2466,8 @@ private fun Messages(
                             if (ran) {
                                 val newConfId = createdConfId
                                 if (newConfId != null) {
-                                    val title = host.session.conferenceSessions.value[newConfId]?.title
-                                        ?: openName
-                                    host.conferenceTarget.value = newConfId to title
+                                    endedConferenceId = null
+                                    chatNavigationState.openConference(newConfId)
                                 } else {
                                     imShareFeedback = AsyncActionFeedback.Error(escalateStartFailedMsg)
                                 }

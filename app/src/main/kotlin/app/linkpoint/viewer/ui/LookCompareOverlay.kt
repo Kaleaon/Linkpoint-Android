@@ -81,6 +81,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -495,23 +496,26 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(48.dp)
                 .absoluteOffset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
-                .linkpointFocusable(shape = RectangleShape)
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (event.key) {
-                        Key.DirectionLeft -> {
-                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio - SPLIT_KEYBOARD_STEP))
-                            true
-                        }
+                .linkpointDpadCapture(
+                    shape = RectangleShape,
+                    baseStateDescription = dividerState,
+                    onCapturedKeyEvent = { event ->
+                        if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                        when (event.key) {
+                            Key.DirectionLeft -> {
+                                currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio - SPLIT_KEYBOARD_STEP))
+                                true
+                            }
 
-                        Key.DirectionRight -> {
-                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio + SPLIT_KEYBOARD_STEP))
-                            true
-                        }
+                            Key.DirectionRight -> {
+                                currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio + SPLIT_KEYBOARD_STEP))
+                                true
+                            }
 
-                        else -> false
-                    }
-                }
+                            else -> false
+                        }
+                    },
+                )
                 .pointerInput(widthPx) {
                     detectHorizontalDragGestures { change, dragAmount ->
                         change.consume()

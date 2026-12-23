@@ -4,10 +4,14 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -111,11 +116,19 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         view: View,
         statusTop: Int = 0,
         navBottom: Int = 0,
+        cutoutLeft: Int = 0,
+        cutoutTop: Int = 0,
+        cutoutRight: Int = 0,
+        cutoutBottom: Int = 0,
         imeBottom: Int = 0,
     ) {
         val insets = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTop, 0, 0))
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottom))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeft, cutoutTop, cutoutRight, cutoutBottom),
+            )
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
             .build()
         val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
@@ -409,6 +422,379 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         )
         assertEquals(fallbackBorder, glassOffBorder)
         assertEquals(1.dp, glassOffBorder?.width)
+    }
+
+    @Test
+    fun compactNonZeroNavBottomConsumesBottomSafeAreaWithoutDoubleCountingAndPreservesEndCutout() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(
+                    Modifier
+                        .size(width = viewportWidth, height = viewportHeight)
+                        .testTag("polished_root_viewport"),
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.MAP,
+                        ),
+                    ) {
+                        val shellOverlayInsets = LocalShellOverlayInsets.current
+                        measuredInsets = shellOverlayInsets
+                        Box(Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                                    .padding(shellOverlayInsets)
+                                    .testTag("polished_safe_drawing_probe"),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(PaddingValues(12.dp).withShellOverlayBottom())
+                                    .safeBottomBarPadding()
+                                    .height(48.dp)
+                                    .fillMaxWidth()
+                                    .testTag("polished_map_controls_probe"),
+                            )
+                            MapPortraitActionFooter(
+                                isConnected = true,
+                                canTeleport = true,
+                                onTeleport = {},
+                                onBookmark = {},
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val navBottomDp = 48f
+        val cutoutRightDp = 20f
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("polished_root_viewport").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val safeDrawingBounds = composeRule.onNodeWithTag("polished_safe_drawing_probe").getUnclippedBoundsInRoot()
+        val mapControlsBounds = composeRule.onNodeWithTag("polished_map_controls_probe").getUnclippedBoundsInRoot()
+        val teleportButtonBounds = composeRule.onNodeWithTag("map_teleport_button").getUnclippedBoundsInRoot()
+
+        val bottomOverlayDp = measuredInsets.calculateBottomPadding().value
+        assertTrue(
+            "Bottom overlay inset ($bottomOverlayDp) must include navBottom ($navBottomDp)",
+            bottomOverlayDp > navBottomDp,
+        )
+        assertEquals(
+            "WindowInsets.safeDrawing + LocalShellOverlayInsets must align directly above floating dock without double-counting navBottom",
+            rootBounds.bottom.value - bottomOverlayDp,
+            safeDrawingBounds.bottom.value,
+            1.5f,
+        )
+        assertEquals(
+            "Floating map controls combining withShellOverlayBottom() and safeBottomBarPadding() must sit flush above dock + 12dp gap",
+            rootBounds.bottom.value - bottomOverlayDp - 12f,
+            mapControlsBounds.bottom.value,
+            1.5f,
+        )
+        assertEquals(
+            "MapPortraitActionFooter button must sit directly above floating dock + 6dp row padding without extra 48dp navBottom gap",
+            rootBounds.bottom.value - bottomOverlayDp - 6f,
+            teleportButtonBounds.bottom.value,
+            1.5f,
+        )
+        assertTrue(
+            "Map teleport button (${teleportButtonBounds.bottom}) must clear floating dock top (${dockBounds.top})",
+            teleportButtonBounds.bottom.value <= dockBounds.top.value + 1.5f,
+        )
+        assertEquals(
+            "Right-edge display cutout must remain applied on destination content",
+            rootBounds.right.value - cutoutRightDp,
+            safeDrawingBounds.right.value,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun scrollableContentClearsFloatingDockWhenNavBottomIsNonZero() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        lateinit var hostView: View
+        lateinit var listState: LazyListState
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.CHAT,
+                        ),
+                    ) {
+                        val insets = LocalShellOverlayInsets.current
+                        listState = rememberLazyListState()
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = insets.calculateBottomPadding()),
+                        ) {
+                            items(25) { idx ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .testTag("polished_nav_list_item_$idx"),
+                                ) {
+                                    Text("Item $idx")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            listState.requestScrollToItem(24)
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val lastItemBounds = composeRule.onNodeWithTag("polished_nav_list_item_24").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Last list item bottom (${lastItemBounds.bottom}) must clear floating dock top (${dockBounds.top}) with navBottom=48dp",
+            lastItemBounds.bottom.value <= dockBounds.top.value + 1.5f,
+        )
+    }
+
+    @Test
+    fun wideAndCompactHeightStartRailConsumeStartCutoutWhilePreservingEndCutoutAndNavBottom() {
+        lateinit var hostView: View
+        var isWide by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val viewportWidth = if (isWide) 800.dp else 640.dp
+            val viewportHeight = if (isCompactHeight) 360.dp else 600.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(
+                    Modifier
+                        .size(width = viewportWidth, height = viewportHeight)
+                        .testTag("polished_wide_viewport"),
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
+                        ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("polished_wide_content_body"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                                    .testTag("polished_wide_safe_probe"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val cutoutLeftDp = 32f
+        val cutoutRightDp = 20f
+        val navBottomDp = 48f
+
+        // Measure baseline top-bar title offset from rail right edge without start cutout.
+        val baselineRailBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
+        val baselineTitleBounds = composeRule.onNodeWithText("Welcome Island").getUnclippedBoundsInRoot()
+        val baselineTitleOffsetFromRail = baselineTitleBounds.left.value - baselineRailBounds.right.value
+
+        // Dispatch 32dp start cutout, 20dp end cutout, and 48dp nav bar in wide mode.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val wideViewportBounds = composeRule.onNodeWithTag("polished_wide_viewport").getUnclippedBoundsInRoot()
+        val wideRailBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
+        val wideTitleBounds = composeRule.onNodeWithText("Welcome Island").getUnclippedBoundsInRoot()
+        val wideBodyBounds = composeRule.onNodeWithTag("polished_wide_content_body").getUnclippedBoundsInRoot()
+        val wideSafeProbeBounds = composeRule.onNodeWithTag("polished_wide_safe_probe").getUnclippedBoundsInRoot()
+
+        val wideTitleOffsetFromRail = wideTitleBounds.left.value - wideRailBounds.right.value
+        assertEquals(
+            "Top bar title must not receive a duplicate 32dp start cutout gutter beside wide rail",
+            baselineTitleOffsetFromRail,
+            wideTitleOffsetFromRail,
+            1.5f,
+        )
+        assertTrue(
+            "Wide content body (${wideBodyBounds.left}) must start flush beside rail divider (${wideRailBounds.right}) without extra 32dp cutout",
+            wideBodyBounds.left.value - wideRailBounds.right.value <= 4f,
+        )
+        assertEquals(
+            "Child applying WindowInsets.safeDrawing inside wide mode must not re-apply start cutout",
+            wideBodyBounds.left.value,
+            wideSafeProbeBounds.left.value,
+            1.5f,
+        )
+        assertEquals(
+            "Wide mode must still respect right-edge display cutout",
+            wideViewportBounds.right.value - cutoutRightDp,
+            wideSafeProbeBounds.right.value,
+            1.5f,
+        )
+        assertEquals(
+            "Wide mode must still respect bottom navigation bar inset",
+            wideViewportBounds.bottom.value - navBottomDp,
+            wideSafeProbeBounds.bottom.value,
+            1.5f,
+        )
+
+        // Compact-height mode (640x360dp, useStartRail == true) must also consume start cutout.
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = true
+        }
+        composeRule.waitForIdle()
+
+        val compactHeightViewportBounds = composeRule.onNodeWithTag("polished_wide_viewport").getUnclippedBoundsInRoot()
+        val compactHeightRailBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
+        val compactHeightBodyBounds = composeRule.onNodeWithTag("polished_wide_content_body").getUnclippedBoundsInRoot()
+        val compactHeightSafeProbeBounds = composeRule.onNodeWithTag("polished_wide_safe_probe").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Compact-height content body (${compactHeightBodyBounds.left}) must start flush beside rail divider (${compactHeightRailBounds.right})",
+            compactHeightBodyBounds.left.value - compactHeightRailBounds.right.value <= 4f,
+        )
+        assertEquals(
+            "Compact-height child applying WindowInsets.safeDrawing must not re-apply start cutout",
+            compactHeightBodyBounds.left.value,
+            compactHeightSafeProbeBounds.left.value,
+            1.5f,
+        )
+        assertEquals(
+            "Compact-height mode must still respect right-edge display cutout",
+            compactHeightViewportBounds.right.value - cutoutRightDp,
+            compactHeightSafeProbeBounds.right.value,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun compactImeLiftsContentAboveKeyboardAndPreservesEndCutout() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(
+                    Modifier
+                        .size(width = viewportWidth, height = viewportHeight)
+                        .testTag("polished_ime_viewport"),
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(viewportWidthDp = viewportWidth),
+                    ) {
+                        measuredInsets = LocalShellOverlayInsets.current
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .windowInsetsPadding(WindowInsets.safeDrawing)
+                                .testTag("polished_ime_content_probe"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val navBottomDp = 48f
+        val imeBottomDp = 260f
+        val cutoutRightDp = 20f
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+                imeBottom = (imeBottomDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = composeRule.onNodeWithTag("polished_ime_viewport").getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("polished_ime_content_probe").getUnclippedBoundsInRoot()
+
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+        assertEquals(0.dp, measuredInsets.calculateBottomPadding())
+        assertEquals(
+            "Destination content must clear full IME height without double-counting navBottom",
+            viewportBounds.bottom.value - imeBottomDp,
+            contentBounds.bottom.value,
+            1.5f,
+        )
+        assertEquals(
+            "Destination content must still respect right-edge display cutout when IME is visible",
+            viewportBounds.right.value - cutoutRightDp,
+            contentBounds.right.value,
+            1.5f,
+        )
     }
 
     @Test
