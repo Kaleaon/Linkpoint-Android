@@ -1118,6 +1118,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelGridAccessibility.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelMediaConfigCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",

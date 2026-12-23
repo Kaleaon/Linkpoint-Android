@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.ResolvedPbr
@@ -437,5 +438,111 @@ class UnlitPbrMaterialTest {
         assertEquals(null, legacyFallback.emissiveTexture)
         assertEquals(null, legacyFallback.emissiveKhr)
         assertFalse(legacyFallback.emissiveTextureRequiresShaderSrgbDecode)
+    }
+
+    @Test
+    fun unlitMaterialKeyAndFullbrightResolutionHonorKhrMaterialsUnlit() {
+        val face = FaceAppearance(
+            textureId = UUID.fromString("55555555-5555-5555-5555-555555555555"),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+            fullbright = false,
+        )
+        val litPbr = ResolvedPbr.resolve(null, null)
+        val unlitPbr = litPbr.copy(unlit = true)
+
+        val defaultKey = UnlitMaterialKey.of(face, textureNative = 7L, blend = false, pbr = litPbr)
+        val unlitKey = UnlitMaterialKey.of(face, textureNative = 7L, blend = false, pbr = unlitPbr)
+        assertFalse(defaultKey.unlit)
+        assertTrue(unlitKey.unlit)
+        assertNotEquals(defaultKey, unlitKey)
+
+        assertEquals(0f, Materials.resolveUnlitFullbright(hud = false, fullbright = false, unlit = false), 0f)
+        assertEquals(1f, Materials.resolveUnlitFullbright(hud = false, fullbright = false, unlit = true), 0f)
+        assertEquals(1f, Materials.resolveUnlitFullbright(hud = false, fullbright = true, unlit = false), 0f)
+        assertEquals(1f, Materials.resolveUnlitFullbright(hud = true, fullbright = false, unlit = false), 0f)
+    }
+
+    @Test
+    fun waterPrimWallDynamicParamsRefreshesUColorAndWaterFogOnTintAndAlphaChange() {
+        val float4s = mutableMapOf<String, List<Float>>()
+        var lastFogColor = floatArrayOf()
+        var lastFogDensity = Float.NaN
+        var lastFogKs = Float.NaN
+        var lastWaterHeight = Float.NaN
+
+        // Initial wall creation sets base uniforms including initial uColor.
+        WaterPrimRenderer.applyWallBaseParams(
+            colorR = 0.1f,
+            colorG = 0.3f,
+            colorB = 0.5f,
+            wallAlpha = 0.8f,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { name, x, y, z, w -> float4s[name] = listOf(x, y, z, w) },
+            setFallbackSampler = { _ -> },
+        )
+        assertEquals(listOf(0.1f, 0.3f, 0.5f, 0.8f), float4s["uColor"])
+
+        // Subsequent sync after llSetColor / llSetAlpha must overwrite uColor and fog color.
+        WaterPrimRenderer.applyWallDynamicParams(
+            colorR = 0.75f,
+            colorG = 0.25f,
+            colorB = 0.4f,
+            wallAlpha = 0.35f,
+            fogDensity = 2.0f,
+            fogModifier = 0.5f,
+            underwater = false,
+            lightDirZ = 0.5f,
+            waterLevel = 22.5f,
+            setFloat4 = { name, x, y, z, w -> float4s[name] = listOf(x, y, z, w) },
+            applyPrimWaterFog = { fogR, fogG, fogB, fogDensity, fogKS, waterHeight ->
+                lastFogColor = floatArrayOf(fogR, fogG, fogB)
+                lastFogDensity = fogDensity
+                lastFogKs = fogKS
+                lastWaterHeight = waterHeight
+            },
+        )
+        assertEquals(listOf(0.75f, 0.25f, 0.4f, 0.35f), float4s["uColor"])
+        assertEquals(0.75f, lastFogColor[0], 1e-6f)
+        assertEquals(0.25f, lastFogColor[1], 1e-6f)
+        assertEquals(0.4f, lastFogColor[2], 1e-6f)
+        assertEquals(2.0f, lastFogDensity, 1e-6f)
+        assertEquals(2.0f, lastFogKs, 1e-6f)
+        assertEquals(22.5f, lastWaterHeight, 1e-6f)
+
+        // Underwater sync with another tint/opacity change updates uColor, applies modified fog density,
+        // and clamps lightDirZ to 0.3f for fogKS.
+        WaterPrimRenderer.applyWallDynamicParams(
+            colorR = 0.05f,
+            colorG = 0.6f,
+            colorB = 0.9f,
+            wallAlpha = 0.95f,
+            fogDensity = 2.0f,
+            fogModifier = 0.5f,
+            underwater = true,
+            lightDirZ = 0.1f,
+            waterLevel = 24.0f,
+            setFloat4 = { name, x, y, z, w -> float4s[name] = listOf(x, y, z, w) },
+            applyPrimWaterFog = { fogR, fogG, fogB, fogDensity, fogKS, waterHeight ->
+                lastFogColor = floatArrayOf(fogR, fogG, fogB)
+                lastFogDensity = fogDensity
+                lastFogKs = fogKS
+                lastWaterHeight = waterHeight
+            },
+        )
+        assertEquals(listOf(0.05f, 0.6f, 0.9f, 0.95f), float4s["uColor"])
+        assertEquals(0.05f, lastFogColor[0], 1e-6f)
+        assertEquals(0.6f, lastFogColor[1], 1e-6f)
+        assertEquals(0.9f, lastFogColor[2], 1e-6f)
+        val expectedUnderwaterDensity = WaterFog.modifiedWaterFogDensity(2.0, 0.5, true).toFloat()
+        assertEquals(expectedUnderwaterDensity, lastFogDensity, 1e-6f)
+        assertEquals(1f / 0.3f, lastFogKs, 1e-6f)
+        assertEquals(24.0f, lastWaterHeight, 1e-6f)
     }
 }
