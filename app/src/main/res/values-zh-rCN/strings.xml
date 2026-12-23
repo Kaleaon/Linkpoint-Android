@@ -7326,7 +7326,7 @@
         <item quantity="other">发送错误报告（已保存 %1$d 份）</item>
     </plurals>
     <string name="shell_login_settings">设置</string>
-    <string name="shell_login_sgc_dialing_console_grid_link">SGC 对话 // 全球资源链</string>
+    <string name="shell_login_sgc_dialing_console_grid_link">SGC 拨号控制台 // 网格链接</string>
     <string name="shell_login_show_password_cd">显示密码</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint 网格签名</string>
     <string name="shell_login_sound">声音</string>
