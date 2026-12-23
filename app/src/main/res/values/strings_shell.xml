@@ -319,6 +319,8 @@
     <string name="more_inventory_subtitle">Folders, wearables &amp; items</string>
     <string name="more_mcp_agent_label">MCP Agent Server</string>
     <string name="more_mcp_agent_subtitle">Local AI bridge, permissions &amp; kill switch</string>
+    <string name="more_my_land_label">My Land</string>
+    <string name="more_my_land_subtitle">Owned parcels, tier allowance &amp; group grants</string>
     <string name="more_offline_grid_label">Offline grid</string>
     <string name="more_offline_grid_subtitle">Host local single-region sandbox</string>
     <string name="more_outfits_label">Outfits, wear &amp; shape</string>
@@ -1157,6 +1159,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_nearby_chat_placeholder">Nearby Chat…</string>
     <string name="shell_desktop_say_button">SAY</string>
     <string name="shell_desktop_send_nearby_chat_cd">Send nearby chat</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Build Mode</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Desktop Menu</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Floaters &amp; Windows</string>
     <string name="shell_desktop_theme_studio">Theme Studio</string>
     <string name="shell_desktop_window_state_active">Active window</string>
     <string name="shell_desktop_window_state_minimized">Minimized</string>
