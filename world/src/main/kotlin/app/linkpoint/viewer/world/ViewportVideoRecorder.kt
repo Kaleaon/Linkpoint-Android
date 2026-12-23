@@ -1354,6 +1354,7 @@ interface VideoSwapChainHandle {
         customProjectionMatrix: DoubleArray? = null,
         onPrepareVideoAspect: ((videoAspect: Double) -> Unit)? = null,
         onRestoreDisplayAspect: (() -> Unit)? = null,
+        onRenderBackgroundPass: ((Renderer, Int, Int) -> Unit)? = null,
     ): Boolean = renderFrameWithOrientation(
         renderer = renderer,
         view = view,
@@ -1371,6 +1372,7 @@ interface VideoSwapChainHandle {
         customProjectionMatrix = customProjectionMatrix,
         onPrepareVideoAspect = onPrepareVideoAspect,
         onRestoreDisplayAspect = onRestoreDisplayAspect,
+        onRenderBackgroundPass = onRenderBackgroundPass,
     )
 
     fun renderFrame(
@@ -1391,6 +1393,7 @@ interface VideoSwapChainHandle {
         customProjectionMatrix: DoubleArray? = null,
         onPrepareVideoAspect: ((videoAspect: Double) -> Unit)? = null,
         onRestoreDisplayAspect: (() -> Unit)? = null,
+        onRenderBackgroundPass: ((Renderer, Int, Int) -> Unit)? = null,
     ): Boolean = renderFrameWithOrientation(
         renderer = renderer,
         view = view,
@@ -1408,6 +1411,7 @@ interface VideoSwapChainHandle {
         customProjectionMatrix = customProjectionMatrix,
         onPrepareVideoAspect = onPrepareVideoAspect,
         onRestoreDisplayAspect = onRestoreDisplayAspect,
+        onRenderBackgroundPass = onRenderBackgroundPass,
     )
 
     private fun renderFrameWithOrientation(
@@ -1427,6 +1431,7 @@ interface VideoSwapChainHandle {
         customProjectionMatrix: DoubleArray?,
         onPrepareVideoAspect: ((videoAspect: Double) -> Unit)?,
         onRestoreDisplayAspect: (() -> Unit)?,
+        onRenderBackgroundPass: ((Renderer, Int, Int) -> Unit)?,
     ): Boolean {
         val sc = filamentSwapChain ?: return false
         val activeRenderer = renderer ?: return false
@@ -1453,7 +1458,10 @@ interface VideoSwapChainHandle {
                 activeCamera.setCustomProjection(matrix, n, f)
             },
             beginFrame = { activeRenderer.beginFrame(sc, frameTimeNanos) },
-            render = { activeRenderer.render(activeView) },
+            render = {
+                onRenderBackgroundPass?.invoke(activeRenderer, encodedWidth, encodedHeight)
+                activeRenderer.render(activeView)
+            },
             endFrame = { activeRenderer.endFrame() },
         )
     }
@@ -3011,6 +3019,7 @@ class ViewportVideoRecorder constructor(
         customProjectionMatrix: DoubleArray? = null,
         onPrepareVideoAspect: ((videoAspect: Double) -> Unit)? = null,
         onRestoreDisplayAspect: (() -> Unit)? = null,
+        onRenderBackgroundPass: ((Renderer, Int, Int) -> Unit)? = null,
     ): Boolean {
         val curState = stateMachine.state
         if (curState == VideoRecordingState.ERROR) {
@@ -3055,6 +3064,7 @@ class ViewportVideoRecorder constructor(
                 customProjectionMatrix = customProjectionMatrix,
                 onPrepareVideoAspect = onPrepareVideoAspect,
                 onRestoreDisplayAspect = onRestoreDisplayAspect,
+                onRenderBackgroundPass = onRenderBackgroundPass,
             )
         } else {
             sc.renderFrame(
@@ -3075,6 +3085,7 @@ class ViewportVideoRecorder constructor(
                 customProjectionMatrix = customProjectionMatrix,
                 onPrepareVideoAspect = onPrepareVideoAspect,
                 onRestoreDisplayAspect = onRestoreDisplayAspect,
+                onRenderBackgroundPass = onRenderBackgroundPass,
             )
         }
         if (rendered) {
