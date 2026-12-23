@@ -12,13 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +36,7 @@ import app.linkpoint.core.audio.MediaFilterPromptRequest
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -67,9 +61,9 @@ fun MediaFilterConsentDialog(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val (sourceLabelRes, sourceIcon) = when (prompt.source) {
-        MediaFilterSource.PARCEL_MUSIC -> R.string.world_media_filter_source_parcel_music to Icons.Filled.Radio
-        MediaFilterSource.PARCEL_MEDIA -> R.string.world_media_filter_source_parcel_media to Icons.Filled.PlayArrow
-        MediaFilterSource.SHARED_MEDIA -> R.string.world_media_filter_source_shared_media to Icons.Filled.Public
+        MediaFilterSource.PARCEL_MUSIC -> R.string.world_media_filter_source_parcel_music to LinkpointIcons.Media.AudioStream
+        MediaFilterSource.PARCEL_MEDIA -> R.string.world_media_filter_source_parcel_media to LinkpointIcons.Media.Play
+        MediaFilterSource.SHARED_MEDIA -> R.string.world_media_filter_source_shared_media to LinkpointIcons.Media.ParcelStream
     }
 
     ThemedDialog(
@@ -240,7 +234,7 @@ fun ManageMediaSitesDialog(
                         R.string.world_media_filter_tab_allowed,
                         snapshot.allowedDomains.size,
                     ),
-                    icon = Icons.Filled.MusicNote,
+                    icon = LinkpointIcons.Media.AudioStream,
                     selected = selectedTab == 0,
                     onClick = {
                         selectedTab = 0
@@ -305,7 +299,7 @@ fun ManageMediaSitesDialog(
                         .testTag("media_filter_add_domain_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = LinkpointIcons.Action.Add,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -367,7 +361,7 @@ fun ManageMediaSitesDialog(
                                     .testTag("media_filter_remove_$domain"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Delete,
+                                    imageVector = LinkpointIcons.Action.Trash,
                                     contentDescription = stringResource(R.string.world_media_filter_remove_domain_cd, domain),
                                     tint = MaterialTheme.colorScheme.error,
                                 )

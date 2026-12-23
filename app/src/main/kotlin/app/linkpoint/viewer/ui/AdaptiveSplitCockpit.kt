@@ -217,13 +217,9 @@ internal fun resolveSplitCockpitSubViewKey(
 ): String? = when (pane) {
     SplitCockpitPane.CHAT -> ScreenSubViewRegistry.SCREEN_CHAT
 
-    SplitCockpitPane.PEOPLE -> when (activePeopleHubTab) {
-        PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
-        PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
-        PeopleHubTab.CONTACTS.name -> ScreenSubViewRegistry.SCREEN_CONTACTS
-        PeopleHubTab.RECENT.name -> null
-        else -> ScreenSubViewRegistry.SCREEN_PEOPLE
-    }
+    // PeopleHubScreen owns its top parent tabs and each child sub-screen hosts its own
+    // secondary filter strip beneath them.
+    SplitCockpitPane.PEOPLE -> null
 
     SplitCockpitPane.INVENTORY -> ScreenSubViewRegistry.SCREEN_INVENTORY
 

@@ -54,7 +54,21 @@
     <string name="automation_camera_preset_reset">إعادة تعيين</string>
     <string name="automation_cancel_button">إلغاء</string>
     <string name="automation_cancel_edit_button">إلغاء التعديل</string>
+    <string name="automation_cond_type_battery_saver">توفير البطارية</string>
+    <string name="automation_cond_type_crowd_at_least">الحشد على الأقل</string>
+    <string name="automation_cond_type_crowd_at_most">الحشد على الأكثر</string>
+    <string name="automation_cond_type_friend_nearby">صديق أو مجموعة قريبة</string>
+    <string name="automation_cond_type_friend_online">صديق أو مجموعة متصلة</string>
+    <string name="automation_cond_type_maturity">تصنيف المنطقة</string>
+    <string name="automation_cond_type_schedule">الجدول المحلي</string>
+    <string name="automation_cond_type_wifi">واي فاي</string>
+    <string name="automation_contact_set_empty_hint">لم يتم إعداد أي مجموعات جهات اتصال بعد.</string>
+    <string name="automation_contact_set_prefix_label">مجموعة جهات الاتصال: %1$s</string>
     <string name="automation_cooldown_section_title">فترة التهدئة</string>
+    <string name="automation_crowd_at_least_label">الأفاتار القريبون على الأقل</string>
+    <string name="automation_crowd_at_most_label">الأفاتار القريبون على الأكثر</string>
+    <string name="automation_crowd_decrease_cd">تقليل العدد</string>
+    <string name="automation_crowd_increase_cd">زيادة العدد</string>
     <string name="automation_custom_chip">مخصص</string>
     <string name="automation_custom_cooldown_label">فترة تهدئة مخصصة (%1$d–%2$d ثانية)</string>
     <string name="automation_custom_debounce_label">تأخير مخصص (%1$d–%2$d ثانية)</string>
@@ -69,6 +83,13 @@
     <string name="automation_custom_routine_default_name">روتين مخصص</string>
     <string name="automation_custom_routines_heading">الروتين المخصص</string>
     <string name="automation_custom_seconds_chip">مخصص: %1$d ث</string>
+    <string name="automation_day_fri">جمعة</string>
+    <string name="automation_day_mon">إثنين</string>
+    <string name="automation_day_sat">سبت</string>
+    <string name="automation_day_sun">أحد</string>
+    <string name="automation_day_thu">خميس</string>
+    <string name="automation_day_tue">ثلاثاء</string>
+    <string name="automation_day_wed">أربعاء</string>
     <string name="automation_debounce_section_title">التأخير قبل التشغيل</string>
     <string name="automation_delete_button">حذف</string>
     <string name="automation_delete_routine_body">إزالة \"%1$s\" وأي قواعد تلقائية مرتبطة به؟</string>
@@ -79,6 +100,30 @@
     <string name="automation_edit_button">تعديل</string>
     <string name="automation_edit_step_cd">تعديل الخطوة</string>
     <string name="automation_edit_step_section_title">تعديل الخطوة %1$d</string>
+    <string name="automation_friend_name_or_id_label">اسم الصديق أو المعرف</string>
+    <string name="automation_friend_scope_any">أي صديق</string>
+    <string name="automation_friend_scope_contact_set">مجموعة جهات اتصال</string>
+    <string name="automation_friend_scope_specific">صديق محدد</string>
+    <string name="automation_guard_desc_battery_saver">توفير البطارية نشط</string>
+    <string name="automation_guard_desc_bt">صوت البلوتوث متصل</string>
+    <string name="automation_guard_desc_cellular">بيانات الجوال</string>
+    <string name="automation_guard_desc_crowd_at_least">الحشد ≥ %1$d</string>
+    <string name="automation_guard_desc_crowd_at_most">الحشد ≤ %1$d</string>
+    <string name="automation_guard_desc_friend_nearby">قريب · %1$s</string>
+    <string name="automation_guard_desc_friend_online">متصل · %1$s</string>
+    <string name="automation_guard_desc_maturity">تصنيف المنطقة · %1$s</string>
+    <string name="automation_guard_desc_parcel">القطعة · %1$s</string>
+    <string name="automation_guard_desc_region">المنطقة · %1$s</string>
+    <string name="automation_guard_desc_schedule">الجدول المحلي · %1$s</string>
+    <string name="automation_guard_desc_thermal">التقييد الحراري نشط</string>
+    <string name="automation_guard_desc_wifi">متصل بواي فاي</string>
+    <string name="automation_guards_add_button">+ إضافة شرط</string>
+    <string name="automation_guards_confirm_add">إضافة شرط</string>
+    <string name="automation_guards_helper_caption">التصنيف أو مجموعة جهات الاتصال أو الحشد أو الجدول</string>
+    <string name="automation_guards_match_all">مطابقة الكل</string>
+    <string name="automation_guards_match_any">مطابقة أي شرط</string>
+    <string name="automation_guards_remove_cd">إزالة الشرط</string>
+    <string name="automation_guards_section_title">شروط الحماية (اختياري)</string>
     <string name="automation_hint_pick_or_enter_ao_set">اختر مجموعة AO أو أدخل اسم مجموعة AO.</string>
     <string name="automation_hint_pick_or_enter_hud_macro">اختر ماكرو HUD مثبتًا أو أدخل اسم ماكرو لإضافة هذه الخطوة.</string>
     <string name="automation_hint_pick_or_enter_landmark">اختر المنزل أو معلماً أو أدخل اسم منطقة أو SLURL.</string>
@@ -92,6 +137,10 @@
     <string name="automation_match_bt_device_label">تصفية اسم جهاز Bluetooth (اختياري)</string>
     <string name="automation_match_parcel_label">تصفية اسم القطعة (فارغ لأي قطعة)</string>
     <string name="automation_match_region_label">تصفية اسم المنطقة (فارغ لأي منطقة)</string>
+    <string name="automation_maturity_adult">للبالغين</string>
+    <string name="automation_maturity_general">عام</string>
+    <string name="automation_maturity_moderate">متوسط</string>
+    <string name="automation_maturity_tiers_label">مستويات تصنيف المنطقة</string>
     <string name="automation_move_down_cd">تحريك لأسفل</string>
     <string name="automation_move_up_cd">تحريك لأعلى</string>
     <string name="automation_new_button">جديد</string>
@@ -126,6 +175,10 @@
     <string name="automation_save_hint_rule_name">أدخل اسم القاعدة للحفظ.</string>
     <string name="automation_save_hint_rule_name_and_routine">أدخل اسم القاعدة واختر روتيناً للحفظ.</string>
     <string name="automation_save_hint_rule_routine">اختر روتيناً للحفظ.</string>
+    <string name="automation_schedule_days_label">الأيام (اختياري، فارغ لليومي)</string>
+    <string name="automation_schedule_end_label">النهاية (HH:MM)</string>
+    <string name="automation_schedule_invalid_hint">استخدم تنسيق 24 ساعة HH:MM (مثل 20:00).</string>
+    <string name="automation_schedule_start_label">البداية (HH:MM)</string>
     <string name="automation_seconds_short">%1$d ث</string>
     <string name="automation_step_ao_set">مجموعة AO</string>
     <string name="automation_step_camera">الكاميرا</string>
@@ -150,6 +203,12 @@
     <string name="automation_trigger_battery_thermal">البطارية / الحرارة</string>
     <string name="automation_trigger_bt_connected">اتصال Bluetooth</string>
     <string name="automation_trigger_bt_disconnected">انفصال Bluetooth</string>
+    <string name="automation_trigger_cat_device">الجهاز</string>
+    <string name="automation_trigger_cat_location">الموقع</string>
+    <string name="automation_trigger_cat_schedule">الجدول</string>
+    <string name="automation_trigger_cat_social">الاجتماعي والحشد</string>
+    <string name="automation_trigger_crowd_high">عدد الحشد</string>
+    <string name="automation_trigger_crowd_low">منطقة هادئة</string>
     <string name="automation_trigger_desc_any_parcel">المشغل: عند دخول أي قطعة</string>
     <string name="automation_trigger_desc_any_region">المشغل: عند دخول أي منطقة</string>
     <string name="automation_trigger_desc_background">المشغل: عند انتقال التطبيق للخلفية (تأخير %1$d ث)</string>
@@ -159,15 +218,30 @@
     <string name="automation_trigger_desc_bt_connected_device">المشغل: عند اتصال صوت Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">المشغل: عند انفصال صوت Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">المشغل: عند انفصال صوت Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">المشغّل: وصول الحشد إلى %1$d+ أفاتار</string>
+    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">المشغّل: انخفاض الحشد إلى %1$d أفاتار أو أقل</string>
+    <string name="automation_trigger_desc_friend_nearby_any">المشغّل: عند وصول أي صديق بالقرب</string>
+    <string name="automation_trigger_desc_friend_nearby_target">المشغّل: عند وصول %1$s بالقرب</string>
+    <string name="automation_trigger_desc_friend_online_any">المشغّل: عند اتصال أي صديق</string>
+    <string name="automation_trigger_desc_friend_online_target">المشغّل: عند اتصال %1$s</string>
+    <string name="automation_trigger_desc_maturity">المشغّل: عند دخول منطقة %1$s</string>
+    <string name="automation_trigger_desc_maturity_any">المشغّل: عند دخول أي مستوى تصنيف</string>
     <string name="automation_trigger_desc_network_cellular">المشغل: عند التبديل إلى البيانات الخلوية</string>
     <string name="automation_trigger_desc_network_wifi">المشغل: عند التبديل إلى Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">المشغل: عند دخول القطعة: %1$s</string>
     <string name="automation_trigger_desc_region">المشغل: عند دخول المنطقة: %1$s</string>
+    <string name="automation_trigger_desc_schedule">المشغّل: الجدول المحلي %1$s</string>
     <string name="automation_trigger_desc_thermal">المشغل: عند تفعيل التقييد الحراري</string>
+    <string name="automation_trigger_desc_with_guards_all">%1$s · شرط (الكل): %2$s</string>
+    <string name="automation_trigger_desc_with_guards_any">%1$s · شرط (أي): %2$s</string>
+    <string name="automation_trigger_friend_nearby">صديق قريب</string>
+    <string name="automation_trigger_friend_online">صديق متصل</string>
     <string name="automation_trigger_network_cellular">بيانات خلوية</string>
     <string name="automation_trigger_network_wifi">Wi-Fi</string>
     <string name="automation_trigger_parcel">القطعة</string>
     <string name="automation_trigger_region">المنطقة</string>
+    <string name="automation_trigger_region_maturity">تصنيف المنطقة</string>
+    <string name="automation_trigger_schedule">الجدول المحلي</string>
     <string name="automation_trigger_section_title">حدث التشغيل</string>
     <string name="automation_trigger_thermal">الحرارة</string>
     <string name="automation_undo_button">تراجع</string>
@@ -390,7 +464,7 @@
     <plurals name="chat_ai_digest_header">
         <item quantity="zero">ملخص (%1$d رسالة)</item>
         <item quantity="one">ملخص (%1$d رسالة)</item>
-        <item quantity="two">ملخص (%1$d رسالة)</item>
+        <item quantity="two">ملخص (رسالتان، %1$d)</item>
         <item quantity="few">ملخص (%1$d رسائل)</item>
         <item quantity="many">ملخص (%1$d رسالة)</item>
         <item quantity="other">ملخص (%1$d رسالة)</item>
@@ -399,7 +473,7 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="zero">%1$d إشارة</item>
         <item quantity="one">%1$d إشارة</item>
-        <item quantity="two">%1$d إشارة</item>
+        <item quantity="two">إشارتان (%1$d)</item>
         <item quantity="few">%1$d إشارات</item>
         <item quantity="many">%1$d إشارة</item>
         <item quantity="other">%1$d إشارة</item>
@@ -772,7 +846,7 @@
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
         <item quantity="zero">%1$d / %2$d بايت</item>
         <item quantity="one">%1$d / %2$d بايت</item>
-        <item quantity="two">%1$d / %2$d بايت</item>
+        <item quantity="two">%1$d / %2$d بايتان</item>
         <item quantity="few">%1$d / %2$d بايتات</item>
         <item quantity="many">%1$d / %2$d بايتًا</item>
         <item quantity="other">%1$d / %2$d بايت</item>
@@ -1374,14 +1448,29 @@
     <string name="desktop_camera_hud_reset_cd">إعادة تعيين الكاميرا إلى العرض الافتراضي</string>
     <string name="desktop_camera_hud_title">عناصر تحكم الكاميرا</string>
     <string name="desktop_floater_close_cd">إغلاق %1$s</string>
+    <string name="desktop_floater_geometry_cd">تحريك %1$s أو تغيير حجمها</string>
+    <string name="desktop_floater_geometry_done">تم</string>
+    <string name="desktop_floater_geometry_popover_title">عناصر تحكم نافذة %1$s</string>
+    <string name="desktop_floater_geometry_reset">إعادة تعيين</string>
+    <string name="desktop_floater_geometry_section_move">تحريك</string>
+    <string name="desktop_floater_geometry_section_resize">تغيير الحجم</string>
     <string name="desktop_floater_minimise_cd">تصغير %1$s</string>
     <string name="desktop_floater_modal_close_cd">إغلاق مربع الحوار</string>
+    <string name="desktop_floater_move_down_cd">تحريك لأسفل</string>
+    <string name="desktop_floater_move_left_cd">تحريك لليسار</string>
+    <string name="desktop_floater_move_right_cd">تحريك لليمين</string>
+    <string name="desktop_floater_move_up_cd">تحريك لأعلى</string>
     <string name="desktop_floater_resize_cd">تغيير حجم %1$s</string>
     <string name="desktop_floater_resize_handle_cd">تغيير حجم النافذة العائمة</string>
+    <string name="desktop_floater_resize_narrower_cd">أضيق</string>
+    <string name="desktop_floater_resize_shorter_cd">أقصر</string>
+    <string name="desktop_floater_resize_taller_cd">أطول</string>
+    <string name="desktop_floater_resize_wider_cd">أعرض</string>
     <string name="desktop_floater_restore_cd">استعادة %1$s</string>
     <string name="desktop_floater_shade_cd">طي %1$s</string>
     <string name="desktop_floater_titlebar_cd">شريط عنوان نافذة %1$s؛ اسحب أو استخدم مفاتيح الأسهم للتحريك، وShift مع الأسهم لتغيير الحجم</string>
     <string name="desktop_floater_unshade_cd">بسط %1$s</string>
+    <string name="desktop_overlay_login_pane_title">تسجيل الدخول</string>
     <string name="desktop_taskbar_cam_hud">الكاميرا</string>
     <string name="desktop_taskbar_cam_hud_cd">إظهار أو إخفاء لوحة تحكم الكاميرا العائمة</string>
     <string name="dest_grid_console_all_count">الكل: %1$d</string>
@@ -4547,7 +4636,7 @@
     <plurals name="qr_nfc_error_too_small">
         <item quantity="zero">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
         <item quantity="one">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
-        <item quantity="two">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
+        <item quantity="two">علامة NFC صغيرة جدًا (المطلوب بايتان، %1$d، المتاح %2$d بايت).</item>
         <item quantity="few">علامة NFC صغيرة جدًا (المطلوب %1$d بايتات، المتاح %2$d بايتات).</item>
         <item quantity="many">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
         <item quantity="other">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
@@ -5162,7 +5251,7 @@
     <plurals name="settings_cache_encrypted_passwords_stored">
         <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
         <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="two">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="two">تم حفظ كلمتي مرور مشفرتين (%1$d) في مخزن مفاتيح Android.</item>
         <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة في مخزن مفاتيح Android.</item>
         <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
         <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
@@ -5293,7 +5382,7 @@
     <plurals name="settings_chat_ai_clear_optouts_action">
         <item quantity="zero">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
         <item quantity="one">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
-        <item quantity="two">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
+        <item quantity="two">إعادة تفعيل الذكاء الاصطناعي في محادثتين (%1$d)</item>
         <item quantity="few">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثات</item>
         <item quantity="many">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
         <item quantity="other">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
@@ -5904,7 +5993,7 @@
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="zero">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
         <item quantity="one">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
-        <item quantity="two">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
+        <item quantity="two">%1$s · مدى %2$dم · جسمان (%3$d) · LOD %4$sx%5$s</item>
         <item quantity="few">%1$s · مدى %2$dم · %3$d أجسام · LOD %4$sx%5$s</item>
         <item quantity="many">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
         <item quantity="other">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
@@ -5929,7 +6018,7 @@
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="zero">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
         <item quantity="one">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
-        <item quantity="two">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
+        <item quantity="two">" · تم تحميل معاينتين (%1$d) مسبقاً وترقية %2$d"</item>
         <item quantity="few">" · تم تحميل %1$d معاينات مسبقاً وترقية %2$d"</item>
         <item quantity="many">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
         <item quantity="other">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
@@ -6225,7 +6314,7 @@
     <plurals name="settings_mcp_appfunctions_disabled_summary">
         <item quantity="zero">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
         <item quantity="one">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
-        <item quantity="two">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
+        <item quantity="two">معطّل · 0 من أداتين (%1$d) آمنتين معروضتين لوكلاء Android 17.</item>
         <item quantity="few">معطّل · 0 من %1$d أدوات آمنة معروضة لوكلاء Android 17.</item>
         <item quantity="many">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
         <item quantity="other">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
@@ -6233,7 +6322,7 @@
     <plurals name="settings_mcp_appfunctions_enabled_summary">
         <item quantity="zero">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
         <item quantity="one">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
-        <item quantity="two">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
+        <item quantity="two">تمت مزامنة %1$d من أداتين (%2$d) آمنتين مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
         <item quantity="few">تمت مزامنة %1$d من %2$d أدوات آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
         <item quantity="many">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
         <item quantity="other">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
@@ -6241,7 +6330,7 @@
     <plurals name="settings_mcp_appfunctions_kill_switch_summary">
         <item quantity="zero">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
         <item quantity="one">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
-        <item quantity="two">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
+        <item quantity="two">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من أداتين (%1$d) مفعّلتين.</item>
         <item quantity="few">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أدوات مفعّلة.</item>
         <item quantity="many">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
         <item quantity="other">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
@@ -6252,7 +6341,7 @@
     <plurals name="settings_mcp_appfunctions_synced_badge">
         <item quantity="zero">%1$d / %2$d أداة متزامنة</item>
         <item quantity="one">%1$d / %2$d أداة متزامنة</item>
-        <item quantity="two">%1$d / %2$d أداة متزامنة</item>
+        <item quantity="two">%1$d / %2$d أداتان متزامنتان</item>
         <item quantity="few">%1$d / %2$d أدوات متزامنة</item>
         <item quantity="many">%1$d / %2$d أداة متزامنة</item>
         <item quantity="other">%1$d / %2$d أداة متزامنة</item>
@@ -7134,7 +7223,7 @@
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="zero">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="one">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
-        <item quantity="two">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="two">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلثان (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلثان) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="few">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلثات (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلثات) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="many">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
@@ -7385,7 +7474,27 @@
     <string name="shell_desktop_dock_sun_cd">فتح إعدادات البيئة</string>
     <string name="shell_desktop_dock_voice">صوت</string>
     <string name="shell_desktop_dock_voice_cd">تبديل عناصر التحكم بالصوت</string>
+    <string name="shell_desktop_floater_cache">التخزين المؤقت</string>
+    <string name="shell_desktop_floater_chat">الدردشة</string>
+    <string name="shell_desktop_floater_diagnostics">التشخيص</string>
+    <string name="shell_desktop_floater_friends">الأصدقاء</string>
+    <string name="shell_desktop_floater_grid_console">وحدة تحكم الشبكة</string>
+    <string name="shell_desktop_floater_groups">المجموعات</string>
+    <string name="shell_desktop_floater_inventory">المخزون</string>
+    <string name="shell_desktop_floater_map">الخريطة</string>
+    <string name="shell_desktop_floater_mute_list">قائمة الكتم</string>
+    <string name="shell_desktop_floater_notices">الإشعارات</string>
+    <string name="shell_desktop_floater_objects">الكائنات</string>
+    <string name="shell_desktop_floater_offline_grid">الشبكة الخارجية</string>
     <string name="shell_desktop_floater_open">فتح</string>
+    <string name="shell_desktop_floater_outfits">الأزياء</string>
+    <string name="shell_desktop_floater_parcel">القطعة</string>
+    <string name="shell_desktop_floater_profile">الملف الشخصي</string>
+    <string name="shell_desktop_floater_radar">الرادار</string>
+    <string name="shell_desktop_floater_search">بحث</string>
+    <string name="shell_desktop_floater_settings">الإعدادات</string>
+    <string name="shell_desktop_floater_teleport">انتقال فوري</string>
+    <string name="shell_desktop_floater_transactions">المعاملات</string>
     <string name="shell_desktop_menu_build">بناء</string>
     <string name="shell_desktop_menu_edit">تحرير</string>
     <string name="shell_desktop_menu_file">ملف</string>
@@ -7502,7 +7611,7 @@
     <plurals name="shell_dev_file_log_export_subtitle">
         <item quantity="zero">%1$d تقرير محفوظ · %2$s</item>
         <item quantity="one">%1$d تقرير محفوظ · %2$s</item>
-        <item quantity="two">%1$d تقرير محفوظ · %2$s</item>
+        <item quantity="two">تقريران محفوظان (%1$d) · %2$s</item>
         <item quantity="few">%1$d تقارير محفوظة · %2$s</item>
         <item quantity="many">%1$d تقرير محفوظ · %2$s</item>
         <item quantity="other">%1$d تقرير محفوظ · %2$s</item>
@@ -7762,7 +7871,7 @@
     <plurals name="shell_mcp_per_tool_permissions">
         <item quantity="zero">أذونات كل أداة (%1$d أداة)</item>
         <item quantity="one">أذونات كل أداة (%1$d أداة)</item>
-        <item quantity="two">أذونات كل أداة (%1$d أداة)</item>
+        <item quantity="two">أذونات كل أداة (أداتان، %1$d)</item>
         <item quantity="few">أذونات كل أداة (%1$d أدوات)</item>
         <item quantity="many">أذونات كل أداة (%1$d أداة)</item>
         <item quantity="other">أذونات كل أداة (%1$d أداة)</item>
@@ -7904,7 +8013,7 @@
     <plurals name="shell_root_group_inspector_subtitle">
         <item quantity="zero">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="one">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
-        <item quantity="two">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
+        <item quantity="two">عضوان (%1$d) · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="few">%1$d أعضاء · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="many">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="other">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
@@ -12345,7 +12454,7 @@
     <plurals name="world_gesture_editor_wait_error_empty">
         <item quantity="zero">أدخل مدة بين 0 و%1$d ثانية.</item>
         <item quantity="one">أدخل مدة بين 0 و%1$d ثانية.</item>
-        <item quantity="two">أدخل مدة بين 0 و%1$d ثانية.</item>
+        <item quantity="two">أدخل مدة بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">أدخل مدة بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">أدخل مدة بين 0 و%1$d ثانية.</item>
         <item quantity="other">أدخل مدة بين 0 و%1$d ثانية.</item>
@@ -12353,7 +12462,7 @@
     <plurals name="world_gesture_editor_wait_error_invalid">
         <item quantity="zero">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
         <item quantity="one">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
-        <item quantity="two">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
+        <item quantity="two">أدخل رقمًا صالحًا بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">أدخل رقمًا صالحًا بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
         <item quantity="other">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
@@ -12361,7 +12470,7 @@
     <plurals name="world_gesture_editor_wait_error_range">
         <item quantity="zero">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
         <item quantity="one">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
-        <item quantity="two">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
+        <item quantity="two">يجب أن تكون المدة بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">يجب أن تكون المدة بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
         <item quantity="other">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
@@ -13387,7 +13496,7 @@
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="zero">تم ضبط %1$d عظمة محلياً</item>
         <item quantity="one">تم ضبط %1$d عظمة محلياً</item>
-        <item quantity="two">تم ضبط %1$d عظمة محلياً</item>
+        <item quantity="two">تم ضبط عظمتين (%1$d) محلياً</item>
         <item quantity="few">تم ضبط %1$d عظام محلياً</item>
         <item quantity="many">تم ضبط %1$d عظمة محلياً</item>
         <item quantity="other">تم ضبط %1$d عظمة محلياً</item>
@@ -13425,7 +13534,7 @@
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="zero">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
         <item quantity="one">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
-        <item quantity="two">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
+        <item quantity="two">تم اكتشاف نقطتين مرجعيتين (%1$d) · %2$s</item>
         <item quantity="few">تم اكتشاف %1$d نقاط مرجعية · %2$s</item>
         <item quantity="many">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
         <item quantity="other">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
@@ -13455,7 +13564,7 @@
     <plurals name="world_poser_capture_success">
         <item quantity="zero">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="one">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
-        <item quantity="two">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+        <item quantity="two">تم تطبيق مفصلين (%1$d) من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="few">تم تطبيق %1$d مفاصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="many">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="other">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
@@ -13471,7 +13580,7 @@
     <plurals name="world_poser_export_success">
         <item quantity="zero">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="one">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
-        <item quantity="two">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
+        <item quantity="two">تم تصدير ملف .anim v1.0 صالح (مفصلان، %1$d).</item>
         <item quantity="few">تم تصدير ملف .anim v1.0 صالح (%1$d مفاصل).</item>
         <item quantity="many">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="other">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
@@ -13486,7 +13595,7 @@
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="zero">%1$d عظمة نشطة · معاينة محلية</item>
         <item quantity="one">%1$d عظمة نشطة · معاينة محلية</item>
-        <item quantity="two">%1$d عظمة نشطة · معاينة محلية</item>
+        <item quantity="two">عظمتان نشطتان (%1$d) · معاينة محلية</item>
         <item quantity="few">%1$d عظام نشطة · معاينات محلية</item>
         <item quantity="many">%1$d عظمة نشطة · معاينة محلية</item>
         <item quantity="other">%1$d عظمة نشطة · معاينة محلية</item>
@@ -13497,7 +13606,7 @@
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="zero">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="one">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
-        <item quantity="two">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+        <item quantity="two">مفصلان (%1$d) · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="few">%1$d مفاصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="many">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="other">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
@@ -13704,7 +13813,7 @@
     <plurals name="world_script_dialog_byte_count">
         <item quantity="zero">%1$d / %2$d بايت</item>
         <item quantity="one">%1$d / %2$d بايت</item>
-        <item quantity="two">%1$d / %2$d بايت</item>
+        <item quantity="two">%1$d / %2$d بايتان</item>
         <item quantity="few">%1$d / %2$d بايتات</item>
         <item quantity="many">%1$d / %2$d بايت</item>
         <item quantity="other">%1$d / %2$d بايت</item>
@@ -13835,7 +13944,7 @@
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="zero">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="one">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
-        <item quantity="two">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
+        <item quantity="two">قناتان نشطتان (%1$d) · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="few">%1$d قنوات نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="many">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="other">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
