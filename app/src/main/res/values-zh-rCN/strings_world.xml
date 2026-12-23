@@ -455,6 +455,8 @@
     <string name="hud_visibility_action_cluster_title">动作控制区</string>
     <string name="hud_visibility_bottom_chat_bar_summary">本地聊天输入与快捷历史</string>
     <string name="hud_visibility_bottom_chat_bar_title">底部聊天栏</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">快捷镜头预设与图形读数控制条</string>
+    <string name="hud_visibility_inline_cam_gfx_title">内嵌镜头与图形控制条</string>
     <string name="hud_visibility_minimap_summary">悬浮 3D 区域小地图叠加层</string>
     <string name="hud_visibility_minimap_title">小地图</string>
     <string name="hud_visibility_movement_pad_summary">屏幕摇杆或方向按钮</string>
@@ -1326,6 +1328,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
@@ -1974,6 +1977,7 @@
     <string name="world_cam_state_following">正在跟随 %1$s</string>
     <string name="world_cam_state_orbit">自由环绕已启用</string>
     <string name="world_cam_state_pan">镜头平移已启用</string>
+    <string name="world_cam_toggle_inline_strip_action">切换内嵌镜头与图形控制条</string>
     <string name="world_chat_channel_label">频道 %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">除以零</string>
     <string name="world_chat_error_calc_expected_number">应为数字</string>
@@ -2383,6 +2387,7 @@
     <string name="world_hud_panel_title">已佩戴的 HUD</string>
     <string name="world_hud_quick_chip">快捷</string>
     <string name="world_hud_quick_prefs_restore_cd">打开快捷偏好与 HUD 可见性设置</string>
+    <string name="world_hud_reattach_loading">正在检查物品栏…</string>
     <string name="world_hud_reattach_unavailable">无法重新佩戴（不在物品栏中）</string>
     <string name="world_hud_recenter_xr_chip">重置 XR 中心</string>
     <string name="world_hud_restore_chip">显示 HUD</string>
@@ -3006,6 +3011,7 @@
     <string name="world_oxp_backup_deny_not_creator">由其他居民创建</string>
     <string name="world_oxp_backup_deny_not_owner">不属于您</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 导出不支持此资产类型</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">导出已停止：%1$s 超出此设备的单资源 %2$d MB 限制。</string>
     <string name="world_oxp_backup_export_button">导出 .oxp</string>
     <string name="world_oxp_backup_failed_downloads_detail">有 %1$d 项资产和 %2$d 项内容下载失败。</string>
     <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
@@ -3014,6 +3020,7 @@
     <string name="world_oxp_backup_interrupted_summary">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</string>
     <string name="world_oxp_backup_inventory_load_warning">无法加载以下对象的任务库存：%1$s。部分内容可能缺失。</string>
     <string name="world_oxp_backup_item_permitted">允许</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">导出已停止：归档超出此设备的 %1$d MB 限制（已下载 %2$d/%3$d 项资产）。</string>
     <string name="world_oxp_backup_open_output_error">无法打开目标文件进行写入。</string>
     <string name="world_oxp_backup_phase_auditing">正在检查图元：%1$s</string>
     <string name="world_oxp_backup_phase_downloading">正在下载 %1$d/%2$d：%3$s</string>
@@ -3065,6 +3072,7 @@
     <string name="world_oxp_import_error_missing_manifest">归档缺少 LLSD 清单。</string>
     <string name="world_oxp_import_error_open_file">无法打开所选归档。</string>
     <string name="world_oxp_import_error_safety_limit">归档超出解压安全限制。</string>
+    <string name="world_oxp_import_error_too_large">归档超出此设备的 %1$d MB 限制。</string>
     <string name="world_oxp_import_error_unsupported_version">不支持的 .oxp 格式版本 %1$d（最高 %2$d）。</string>
     <string name="world_oxp_import_estimated_fee_label">预计上传费用：</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未报价</string>
@@ -3077,6 +3085,7 @@
     <string name="world_oxp_import_legacy_coords_summary">在放置前相对于根图元合成子图元的位置与旋转。</string>
     <string name="world_oxp_import_legacy_coords_toggle">恢复旧版父级局部坐标</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">已清除已加载的归档以释放内存。请重新选择 .oxp 文件以继续。</string>
     <string name="world_oxp_import_parcel_label">地块：%1$s</string>
     <string name="world_oxp_import_permission_allowed">对象创建：允许</string>
     <string name="world_oxp_import_permission_denied">对象创建：拒绝</string>

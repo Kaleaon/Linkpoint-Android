@@ -6,7 +6,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -735,7 +734,7 @@ internal fun OfflineBuildStudioScreen(
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         Column(
             modifier = paneModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             val viewportModifier = if (fillViewportHeight) {
                 Modifier
@@ -824,7 +823,7 @@ internal fun OfflineBuildStudioScreen(
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -833,7 +832,7 @@ internal fun OfflineBuildStudioScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
@@ -1004,7 +1003,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_build_li_breakdown"),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             ThemedFlowActionRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1052,7 +1051,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_build_budget_controls"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.offline_build_budget_title),
@@ -1093,7 +1092,7 @@ internal fun OfflineBuildStudioScreen(
                                 }
                             }
                             AdaptiveContentActionRow(
-                                horizontalSpacing = 6.dp,
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                                 content = {
                                     ThemedTextField(
                                         value = customBudgetInput,
@@ -1386,7 +1385,7 @@ internal fun OfflineBuildStudioScreen(
                             enabled = canDelete,
                             variant = ThemedButtonVariant.OUTLINED,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                            border = BorderStroke(1.dp, if (canDelete) cs.error else cs.outlineVariant),
+                            border = LocalLinkpointLook.current.borderStroke(color = if (canDelete) cs.error else cs.outlineVariant),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_build_delete_prim_button"),
@@ -2077,7 +2076,7 @@ private fun OfflineColladaExportDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("offline_build_collada_dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.offline_build_collada_scope_title))
             ThemedFlowActionRow(

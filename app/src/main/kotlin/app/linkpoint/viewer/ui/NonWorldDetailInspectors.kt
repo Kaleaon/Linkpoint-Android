@@ -238,6 +238,7 @@ internal fun ChatDetailInspector(
             ThemedTextField(
                 value = replyDraft,
                 onValueChange = { replyDraft = it },
+                accessibilityLabel = stringResource(R.string.split_detail_chat_reply_hint),
                 placeholder = { Text(stringResource(R.string.split_detail_chat_reply_hint)) },
                 singleLine = true,
                 modifier = Modifier
