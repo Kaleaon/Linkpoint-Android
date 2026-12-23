@@ -2716,6 +2716,8 @@ class ViewerHost(
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
+    private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
+    val desktopCameraHudVisible: StateFlow<Boolean> = _desktopCameraHudVisible.asStateFlow()
     val multiHudState = MultiHudState().apply {
         val initial = hudOverlayLayoutSettings.value
         val _ = setGlobalLayout(
@@ -13701,8 +13703,19 @@ class ViewerHost(
         _hudClusterVisibility.value = next
     }
 
+    fun setDesktopCameraHudVisible(visible: Boolean) {
+        if (_desktopCameraHudVisible.value == visible) return
+        prefs.hudShowDesktopCameraHud = visible
+        _desktopCameraHudVisible.value = visible
+    }
+
+    fun toggleDesktopCameraHudVisible() {
+        setDesktopCameraHudVisible(!_desktopCameraHudVisible.value)
+    }
+
     internal fun reloadHudClusterVisibilityFromPrefs() {
         _hudClusterVisibility.value = prefs.hudClusterVisibilitySettings
+        _desktopCameraHudVisible.value = prefs.hudShowDesktopCameraHud
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
