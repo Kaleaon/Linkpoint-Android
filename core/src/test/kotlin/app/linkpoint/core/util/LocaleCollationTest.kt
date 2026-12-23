@@ -150,4 +150,41 @@ class LocaleCollationTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun threadLocalCollatorMatchesFreshSecondaryCollatorAcrossLocaleSwitchesAndThreads() {
+        val locales = listOf(
+            Locale.US,
+            Locale.forLanguageTag("de"),
+            Locale.forLanguageTag("fr"),
+            Locale.forLanguageTag("es"),
+            Locale.forLanguageTag("ru"),
+            Locale.forLanguageTag("zh-CN"),
+        )
+        val samples = listOf("Zebra", "Äpfel", "Alpha", "alpha", "Éclair", "Café", "Ёжик", "Елена", "北京", "上海")
+        val executor = Executors.newFixedThreadPool(4)
+        try {
+            val tasks = (0 until 24).map { idx ->
+                Callable {
+                    val locale = locales[idx % locales.size]
+                    val fresh = Collator.getInstance(locale).apply { strength = Collator.SECONDARY }
+                    val expected = samples.sortedWith { a, b ->
+                        val cmp = fresh.compare(a, b)
+                        if (cmp != 0) cmp else a.compareTo(b)
+                    }
+                    val actualComp = LocaleCollation.stringComparator(locale)
+                    val actual = samples.sortedWith { a, b ->
+                        val cmp = actualComp.compare(a, b)
+                        if (cmp != 0) cmp else a.compareTo(b)
+                    }
+                    assertEquals("Mismatch for locale $locale", expected, actual)
+                }
+            }
+            for (future in executor.invokeAll(tasks)) {
+                future.get()
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
 }
