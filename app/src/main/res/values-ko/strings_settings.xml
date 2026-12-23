@@ -2166,6 +2166,7 @@
     <string name="settings_theme_combo_liquid_glass_light_label">리퀴드 글래스</string>
     <string name="settings_theme_combo_m3_expressive_dark_label">M3 익스프레시브</string>
     <string name="settings_theme_combo_mac_aqua_gel_label">Mac OS 아쿠아</string>
+    <string name="settings_theme_combo_material_you_label">Material You</string>
     <string name="settings_theme_combo_metro_zune_hd_label">Zune 메트로</string>
     <string name="settings_theme_combo_mojave_amber_label">모하비 앰버</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
@@ -2281,6 +2282,9 @@
     <string name="settings_theme_palette_material_design_dark_note">Material Design 다크, M3 기본 다크 배색, 시드 #6750A4</string>
     <string name="settings_theme_palette_material_design_name">Material Design 3</string>
     <string name="settings_theme_palette_material_design_note">Material Design, M3 기본 라이트 배색, 시드 #6750A4</string>
+    <string name="settings_theme_palette_material_you_fallback_note">다이나믹 컬러는 Android 12 이상이 필요합니다(Material Design 대체 사용)</string>
+    <string name="settings_theme_palette_material_you_name">Material You</string>
+    <string name="settings_theme_palette_material_you_note">시스템 다크 모드를 따르는 배경화면 다이나믹 컬러</string>
     <string name="settings_theme_palette_metro_cyan_name">메트로 시안</string>
     <string name="settings_theme_palette_metro_cyan_note">메트로 시안, 순수 검은색 위의 선명한 단일 시안 타일</string>
     <string name="settings_theme_palette_metro_magenta_name">메트로 마젠타</string>
