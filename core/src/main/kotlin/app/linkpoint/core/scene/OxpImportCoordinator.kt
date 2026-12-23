@@ -8,6 +8,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.UploadedAssetResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -95,6 +96,10 @@ sealed interface OxpImportOutcome {
 interface OxpImportSession {
     val state: StateFlow<ConnectionState>
     val parcel: StateFlow<ParcelInfo?>
+    val regionSizeX: Float
+        get() = RegionInfo.DEFAULT_REGION_SIZE_METERS
+    val regionSizeY: Float
+        get() = RegionInfo.DEFAULT_REGION_SIZE_METERS
     val agentPosition: StateFlow<Vec3?>
     val selfId: UUID?
     val activeGroupId: StateFlow<UUID?>
@@ -137,6 +142,10 @@ class ViewerSessionOxpImportAdapter(
 ) : OxpImportSession {
     override val state: StateFlow<ConnectionState> get() = session.state
     override val parcel: StateFlow<ParcelInfo?> get() = session.parcel
+    override val regionSizeX: Float
+        get() = session.region.value?.regionSizeX ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+    override val regionSizeY: Float
+        get() = session.region.value?.regionSizeY ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
     override val agentPosition: StateFlow<Vec3?> get() = session.agentPosition
     override val selfId: UUID? get() = session.selfId
     override val activeGroupId: StateFlow<UUID?> get() = session.activeGroupId
@@ -367,6 +376,7 @@ class OxpImportCoordinator(
         val uploadedByOriginalId = LinkedHashMap<UUID, UploadedAssetResult>()
         val remappedAssetIds = LinkedHashMap<UUID, UUID>()
         val rezzedLocalIds = ArrayList<Long>(archive.linkset.size)
+        val deferredFlagFinalizations = ArrayList<Pair<Long, StudioPlanFlags>>()
 
         return try {
             // Phase 1: Upload bundled assets for cross-grid use.
@@ -519,9 +529,11 @@ class OxpImportCoordinator(
                         prim.position.z - rootSourcePos.z,
                     )
                 }
+                val maxX = session.regionSizeX.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+                val maxY = session.regionSizeY.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
                 val targetPosition = Vec3(
-                    x = (basePos.x + offset.x).coerceIn(0f, 256f),
-                    y = (basePos.y + offset.y).coerceIn(0f, 256f),
+                    x = (basePos.x + offset.x).coerceIn(0f, maxX),
+                    y = (basePos.y + offset.y).coerceIn(0f, maxY),
                     z = (basePos.z + offset.z).coerceIn(0f, 4096f),
                 )
 
@@ -535,11 +547,14 @@ class OxpImportCoordinator(
                 session.renameObject(assignedLocalId, prim.name, prim.description)
                 session.updateObjectFlags(
                     localId = assignedLocalId,
-                    usePhysics = prim.flags.usePhysics,
-                    isTemporary = prim.flags.isTemporary,
+                    usePhysics = false,
+                    isTemporary = false,
                     isPhantom = prim.flags.isPhantom,
                     castShadows = prim.flags.castShadows,
                 )
+                if (prim.flags.usePhysics || prim.flags.isTemporary) {
+                    deferredFlagFinalizations += assignedLocalId to prim.flags
+                }
                 prim.light?.let { session.updateObjectLight(assignedLocalId, it) }
                 prim.lightImage?.let { li ->
                     val resolvedTex = remappedAssetIds[li.texture] ?: li.texture
@@ -660,6 +675,27 @@ class OxpImportCoordinator(
                 )
                 session.linkObjects(rootFirstIds)
                 linked = true
+            }
+
+            // Phase 5: Apply deferred physics/temporary flags after linking (or after placement/restore for single-prim builds).
+            for ((localId, flags) in deferredFlagFinalizations) {
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return OxpImportOutcome.Interrupted(
+                        rezzedPrimsCount = rezzedLocalIds.size,
+                        uploadedAssetsCount = uploadedAssetsCount,
+                        restoredItemsCount = restoredItemsCount,
+                        localIds = rezzedLocalIds.toList(),
+                        reason = "Disconnected while finalizing flags for ${rezzedLocalIds.size} prims",
+                    )
+                }
+                session.updateObjectFlags(
+                    localId = localId,
+                    usePhysics = flags.usePhysics,
+                    isTemporary = flags.isTemporary,
+                    isPhantom = flags.isPhantom,
+                    castShadows = flags.castShadows,
+                )
             }
 
             OxpImportOutcome.Completed(

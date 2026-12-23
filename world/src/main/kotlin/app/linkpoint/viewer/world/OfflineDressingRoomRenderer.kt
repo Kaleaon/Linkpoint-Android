@@ -1243,6 +1243,7 @@ fun resolveOfflineAttachmentFace(
         hud = false,
         allowLitBlend = true,
         allowLit = allowLit,
+        isUnlit = pbr?.unlit == true,
     )
     val normalId = AvatarAppearanceResolver.resolveSecondaryTexture(
         id = pbr?.textures?.get(TextureSlot.NORMAL),
