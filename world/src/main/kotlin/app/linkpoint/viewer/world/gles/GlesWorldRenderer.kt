@@ -2003,19 +2003,15 @@ class GlesWorldRenderer(
         }
 
         frames++
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs =
-                if (fpsClock > 0L &&
-                    frames > 0
-                ) {
-                    (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-                } else {
-                    0f
-                }
+        val fpsSample = app.linkpoint.viewer.world.shared.FpsWindowRollover.evaluate(
+            frames = frames,
+            fpsClockNanos = fpsClock,
+            frameTimeNanos = frameTimeNanos,
+        )
+        if (fpsSample != null) {
             publishFrameTelemetryStats(
-                frameCount = frames,
-                avgFrameMs = avgFrameMs,
+                frameCount = fpsSample.normalizedFps,
+                avgFrameMs = fpsSample.avgFrameMs,
                 nowNanos = frameTimeNanos,
                 effectiveBatterySaver = effectiveBatterySaver,
                 vsyncStatus = decision.statusBadge,
@@ -2264,6 +2260,26 @@ class GlesWorldRenderer(
             skyIblManager?.syncEnvironment(latestEnvSample, lighting.ambient, dynamicIblFlag)
         }
         val _ = skyIblManager?.pollAndUpload()
+        val rippleConfig = resolveGlesWaterRippleConfig(
+            deviceTier = deviceTier,
+            presetLevel = currentGraphicsPreset().level,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
+            appliedThermalTier = appliedThermalTier,
+            budgetTier = currentBudget.tier,
+            showWater = syncFilter.showWater,
+            isolatedLocalId = syncFilter.isolatedLocalId,
+        )
+        if (!frozen || !rippleConfig.enabled) {
+            envPasses?.updateWaterRipples(
+                avatarX = avatarPos.x,
+                avatarY = avatarPos.y,
+                avatarZ = avatarPos.z,
+                waterHeight = waterHeight,
+                dtSeconds = dt,
+                config = rippleConfig,
+            )
+        }
         if (!frozen) {
             evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
         }
@@ -4230,6 +4246,7 @@ class GlesWorldRenderer(
 
         val es3Pipeline = useEs3Pipeline
         val primaryProjector = activeProjectors.firstOrNull()?.projector
+        val secondaryProjector = activeProjectors.getOrNull(1)?.projector
         val sunShadowPrograms = resolveGlesSunShadowPrograms(
             lib = lib,
             isEs3 = es3Pipeline,
@@ -4290,14 +4307,18 @@ class GlesWorldRenderer(
             riggedDepthProgram = projectorShadowPrograms.riggedDepth,
             maskedDepthProgram = projectorShadowPrograms.maskedDepth,
             maskedRiggedDepthProgram = projectorShadowPrograms.maskedRiggedDepth,
+            depthInstancedProgram = projectorShadowPrograms.depthInstanced,
+            maskedDepthInstancedProgram = projectorShadowPrograms.maskedDepthInstanced,
             whiteTextureId = tex.whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             nowNanos = animNowNanos,
             uniformBuffers = uniformBuffers,
             uboReady = es3Pipeline && uniformBuffers.isReady,
-            opaqueItems = buckets.opaque,
+            opaqueItems = mainShadowOpaqueItems,
             primaryProjector = primaryProjector,
+            secondaryProjector = secondaryProjector,
             shadowDetail = activeShadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = effectiveBatterySaver,
             renderTerrain = shadowRenderTerrain,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
@@ -4315,6 +4336,7 @@ class GlesWorldRenderer(
             viewProj = env.projectorShadowViewProjMatrix,
             shadowMapTexId = env.projectorShadowMapTexId,
             shadowMapSize = env.projectorShadowMapSize,
+            activeSlotCount = env.projectorShadowActiveSlotCount,
         )
 
         val cubemap = activeFrameCubemapToken.pose
@@ -5869,6 +5891,7 @@ class GlesWorldRenderer(
                         hasOwnerAvatar = ownerAv != null,
                         ownerAppearance = ownerAppState,
                         ownerAvatarTextures = ownerAv?.textures,
+                        localBomOverride = ownerBomOverride,
                     )
                 mrId =
                     resolveGlesMrOrSpecTextureId(
@@ -5880,6 +5903,7 @@ class GlesWorldRenderer(
                         hasOwnerAvatar = ownerAv != null,
                         ownerAppearance = ownerAppState,
                         ownerAvatarTextures = ownerAv?.textures,
+                        localBomOverride = ownerBomOverride,
                     )
                 occlusionId =
                     resolveGlesOcclusionTextureId(
@@ -5890,6 +5914,7 @@ class GlesWorldRenderer(
                         hasOwnerAvatar = ownerAv != null,
                         ownerAppearance = ownerAppState,
                         ownerAvatarTextures = ownerAv?.textures,
+                        localBomOverride = ownerBomOverride,
                     )
                 if (pbr != null) {
                     val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
@@ -5899,6 +5924,7 @@ class GlesWorldRenderer(
                             hasOwnerAvatar = ownerAv != null,
                             state = ownerAppState,
                             avatarObjectTextures = ownerAv?.textures,
+                            localBomOverride = ownerBomOverride,
                         )
                 }
                 touchIfUnbound(tex, d.appliedNormalIds[i], normalId)
@@ -8314,6 +8340,7 @@ fun resolveGlesNormalTextureId(
     hasOwnerAvatar: Boolean = false,
     ownerAppearance: AvatarAppearanceState? = null,
     ownerAvatarTextures: TextureEntry? = null,
+    localBomOverride: ((Int) -> UUID?)? = null,
 ): UUID? {
     if (!isEs3 || isJelly) return null
     val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMaterial, mediaTextureId)
@@ -8322,6 +8349,7 @@ fun resolveGlesNormalTextureId(
         hasOwnerAvatar = hasOwnerAvatar,
         state = ownerAppearance,
         avatarObjectTextures = ownerAvatarTextures,
+        localBomOverride = localBomOverride,
     )
 }
 
@@ -8343,6 +8371,7 @@ internal fun resolveGlesMrOrSpecTextureId(
     hasOwnerAvatar: Boolean = false,
     ownerAppearance: AvatarAppearanceState? = null,
     ownerAvatarTextures: TextureEntry? = null,
+    localBomOverride: ((Int) -> UUID?)? = null,
 ): UUID? {
     if (!isEs3 || isJelly) return null
     val rawMrOrSpecId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMaterial, mediaTextureId, hud = false)
@@ -8351,5 +8380,6 @@ internal fun resolveGlesMrOrSpecTextureId(
         hasOwnerAvatar = hasOwnerAvatar,
         state = ownerAppearance,
         avatarObjectTextures = ownerAvatarTextures,
+        localBomOverride = localBomOverride,
     )
 }

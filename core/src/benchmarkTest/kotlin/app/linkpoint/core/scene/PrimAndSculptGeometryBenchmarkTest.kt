@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.J2kDecoder
 import org.junit.Assert.assertEquals
@@ -86,6 +87,8 @@ class PrimAndSculptGeometryBenchmarkTest {
         val sampleCount = 40
         val buildSamplesNs = LongArray(sampleCount)
         val triangulateSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var buildChecksum = 0.0
         var triChecksum = 0.0
 
@@ -94,7 +97,9 @@ class PrimAndSculptGeometryBenchmarkTest {
             for (params in shapes) {
                 val mesh = PrimVolume.build(params, detail = 24)
                 val firstFace = mesh.faces[0]
-                buildChecksum += firstFace.positions[0] + firstFace.vertexCount
+                val sample = firstFace.positions[0] + firstFace.vertexCount
+                blackhole.consume(sample)
+                buildChecksum += sample
             }
             buildSamplesNs[s] = System.nanoTime() - t0
         }
@@ -103,13 +108,18 @@ class PrimAndSculptGeometryBenchmarkTest {
             val t1 = System.nanoTime()
             for (mesh in prebuiltMeshes) {
                 val tri = mesh.triangulated()
-                triChecksum += tri.faces.size + tri.faces[0].positions[0]
+                val sample = tri.faces.size + tri.faces[0].positions[0]
+                blackhole.consume(sample)
+                triChecksum += sample
             }
             triangulateSamplesNs[s] = System.nanoTime() - t1
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected finite prim build checksum", buildChecksum.isFinite() && buildChecksum > 0.0)
         assertTrue("Expected finite prim triangulate checksum", triChecksum.isFinite() && triChecksum > 0.0)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = SUITE,
@@ -154,6 +164,8 @@ class PrimAndSculptGeometryBenchmarkTest {
 
         val sampleCount = 40
         val sculptSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0.0
 
         for (s in 0 until sampleCount) {
@@ -161,13 +173,18 @@ class PrimAndSculptGeometryBenchmarkTest {
             repeat(batchesPerSample) {
                 for (type in sculptTypes) {
                     val face = Sculpt.build(sculptImage, sculptType = type)
-                    checksum += face.vertexCount + face.normals[0] + face.positions[0]
+                    val sample = face.vertexCount + face.normals[0] + face.positions[0]
+                    blackhole.consume(sample)
+                    checksum += sample
                 }
             }
             sculptSamplesNs[s] = System.nanoTime() - t0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected finite sculpt checksum", checksum.isFinite() && checksum > 0.0)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = SUITE,
