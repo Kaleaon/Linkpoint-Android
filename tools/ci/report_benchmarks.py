@@ -692,6 +692,93 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
     return records, parse_errors, len(json_files)
 
 
+_BENCHMARK_REPORTER_RECORD_RE = re.compile(r"\bBenchmarkReporter\.record\w*\s*\(")
+
+
+def discover_jvm_benchmark_suites(repo_root: str) -> dict[str, str]:
+    """Discover all `*/src/benchmarkTest/kotlin/**/*BenchmarkTest.kt` suites under repo_root.
+
+    Returns a sorted mapping of `{suite_name: relative_posix_path}`.
+    """
+    root = os.path.abspath(repo_root)
+    pattern = os.path.join(root, "*", "src", "benchmarkTest", "kotlin", "**", "*BenchmarkTest.kt")
+    matches = sorted(glob.glob(pattern, recursive=True))
+    suites: dict[str, str] = {}
+    for path in matches:
+        if not os.path.isfile(path):
+            continue
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        suite_name = os.path.splitext(os.path.basename(path))[0]
+        suites[suite_name] = rel
+    return suites
+
+
+def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
+    """Verify every discovered `*BenchmarkTest.kt` records structured metrics via `BenchmarkReporter`."""
+    root = os.path.abspath(repo_root)
+    errors: list[dict[str, str]] = []
+    for suite_name, rel_path in discover_jvm_benchmark_suites(root).items():
+        abs_path = os.path.join(root, rel_path)
+        try:
+            with open(abs_path, encoding="utf-8") as fh:
+                content = fh.read()
+        except OSError as exc:
+            errors.append({"file": rel_path, "message": f"Unable to read benchmark suite '{suite_name}': {exc}"})
+            continue
+        if not _BENCHMARK_REPORTER_RECORD_RE.search(content):
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Benchmark suite '{suite_name}' does not record structured metrics via "
+                    f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                ),
+            })
+    return errors
+
+
+def validate_benchmark_suite_completeness(
+    repo_root: str,
+    *,
+    reported_suites: set[str] | None = None,
+    baseline_doc: dict[str, Any] | None = None,
+) -> list[dict[str, str]]:
+    """Validate that all discovered `*BenchmarkTest.kt` suites emit BenchmarkReporter metrics and reports."""
+    suites = discover_jvm_benchmark_suites(repo_root)
+    errors = validate_benchmark_suite_sources(repo_root)
+
+    if reported_suites is not None:
+        for suite_name, rel_path in suites.items():
+            if suite_name not in reported_suites:
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark suite '{suite_name}' produced no JSON benchmark report "
+                        f"(ensure its module benchmarkTest task runs and emits BenchmarkReporter JSON)"
+                    ),
+                })
+
+    if baseline_doc is not None:
+        baseline_suites: set[str] = set()
+        benchmarks = baseline_doc.get("benchmarks")
+        if isinstance(benchmarks, dict):
+            for key, entry in benchmarks.items():
+                if isinstance(entry, dict) and isinstance(entry.get("suite"), str) and entry["suite"].strip():
+                    baseline_suites.add(entry["suite"].strip())
+                elif isinstance(key, str) and "::" in key:
+                    baseline_suites.add(key.split("::", 1)[0].strip())
+        for suite_name, rel_path in suites.items():
+            if suite_name not in baseline_suites:
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark suite '{suite_name}' has no entries in baseline JSON "
+                        f"(refresh tools/ci/benchmark_baseline.json to track this suite)"
+                    ),
+                })
+
+    return errors
+
+
 def _require_finite_number(value: Any, label: str, *, non_negative: bool = False) -> float:
     if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)):
         raise ValueError(f"{label} must be a finite number (got {value!r})")
@@ -2585,6 +2672,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Treat reported benchmark metrics absent from the baseline file as hard failures instead of non-failing STATUS_NEW.",
     )
     ap.add_argument(
+        "--check-suites-root",
+        default="",
+        help=(
+            "Repository root directory to scan for `*/src/benchmarkTest/kotlin/**/*BenchmarkTest.kt` "
+            "suites. Fails if any suite omits BenchmarkReporter or produces no JSON report/baseline entry."
+        ),
+    )
+    ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help=(
@@ -2625,6 +2720,14 @@ def main(argv: list[str] | None = None) -> int:
                     args.check_refresh_workflow,
                     baseline_source=args.validate_baseline,
                 )
+            if args.check_suites_root:
+                suite_errors = validate_benchmark_suite_completeness(
+                    args.check_suites_root,
+                    baseline_doc=baseline_doc,
+                )
+                if suite_errors:
+                    details = "; ".join(f"{e['file']}: {e['message']}" for e in suite_errors)
+                    raise ValueError(f"Benchmark suite completeness check failed: {details}")
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"Baseline validation failed for {args.validate_baseline}: {exc}", file=sys.stderr)
             return 1
@@ -2675,6 +2778,14 @@ def main(argv: list[str] | None = None) -> int:
         fail_on_new=args.fail_on_new,
     )
 
+    if args.check_suites_root and not upstream_failed and not args.suites:
+        reported_suites = {str(rec.get("suite") or "").strip() for rec in records.values()}
+        parse_errors.extend(
+            validate_benchmark_suite_completeness(
+                args.check_suites_root,
+                reported_suites=reported_suites,
+            )
+        )
     if args.confirm_results and not upstream_failed:
         confirm_records, confirm_parse_errors, _ = parse_benchmark_reports(list(args.confirm_results))
         parse_errors.extend(confirm_parse_errors)
