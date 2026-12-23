@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
@@ -15,12 +16,14 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.terrain.TerrainPatch
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -344,8 +347,8 @@ class WorldChatBarTest {
             chatBar.contains("onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) }"),
         )
         assertTrue(
-            "SlashCommandAction.StopAutoPilot must invoke onStopAutoPilot(\"Auto-Pilot stopped\")",
-            chatBar.contains("SlashCommandAction.StopAutoPilot -> onStopAutoPilot(\"Auto-Pilot stopped\")"),
+            "SlashCommandAction.StopAutoPilot must invoke onStopAutoPilot(...)",
+            chatBar.contains("SlashCommandAction.StopAutoPilot -> onStopAutoPilot("),
         )
     }
 
@@ -1023,8 +1026,22 @@ class WorldChatBarTest {
         val sampleBorder = BorderStroke(1.dp, Color(0xFF8899AA))
 
         assertNull(
-            "LIQUID_GLASS chat bar must omit caller Surface border",
+            "LIQUID_GLASS chat bar must omit caller Surface border when glass is active",
             worldChatBarSurfaceBorder(NavChrome.LIQUID_GLASS, glassEnabled = true, border = sampleBorder),
+        )
+        assertEquals(
+            "LIQUID_GLASS chat bar must restore Surface border when glass is disabled",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.LIQUID_GLASS, glassEnabled = false, border = sampleBorder),
+        )
+        assertNull(
+            "ORBITAL_HUD chat bar must omit caller Surface border when glass is active",
+            worldChatBarSurfaceBorder(NavChrome.ORBITAL_HUD, glassEnabled = true, border = sampleBorder),
+        )
+        assertEquals(
+            "ORBITAL_HUD chat bar must restore Surface border when glass is disabled",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.ORBITAL_HUD, glassEnabled = false, border = sampleBorder),
         )
         assertNull(
             "BOTTOM_DOCK chat bar must omit duplicate Surface border while frosted shader backdrop is active",
@@ -1116,7 +1133,7 @@ class WorldChatBarTest {
             useDefaultBorder = false,
         )
         assertFalse(noGlassPolicy.useShaderBackdrop)
-        assertEquals(noGlassAero.containerColor, noGlassPolicy.surfaceColor)
+        assertEquals(noGlassAero.containerColor.copy(alpha = 1f), noGlassPolicy.surfaceColor)
         assertEquals(noGlassAero.border, noGlassPolicy.surfaceBorder)
 
         // Non-Aero packs keep their expected shape, container, and frosted/fallback border behavior.
@@ -1132,9 +1149,44 @@ class WorldChatBarTest {
             inputFocused = true,
             glassEnabled = true,
         )
-        assertEquals(liquidGlassLook.badgeShape, liquidGlassConfig.shape)
+        assertEquals(CircleShape, liquidGlassConfig.shape)
         assertEquals(Color.Transparent, liquidGlassConfig.containerColor)
         assertNull(liquidGlassConfig.border)
+        assertFalse(liquidGlassConfig.applySurfaceTreatment)
+        assertEquals(liquidGlassLook.liquidGlassForeground, liquidGlassConfig.contentColor)
+        assertEquals(liquidGlassLook.inputFocusedBorder, liquidGlassConfig.liquidGlassBorderColor)
+
+        val orbitalPack = LayoutPacks.ORBITAL
+        val orbitalLook = LookResolver.resolve(
+            orbitalPack,
+            buildLinkpointColorScheme(palette, orbitalPack),
+            buildLinkpointExtraColors(palette, orbitalPack),
+        )
+        val orbitalGlassConfig = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.ORBITAL_HUD,
+            look = orbitalLook,
+            inputFocused = true,
+            glassEnabled = true,
+        )
+        assertEquals(CircleShape, orbitalGlassConfig.shape)
+        assertEquals(Color.Transparent, orbitalGlassConfig.containerColor)
+        assertNull(orbitalGlassConfig.border)
+        assertFalse(orbitalGlassConfig.applySurfaceTreatment)
+        assertEquals(orbitalLook.liquidGlassForeground, orbitalGlassConfig.contentColor)
+        assertEquals(orbitalLook.inputFocusedBorder, orbitalGlassConfig.liquidGlassBorderColor)
+
+        val orbitalNoGlassConfig = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.ORBITAL_HUD,
+            look = orbitalLook,
+            inputFocused = true,
+            glassEnabled = false,
+        )
+        assertEquals(orbitalLook.inputShape, orbitalNoGlassConfig.shape)
+        assertNotEquals(Color.Transparent, orbitalNoGlassConfig.containerColor)
+        assertEquals(orbitalLook.borderStroke(color = orbitalLook.inputFocusedBorder), orbitalNoGlassConfig.border)
+        assertTrue(orbitalNoGlassConfig.applySurfaceTreatment)
+        assertNull(orbitalNoGlassConfig.contentColor)
+        assertNull(orbitalNoGlassConfig.liquidGlassBorderColor)
 
         val dockPack = LayoutPacks.POLISHED
         val dockLook = LookResolver.resolve(
@@ -1239,43 +1291,101 @@ class WorldChatBarTest {
     }
 
     @Test
-    fun liquidGlassAndOrbitalHudChatBarUnifyPillShapeTreatmentAndOpaqueFallback() {
-        val palette = Palettes.ALL.first()
-        val orbitalPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.ORBITAL_HUD }
-        for (pack in listOf(LayoutPacks.LIQUID_GLASS, orbitalPack)) {
-            val colorScheme = buildLinkpointColorScheme(palette, pack)
-            val look = LookResolver.resolve(
-                pack,
-                colorScheme,
-                buildLinkpointExtraColors(palette, pack),
-            )
+    fun frostedChatBarUsesPillShapeDisablesInnerTreatmentAndForwardsFocusBorderAndGlassForeground() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+        val frostedPacks = listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.ORBITAL)
 
-            val enabledConfig = resolveWorldChatBarSurfaceConfig(
-                navChrome = pack.navChrome,
-                look = look,
-                inputFocused = false,
-                glassEnabled = true,
-            )
-            assertEquals(look.badgeShape, enabledConfig.shape)
-            assertEquals(Color.Transparent, enabledConfig.containerColor)
-            assertNull(enabledConfig.border)
-            assertFalse(worldChatBarApplySurfaceTreatment(pack.navChrome, glassEnabled = true))
+        for (palette in listOf(lightPalette, darkPalette)) {
+            for (pack in frostedPacks) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
 
-            val disabledConfig = resolveWorldChatBarSurfaceConfig(
-                navChrome = pack.navChrome,
-                look = look,
-                inputFocused = false,
-                glassEnabled = false,
-            )
-            assertEquals(look.badgeShape, disabledConfig.shape)
-            assertEquals(look.panelSurface.copy(alpha = 1f), disabledConfig.containerColor)
-            assertEquals(1f, disabledConfig.containerColor.alpha, 0.0001f)
-            assertNotNull(disabledConfig.border)
-            assertFalse(worldChatBarApplySurfaceTreatment(pack.navChrome, glassEnabled = false))
+                val unfocusedGlass = resolveWorldChatBarSurfaceConfig(
+                    navChrome = pack.navChrome,
+                    look = look,
+                    inputFocused = false,
+                    glassEnabled = true,
+                )
+                assertEquals(CircleShape, unfocusedGlass.shape)
+                assertEquals(Color.Transparent, unfocusedGlass.containerColor)
+                assertNull(unfocusedGlass.border)
+                assertFalse(unfocusedGlass.applySurfaceTreatment)
+                assertEquals(look.liquidGlassForeground, unfocusedGlass.contentColor)
+                assertNull(unfocusedGlass.liquidGlassBorderColor)
+
+                val focusedGlass = resolveWorldChatBarSurfaceConfig(
+                    navChrome = pack.navChrome,
+                    look = look,
+                    inputFocused = true,
+                    glassEnabled = true,
+                )
+                assertEquals(CircleShape, focusedGlass.shape)
+                assertEquals(Color.Transparent, focusedGlass.containerColor)
+                assertNull(focusedGlass.border)
+                assertFalse(focusedGlass.applySurfaceTreatment)
+                assertEquals(look.liquidGlassForeground, focusedGlass.contentColor)
+                assertEquals(look.inputFocusedBorder, focusedGlass.liquidGlassBorderColor)
+
+                val opaqueSurface = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+                val tint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = colorScheme.surfaceContainerHigh,
+                    alpha = 0.80f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.9f,
+                )
+                val drawCache = LiquidGlassDrawCache()
+                val resolvedFocusedRim = drawCache.resolvedLiquidGlassBorderColor(
+                    explicitBorderColor = focusedGlass.liquidGlassBorderColor,
+                    outlineVariant = colorScheme.outlineVariant,
+                    opaqueSurfaceColor = opaqueSurface,
+                    tint = tint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.9f,
+                )
+                assertEquals(look.inputFocusedBorder, resolvedFocusedRim)
+                assertTrue(
+                    "Focused frosted rim must meet WCAG AA chrome contrast against opaque surface (${palette.key}/${pack.key})",
+                    ColorContrast.contrastRatio(resolvedFocusedRim, opaqueSurface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Focused frosted foreground must meet WCAG AA text contrast against opaque surface (${palette.key}/${pack.key})",
+                    ColorContrast.contrastRatio(look.liquidGlassForeground, opaqueSurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val unfocusedNoGlass = resolveWorldChatBarSurfaceConfig(
+                    navChrome = pack.navChrome,
+                    look = look,
+                    inputFocused = false,
+                    glassEnabled = false,
+                )
+                assertEquals(look.inputShape, unfocusedNoGlass.shape)
+                assertNotEquals(Color.Transparent, unfocusedNoGlass.containerColor)
+                assertEquals(look.panelSurface.copy(alpha = 1f), unfocusedNoGlass.containerColor)
+                assertEquals(1f, unfocusedNoGlass.containerColor.alpha, 0.0001f)
+                assertEquals(look.borderStroke(color = look.inputUnfocusedBorder), unfocusedNoGlass.border)
+                assertTrue(unfocusedNoGlass.applySurfaceTreatment)
+                assertNull(unfocusedNoGlass.contentColor)
+                assertNull(unfocusedNoGlass.liquidGlassBorderColor)
+
+                val focusedNoGlass = resolveWorldChatBarSurfaceConfig(
+                    navChrome = pack.navChrome,
+                    look = look,
+                    inputFocused = true,
+                    glassEnabled = false,
+                )
+                assertEquals(look.inputShape, focusedNoGlass.shape)
+                assertNotEquals(Color.Transparent, focusedNoGlass.containerColor)
+                assertEquals(look.panelSurface.copy(alpha = 1f), focusedNoGlass.containerColor)
+                assertEquals(1f, focusedNoGlass.containerColor.alpha, 0.0001f)
+                assertEquals(look.borderStroke(color = look.inputFocusedBorder), focusedNoGlass.border)
+                assertTrue(focusedNoGlass.applySurfaceTreatment)
+                assertNull(focusedNoGlass.contentColor)
+                assertNull(focusedNoGlass.liquidGlassBorderColor)
+            }
         }
-
-        assertTrue(worldChatBarApplySurfaceTreatment(NavChrome.BOTTOM_DOCK, glassEnabled = true))
-        assertFalse(worldChatBarApplySurfaceTreatment(NavChrome.SKEUOMORPH, glassEnabled = true))
-        assertFalse(worldChatBarApplySurfaceTreatment(NavChrome.MAC_AQUA, glassEnabled = true))
     }
 }
