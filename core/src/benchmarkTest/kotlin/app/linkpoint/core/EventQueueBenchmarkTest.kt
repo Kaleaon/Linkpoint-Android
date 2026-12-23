@@ -94,8 +94,8 @@ class EventQueueBenchmarkTest {
         val batchesPerSample = 50
         val eventsPerBatch = 8
         val responses = buildPollResponseBodies(batchesPerSample)
-        val warmupRounds = 4
-        val sampleCount = 15
+        val warmupRounds = 8
+        val sampleCount = 30
 
         suspend fun runPollPass(): Pair<Long, Long> {
             val pollIdx = AtomicInteger(0)

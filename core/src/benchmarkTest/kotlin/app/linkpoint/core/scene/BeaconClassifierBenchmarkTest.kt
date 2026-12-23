@@ -142,6 +142,22 @@ class BeaconClassifierBenchmarkTest {
         val indexedMissNs = LongArray(frameCount)
         val cachedNs = LongArray(frameCount)
         val collector = CategoryBeaconCollector()
+        val primed = collector.collect(
+            scene = scene,
+            cameraPosX = cam.x,
+            cameraPosY = cam.y,
+            cameraPosZ = cam.z,
+            cameraLookAtX = cam.x + 10f,
+            cameraLookAtY = cam.y,
+            cameraLookAtZ = cam.z,
+            enabledCategoryMask = allMask,
+            maxRangeMeters = range,
+            maxBeacons = BeaconClassifier.DEFAULT_MAX_BEACONS,
+            refreshIntervalNs = 2_000_000_000L,
+            nowNanos = 1_000_000_000L,
+        )
+        assertEquals(expected, primed)
+
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
 
@@ -170,7 +186,7 @@ class BeaconClassifierBenchmarkTest {
                 maxRangeMeters = range,
                 maxBeacons = BeaconClassifier.DEFAULT_MAX_BEACONS,
                 refreshIntervalNs = 2_000_000_000L,
-                nowNanos = 1_000_000_000L + frame * 16_666_667L,
+                nowNanos = 1_000_000_000L + (frame + 1) * 16_666_667L,
             )
             blackhole.consume(cached.size)
             cachedNs[frame] = System.nanoTime() - t2
@@ -196,7 +212,8 @@ class BeaconClassifierBenchmarkTest {
             suite = "BeaconClassifierBenchmarkTest",
             metric = "cached_steady_3000_objs",
             samplesNanos = cachedNs,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
 
         assertEquals(1L, collector.collectionCount)
