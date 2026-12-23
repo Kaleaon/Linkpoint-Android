@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
@@ -322,6 +323,7 @@ internal fun ColumnScope.InventoryContentListSection(
                     }
                 },
                 onShare = { showBulkSharePicker = true },
+                onPermissions = { showBulkPermissionsSheet = true },
             )
         }
     }
@@ -343,6 +345,7 @@ private fun InventoryBulkActionBar(
     onWearOrAdd: () -> Unit,
     onDetach: () -> Unit,
     onShare: () -> Unit,
+    onPermissions: () -> Unit,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -520,6 +523,22 @@ private fun InventoryBulkActionBar(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.inventory_bulk_share))
+                    }
+                    ThemedButton(
+                        onClick = onPermissions,
+                        enabled = !busy && capabilities.canEditPermissions,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_bulk_permissions"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.inventory_bulk_permissions))
                     }
                 }
             }

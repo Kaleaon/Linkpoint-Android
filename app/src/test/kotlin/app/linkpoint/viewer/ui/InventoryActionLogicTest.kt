@@ -4956,4 +4956,185 @@ class InventoryActionLogicTest {
         )
         assertEquals(listOf("Link To Personal"), personalOnlyLinks.map { it.name })
     }
+
+    @Test
+    fun bulkCapabilitiesForComputesCanEditPermissionsAndUnloadedSubtree() {
+        val base = sampleState()
+        val customFolder = base.folders[customFolderId]!!
+        val trashFolder = base.folders[trashId]!!
+        val cofFolderId = UUID.fromString("62000000-0000-4000-8000-000000000046")
+        val cofFolder = InventoryFolder(
+            id = cofFolderId,
+            parentId = rootId,
+            name = "Current Outfit",
+            typeDefault = 46,
+            version = 1,
+        )
+
+        val editableItem = InventoryItem(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Autumn Coat",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val linkItem = editableItem.copy(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000002"),
+            name = "Autumn Coat Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+        )
+        val trashedItem = editableItem.copy(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000003"),
+            parentId = trashId,
+            name = "Trashed Coat",
+        )
+        val cofItem = editableItem.copy(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000004"),
+            parentId = cofFolderId,
+            name = "Worn Coat",
+        )
+        val libraryRootId = UUID.fromString("62000000-0000-4000-8000-000000000090")
+        val libraryItem = editableItem.copy(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000005"),
+            parentId = libraryRootId,
+            name = "Library Shirt",
+        )
+        val state = base.copy(
+            libraryRootId = libraryRootId,
+            folders = base.folders + mapOf(
+                cofFolderId to cofFolder,
+                libraryRootId to InventoryFolder(
+                    id = libraryRootId,
+                    parentId = null,
+                    name = "Library",
+                    typeDefault = 8,
+                    version = 1,
+                ),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(editableItem, linkItem),
+                trashId to listOf(trashedItem),
+                cofFolderId to listOf(cofItem),
+                libraryRootId to listOf(libraryItem),
+            ),
+        )
+
+        // Read-only-only selections disable canEditPermissions
+        val readOnlyCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(linkItem),
+                InventoryTarget.Item(trashedItem),
+                InventoryTarget.Item(cofItem),
+                InventoryTarget.Item(libraryItem),
+                InventoryTarget.Folder(trashFolder),
+                InventoryTarget.Folder(cofFolder),
+            ),
+        )
+        assertFalse(readOnlyCaps.canEditPermissions)
+        assertFalse(readOnlyCaps.hasUnloadedPermissionsSubtree)
+
+        // Mixed selection with at least one editable item enables canEditPermissions
+        val mixedItemCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(linkItem),
+                InventoryTarget.Item(editableItem),
+            ),
+        )
+        assertTrue(mixedItemCaps.canEditPermissions)
+        assertTrue(mixedItemCaps.hasAnyAction)
+        assertFalse(mixedItemCaps.hasUnloadedPermissionsSubtree)
+
+        // Unloaded non-protected folder enables canEditPermissions and flags hasUnloadedPermissionsSubtree
+        val unloadedFolderCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(customFolder)),
+        )
+        assertTrue(unloadedFolderCaps.canEditPermissions)
+        assertTrue(unloadedFolderCaps.hasUnloadedPermissionsSubtree)
+
+        // Once loaded, hasUnloadedPermissionsSubtree clears
+        val loadedState = state.copy(loaded = state.loaded + customFolderId + nestedCustomId)
+        val loadedFolderCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = loadedState,
+            targets = listOf(InventoryTarget.Folder(customFolder)),
+        )
+        assertTrue(loadedFolderCaps.canEditPermissions)
+        assertFalse(loadedFolderCaps.hasUnloadedPermissionsSubtree)
+    }
+
+    @Test
+    fun resolveBulkPermissionTargetsTraversesDeduplicatesSkipsReadOnlyAndFiltersAssetTypes() {
+        val base = sampleState()
+        val customFolder = base.folders[customFolderId]!!
+        val clothingItem = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Coat",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val scriptItem = clothingItem.copy(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000002"),
+            parentId = nestedCustomId,
+            name = "HUD Script",
+            assetType = InventoryActionLogic.ASSET_SCRIPT,
+            invType = 10,
+        )
+        val objectItem = clothingItem.copy(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000003"),
+            parentId = nestedCustomId,
+            name = "Gift Box",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+        )
+        val linkItem = clothingItem.copy(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000004"),
+            parentId = nestedCustomId,
+            name = "Coat Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+        )
+        val state = base.copy(
+            items = base.items + mapOf(
+                customFolderId to listOf(clothingItem),
+                nestedCustomId to listOf(scriptItem, objectItem, linkItem),
+            ),
+            loaded = base.loaded + customFolderId + nestedCustomId,
+        )
+
+        // Selecting both the parent folder and a direct child item deduplicates the item
+        val resolution = InventoryActionLogic.resolveBulkPermissionTargets(
+            state = state,
+            selectedTargets = listOf(
+                InventoryTarget.Folder(customFolder),
+                InventoryTarget.Item(clothingItem),
+            ),
+        )
+        assertEquals(1, resolution.selectedFolderCount)
+        assertEquals(listOf(customFolderId), resolution.eligibleFolderIds)
+        assertEquals(listOf(clothingItem.id, scriptItem.id, objectItem.id), resolution.editableItems.map { it.id })
+        assertEquals(1, resolution.skippedReadOnlyCount)
+        assertFalse(resolution.hasUnloadedSubtree)
+
+        // Empty category set ("All") returns all editable items
+        assertEquals(
+            3,
+            InventoryActionLogic.filterBulkPermissionItems(resolution.editableItems, emptySet()).size,
+        )
+
+        // Filtering by Clothing and Objects leaves Scripts untouched
+        val filtered = InventoryActionLogic.filterBulkPermissionItems(
+            resolution.editableItems,
+            setOf(BulkPermissionAssetCategory.CLOTHING, BulkPermissionAssetCategory.OBJECTS),
+        )
+        assertEquals(listOf(clothingItem.id, objectItem.id), filtered.map { it.id })
+
+        // Verify all 11 Firestorm categories are present
+        assertEquals(11, BulkPermissionAssetCategory.entries.size)
+    }
 }

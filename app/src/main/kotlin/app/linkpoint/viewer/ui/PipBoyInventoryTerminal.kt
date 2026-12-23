@@ -1427,6 +1427,7 @@ internal class InventoryUiState(
     var pendingDemoTrashPlan by mutableStateOf<InventoryActionLogic.DemoTrashPlan?>(null)
     var showBulkMovePicker by mutableStateOf(false)
     var showBulkSharePicker by mutableStateOf(false)
+    var showBulkPermissionsSheet by mutableStateOf(false)
     var confirmBulkPermanentDelete by mutableStateOf(false)
     var bulkFailureDetails by mutableStateOf<List<String>>(emptyList())
     var asyncVisible by mutableStateOf<InventoryVisibleEntries?>(null)
