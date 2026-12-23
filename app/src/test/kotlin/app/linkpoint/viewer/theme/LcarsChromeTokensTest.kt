@@ -49,6 +49,12 @@ class LcarsChromeTokensTest {
             assertTrue("${layout.key} settingsCapWidth must be > 0", tokens.settingsCapWidth > 0.dp)
             assertTrue("${layout.key} dragHandlePrimaryWidth must be > 0", tokens.dragHandlePrimaryWidth > 0.dp)
             assertTrue("${layout.key} dragHandleSecondaryWidth must be > 0", tokens.dragHandleSecondaryWidth > 0.dp)
+            assertTrue("${layout.key} sliderSegmentGap must be > 0", tokens.sliderSegmentGap > 0.dp)
+            assertTrue("${layout.key} sliderSegmentHeight must be > 0", tokens.sliderSegmentHeight > 0.dp)
+            assertTrue(
+                "${layout.key} sliderSegmentHeight must not exceed 14.dp slider track height",
+                tokens.sliderSegmentHeight <= 14.dp,
+            )
             assertTrue(
                 "${layout.key} hudChipInactiveAlpha must be in (0, 1]",
                 tokens.hudChipInactiveAlpha > 0f && tokens.hudChipInactiveAlpha <= 1f,
@@ -150,6 +156,8 @@ class LcarsChromeTokensTest {
         assertMonotonic("worldBadgeHorizontalPadding", compact.worldBadgeHorizontalPadding, standard.worldBadgeHorizontalPadding, comfortable.worldBadgeHorizontalPadding)
         assertMonotonic("worldBadgeVerticalPadding", compact.worldBadgeVerticalPadding, standard.worldBadgeVerticalPadding, comfortable.worldBadgeVerticalPadding)
         assertMonotonic("hudSurfaceBorderWidth", compact.hudSurfaceBorderWidth, standard.hudSurfaceBorderWidth, comfortable.hudSurfaceBorderWidth)
+        assertMonotonic("sliderSegmentGap", compact.sliderSegmentGap, standard.sliderSegmentGap, comfortable.sliderSegmentGap)
+        assertMonotonic("sliderSegmentHeight", compact.sliderSegmentHeight, standard.sliderSegmentHeight, comfortable.sliderSegmentHeight)
 
         assertTrue(
             "wideHeaderMinHeight must preserve >= 48.dp touch target floor even in COMPACT density",
@@ -165,6 +173,10 @@ class LcarsChromeTokensTest {
         assertTrue(
             "hudSurfaceBorderWidth must remain >= 1.dp in COMPACT density",
             compact.hudSurfaceBorderWidth >= 1.dp,
+        )
+        assertTrue(
+            "sliderSegmentHeight must remain <= 14.dp even in COMFORTABLE density (got ${comfortable.sliderSegmentHeight})",
+            comfortable.sliderSegmentHeight <= 14.dp,
         )
     }
 }
