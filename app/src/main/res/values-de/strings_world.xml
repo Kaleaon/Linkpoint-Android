@@ -1302,12 +1302,17 @@
     <string name="world_build_redo_kind_cd">Wiederherstellen: %1$s</string>
     <string name="world_build_refresh_contents_cd">Inhalte aktualisieren</string>
     <string name="world_build_remove_item_cd">Element entfernen</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">Geschätzter Land Impact (Hinweis): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Nur unverbindliche Schätzung; bei Verbindung ist GetObjectCost des Simulators maßgeblich.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">Hinweis-Gewichte — Download: %1$s · Physik: %2$s · Server: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Nicht genügend Prim-Kapazität: Plan benötigt %1$d, Parzelle hat %2$d frei.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">Diese Parzelle erlaubt dir nicht, hier Objekte zu erstellen.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Verbinde dich erneut mit einer Region, bevor du einen Studio-Plan rezzt.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Dieser Studio-Plan enthält keine Prims zum Rezzen.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Warte auf aktive Parzellendaten vom Simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Das Rezzen von Objekten ist derzeit durch RLVa eingeschränkt.</string>
+    <string name="world_build_rez_studio_plan_budget_label">Zielbudget: %1$d LI (%2$d frei)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">Unverbindliche Schätzung (~%1$d LI) überschreitet das Zielbudget (%2$d LI) um %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Abbrechen</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzen abgebrochen. %1$d Prim wurde bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
@@ -1329,6 +1334,7 @@
         <item quantity="one">%1$d Prim gerezzt.</item>
         <item quantity="other">%1$d Prims gerezzt.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">Unverbindliche Schätzung (~%1$d LI) überschreitet die verbleibende Parzellenkapazität (%2$d). Prüfe nach dem Rezzen GetObjectCost.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>

@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +39,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -76,13 +76,13 @@ fun AnimationExplorerPanel(
     onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val connState by host.session.state.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val objectProperties by host.session.objectProperties.collectAsState()
-    val objectOwners by host.session.objectOwners.collectAsState()
-    val avatarNames by host.session.avatarNames.collectAsState()
-    val blacklistSnapshot by host.assetBlacklist.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
+    val objectOwners by host.session.objectOwners.collectAsStateWithLifecycle()
+    val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
+    val blacklistSnapshot by host.assetBlacklist.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableStateOf(AnimationExplorerTab.ACTIVE) }
     var hideOwned by rememberSaveable { mutableStateOf(false) }

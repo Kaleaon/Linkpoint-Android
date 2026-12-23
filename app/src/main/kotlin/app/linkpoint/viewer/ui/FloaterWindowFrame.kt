@@ -97,6 +97,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -116,14 +117,16 @@ internal fun handleFloaterKeyEvent(
     viewport: LpViewport,
     canClose: Boolean,
     resizeOnly: Boolean = false,
+    isCaptured: Boolean = true,
     onRectChange: (LpRect) -> Unit,
     onClose: () -> Unit,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    if (event.key == Key.Escape && canClose) {
+    if (event.key == Key.Escape && canClose && !isCaptured) {
         onClose()
         return true
     }
+    if (!isCaptured) return false
     val step = if (event.isAltPressed) KEYBOARD_FAST_STEP_DP else KEYBOARD_STEP_DP
     val isResize = resizeOnly || event.isShiftPressed
     val next = when (event.key) {
@@ -270,6 +273,7 @@ internal fun FloaterWindowFrame(
                     rect = currentRect,
                     viewport = currentViewport,
                     canClose = canClose,
+                    isCaptured = false,
                     onRectChange = currentOnRectChange,
                     onClose = currentOnClose,
                 )
@@ -353,20 +357,23 @@ internal fun FloaterWindowFrame(
                             },
                         )
                         .padding(chrome.titleBarPadding)
-                        .linkpointFocusable(shape = titlebarFocusShape)
+                        .linkpointDpadCapture(
+                            shape = titlebarFocusShape,
+                            onCapturedKeyEvent = { event ->
+                                handleFloaterKeyEvent(
+                                    event = event,
+                                    rect = currentRect,
+                                    viewport = currentViewport,
+                                    canClose = canClose,
+                                    isCaptured = true,
+                                    onRectChange = currentOnRectChange,
+                                    onClose = currentOnClose,
+                                )
+                            },
+                        )
                         .semantics {
                             contentDescription = titlebarCd
                             customActions = moveCustomActions
-                        }
-                        .onKeyEvent { event ->
-                            handleFloaterKeyEvent(
-                                event = event,
-                                rect = currentRect,
-                                viewport = currentViewport,
-                                canClose = canClose,
-                                onRectChange = currentOnRectChange,
-                                onClose = currentOnClose,
-                            )
                         }
                         .pointerInput(panelId) {
                             awaitEachGesture {
@@ -569,21 +576,24 @@ internal fun FloaterWindowFrame(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
-                                .linkpointFocusable(shape = chrome.actionButtonShape)
+                                .linkpointDpadCapture(
+                                    shape = chrome.actionButtonShape,
+                                    onCapturedKeyEvent = { event ->
+                                        handleFloaterKeyEvent(
+                                            event = event,
+                                            rect = currentRect,
+                                            viewport = currentViewport,
+                                            canClose = canClose,
+                                            resizeOnly = true,
+                                            isCaptured = true,
+                                            onRectChange = currentOnRectChange,
+                                            onClose = currentOnClose,
+                                        )
+                                    },
+                                )
                                 .semantics {
                                     contentDescription = resizeCd
                                     customActions = resizeCustomActions
-                                }
-                                .onKeyEvent { event ->
-                                    handleFloaterKeyEvent(
-                                        event = event,
-                                        rect = currentRect,
-                                        viewport = currentViewport,
-                                        canClose = canClose,
-                                        resizeOnly = true,
-                                        onRectChange = currentOnRectChange,
-                                        onClose = currentOnClose,
-                                    )
                                 }
                                 .pointerInput(panelId) {
                                     detectDragGestures(

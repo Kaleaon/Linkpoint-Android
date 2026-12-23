@@ -10,6 +10,7 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.AdvisoryLandImpactEstimate
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
@@ -20,6 +21,9 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.OfflineLandImpactEstimator
+import app.linkpoint.core.scene.ParcelBudgetEvaluation
+import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -219,6 +223,9 @@ internal class OfflineBuildStudioState(
         private set
 
     var historyRevision: Long by mutableLongStateOf(0L)
+        private set
+
+    var targetParcelBudget: Int? by mutableStateOf(null)
         private set
 
     private val inspectInfoMap = LinkedHashMap<Long, ObjectInspectInfo>()
@@ -435,6 +442,28 @@ internal class OfflineBuildStudioState(
                 label = "#${prim.localId}",
             )
         }
+    }
+
+    fun advisoryLandImpactEstimate(): AdvisoryLandImpactEstimate {
+        val _ = revision
+        return OfflineLandImpactEstimator.estimateLinkset(scene.snapshot())
+    }
+
+    fun parcelBudgetEvaluation(): ParcelBudgetEvaluation? = OfflineLandImpactEstimator.evaluateBudget(
+        estimate = advisoryLandImpactEstimate(),
+        targetBudget = targetParcelBudget,
+    )
+
+    fun updateTargetParcelBudget(budget: Int?) {
+        targetParcelBudget = budget?.takeIf { it > 0 }
+    }
+
+    fun applyParcelBudgetPreset(preset: ParcelBudgetPreset) {
+        targetParcelBudget = preset.landImpactAllowance
+    }
+
+    fun clearTargetParcelBudget() {
+        targetParcelBudget = null
     }
 
     fun createPrim(
