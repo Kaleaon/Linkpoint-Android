@@ -2310,7 +2310,10 @@ class WorldRenderer(
         val scheduled = materials.warmOptionalVariant(
             name = name,
             handler = mainHandler,
-            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            ssrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+                profileSsrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            ),
             vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowShadows = shadowsSupported,
             allowSkinning = gpuSkinningSupported,
@@ -2331,7 +2334,10 @@ class WorldRenderer(
         if (destroyed || !shaderVariantWarmupSupported) return
         val scheduled = materials.warmCoreVariants(
             handler = mainHandler,
-            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            ssrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+                profileSsrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            ),
             vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowTwoPassBlend = isTwoPassBlendAllowed(),
             allowShadows = shadowsSupported,
@@ -14776,8 +14782,12 @@ class WorldRenderer(
         applyAmbientOcclusionOptions(resolvedSsao)
 
         val ssr = View.ScreenSpaceReflectionsOptions()
-        ssr.enabled = profile.ssrEnabled
-        if (profile.ssrEnabled) {
+        val effectiveSsrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+            profileSsrEnabled = profile.ssrEnabled,
+            usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+        )
+        ssr.enabled = effectiveSsrEnabled
+        if (effectiveSsrEnabled) {
             ssr.thickness = profile.ssrThickness
             ssr.bias = profile.ssrBias
             ssr.maxDistance = profile.ssrMaxDistance
