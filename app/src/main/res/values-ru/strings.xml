@@ -56,7 +56,12 @@
     <string name="automation_custom_chip">Своё</string>
     <string name="automation_custom_cooldown_label">Своя пауза (%1$d–%2$d с)</string>
     <string name="automation_custom_debounce_label">Своя задержка (%1$d–%2$d с)</string>
-    <string name="automation_custom_range_error">Введите целое число от %1$d до %2$d секунд.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Введите целое число от %1$d до %2$d секунды.</item>
+        <item quantity="few">Введите целое число от %1$d до %2$d секунд.</item>
+        <item quantity="many">Введите целое число от %1$d до %2$d секунд.</item>
+        <item quantity="other">Введите целое число от %1$d до %2$d секунды.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Пользовательская рутина</string>
     <string name="automation_custom_routines_heading">Пользовательские сценарии</string>
     <string name="automation_custom_seconds_chip">Своё: %1$d с</string>
@@ -292,6 +297,16 @@
     <string name="bubble_chat_open_in_app">Открыть в Linkpoint</string>
     <string name="bubble_chat_title_default">Чат Linkpoint</string>
     <string name="bubble_chat_unavailable">Сессия недоступна. Откройте Linkpoint для подключения.</string>
+    <string name="calendar_duration_custom_label">Своё (мин)</string>
+    <string name="calendar_duration_label">Длительность</string>
+    <string name="calendar_duration_minutes_chip">%1$d мин</string>
+    <string name="calendar_picker_confirm">ОК</string>
+    <string name="calendar_share_ics_short">Поделиться .ics</string>
+    <string name="calendar_start_date_label">Дата начала</string>
+    <string name="calendar_start_time_label">Время начала</string>
+    <string name="calendar_tab_events">События</string>
+    <string name="calendar_tab_land_watchdog">Контроль земли</string>
+    <string name="calendar_tab_land_watchdog_short">Контроль</string>
     <string name="camera_mode_follow">Следование</string>
     <string name="camera_mode_free_orbit">Свободная орбита</string>
     <string name="camera_mode_mouselook">От первого лица</string>
@@ -700,7 +715,12 @@
     <string name="commerce_inv_texture_zoom_state">Масштаб %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_inventory_properties_discard_title">Отменить несохранённые изменения?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d байт</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="one">%1$d / %2$d байт</item>
+        <item quantity="few">%1$d / %2$d байта</item>
+        <item quantity="many">%1$d / %2$d байт</item>
+        <item quantity="other">%1$d / %2$d байта</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">Закрыть</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Текст заметки</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Заголовок заметки</string>
@@ -1955,7 +1975,8 @@
     <string name="event_action_reminder_set">Напоминание задано</string>
     <string name="event_action_save_to_calendar">Сохранить в календарь</string>
     <string name="event_error_share_failed">Не удалось поделиться событием календаря на этом устройстве.</string>
-    <string name="event_planner_manual_form_title">Создать событие вручную</string>
+    <string name="event_planner_new_event_action">Новое событие</string>
+    <string name="event_planner_new_event_title">Новое событие</string>
     <string name="event_planner_reminder_meta">%1$s · Напоминание за %2$d мин</string>
     <string name="event_planner_upcoming_empty">Запланированных напоминаний пока нет. Добавьте напоминание из поиска по гриду или объявления группы.</string>
     <string name="event_planner_upcoming_title">Предстоящие события</string>
@@ -2496,9 +2517,6 @@
     <string name="inbound_share_login_ready_text_choose">Текст готов к выбору получателя после входа.</string>
     <string name="inbound_share_login_ready_texture_mode">Студия загрузки текстур откроется после входа.</string>
     <string name="inbound_share_preview_quoted">«%1$s»</string>
-    <string name="inbound_share_queue_progress">Фото %1$d из %2$d (готово: %3$d)</string>
-    <string name="inbound_share_queue_skip">Пропустить</string>
-    <string name="inbound_share_queue_uploaded_cd">Загружено</string>
     <string name="inbound_share_recent_conversations">Недавние беседы</string>
     <string name="inbound_share_sheet_close_cd">Закрыть панель отправки</string>
     <string name="inbound_share_sheet_title">Поделиться в Linkpoint</string>
@@ -2733,6 +2751,8 @@
     <string name="inventory_marketplace_error_invalid_response">Получен недопустимый ответ от Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">Не удалось загрузить объявления Marketplace.</string>
     <string name="inventory_marketplace_error_missing_capability">Функция Direct Delivery недоступна в этом регионе.</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">У этого товара нет папки запасов для синхронизации.</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">Не удалось загрузить папку запасов товара. Повторите попытку.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace не поддерживается в этой сети.</string>
     <string name="inventory_marketplace_fallback_listing_title">Объявление #%1$d</string>
     <string name="inventory_marketplace_filter_active">Активные</string>
@@ -2991,6 +3011,8 @@
     <string name="land_watchdog_field_box_name">Название терминала аренды</string>
     <string name="land_watchdog_field_cycle_days">Цикл (дн.)</string>
     <string name="land_watchdog_field_expiry">Истекает (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Дата истечения</string>
+    <string name="land_watchdog_field_expiry_time">Время истечения</string>
     <string name="land_watchdog_field_parcel_name">Название участка</string>
     <string name="land_watchdog_field_slurl">SLURL терминала аренды</string>
     <string name="land_watchdog_group_fallback">Земля группы</string>
@@ -3473,7 +3495,12 @@
     <string name="offline_build_studio_delete">Удалить</string>
     <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
     <string name="offline_build_studio_position_section">Позиция (м)</string>
-    <string name="offline_build_studio_prim_count">%1$d примов · %2$d выбрано</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d прим · %2$d выбрано</item>
+        <item quantity="few">%1$d прима · %2$d выбрано</item>
+        <item quantity="many">%1$d примов · %2$d выбрано</item>
+        <item quantity="other">%1$d примов · %2$d выбрано</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Выбрать все</string>
     <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
     <string name="offline_build_studio_title">Офлайн-студия строительства</string>
@@ -4797,7 +4824,12 @@
     <string name="settings_cache_operation_remove_running">Удаление %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">Обновить статистику кэша</string>
     <string name="settings_cache_settings_apply">Применить</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">Автоматически удалено %1$s старых ресурсов (%2$s) в этой сессии.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="one">Автоматически удалён %1$d старый ресурс (%2$s) в этой сессии.</item>
+        <item quantity="few">Автоматически удалены %1$d старых ресурса (%2$s) в этой сессии.</item>
+        <item quantity="many">Автоматически удалено %1$d старых ресурсов (%2$s) в этой сессии.</item>
+        <item quantity="other">Автоматически удалено %1$d старых ресурсов (%2$s) в этой сессии.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Автоочистка места на диске</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Автоматически удаляет старые файлы кэша, когда свободное место падает ниже порога или кэш заполняется на 90%, сохраняя недавние glTF и текстуры дольше.</string>
     <string name="settings_cache_settings_cancel">Отмена</string>
@@ -5277,8 +5309,18 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Превышено время ожидания запуска загрузки RAW-рельефа симулятором.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Превышено время ожидания пакетов передачи RAW-рельефа от симулятора.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Размер загружаемого RAW-рельефа превысил максимально допустимый.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байт).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</item>
+        <item quantity="few">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байта).</item>
+        <item quantity="many">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</item>
+        <item quantity="other">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байта).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получен %2$d байт).</item>
+        <item quantity="few">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байта).</item>
+        <item quantity="many">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байт).</item>
+        <item quantity="other">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байта).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Сеанс был отключён во время передачи RAW-рельефа.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Симулятор прервал загрузку RAW-рельефа (код %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Симулятор прервал отправку RAW-рельефа (код %1$d).</string>
@@ -5926,6 +5968,18 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Вкл. — воспроизводит мелодию звонка в приложении и через CallStyle в фоне, если не включён режим «Не беспокоить»</string>
     <string name="settings_notify_incoming_voice_calls_title">Оповещения о входящих голосовых звонках</string>
     <string name="settings_outfit_bom_adds_alongside">Добавляет рядом с существующими креплениями в выбранной точке.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="one">%1$d слой BoM</item>
+        <item quantity="few">%1$d слоя BoM</item>
+        <item quantity="many">%1$d слоёв BoM</item>
+        <item quantity="other">%1$d слоёв BoM</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="one">%1$d класс. слот с BoM</item>
+        <item quantity="few">%1$d класс. слота с BoM</item>
+        <item quantity="many">%1$d класс. слотов с BoM</item>
+        <item quantity="other">%1$d класс. слотов с BoM</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Создаёт ссылки на все надетые части тела, одежду, слои BoM и вложения в новой папке в «Моих нарядах».</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Название наряда</string>
     <string name="settings_outfit_bom_dialogs_rebake">Перезапечь</string>
@@ -5940,7 +5994,13 @@
     <string name="settings_outfit_bom_dialogs_shape_name">Название формы</string>
     <string name="settings_outfit_bom_dialogs_take_off">Снять</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Носимые слои и Bakes on Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s носимых (%2$s слоёв BoM) · %3$s класс. слотов с BoM</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="one">%1$d носимый предмет</item>
+        <item quantity="few">%1$d носимых предмета</item>
+        <item quantity="many">%1$d носимых предметов</item>
+        <item quantity="other">%1$d носимых предметов</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">Заменяет существующие крепления в выбранной точке.</string>
     <string name="settings_outfits_appearance_apply_uuid">Применить UUID</string>
     <string name="settings_outfits_appearance_attachment">Вложение</string>
@@ -6039,7 +6099,12 @@
     <string name="settings_outfits_appearance_xml_export_failed">Не удалось экспортировать XML формы: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Экспортирован XML формы, совместимый с Firestorm</string>
     <string name="settings_outfits_appearance_xml_import">Импорт XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">В черновик применено %1$d импортированных ползунков формы</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="one">В черновик применён %1$d импортированный ползунок формы</item>
+        <item quantity="few">В черновик применены %1$d импортированных ползунка формы</item>
+        <item quantity="many">В черновик применено %1$d импортированных ползунков формы</item>
+        <item quantity="other">В черновик применено %1$d импортированных ползунков формы</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">Применить к черновику (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Отмена</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (изменено: %2$d)</string>
@@ -6567,7 +6632,12 @@
     <string name="shell_bug_report_inverted_repeat_faces">Грани с инверсией повторов TextureEntry: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Последняя ошибка отправки: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">В прошлом сеансе Linkpoint аварийно завершился. Пароли, токены, ID сеанса, URL возможностей и публичные IP были автоматически удалены.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s гран. · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d грань · %4$sv / %5$st</item>
+        <item quantity="few">%1$s · LOD %2$s · %3$d грани · %4$sv / %5$st</item>
+        <item quantity="many">%1$s · LOD %2$s · %3$d граней · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d граней · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Длинная трассировка стека будет сокращена под ограничения URL GitHub; полный очищенный отчёт также автоматически скопируется в буфер обмена.</string>
     <string name="shell_bug_report_manual_general">Общее</string>
     <string name="shell_bug_report_manual_notes_title">Ручной отчёт об ошибке (%1$s)</string>
@@ -7131,11 +7201,9 @@
     <string name="shell_more_contact_deleted_undo">Контакт «%1$s» удалён</string>
     <string name="shell_more_controller_l_stick_move_r">Геймпад: Л-стик движение · П-стик камера · Прыжок %1$s · Полёт %2$s</string>
     <string name="shell_more_copy">Копировать</string>
-    <string name="shell_more_create_and_share_ics">Создать и поделиться .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Настройки разработчика (3D HUD: %1$s · Экспорт лога: %2$s · Произв.: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Фильтр заблокированных жителей, объектов и звуков</string>
     <string name="shell_more_invite_code">Код приглашения: %1$s</string>
-    <string name="shell_more_length_in_minutes">Длительность в минутах</string>
     <string name="shell_more_links">Ссылки</string>
     <string name="shell_more_mute_all_channels_off">Все каналы заглушения отключены. Эта запись фактически не заглушена, пока вы снова не включите канал или не разблокируете её.</string>
     <string name="shell_more_mute_flag_particles">Частицы</string>
@@ -7146,10 +7214,8 @@
     <string name="shell_more_note">Заметка</string>
     <string name="shell_more_remove">Удалить</string>
     <string name="shell_more_return_to_tab">Вернуться к «%1$s»</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Начало (местное, напр. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">Адрес для подключения появится после запуска сервера. Гости вводят его как URL входа пользовательского грида.</string>
     <string name="shell_more_title">Название</string>
-    <string name="shell_more_turn_an_event_you_read">Превратите событие из группового уведомления в файл календаря для любого приложения.</string>
     <string name="shell_more_unblock">Разблокировать</string>
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
@@ -7387,10 +7453,25 @@
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
     <string name="shell_update_download_detail_checksum">Загрузка не прошла проверку контрольной суммы SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">Загрузка превысила максимально допустимый размер %1$d байт</string>
-    <string name="shell_update_download_detail_exceeds">Загрузка превышает максимально допустимый размер %1$d байт</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Загрузка превысила максимально допустимый размер %1$d байт</item>
+        <item quantity="few">Загрузка превысила максимально допустимый размер %1$d байта</item>
+        <item quantity="many">Загрузка превысила максимально допустимый размер %1$d байт</item>
+        <item quantity="other">Загрузка превысила максимально допустимый размер %1$d байта</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Загрузка превышает максимально допустимый размер %1$d байт</item>
+        <item quantity="few">Загрузка превышает максимально допустимый размер %1$d байта</item>
+        <item quantity="many">Загрузка превышает максимально допустимый размер %1$d байт</item>
+        <item quantity="other">Загрузка превышает максимально допустимый размер %1$d байта</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Ошибка загрузки (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Загрузка неполная: получено %1$d из %2$d байт</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Загрузка неполная: получено %1$d из %2$d байта</item>
+        <item quantity="few">Загрузка неполная: получено %1$d из %2$d байт</item>
+        <item quantity="many">Загрузка неполная: получено %1$d из %2$d байт</item>
+        <item quantity="other">Загрузка неполная: получено %1$d из %2$d байта</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
@@ -8861,6 +8942,16 @@
     <string name="split_detail_empty_outfits">Выберите сохранённый наряд, чтобы просмотреть состав и действия.</string>
     <string name="split_detail_empty_parcel">Сведения об участке ещё не загружены.</string>
     <string name="split_detail_empty_transactions">Выберите транзакцию, чтобы просмотреть квитанцию и действия.</string>
+    <string name="split_detail_inventory_rename_failed">Не удалось переименовать «%1$s»</string>
+    <string name="split_detail_inventory_renamed_notice">Переименовано в «%1$s»</string>
+    <string name="split_detail_inventory_restore_failed">Не удалось восстановить «%1$s»</string>
+    <string name="split_detail_inventory_restored_notice">«%1$s» восстановлено</string>
+    <string name="split_detail_inventory_rez_failed">Не удалось разместить «%1$s»</string>
+    <string name="split_detail_inventory_rezzed_notice">«%1$s» размещено</string>
+    <string name="split_detail_inventory_trash_confirm_body">Переместить «%1$s» в корзину?</string>
+    <string name="split_detail_inventory_trash_failed">Не удалось переместить «%1$s» в корзину</string>
+    <string name="split_detail_inventory_trashed_notice">«%1$s» перемещено в корзину</string>
+    <string name="split_detail_inventory_wear_failed">Не удалось надеть «%1$s»</string>
     <string name="split_detail_label_area">Площадь</string>
     <string name="split_detail_label_balance">Баланс</string>
     <string name="split_detail_label_blocked_objects">Объекты</string>
@@ -8877,6 +8968,23 @@
     <string name="split_detail_label_transactions">Транзакции</string>
     <string name="split_detail_label_type">Тип</string>
     <string name="split_detail_label_worn">Надето</string>
+    <string name="split_detail_mute_restore_failed">Не удалось восстановить блокировку для «%1$s»</string>
+    <string name="split_detail_mute_restored_notice">Блокировка для «%1$s» восстановлена</string>
+    <string name="split_detail_mute_unblock_failed">Не удалось разблокировать «%1$s»</string>
+    <string name="split_detail_mute_unblocked_notice">«%1$s» разблокировано</string>
+    <string name="split_detail_object_mute_failed">Не удалось заглушить «%1$s»</string>
+    <string name="split_detail_object_muted_notice">«%1$s» заглушено</string>
+    <string name="split_detail_object_sat_notice">Посадка на «%1$s»</string>
+    <string name="split_detail_object_sit_failed">Не удалось сесть на «%1$s»</string>
+    <string name="split_detail_object_take_failed">Не удалось забрать «%1$s»</string>
+    <string name="split_detail_object_taken_notice">«%1$s» взято в инвентарь</string>
+    <string name="split_detail_object_touch_failed">Не удалось коснуться «%1$s»</string>
+    <string name="split_detail_object_touched_notice">Касание «%1$s»</string>
+    <string name="split_detail_object_unmute_failed">Не удалось снять заглушение с «%1$s»</string>
+    <string name="split_detail_object_unmuted_notice">Заглушение снято с «%1$s»</string>
+    <string name="split_detail_outfit_action_add">Добавить к образу</string>
+    <string name="split_detail_outfit_action_remove">Снять образ</string>
+    <string name="split_detail_outfit_action_wear">Надеть образ</string>
     <string name="split_detail_rename_label">Новое имя</string>
     <string name="spoken_readout_dialog_choices_inline">Варианты: %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
@@ -9191,7 +9299,12 @@
     <string name="transactions_guardrails_button">Лимиты расходов</string>
     <string name="transactions_guardrails_daily_cap_label">Дневной лимит (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_duplicate_window_label">Окно проверки дублей (секунды, 0 = выкл)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">Введите от 0 до %1$d с.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="one">Введите от 0 до %1$d секунды.</item>
+        <item quantity="few">Введите от 0 до %1$d секунд.</item>
+        <item quantity="many">Введите от 0 до %1$d секунд.</item>
+        <item quantity="other">Введите от 0 до %1$d секунды.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">Введите от 0 до L$ %1$d.</string>
     <string name="transactions_guardrails_mode_hard">Жесткий блок</string>
     <string name="transactions_guardrails_mode_label">Режим ограничения</string>

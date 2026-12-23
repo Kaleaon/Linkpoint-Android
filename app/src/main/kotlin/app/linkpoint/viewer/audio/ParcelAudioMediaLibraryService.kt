@@ -1,11 +1,19 @@
 package app.linkpoint.viewer.audio
 
+import android.app.Notification
 import android.app.PendingIntent
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -19,6 +27,7 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamLibraryCodec
@@ -553,13 +562,17 @@ internal class ParcelAudioBridgePlayer(
 }
 
 /**
- * Exported bound-only Media3 [MediaLibraryService] exposing Linkpoint's parcel audio and custom
- * radio stream to Android Auto, Bluetooth AVRCP, and [app.linkpoint.viewer.ViewerService] through
- * one authoritative [MediaLibrarySession] (`linkpoint_parcel_audio`).
+ * Exported Media3 [MediaLibraryService] exposing Linkpoint's parcel audio and custom radio stream
+ * to Android Auto, Bluetooth AVRCP, and [app.linkpoint.viewer.ViewerService] through one
+ * authoritative [MediaLibrarySession] (`linkpoint_parcel_audio`).
  *
- * [app.linkpoint.viewer.ViewerService] is the sole owner of `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`
- * and publishes `MEDIA_NOTIFICATION_ID = 4`; this service suppresses Media3's default foreground
- * promotion and default notification publishing via [onUpdateNotification].
+ * [app.linkpoint.viewer.ViewerService] remains the sole long-lived owner of
+ * `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK` and `MEDIA_NOTIFICATION_ID = 4`. Foreground starts
+ * targeting this service (via [onStartCommand] or [onUpdateNotification] with
+ * `startInForegroundRequired == true`) promote transiently with [TRANSIENT_MEDIA_NOTIFICATION_ID]
+ * on [ViewerService.MEDIA_CHANNEL], route any media command cleanly without constructing
+ * `ViewerHost`, and immediately release foreground state so ongoing playback ownership stays with
+ * [ViewerService].
  */
 @OptIn(UnstableApi::class)
 class ParcelAudioMediaLibraryService : MediaLibraryService() {
@@ -577,6 +590,17 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
 
     internal var libraryCallback: MediaLibrarySession.Callback? = null
         private set
+
+    internal var lastTransientForegroundNotification: Notification? = null
+        private set
+
+    internal var lastTransientForegroundNotificationId: Int = 0
+        private set
+
+    internal var lastTransientForegroundServiceType: Int = 0
+        private set
+
+    private var commandRouter: ParcelAudioAutoCommandRouter? = null
 
     @Volatile
     private var attachedParcelAudio: ParcelAudioPlayer? = null
@@ -618,6 +642,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
                 (appContext as? LinkpointApp)?.hostOrNull?.parcelAudio?.stopFromMediaControls()
             },
         )
+        commandRouter = router
         val player = ParcelAudioBridgePlayer(Looper.getMainLooper(), router)
         bridgePlayer = player
 
@@ -648,16 +673,34 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         }
     }
 
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        promoteTransientForeground()
+        try {
+            routeStartIntent(intent)
+        } finally {
+            releaseTransientForeground()
+            stopSelf(startId)
+        }
+        return START_NOT_STICKY
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = librarySession
 
     override fun onUpdateNotification(
         session: MediaSession,
         startInForegroundRequired: Boolean,
     ) {
-        // Intentionally suppressed: ViewerService is the sole owner of the mediaPlayback
-        // foreground service type and publishes MEDIA_NOTIFICATION_ID = 4 via
-        // ViewerService.syncMediaNotification(). Skipping super ensures Media3 never invokes
-        // DefaultMediaNotificationProvider, startForegroundService(), or startForeground().
+        if (!startInForegroundRequired) {
+            // Bound-only notification updates remain silent so ViewerService stays the sole
+            // long-lived owner of MEDIA_NOTIFICATION_ID = 4 and Media3 never posts ID 1001.
+            return
+        }
+        promoteTransientForeground(session)
+        releaseTransientForeground()
     }
 
     override fun onDestroy() {
@@ -674,7 +717,113 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         }
         libraryCallback = null
         bridgePlayer = null
+        commandRouter = null
         super.onDestroy()
+    }
+
+    private fun promoteTransientForeground(session: MediaSession? = librarySession) {
+        val notification = buildTransientForegroundNotification(session)
+        lastTransientForegroundNotification = notification
+        lastTransientForegroundNotificationId = TRANSIENT_MEDIA_NOTIFICATION_ID
+        lastTransientForegroundServiceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        ServiceCompat.startForeground(
+            this,
+            TRANSIENT_MEDIA_NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+        )
+    }
+
+    private fun releaseTransientForeground() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun buildTransientForegroundNotification(session: MediaSession?): Notification {
+        val localized = LocalizedContextProvider.wrap(applicationContext)
+        ViewerService.ensureNotificationChannel(localized)
+        val title = session?.player?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: bridgePlayer?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: localized.getString(R.string.media_default_title)
+        val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val sessionActivity = PendingIntent.getActivity(
+            applicationContext,
+            REQ_SESSION_ACTIVITY,
+            openIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Builder(localized, ViewerService.MEDIA_CHANNEL)
+            .setContentTitle(title)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(sessionActivity)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .build()
+    }
+
+    private fun routeStartIntent(intent: Intent?) {
+        val action = intent?.action ?: return
+        val router = commandRouter ?: return
+        when (action) {
+            Intent.ACTION_MEDIA_BUTTON -> {
+                val keyEvent = IntentCompat.getParcelableExtra(
+                    intent,
+                    Intent.EXTRA_KEY_EVENT,
+                    KeyEvent::class.java,
+                ) ?: return
+                if (keyEvent.action != KeyEvent.ACTION_DOWN || keyEvent.repeatCount != 0) {
+                    return
+                }
+                when (keyEvent.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                        val _ = router.play()
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        router.pause()
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_STOP -> {
+                        router.stop()
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_HEADSETHOOK,
+                    -> {
+                        if (bridgePlayer?.playWhenReady == true) {
+                            router.pause()
+                        } else {
+                            val _ = router.play()
+                        }
+                    }
+                }
+            }
+
+            MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
+                val query = intent.getStringExtra(SearchManager.QUERY)?.trim().orEmpty()
+                if (query.isEmpty()) {
+                    val _ = router.play()
+                    return
+                }
+                // Only inspect the active host snapshot so cold-start intents never construct
+                // ViewerHost or trigger offline login.
+                val snapshot = activeHostBrowseSnapshot() ?: return
+                val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+                val match = ParcelAudioBrowseTree.searchItems(
+                    query = query,
+                    snapshot = snapshot,
+                    labels = labels,
+                ).firstOrNull { it.mediaMetadata.isPlayable == true }
+                if (match != null) {
+                    val _ = router.selectAndPlay(match.mediaId)
+                } else {
+                    val _ = router.play()
+                }
+            }
+        }
     }
 
     private fun ensureParcelAudioAttached(): ParcelAudioPlayer? {
@@ -879,5 +1028,6 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
 
     companion object {
         private const val REQ_SESSION_ACTIVITY = 4002
+        internal const val TRANSIENT_MEDIA_NOTIFICATION_ID = 5
     }
 }

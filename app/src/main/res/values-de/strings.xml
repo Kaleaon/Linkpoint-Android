@@ -54,7 +54,10 @@
     <string name="automation_custom_chip">Benutzerdefiniert</string>
     <string name="automation_custom_cooldown_label">Eigene Abklingzeit (%1$d–%2$d Sek.)</string>
     <string name="automation_custom_debounce_label">Eigene Verzögerung (%1$d–%2$d Sek.)</string>
-    <string name="automation_custom_range_error">Gib eine ganze Zahl zwischen %1$d und %2$d Sekunden ein.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Gib eine ganze Zahl zwischen %1$d und %2$d Sekunde ein.</item>
+        <item quantity="other">Gib eine ganze Zahl zwischen %1$d und %2$d Sekunden ein.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Benutzerdefinierte Routine</string>
     <string name="automation_custom_routines_heading">Eigene Routinen</string>
     <string name="automation_custom_seconds_chip">Eigene: %1$d s</string>
@@ -278,6 +281,16 @@
     <string name="bubble_chat_open_in_app">In Linkpoint öffnen</string>
     <string name="bubble_chat_title_default">Linkpoint-Chat</string>
     <string name="bubble_chat_unavailable">Sitzung nicht verfügbar. Öffne Linkpoint zum Verbinden.</string>
+    <string name="calendar_duration_custom_label">Benutzerdef. (Min.)</string>
+    <string name="calendar_duration_label">Dauer</string>
+    <string name="calendar_duration_minutes_chip">%1$d Min.</string>
+    <string name="calendar_picker_confirm">Bestätigen</string>
+    <string name="calendar_share_ics_short">.ics teilen</string>
+    <string name="calendar_start_date_label">Startdatum</string>
+    <string name="calendar_start_time_label">Startzeit</string>
+    <string name="calendar_tab_events">Termine</string>
+    <string name="calendar_tab_land_watchdog">Land-Watchdog</string>
+    <string name="calendar_tab_land_watchdog_short">Wächter</string>
     <string name="camera_mode_follow">Folgen</string>
     <string name="camera_mode_free_orbit">Freie Bahn</string>
     <string name="camera_mode_mouselook">Mausblick</string>
@@ -658,7 +671,10 @@
     <string name="commerce_inv_texture_zoom_state">Zoomstufe %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Deine Eigenschaftsänderungen für \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
     <string name="commerce_inventory_properties_discard_title">Ungespeicherte Änderungen verwerfen?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d Bytes</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="one">%1$d / %2$d Byte</item>
+        <item quantity="other">%1$d / %2$d Bytes</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">Schließen</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notizkarten-Inhalt</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Titel der Notizkarte</string>
@@ -1873,7 +1889,8 @@
     <string name="event_action_reminder_set">Erinnerung aktiv</string>
     <string name="event_action_save_to_calendar">Im Kalender speichern</string>
     <string name="event_error_share_failed">Kalenderereignis kann auf diesem Gerät nicht geteilt werden.</string>
-    <string name="event_planner_manual_form_title">Manuelles Event erstellen</string>
+    <string name="event_planner_new_event_action">Neues Event</string>
+    <string name="event_planner_new_event_title">Neues Event</string>
     <string name="event_planner_reminder_meta">%1$s · Hinweis %2$d Min. vorher</string>
     <string name="event_planner_upcoming_empty">Noch keine Event-Erinnerungen geplant. Lege eine Erinnerung in der Grid-Suche oder einer Gruppenmitteilung an.</string>
     <string name="event_planner_upcoming_title">Kommende Events</string>
@@ -2394,9 +2411,6 @@
     <string name="inbound_share_login_ready_text_choose">Geteilter Text nach der Anmeldung zur Auswahl bereit.</string>
     <string name="inbound_share_login_ready_texture_mode">Das Textur-Upload-Studio öffnet sich nach der Anmeldung.</string>
     <string name="inbound_share_preview_quoted">„%1$s“</string>
-    <string name="inbound_share_queue_progress">Foto %1$d von %2$d (%3$d erledigt)</string>
-    <string name="inbound_share_queue_skip">Überspringen</string>
-    <string name="inbound_share_queue_uploaded_cd">Hochgeladen</string>
     <string name="inbound_share_recent_conversations">Letzte Unterhaltungen</string>
     <string name="inbound_share_sheet_close_cd">Freigabeblatt schließen</string>
     <string name="inbound_share_sheet_title">Mit Linkpoint teilen</string>
@@ -2601,6 +2615,8 @@
     <string name="inventory_marketplace_error_invalid_response">Ungültige Antwort von Marketplace erhalten.</string>
     <string name="inventory_marketplace_error_load_failed">Marketplace-Einträge konnten nicht geladen werden.</string>
     <string name="inventory_marketplace_error_missing_capability">Direct Delivery ist in dieser Region nicht verfügbar.</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">Dieser Eintrag hat keinen Lagerordner zum Synchronisieren.</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">Der Lagerordner des Eintrags konnte nicht geladen werden. Bitte erneut versuchen.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace wird in diesem Grid nicht unterstützt.</string>
     <string name="inventory_marketplace_fallback_listing_title">Eintrag #%1$d</string>
     <string name="inventory_marketplace_filter_active">Aktiv</string>
@@ -2849,6 +2865,8 @@
     <string name="land_watchdog_field_box_name">Name der Mietbox</string>
     <string name="land_watchdog_field_cycle_days">Zyklus (T)</string>
     <string name="land_watchdog_field_expiry">Ablauf (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Ablaufdatum</string>
+    <string name="land_watchdog_field_expiry_time">Ablaufzeit</string>
     <string name="land_watchdog_field_parcel_name">Parzellenname</string>
     <string name="land_watchdog_field_slurl">Mietbox-SLURL</string>
     <string name="land_watchdog_group_fallback">Gruppenland</string>
@@ -3289,7 +3307,10 @@
     <string name="offline_build_studio_delete">Löschen</string>
     <string name="offline_build_studio_empty_scene">Noch keine Prims in der lokalen Szene. Tippe auf Prim erstellen, um zu beginnen.</string>
     <string name="offline_build_studio_position_section">Position (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d Prims · %2$d ausgewählt</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d Prim · %2$d ausgewählt</item>
+        <item quantity="other">%1$d Prims · %2$d ausgewählt</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Alle auswählen</string>
     <string name="offline_build_studio_subtitle">Lokaler Prim-Arbeitsbereich · Kein Konto oder Netzwerk nötig</string>
     <string name="offline_build_studio_title">Offline-Baustudio</string>
@@ -4535,7 +4556,10 @@
     <string name="settings_cache_operation_remove_running">%1$s wird entfernt…</string>
     <string name="settings_cache_refresh_stats_cd">Cache-Statistiken aktualisieren</string>
     <string name="settings_cache_settings_apply">Beantragen</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">Auto-gespülte %1$s ältere Assets (%2$s) in dieser Sitzung.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="one">%1$d älteres Asset (%2$s) in dieser Sitzung automatisch bereinigt.</item>
+        <item quantity="other">%1$d ältere Assets (%2$s) in dieser Sitzung automatisch bereinigt.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Automatisches Disk-Space Purging</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Automatisch evakuiert ältere zwischengespeicherte Dateien, wenn der freie Speicher unter den Schwellenwert fällt oder 90 % des Cache-Werts erreicht, wodurch der aktuelle Avatar glTF und die Texturen länger bleiben.</string>
     <string name="settings_cache_settings_cancel">Abbrechen</string>
@@ -5001,8 +5025,14 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Zeitüberschreitung beim Warten auf den Start des RAW-Geländedownloads durch den Simulator.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Zeitüberschreitung beim Empfangen von RAW-Geländeübertragungspaketen vom Simulator.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Der RAW-Geländedownload hat die maximal zulässige Größe überschritten.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Der RAW-Geländedownload hat die maximal zulässige Größe überschritten (%1$d Bytes).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Die RAW-Geländedatei muss genau %1$d Bytes groß sein (%2$d Bytes erhalten).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">Der RAW-Geländedownload hat die maximal zulässige Größe überschritten (%1$d Byte).</item>
+        <item quantity="other">Der RAW-Geländedownload hat die maximal zulässige Größe überschritten (%1$d Bytes).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">Die RAW-Geländedatei muss genau %1$d Bytes groß sein (%2$d Byte erhalten).</item>
+        <item quantity="other">Die RAW-Geländedatei muss genau %1$d Bytes groß sein (%2$d Bytes erhalten).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Die Sitzung wurde während der RAW-Geländeübertragung getrennt.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Der Simulator hat den RAW-Geländedownload abgebrochen (Code %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Der Simulator hat den RAW-Geländeupload abgebrochen (Code %1$d).</string>
@@ -5616,6 +5646,14 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Aktiv — spielt in der App einen wiederholten Klingelton ab und nutzt im Hintergrund CallStyle, sofern „Nicht stören“ aus ist</string>
     <string name="settings_notify_incoming_voice_calls_title">Hinweise für eingehende Sprachanrufe</string>
     <string name="settings_outfit_bom_adds_alongside">Fügt neben bestehenden Anhängen am gewählten Punkt hinzu.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="one">%1$d BoM-Ebene</item>
+        <item quantity="other">%1$d BoM-Ebenen</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="one">%1$d klassischer Slot BoM-aktiv</item>
+        <item quantity="other">%1$d klassische Slots BoM-aktiv</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Verknüpft alle aktuell getragenen Körperteile, Wearables, BoM-Layer und Anhänge in einem neuen Ordner in My Outfits.</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Name des Ausrüstungsteils</string>
     <string name="settings_outfit_bom_dialogs_rebake">Rückruf</string>
@@ -5630,7 +5668,11 @@
     <string name="settings_outfit_bom_dialogs_shape_name">Name der Form</string>
     <string name="settings_outfit_bom_dialogs_take_off">Startabfahrt</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables &amp; Bakes auf Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s Wearables (%2$s BoM-Layers) · %3$s klassischer Slot(s) BoM-aktiv</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="one">%1$d Wearable</item>
+        <item quantity="other">%1$d Wearables</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">Ersetzt bestehende Anhänge am gewählten Punkt.</string>
     <string name="settings_outfits_appearance_apply_uuid">UUID anwenden</string>
     <string name="settings_outfits_appearance_attachment">Anlage</string>
@@ -5725,7 +5767,10 @@
     <string name="settings_outfits_appearance_xml_export_failed">Form-XML konnte nicht exportiert werden: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Firestorm-kompatibles Form-XML exportiert</string>
     <string name="settings_outfits_appearance_xml_import">XML importieren</string>
-    <string name="settings_outfits_appearance_xml_import_applied">%1$d importierte Formschieber auf Entwurf angewendet</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="one">%1$d importierten Formschieber auf Entwurf angewendet</item>
+        <item quantity="other">%1$d importierte Formschieber auf Entwurf angewendet</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">Auf Entwurf anwenden (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Abbrechen</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d geändert)</string>
@@ -6231,7 +6276,10 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="shell_bug_report_inverted_repeat_faces">Flächen mit invertierter TextureEntry-Wiederholung: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Letzter Upload-Fehler: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint stürzte während Ihrer vorherigen Sitzung ab. Passwörter, Auth-Token, Session-IDs, Fähigkeits-URLs und öffentliche IPs wurden automatisch geändert.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s Gesicht(en) · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d Fläche · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d Flächen · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Lange Stack-Traces werden so getrimmt, dass sie den URL-Grenzwerten von GitHub entsprechen; der vollständige desinfizierte Bericht wird auch automatisch in Ihre Zwischenablage kopiert.</string>
     <string name="shell_bug_report_manual_general">Allgemein</string>
     <string name="shell_bug_report_manual_notes_title">Manueller Fehlerbericht (%1$s)</string>
@@ -6755,11 +6803,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_contact_deleted_undo">Gelöschter Kontakt \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Bewegen · R-Stick Kamera · Springen %1$s · Fliegen %2$s</string>
     <string name="shell_more_copy">Kopie</string>
-    <string name="shell_more_create_and_share_ics">Erstellen und Teilen von .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Entwicklereinstellungen (3D HUD: %1$s · Log-Export: %2$s · Perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Blockierte Bewohner, Objekte &amp; Töne filtern</string>
     <string name="shell_more_invite_code">Einladungscode: %1$s</string>
-    <string name="shell_more_length_in_minutes">Länge in Minuten</string>
     <string name="shell_more_links">Links</string>
     <string name="shell_more_mute_all_channels_off">Alle stummgeschalteten Kanäle sind aus. Dieser Eintrag ist effektiv nicht stummgeschaltet, bis du einen Kanal wieder aktivierst oder ihn entsperrst.</string>
     <string name="shell_more_mute_flag_particles">Partikel</string>
@@ -6770,10 +6816,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_note">Anmerkung:</string>
     <string name="shell_more_remove">Entfernen</string>
     <string name="shell_more_return_to_tab">Zurück zu %1$s</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Start (lokal, z.B. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">Die Freigabeadresse erscheint nach dem Start des Servers. Besucher geben sie als benutzerdefinierte Raster-Login-URL ein.</string>
     <string name="shell_more_title">Titel</string>
-    <string name="shell_more_turn_an_event_you_read">Verwandeln Sie ein Ereignis, das Sie in einer Gruppenmitteilung lesen, in eine Kalenderdatei für eine beliebige Kalender-App.</string>
     <string name="shell_more_unblock">Entsperrung</string>
     <string name="shell_more_username_id_or_address">Benutzername, ID oder Adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visuelle Controller- &amp; Tastenbelegung (SL-Standard)</string>
@@ -6997,10 +7041,19 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_checking">Nach Updates suchen…</string>
     <string name="shell_update_dismiss">Entlassung</string>
     <string name="shell_update_download_detail_checksum">Der Download hat die SHA-256-Prüfsummenprüfung nicht bestanden</string>
-    <string name="shell_update_download_detail_exceeded">Der Download hat die maximal zulässige Größe von %1$d Bytes überschritten</string>
-    <string name="shell_update_download_detail_exceeds">Der Download überschreitet die maximal zulässige Größe von %1$d Bytes</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Der Download hat die maximal zulässige Größe von %1$d Byte überschritten</item>
+        <item quantity="other">Der Download hat die maximal zulässige Größe von %1$d Bytes überschritten</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Der Download überschreitet die maximal zulässige Größe von %1$d Byte</item>
+        <item quantity="other">Der Download überschreitet die maximal zulässige Größe von %1$d Bytes</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Download fehlgeschlagen (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Download unvollständig: %1$d von %2$d Bytes erhalten</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Download unvollständig: %1$d von %2$d Byte erhalten</item>
+        <item quantity="other">Download unvollständig: %1$d von %2$d Bytes erhalten</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$s herunterladen…</string>
     <string name="shell_update_downloading_progress">%1$d%% von Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download Update</string>
@@ -8389,6 +8442,16 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_outfits">Wähle ein gespeichertes Outfit aus, um Inhalte und Anziehoptionen zu prüfen.</string>
     <string name="split_detail_empty_parcel">Noch keine Parzellendetails geladen.</string>
     <string name="split_detail_empty_transactions">Wähle eine Transaktion aus, um Beleg und Aktionen zu prüfen.</string>
+    <string name="split_detail_inventory_rename_failed">„%1$s“ konnte nicht umbenannt werden</string>
+    <string name="split_detail_inventory_renamed_notice">Umbenannt in „%1$s“</string>
+    <string name="split_detail_inventory_restore_failed">„%1$s“ konnte nicht wiederhergestellt werden</string>
+    <string name="split_detail_inventory_restored_notice">„%1$s“ wiederhergestellt</string>
+    <string name="split_detail_inventory_rez_failed">„%1$s“ konnte nicht gerezzt werden</string>
+    <string name="split_detail_inventory_rezzed_notice">„%1$s“ gerezzt</string>
+    <string name="split_detail_inventory_trash_confirm_body">„%1$s“ in den Papierkorb verschieben?</string>
+    <string name="split_detail_inventory_trash_failed">„%1$s“ konnte nicht in den Papierkorb verschoben werden</string>
+    <string name="split_detail_inventory_trashed_notice">„%1$s“ in den Papierkorb verschoben</string>
+    <string name="split_detail_inventory_wear_failed">„%1$s“ konnte nicht getragen werden</string>
     <string name="split_detail_label_area">Fläche</string>
     <string name="split_detail_label_balance">Guthaben</string>
     <string name="split_detail_label_blocked_objects">Objekte</string>
@@ -8405,6 +8468,23 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_transactions">Transaktionen</string>
     <string name="split_detail_label_type">Typ</string>
     <string name="split_detail_label_worn">Getragen</string>
+    <string name="split_detail_mute_restore_failed">Sperre für „%1$s“ konnte nicht wiederhergestellt werden</string>
+    <string name="split_detail_mute_restored_notice">Sperre für „%1$s“ wiederhergestellt</string>
+    <string name="split_detail_mute_unblock_failed">„%1$s“ konnte nicht entsperrt werden</string>
+    <string name="split_detail_mute_unblocked_notice">„%1$s“ entsperrt</string>
+    <string name="split_detail_object_mute_failed">„%1$s“ konnte nicht stummgeschaltet werden</string>
+    <string name="split_detail_object_muted_notice">„%1$s“ stummgeschaltet</string>
+    <string name="split_detail_object_sat_notice">Sitzt auf „%1$s“</string>
+    <string name="split_detail_object_sit_failed">Konnte nicht auf „%1$s“ sitzen</string>
+    <string name="split_detail_object_take_failed">„%1$s“ konnte nicht genommen werden</string>
+    <string name="split_detail_object_taken_notice">„%1$s“ ins Inventar genommen</string>
+    <string name="split_detail_object_touch_failed">„%1$s“ konnte nicht berührt werden</string>
+    <string name="split_detail_object_touched_notice">„%1$s“ berührt</string>
+    <string name="split_detail_object_unmute_failed">Stummschaltung für „%1$s“ konnte nicht aufgehoben werden</string>
+    <string name="split_detail_object_unmuted_notice">Stummschaltung für „%1$s“ aufgehoben</string>
+    <string name="split_detail_outfit_action_add">Zum Outfit hinzufügen</string>
+    <string name="split_detail_outfit_action_remove">Outfit ablegen</string>
+    <string name="split_detail_outfit_action_wear">Outfit tragen</string>
     <string name="split_detail_rename_label">Neuer Name</string>
     <string name="spoken_readout_dialog_choices_inline">Auswahlmöglichkeiten: %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
@@ -8715,7 +8795,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_guardrails_button">Ausgabenlimits</string>
     <string name="transactions_guardrails_daily_cap_label">Tageslimit (L$, 0 = aus)</string>
     <string name="transactions_guardrails_duplicate_window_label">Fenster für Duplikatwarnung (Sekunden, 0 = aus)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">Wert zwischen 0 und %1$d Sekunden eingeben.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="one">Wert zwischen 0 und %1$d Sekunde eingeben.</item>
+        <item quantity="other">Wert zwischen 0 und %1$d Sekunden eingeben.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">Wert zwischen 0 und L$ %1$d eingeben.</string>
     <string name="transactions_guardrails_mode_hard">Harte Sperre</string>
     <string name="transactions_guardrails_mode_label">Limitdurchsetzung</string>

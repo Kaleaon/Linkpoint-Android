@@ -53,7 +53,9 @@
     <string name="automation_custom_chip">自定义</string>
     <string name="automation_custom_cooldown_label">自定义冷却（%1$d–%2$d秒）</string>
     <string name="automation_custom_debounce_label">自定义延迟（%1$d–%2$d秒）</string>
-    <string name="automation_custom_range_error">请输入%1$d到%2$d秒之间的整数。</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="other">请输入 %1$d 到 %2$d 秒之间的整数。</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">自定义例程</string>
     <string name="automation_custom_routines_heading">自定义例程</string>
     <string name="automation_custom_seconds_chip">自定义：%1$d秒</string>
@@ -271,6 +273,16 @@
     <string name="bubble_chat_open_in_app">在 Linkpoint 中打开</string>
     <string name="bubble_chat_title_default">Linkpoint 聊天</string>
     <string name="bubble_chat_unavailable">会话不可用。请打开 Linkpoint 连接。</string>
+    <string name="calendar_duration_custom_label">自定义（分钟）</string>
+    <string name="calendar_duration_label">时长</string>
+    <string name="calendar_duration_minutes_chip">%1$d 分钟</string>
+    <string name="calendar_picker_confirm">确定</string>
+    <string name="calendar_share_ics_short">分享 .ics</string>
+    <string name="calendar_start_date_label">开始日期</string>
+    <string name="calendar_start_time_label">开始时间</string>
+    <string name="calendar_tab_events">活动</string>
+    <string name="calendar_tab_land_watchdog">土地监控</string>
+    <string name="calendar_tab_land_watchdog_short">监控</string>
     <string name="camera_mode_follow">跟随</string>
     <string name="camera_mode_free_orbit">自由轨道</string>
     <string name="camera_mode_mouselook">鼠标外观</string>
@@ -637,7 +649,9 @@
     <string name="commerce_inv_texture_zoom_state">缩放 %1$s</string>
     <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_inventory_properties_discard_title">放弃未保存的更改？</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d 字节</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="other">%1$d / %2$d 字节</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">关闭</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">记事卡正文</string>
     <string name="commerce_inventory_shopping_too_notecard_title">纸牌标题</string>
@@ -1832,7 +1846,8 @@
     <string name="event_action_reminder_set">已设提醒</string>
     <string name="event_action_save_to_calendar">保存到日历</string>
     <string name="event_error_share_failed">无法在此设备上分享日历事件。</string>
-    <string name="event_planner_manual_form_title">手动创建活动</string>
+    <string name="event_planner_new_event_action">新建活动</string>
+    <string name="event_planner_new_event_title">新建活动</string>
     <string name="event_planner_reminder_meta">%1$s · 提前 %2$d 分钟提醒</string>
     <string name="event_planner_upcoming_empty">暂无已安排的活动提醒。可从网格搜索或群组公告中保存提醒。</string>
     <string name="event_planner_upcoming_title">即将举行的活动</string>
@@ -2343,9 +2358,6 @@
     <string name="inbound_share_login_ready_text_choose">登录后即可为分享文本选择目标。</string>
     <string name="inbound_share_login_ready_texture_mode">登录后将打开贴图上传工作室。</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_progress">照片 %1$d / %2$d（已处理 %3$d）</string>
-    <string name="inbound_share_queue_skip">跳过</string>
-    <string name="inbound_share_queue_uploaded_cd">已上传</string>
     <string name="inbound_share_recent_conversations">最近会话</string>
     <string name="inbound_share_sheet_close_cd">关闭分享面板</string>
     <string name="inbound_share_sheet_title">分享到 Linkpoint</string>
@@ -2535,6 +2547,8 @@
     <string name="inventory_marketplace_error_invalid_response">收到来自 Marketplace 的无效响应。</string>
     <string name="inventory_marketplace_error_load_failed">无法加载 Marketplace 商品。</string>
     <string name="inventory_marketplace_error_missing_capability">此区域不支持 Direct Delivery。</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">此商品没有可同步的库存文件夹。</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">无法获取此商品的库存文件夹。请重试。</string>
     <string name="inventory_marketplace_error_unsupported_grid">此网格不支持 Direct Delivery Marketplace。</string>
     <string name="inventory_marketplace_fallback_listing_title">商品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">已上架</string>
@@ -2778,6 +2792,8 @@
     <string name="land_watchdog_field_box_name">租箱名称</string>
     <string name="land_watchdog_field_cycle_days">周期（天）</string>
     <string name="land_watchdog_field_expiry">到期时间（YYYY-MM-DD HH:MM）</string>
+    <string name="land_watchdog_field_expiry_date">到期日期</string>
+    <string name="land_watchdog_field_expiry_time">到期时间</string>
     <string name="land_watchdog_field_parcel_name">地块名称</string>
     <string name="land_watchdog_field_slurl">租箱 SLURL</string>
     <string name="land_watchdog_group_fallback">群组土地</string>
@@ -3197,7 +3213,9 @@
     <string name="offline_build_studio_delete">删除</string>
     <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
     <string name="offline_build_studio_position_section">位置 (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d 个图元 · 已选 %2$d 个</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="other">%1$d 个图元 · 已选 %2$d 个</item>
+    </plurals>
     <string name="offline_build_studio_select_all">全选</string>
     <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
     <string name="offline_build_studio_title">离线建造工作室</string>
@@ -4404,7 +4422,9 @@
     <string name="settings_cache_operation_remove_running">正在移除 %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">刷新缓存统计</string>
     <string name="settings_cache_settings_apply">应用</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">本届大会上,自动清理了%1$s旧资产(%2$s)。</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="other">本次会话已自动清理 %1$d 个较旧资产（%2$s）。</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自动磁盘- 空间清理</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">当自由存储降至阈值以下或缓存达到90%时,自动将更旧的缓存文件驱逐出,使最近的avatar glTF和纹理保存更长.</string>
     <string name="settings_cache_settings_cancel">取消</string>
@@ -4863,8 +4883,12 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">等待模拟器启动 RAW 地形下载超时。</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">接收来自模拟器的 RAW 地形传输数据包超时。</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 地形下载超出了允许的最大大小。</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 地形下载超出了允许的最大大小（%1$d 字节）。</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 地形文件大小必须正好为 %1$d 字节（当前为 %2$d 字节）。</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="other">RAW 地形下载超出了允许的最大大小（%1$d 字节）。</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="other">RAW 地形文件大小必须正好为 %1$d 字节（当前为 %2$d 字节）。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 地形传输期间会话已断开连接。</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">模拟器中止了 RAW 地形下载（代码 %1$d）。</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">模拟器中止了 RAW 地形上传（代码 %1$d）。</string>
@@ -5461,6 +5485,12 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">已开启 — 未开启勿扰模式时，应用内循环播放铃声，后台通过 CallStyle 提醒</string>
     <string name="settings_notify_incoming_voice_calls_title">语音来电提醒</string>
     <string name="settings_outfit_bom_adds_alongside">保留所选挂点上的现有附件并额外添加。</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="other">%1$d 个 BoM 层</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="other">%1$d 个经典插槽已启用 BoM</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">将目前已磨损的肢体部件、可穿戴物、BoM层和附件链接到 My Outfit 中的新文件夹中。</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">外接名称</string>
     <string name="settings_outfit_bom_dialogs_rebake">复选</string>
@@ -5475,7 +5505,10 @@
     <string name="settings_outfit_bom_dialogs_shape_name">形状名称</string>
     <string name="settings_outfit_bom_dialogs_take_off">脱去</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">网格上的可穿戴和烤箱</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s可穿戴(%2$s BOM层) → %3$s 经典插槽 BOM活性</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s（%2$s）· %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="other">%1$d 个可穿戴项</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">替换所选挂点上的现有附件。</string>
     <string name="settings_outfits_appearance_apply_uuid">应用 UUID</string>
     <string name="settings_outfits_appearance_attachment">附录</string>
@@ -5568,7 +5601,9 @@
     <string name="settings_outfits_appearance_xml_export_failed">无法导出体型 XML：%1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">已导出兼容 Firestorm 的体型 XML</string>
     <string name="settings_outfits_appearance_xml_import">导入 XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">已将 %1$d 个导入的体型滑块应用到草稿</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="other">已将 %1$d 个导入的体型滑块应用到草稿</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">应用到草稿 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">取消</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s（已更改 %2$d 项）</string>
@@ -6063,7 +6098,9 @@
     <string name="shell_bug_report_inverted_repeat_faces">反转的 TextureEntry 重复面：%1$s</string>
     <string name="shell_bug_report_last_upload_error">上次上传错误: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint 在您上一个会话中崩溃了。 密码、 授权令牌、 会话ID、 能力 URL 和 公共 IP 自动被编辑 。</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s → LOD → %2$s → %3$s相貌 → %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="other">%1$s · LOD %2$s · %3$d 个面 · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">将修剪长堆栈跟踪以适应 GitHub URL 限制; 完整已消毒的报告也将自动复制到剪贴板上 。</string>
     <string name="shell_bug_report_manual_general">通用</string>
     <string name="shell_bug_report_manual_notes_title">手动错误报告（%1$s）</string>
@@ -6567,11 +6604,9 @@
     <string name="shell_more_contact_deleted_undo">删除联系人“ %1$s ”</string>
     <string name="shell_more_controller_l_stick_move_r">控制器: L- Stick 移动 - R- Stick相机 - 跳 %1$s - Fly %2$s</string>
     <string name="shell_more_copy">复制</string>
-    <string name="shell_more_create_and_share_ics">创建和共享.ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">开发者设置( 3D HUD: %1$s → 日志导出 : %2$s → perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">筛选已屏蔽的居民、物体和声音</string>
     <string name="shell_more_invite_code">邀请码: %1$s</string>
-    <string name="shell_more_length_in_minutes">长度( 分钟)</string>
     <string name="shell_more_links">链接</string>
     <string name="shell_more_mute_all_channels_off">所有静音通道均已关闭。在重新启用任意通道或解除屏蔽之前，此条目实际上处于未静音状态。</string>
     <string name="shell_more_mute_flag_particles">粒子</string>
@@ -6582,10 +6617,8 @@
     <string name="shell_more_note">说明</string>
     <string name="shell_more_remove">删除</string>
     <string name="shell_more_return_to_tab">返回 %1$s 系统</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">起步(当地,如2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">共享地址出现在服务器启动后。 访问者以自定义网格登录 URL 的形式输入 。</string>
     <string name="shell_more_title">标题</string>
-    <string name="shell_more_turn_an_event_you_read">将您在分组通知中读取的事件转换为日历文件, 用于任何日历应用 。</string>
     <string name="shell_more_unblock">解锁</string>
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>
@@ -6802,10 +6835,16 @@
     <string name="shell_update_checking">正在检查更新…</string>
     <string name="shell_update_dismiss">开除</string>
     <string name="shell_update_download_detail_checksum">下载未通过 SHA-256 校验和检查</string>
-    <string name="shell_update_download_detail_exceeded">下载超过了最大允许大小 %1$d 字节</string>
-    <string name="shell_update_download_detail_exceeds">下载超过最大允许大小 %1$d 字节</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="other">下载超过了最大允许大小 %1$d 字节</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="other">下载超过最大允许大小 %1$d 字节</item>
+    </plurals>
     <string name="shell_update_download_detail_http">下载失败 (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">下载不完整：已获取 %2$d 字节中的 %1$d 字节</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="other">下载不完整：已获取 %2$d 字节中的 %1$d 字节</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
@@ -8153,6 +8192,16 @@
     <string name="split_detail_empty_outfits">选择一个已保存的套装以查看其物品和穿戴选项。</string>
     <string name="split_detail_empty_parcel">尚未加载地块详情。</string>
     <string name="split_detail_empty_transactions">选择一笔交易以查看其收据和操作。</string>
+    <string name="split_detail_inventory_rename_failed">无法重命名“%1$s”</string>
+    <string name="split_detail_inventory_renamed_notice">已重命名为“%1$s”</string>
+    <string name="split_detail_inventory_restore_failed">无法恢复“%1$s”</string>
+    <string name="split_detail_inventory_restored_notice">已恢复“%1$s”</string>
+    <string name="split_detail_inventory_rez_failed">无法放置“%1$s”</string>
+    <string name="split_detail_inventory_rezzed_notice">已放置“%1$s”</string>
+    <string name="split_detail_inventory_trash_confirm_body">要将“%1$s”移到回收站吗？</string>
+    <string name="split_detail_inventory_trash_failed">无法将“%1$s”移到回收站</string>
+    <string name="split_detail_inventory_trashed_notice">已将“%1$s”移到回收站</string>
+    <string name="split_detail_inventory_wear_failed">无法穿戴“%1$s”</string>
     <string name="split_detail_label_area">面积</string>
     <string name="split_detail_label_balance">余额</string>
     <string name="split_detail_label_blocked_objects">物体</string>
@@ -8169,6 +8218,23 @@
     <string name="split_detail_label_transactions">交易</string>
     <string name="split_detail_label_type">类型</string>
     <string name="split_detail_label_worn">已穿戴</string>
+    <string name="split_detail_mute_restore_failed">无法恢复对“%1$s”的屏蔽</string>
+    <string name="split_detail_mute_restored_notice">已恢复对“%1$s”的屏蔽</string>
+    <string name="split_detail_mute_unblock_failed">无法取消屏蔽“%1$s”</string>
+    <string name="split_detail_mute_unblocked_notice">已取消屏蔽“%1$s”</string>
+    <string name="split_detail_object_mute_failed">无法静音“%1$s”</string>
+    <string name="split_detail_object_muted_notice">已静音“%1$s”</string>
+    <string name="split_detail_object_sat_notice">正在坐到“%1$s”上</string>
+    <string name="split_detail_object_sit_failed">无法坐到“%1$s”上</string>
+    <string name="split_detail_object_take_failed">无法收取“%1$s”</string>
+    <string name="split_detail_object_taken_notice">已将“%1$s”收到物品栏</string>
+    <string name="split_detail_object_touch_failed">无法触碰“%1$s”</string>
+    <string name="split_detail_object_touched_notice">已触碰“%1$s”</string>
+    <string name="split_detail_object_unmute_failed">无法取消静音“%1$s”</string>
+    <string name="split_detail_object_unmuted_notice">已取消静音“%1$s”</string>
+    <string name="split_detail_outfit_action_add">添加到套装</string>
+    <string name="split_detail_outfit_action_remove">脱下套装</string>
+    <string name="split_detail_outfit_action_wear">穿戴套装</string>
     <string name="split_detail_rename_label">新名称</string>
     <string name="spoken_readout_dialog_choices_inline">选项：%1$s。</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
@@ -8477,7 +8543,9 @@
     <string name="transactions_guardrails_button">消费护栏</string>
     <string name="transactions_guardrails_daily_cap_label">每日消费上限（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_duplicate_window_label">重复付款提醒窗口（秒，0 = 关闭）</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">请输入 0 至 %1$d 秒。</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="other">请输入 0 至 %1$d 秒。</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">请输入 0 至 L$ %1$d。</string>
     <string name="transactions_guardrails_mode_hard">硬拦截</string>
     <string name="transactions_guardrails_mode_label">限制方式</string>
