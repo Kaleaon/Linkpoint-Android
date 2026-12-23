@@ -20,6 +20,16 @@
         <item quantity="other">%1$d临时</item>
     </plurals>
     <string name="blacklist_type_all">各类</string>
+    <string name="calendar_duration_custom_label">自定义（分钟）</string>
+    <string name="calendar_duration_label">时长</string>
+    <string name="calendar_duration_minutes_chip">%1$d 分钟</string>
+    <string name="calendar_picker_confirm">确定</string>
+    <string name="calendar_share_ics_short">分享 .ics</string>
+    <string name="calendar_start_date_label">开始日期</string>
+    <string name="calendar_start_time_label">开始时间</string>
+    <string name="calendar_tab_events">活动</string>
+    <string name="calendar_tab_land_watchdog">土地监控</string>
+    <string name="calendar_tab_land_watchdog_short">监控</string>
     <string name="custom_grid_nearby_heading">附近的网格</string>
     <string name="custom_grid_nearby_item_cd">选择位于 %2$s 的附近网格 %1$s</string>
     <string name="custom_grid_nearby_scanning">正在搜索 Wi-Fi 网络…</string>
@@ -134,7 +144,8 @@
     <string name="event_action_reminder_set">已设提醒</string>
     <string name="event_action_save_to_calendar">保存到日历</string>
     <string name="event_error_share_failed">无法在此设备上分享日历事件。</string>
-    <string name="event_planner_manual_form_title">手动创建活动</string>
+    <string name="event_planner_new_event_action">新建活动</string>
+    <string name="event_planner_new_event_title">新建活动</string>
     <string name="event_planner_reminder_meta">%1$s · 提前 %2$d 分钟提醒</string>
     <string name="event_planner_upcoming_empty">暂无已安排的活动提醒。可从网格搜索或群组公告中保存提醒。</string>
     <string name="event_planner_upcoming_title">即将举行的活动</string>
@@ -323,6 +334,22 @@
     <string name="notif_channel_event_reminders_name">活动提醒</string>
     <string name="notif_channel_mcp_approvals_desc">当 Linkpoint 处于后台或画中画模式时，用于批准、拒绝或延长待处理 MCP 代理工具请求的高优先级通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">已删除 %1$d 个图元</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">创建图元</string>
+    <string name="offline_build_edit_kind_delete">删除图元</string>
+    <string name="offline_build_edit_kind_nudge">微调</string>
+    <string name="offline_build_edit_kind_position">位置</string>
+    <string name="offline_build_edit_kind_prim_params">形状参数</string>
+    <string name="offline_build_edit_kind_rotation">旋转</string>
+    <string name="offline_build_edit_kind_scale">缩放</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">已重做%1$s（%2$d 个图元）</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">已撤销%1$s（%2$d 个图元）</item>
+    </plurals>
     <string name="offline_build_shape_box">立方体</string>
     <string name="offline_build_shape_cylinder">圆柱体</string>
     <string name="offline_build_shape_prism">棱柱</string>
@@ -333,7 +360,9 @@
     <string name="offline_build_studio_delete">删除</string>
     <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
     <string name="offline_build_studio_position_section">位置 (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d 个图元 · 已选 %2$d 个</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="other">%1$d 个图元 · 已选 %2$d 个</item>
+    </plurals>
     <string name="offline_build_studio_select_all">全选</string>
     <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
     <string name="offline_build_studio_title">离线建造工作室</string>
@@ -822,7 +851,9 @@
     <string name="shell_bug_report_inverted_repeat_faces">反转的 TextureEntry 重复面：%1$s</string>
     <string name="shell_bug_report_last_upload_error">上次上传错误: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint 在您上一个会话中崩溃了。 密码、 授权令牌、 会话ID、 能力 URL 和 公共 IP 自动被编辑 。</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s → LOD → %2$s → %3$s相貌 → %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="other">%1$s · LOD %2$s · %3$d 个面 · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">将修剪长堆栈跟踪以适应 GitHub URL 限制; 完整已消毒的报告也将自动复制到剪贴板上 。</string>
     <string name="shell_bug_report_manual_general">通用</string>
     <string name="shell_bug_report_manual_notes_title">手动错误报告（%1$s）</string>
@@ -1008,6 +1039,12 @@
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">相机 HUD</string>
     <string name="shell_desktop_floater_open">打开</string>
+    <string name="shell_desktop_menu_build">建造</string>
+    <string name="shell_desktop_menu_edit">编辑</string>
+    <string name="shell_desktop_menu_file">文件</string>
+    <string name="shell_desktop_menu_help">帮助</string>
+    <string name="shell_desktop_menu_view">视图</string>
+    <string name="shell_desktop_menu_world">世界</string>
     <string name="shell_desktop_nearby_chat_placeholder">附近聊天…</string>
     <string name="shell_desktop_say_button">发送</string>
     <string name="shell_desktop_theme_studio">主题工作室</string>
@@ -1325,11 +1362,9 @@
     <string name="shell_more_contact_deleted_undo">删除联系人“ %1$s ”</string>
     <string name="shell_more_controller_l_stick_move_r">控制器: L- Stick 移动 - R- Stick相机 - 跳 %1$s - Fly %2$s</string>
     <string name="shell_more_copy">复制</string>
-    <string name="shell_more_create_and_share_ics">创建和共享.ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">开发者设置( 3D HUD: %1$s → 日志导出 : %2$s → perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">筛选已屏蔽的居民、物体和声音</string>
     <string name="shell_more_invite_code">邀请码: %1$s</string>
-    <string name="shell_more_length_in_minutes">长度( 分钟)</string>
     <string name="shell_more_links">链接</string>
     <string name="shell_more_mute_all_channels_off">所有静音通道均已关闭。在重新启用任意通道或解除屏蔽之前，此条目实际上处于未静音状态。</string>
     <string name="shell_more_mute_flag_particles">粒子</string>
@@ -1340,10 +1375,8 @@
     <string name="shell_more_note">说明</string>
     <string name="shell_more_remove">删除</string>
     <string name="shell_more_return_to_tab">返回 %1$s 系统</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">起步(当地,如2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">共享地址出现在服务器启动后。 访问者以自定义网格登录 URL 的形式输入 。</string>
     <string name="shell_more_title">标题</string>
-    <string name="shell_more_turn_an_event_you_read">将您在分组通知中读取的事件转换为日历文件, 用于任何日历应用 。</string>
     <string name="shell_more_unblock">解锁</string>
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>
@@ -1560,10 +1593,16 @@
     <string name="shell_update_checking">正在检查更新…</string>
     <string name="shell_update_dismiss">开除</string>
     <string name="shell_update_download_detail_checksum">下载未通过 SHA-256 校验和检查</string>
-    <string name="shell_update_download_detail_exceeded">下载超过了最大允许大小 %1$d 字节</string>
-    <string name="shell_update_download_detail_exceeds">下载超过最大允许大小 %1$d 字节</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="other">下载超过了最大允许大小 %1$d 字节</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="other">下载超过最大允许大小 %1$d 字节</item>
+    </plurals>
     <string name="shell_update_download_detail_http">下载失败 (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">下载不完整：已获取 %2$d 字节中的 %1$d 字节</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="other">下载不完整：已获取 %2$d 字节中的 %1$d 字节</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
@@ -1605,6 +1644,16 @@
     <string name="split_detail_empty_outfits">选择一个已保存的套装以查看其物品和穿戴选项。</string>
     <string name="split_detail_empty_parcel">尚未加载地块详情。</string>
     <string name="split_detail_empty_transactions">选择一笔交易以查看其收据和操作。</string>
+    <string name="split_detail_inventory_rename_failed">无法重命名“%1$s”</string>
+    <string name="split_detail_inventory_renamed_notice">已重命名为“%1$s”</string>
+    <string name="split_detail_inventory_restore_failed">无法恢复“%1$s”</string>
+    <string name="split_detail_inventory_restored_notice">已恢复“%1$s”</string>
+    <string name="split_detail_inventory_rez_failed">无法放置“%1$s”</string>
+    <string name="split_detail_inventory_rezzed_notice">已放置“%1$s”</string>
+    <string name="split_detail_inventory_trash_confirm_body">要将“%1$s”移到回收站吗？</string>
+    <string name="split_detail_inventory_trash_failed">无法将“%1$s”移到回收站</string>
+    <string name="split_detail_inventory_trashed_notice">已将“%1$s”移到回收站</string>
+    <string name="split_detail_inventory_wear_failed">无法穿戴“%1$s”</string>
     <string name="split_detail_label_area">面积</string>
     <string name="split_detail_label_balance">余额</string>
     <string name="split_detail_label_blocked_objects">物体</string>
@@ -1621,6 +1670,23 @@
     <string name="split_detail_label_transactions">交易</string>
     <string name="split_detail_label_type">类型</string>
     <string name="split_detail_label_worn">已穿戴</string>
+    <string name="split_detail_mute_restore_failed">无法恢复对“%1$s”的屏蔽</string>
+    <string name="split_detail_mute_restored_notice">已恢复对“%1$s”的屏蔽</string>
+    <string name="split_detail_mute_unblock_failed">无法取消屏蔽“%1$s”</string>
+    <string name="split_detail_mute_unblocked_notice">已取消屏蔽“%1$s”</string>
+    <string name="split_detail_object_mute_failed">无法静音“%1$s”</string>
+    <string name="split_detail_object_muted_notice">已静音“%1$s”</string>
+    <string name="split_detail_object_sat_notice">正在坐到“%1$s”上</string>
+    <string name="split_detail_object_sit_failed">无法坐到“%1$s”上</string>
+    <string name="split_detail_object_take_failed">无法收取“%1$s”</string>
+    <string name="split_detail_object_taken_notice">已将“%1$s”收到物品栏</string>
+    <string name="split_detail_object_touch_failed">无法触碰“%1$s”</string>
+    <string name="split_detail_object_touched_notice">已触碰“%1$s”</string>
+    <string name="split_detail_object_unmute_failed">无法取消静音“%1$s”</string>
+    <string name="split_detail_object_unmuted_notice">已取消静音“%1$s”</string>
+    <string name="split_detail_outfit_action_add">添加到套装</string>
+    <string name="split_detail_outfit_action_remove">脱下套装</string>
+    <string name="split_detail_outfit_action_wear">穿戴套装</string>
     <string name="split_detail_rename_label">新名称</string>
     <string name="state_block_loading_progress_cd">加载进度</string>
     <string name="system_dialog_experience_allow">允许</string>

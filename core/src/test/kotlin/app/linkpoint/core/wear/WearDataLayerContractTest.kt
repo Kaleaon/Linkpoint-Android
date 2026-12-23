@@ -296,4 +296,22 @@ class WearDataLayerContractTest {
         assertEquals("Morris", decoded.regionName)
         assertEquals("", decoded.appLanguageTag)
     }
+
+    @Test
+    fun `trigger hud macro command round-trips and rejects malformed payloads`() {
+        val cmd = WearCommand.TriggerHudMacro(macroId = "macro-ao-sit-1")
+        val (path, payload) = cmd.toPathAndPayload()
+        assertEquals(WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO, path)
+        assertEquals(cmd, WearCommand.fromPathAndPayload(path, payload))
+
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO, null))
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO, ByteArray(0)))
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO, "   ".toByteArray()))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO,
+                "x".repeat(200).toByteArray(),
+            ),
+        )
+    }
 }

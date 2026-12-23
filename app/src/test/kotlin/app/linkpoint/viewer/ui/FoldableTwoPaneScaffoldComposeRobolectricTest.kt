@@ -21,16 +21,22 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -441,5 +447,304 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("grid_splash_tab_destinations").assertIsSelected()
         val _ = composeRule.onNodeWithTag("login_name_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("login_scroll_container").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun foldableTwoPaneScaffold_usesComplementaryFallbackWeightsWhenHingeGeometryIsNull() {
+        var splitMode by mutableStateOf(SplitCockpitMode.BOOK)
+        // Edge hinge smaller than BOOK_MIN_PANE_WIDTH_DP (240dp) forces computeHingeSplitGeometry == null.
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 40, top = 0, right = 52, bottom = 768),
+                isSeparating = true,
+            ),
+        )
+        var observedLeadingSpanDp: Dp? = 999.dp
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        primaryWeight = 0.6f,
+                        secondaryWeight = 0.4f,
+                        primaryContent = { paneModifier ->
+                            observedLeadingSpanDp = LocalFoldableLeadingPaneSpanDp.current
+                            Box(paneModifier.testTag("fallback_primary_pane"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            Box(paneModifier.testTag("fallback_secondary_pane"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bookPrimary = composeRule.onNodeWithTag("fallback_primary_pane").getUnclippedBoundsInRoot()
+        val bookSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val bookSecondary = composeRule.onNodeWithTag("fallback_secondary_pane").getUnclippedBoundsInRoot()
+        val bookAvailableWidth = 1024f - bookSpacer.width.value
+        assertNull("Expected null LocalFoldableLeadingPaneSpanDp in BOOK fallback", observedLeadingSpanDp)
+        assertEquals(bookAvailableWidth * 0.6f, bookPrimary.width.value, 2f)
+        assertEquals(bookAvailableWidth * 0.4f, bookSecondary.width.value, 2f)
+
+        // Edge hinge smaller than DEFAULT_MIN_PANE_SIZE_DP (120dp) forces TABLETOP fallback.
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 40, right = 1024, bottom = 52),
+                isSeparating = true,
+            )
+            splitMode = SplitCockpitMode.TABLETOP
+        }
+        composeRule.waitForIdle()
+
+        val tabletopPrimary = composeRule.onNodeWithTag("fallback_primary_pane").getUnclippedBoundsInRoot()
+        val tabletopSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val tabletopSecondary = composeRule.onNodeWithTag("fallback_secondary_pane").getUnclippedBoundsInRoot()
+        val tabletopAvailableHeight = 768f - tabletopSpacer.height.value
+        assertNull("Expected null LocalFoldableLeadingPaneSpanDp in TABLETOP fallback", observedLeadingSpanDp)
+        assertEquals(tabletopAvailableHeight * 0.6f, tabletopPrimary.height.value, 2f)
+        assertEquals(tabletopAvailableHeight * 0.4f, tabletopSecondary.height.value, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun rootSplitCockpitContent_allocatesHalfSpanInFallbackBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var splitMode by mutableStateOf(SplitCockpitMode.BOOK)
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = null,
+                isSeparating = true,
+            ),
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val stubWorldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit =
+                        remember {
+                            { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            }
+                        }
+                    RootSplitCockpitContent(
+                        host = app.host,
+                        splitMode = splitMode,
+                        currentPosture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerMaxWidthPx = 1024f,
+                        containerMaxHeightPx = 768f,
+                        worldWeight = 0.64f,
+                        dockedWeight = 0.36f,
+                        mountWorldViewport = true,
+                        splitPaneTab = SplitCockpitPane.CHAT,
+                        onSelectSplitPaneTab = {},
+                        onCollapseSplitCockpit = {},
+                        onNavigateToDestination = {},
+                        onNavigateToMoreSubscreen = {},
+                        toggleZen = {},
+                        worldViewport = stubWorldViewport,
+                    )
+                }
+            }
+        }
+        pumpFrames()
+
+        val bookWorld = composeRule.onNodeWithTag("stub_world_viewport").getUnclippedBoundsInRoot()
+        val bookSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val bookDocked = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+        val bookAvailableWidth = 1024f - bookSpacer.width.value
+        assertEquals(bookAvailableWidth * 0.5f, bookWorld.width.value, 2f)
+        assertEquals(bookAvailableWidth * 0.5f, bookDocked.width.value, 2f)
+
+        posture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = null,
+            isSeparating = true,
+        )
+        splitMode = SplitCockpitMode.TABLETOP
+        pumpFrames()
+
+        val tabletopWorld = composeRule.onNodeWithTag("stub_world_viewport").getUnclippedBoundsInRoot()
+        val tabletopSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val tabletopDocked = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+        val tabletopAvailableHeight = 768f - tabletopSpacer.height.value
+        assertEquals(tabletopAvailableHeight * 0.5f, tabletopWorld.height.value, 2f)
+        assertEquals(tabletopAvailableHeight * 0.5f, tabletopDocked.height.value, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldSplitHost_allocates56To44SplitInFallbackBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var splitMode by mutableStateOf(SplitCockpitMode.BOOK)
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = null,
+                isSeparating = true,
+            ),
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val bookPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val bookSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val bookSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+        val bookAvailableWidth = 1024f - bookSpacer.width.value
+        assertEquals(bookAvailableWidth * NON_WORLD_SPLIT_PRIMARY_WEIGHT, bookPrimary.width.value, 2f)
+        assertEquals(bookAvailableWidth * NON_WORLD_SPLIT_SECONDARY_WEIGHT, bookSecondary.width.value, 2f)
+
+        posture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = null,
+            isSeparating = true,
+        )
+        splitMode = SplitCockpitMode.TABLETOP
+        pumpFrames()
+
+        val tabletopPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val tabletopSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+        val totalPaneHeight = tabletopPrimary.height.value + tabletopSecondary.height.value
+        assertEquals(totalPaneHeight * NON_WORLD_SPLIT_PRIMARY_WEIGHT, tabletopPrimary.height.value, 2f)
+        assertEquals(totalPaneHeight * NON_WORLD_SPLIT_SECONDARY_WEIGHT, tabletopSecondary.height.value, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHost_collapsedTabletopFillsHeightAboveToggleBarAndPreservesState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var sidePaneVisible by mutableStateOf(true)
+        var primaryDisposals = 0
+        val primaryTokens = mutableListOf<Any>()
+        var observedLeadingSpanDp: Dp? = null
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    ) {
+                        val token = remember { Any() }
+                        var clicks by remember { mutableIntStateOf(0) }
+                        primaryTokens += token
+                        observedLeadingSpanDp = LocalFoldableLeadingPaneSpanDp.current
+                        DisposableEffect(Unit) {
+                            onDispose { primaryDisposals++ }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("collapsed_tabletop_primary_box")
+                                .clickable { clicks++ },
+                        ) {
+                            Text("clicks:$clicks", modifier = Modifier.testTag("collapsed_tabletop_primary_count"))
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val initialToken = primaryTokens.first()
+        val _ = composeRule.onNodeWithTag("collapsed_tabletop_primary_box").performClick()
+        pumpFrames()
+        val _ = composeRule
+            .onNodeWithTag("collapsed_tabletop_primary_count", useUnmergedTree = true)
+            .assertTextEquals("clicks:1")
+
+        // Expanded hinge-aligned TABLETOP: primary stops at hinge (390dp) and spacer is visible.
+        val expandedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        assertNotNull("Expected non-null LocalFoldableLeadingPaneSpanDp when TABLETOP expanded", observedLeadingSpanDp)
+        assertEquals(390f, observedLeadingSpanDp!!.value, 2f)
+        assertEquals(390f, expandedPrimary.height.value, 2f)
+
+        // Collapse side pane: primary expands above the 48dp toggle bar with no spacer or blank lower half.
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+
+        assertTrue(
+            "Expected secondary pane omitted when collapsed in TABLETOP",
+            composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Expected posture_hinge_spacer omitted when collapsed in TABLETOP",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
+        assertNull("Expected null LocalFoldableLeadingPaneSpanDp when TABLETOP collapsed", observedLeadingSpanDp)
+
+        val collapsedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertEquals(48f, collapsedToggle.height.value, 1f)
+        assertEquals(800f, collapsedToggle.bottom.value, 2f)
+        assertEquals(collapsedToggle.top.value, collapsedPrimary.bottom.value, 2f)
+        assertEquals(800f - 48f, collapsedPrimary.height.value, 2f)
+        val _ = composeRule
+            .onNodeWithTag("collapsed_tabletop_primary_count", useUnmergedTree = true)
+            .assertTextEquals("clicks:1")
+
+        // Re-expand side pane: hinge-aligned split returns without disposing primary slot.
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+
+        val reExpandedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertExists()
+        assertNotNull("Expected non-null LocalFoldableLeadingPaneSpanDp after re-expanding", observedLeadingSpanDp)
+        assertEquals(390f, reExpandedPrimary.height.value, 2f)
+        assertEquals("Primary slot should never dispose across TABLETOP collapse/expand", 0, primaryDisposals)
+        for (token in primaryTokens) {
+            assertSame(initialToken, token)
+        }
     }
 }

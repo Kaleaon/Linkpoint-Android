@@ -5,6 +5,7 @@ import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.TraceMetric
 import androidx.benchmark.perfetto.ExperimentalPerfettoTraceProcessorApi
 import androidx.benchmark.perfetto.PerfettoTraceProcessor
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Frame-timing [TraceMetric] that mirrors AndroidX `FrameTimingMetric` (`frameDurationCpuMs`,
@@ -34,6 +35,15 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
     @Volatile
     var lastTimingSource: TimingSource? = null
         private set
+
+    @Volatile
+    var lastRendererFrameCount: Int = 0
+        private set
+
+    private val accumulatedRendererFrameCount = AtomicInteger(0)
+
+    val totalRendererFrameCount: Int
+        get() = accumulatedRendererFrameCount.get()
 
     private data class TraceSlice(
         val name: String,
@@ -200,6 +210,10 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
             "Observed ui=${uiSlices.size} and rt=${rtSlices.size} slices for $pkg, " +
                 "but could not pair any Choreographer#doFrame and DrawFrame slices."
         }
+
+        val rendererFrames = rendererFrameDurationsMs.size
+        lastRendererFrameCount = rendererFrames
+        val _ = accumulatedRendererFrameCount.addAndGet(rendererFrames)
 
         val measurements = ArrayList<Measurement>(9)
         val _ = measurements.add(Measurement("frameDurationCpuMs", cpuDurationsMs))
