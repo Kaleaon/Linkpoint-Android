@@ -446,6 +446,31 @@ class ThemedToolPanelStyleTest {
                         )
                         assertEquals("${pack.key} AQUA_PORCELAIN must preserve elevated shadow", 8.dp, elevated.shadow)
                     }
+                    if (pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP) {
+                        val lcarsFallbackBorder = BorderStroke(resolved.lcars.hudSurfaceBorderWidth, cs.primary)
+                        val lcarsHudBorder = resolveHudSurfaceBorderPolicy(
+                            pack = pack,
+                            styleBorder = style.border,
+                            fallbackBorder = lcarsFallbackBorder,
+                        )
+                        assertEquals(
+                            "${pack.key} LCARS HUD surface must apply fallback LCARS framing border",
+                            lcarsFallbackBorder,
+                            lcarsHudBorder.surfaceBorder,
+                        )
+                        val overrideBorder = BorderStroke(2.dp, cs.error)
+                        val lcarsOverrideBorder = resolveHudSurfaceBorderPolicy(
+                            pack = pack,
+                            styleBorder = style.border,
+                            fallbackBorder = lcarsFallbackBorder,
+                            borderOverride = overrideBorder,
+                        )
+                        assertEquals(
+                            "${pack.key} LCARS HUD surface must honor explicit borderOverride",
+                            overrideBorder,
+                            lcarsOverrideBorder.surfaceBorder,
+                        )
+                    }
                 }
             }
         }
