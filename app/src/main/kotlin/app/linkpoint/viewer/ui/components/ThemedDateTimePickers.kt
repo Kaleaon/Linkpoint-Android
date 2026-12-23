@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -249,7 +248,7 @@ private fun DateTimePickerTriggerCard(
         modifier = modifier
             .defaultMinSize(minHeight = 56.dp)
             .clip(shape)
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = label,
                 onClick = onClick,

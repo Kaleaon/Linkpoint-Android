@@ -1033,7 +1033,21 @@ private fun InventoryBulkActionDialogsHost(
                     ) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(pluralStringResource(R.plurals.inventory_demo_trash_dialog_body, count, count))
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(pluralStringResource(R.plurals.inventory_demo_trash_dialog_body, count, count))
+                    if (plan.skippedWornCount > 0) {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.inventory_demo_trash_dialog_skipped_worn,
+                                plan.skippedWornCount,
+                                plan.skippedWornCount,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("inventory_demo_trash_skipped_worn"),
+                        )
+                    }
+                }
             }
         }
 

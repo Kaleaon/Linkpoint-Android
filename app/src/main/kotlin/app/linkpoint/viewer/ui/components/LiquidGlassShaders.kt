@@ -81,6 +81,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.UiEffectsPolicy
+import app.linkpoint.viewer.theme.XmbSilkWaveRibbonColors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -3113,6 +3114,13 @@ fun Modifier.cyberpunkCornerTicks(
     drawLine(color, Offset(w - half, h - cut - len), Offset(w - half, h - cut), sw)
 }
 
+@Immutable
+private data class XmbSilkWaveRibbonSpec(
+    val yCenterFrac: Float,
+    val colors: XmbSilkWaveRibbonColors,
+    val freq: Float,
+)
+
 /**
  * Serene PlayStation PSP XMB undulating silk wave ribbon backdrop.
  * Gently animates when [animate] is true (respecting [LocalGlassEffectsEnabled] and
@@ -3151,16 +3159,25 @@ fun XmbSilkWaveBackdrop(
         Brush.verticalGradient(
             listOf(
                 cs.background,
-                cs.surfaceContainerLow.copy(alpha = 0.82f),
+                cs.surfaceContainerLow.copy(alpha = ColorContrast.XMB_WAVE_BACKDROP_MID_ALPHA),
                 cs.background,
             ),
         )
     }
-    val ribbons = remember(cs.primary, cs.secondary, cs.tertiary) {
+    val ribbons = remember(
+        cs.background,
+        cs.surfaceContainerLow,
+        cs.onSurface,
+        cs.onSurfaceVariant,
+        cs.primary,
+        cs.secondary,
+        cs.tertiary,
+    ) {
+        val clamped = ColorContrast.resolveXmbSilkWaveRibbons(cs)
         listOf(
-            Triple(0.32f, cs.primary.copy(alpha = 0.16f), 1.0f),
-            Triple(0.46f, cs.secondary.copy(alpha = 0.13f), 1.35f),
-            Triple(0.60f, cs.tertiary.copy(alpha = 0.10f), 0.78f),
+            XmbSilkWaveRibbonSpec(0.32f, clamped[0], 1.0f),
+            XmbSilkWaveRibbonSpec(0.46f, clamped[1], 1.35f),
+            XmbSilkWaveRibbonSpec(0.60f, clamped[2], 0.78f),
         )
     }
     val ribbonPaths = remember { List(XmbSilkWaveMath.RIBBON_COUNT) { Path() } }
@@ -3186,11 +3203,11 @@ fun XmbSilkWaveBackdrop(
         drawRect(brush = backdropBrush)
 
         val steps = XmbSilkWaveMath.STEPS
-        ribbons.forEachIndexed { idx, (yCenterFrac, ribbonColor, freq) ->
+        ribbons.forEachIndexed { idx, ribbon ->
             XmbSilkWaveMath.sampleTopEdgeYs(
                 height = h,
-                yCenterFrac = yCenterFrac,
-                freq = freq,
+                yCenterFrac = ribbon.yCenterFrac,
+                freq = ribbon.freq,
                 phase = phase,
                 ribbonIndex = idx,
                 outTopY = topYs,
@@ -3209,15 +3226,15 @@ fun XmbSilkWaveBackdrop(
                 val y = XmbSilkWaveMath.bottomEdgeY(
                     t = t,
                     height = h,
-                    yCenterFrac = yCenterFrac,
-                    freq = freq,
+                    yCenterFrac = ribbon.yCenterFrac,
+                    freq = ribbon.freq,
                     phase = phase,
                     ribbonIndex = idx,
                 )
                 path.lineTo(x, y)
             }
             path.close()
-            drawPath(path = path, color = ribbonColor)
+            drawPath(path = path, color = ribbon.colors.fillColor)
 
             // Crisp luminous silk top crest hairline (reuses cached topYs without recomputing sin)
             val crest = crestPaths[idx]
@@ -3229,7 +3246,7 @@ fun XmbSilkWaveBackdrop(
             }
             drawPath(
                 path = crest,
-                color = ribbonColor.copy(alpha = (ribbonColor.alpha * 2.4f).coerceAtMost(0.45f)),
+                color = ribbon.colors.crestColor,
                 style = crestStroke,
             )
         }

@@ -1702,13 +1702,14 @@ fun AssetUploadScreen(
         onDismiss = { onClose?.invoke() },
         modifier = Modifier.fillMaxSize(),
     ) {
+        val windowLayoutClass = LocalWindowLayoutClass.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(12.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val isWide = maxWidth >= 820.dp
+            val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 820.dp
             val isBulkMode = bulkController.queue.isNotEmpty()
             val currentFolderDisplayName = remember(initialFolderId, inventory) {
                 initialFolderId?.let { inventory.folders[it]?.name }
@@ -2420,7 +2421,9 @@ private fun UploadStudioResponsivePanes(
     Box(modifier = modifier) {
         if (isWide) {
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("upload_studio_two_pane_layout"),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Box(
@@ -2442,7 +2445,8 @@ private fun UploadStudioResponsivePanes(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .testTag("upload_studio_single_column_layout"),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 sourcePane()

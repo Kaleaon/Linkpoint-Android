@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -46,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -60,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
@@ -96,6 +100,21 @@ internal fun DesktopWorkspaceShell(
 }
 
 /**
+ * Resolves the bar border for [DesktopMenuBar] and [DesktopTaskbar].
+ * Omits the flat border under [SurfaceTreatment.BEVEL] so the 3D bevel frame remains unobstructed;
+ * otherwise prefers the contrast-verified [ResolvedLook.panelBorder] and falls back to
+ * [ResolvedLook.borderStroke] when a layout pack defines no panel border.
+ */
+internal fun resolveDesktopBarBorder(
+    look: ResolvedLook,
+    fallbackColor: Color,
+): BorderStroke? = if (look.surfaceTreatment == SurfaceTreatment.BEVEL) {
+    null
+} else {
+    look.panelBorder ?: look.borderStroke(fallbackColor)
+}
+
+/**
  * 32dp desktop menu bar featuring the 6 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
  * `Build`, `Help`), dynamic 20-floater `View` checkmarks, full WAI-ARIA keyboard traversal,
  * and a trailing telemetry strip (L$ balance, region + maturity, FPS, clock, and theme trigger).
@@ -124,7 +143,7 @@ internal fun DesktopMenuBar(
         shape = RectangleShape,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = if (isBevel) null else state.look.borderStroke(cs.outlineVariant, 1.dp),
+        border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
         useDefaultBorder = false,
         applySurfaceTreatment = false,
     ) {
@@ -291,6 +310,27 @@ internal fun DesktopMenuButtonsRow(
                             )
                         } else {
                             val isActive = navState.activeItemIndex == itemIdx
+                            val itemSound = when (item.action) {
+                                DesktopMenuAction.OpenOutfits,
+                                DesktopMenuAction.ToggleWorldMap,
+                                DesktopMenuAction.OpenParcel,
+                                -> null
+
+                                else -> UiInteractionSound.BUTTON_TAP
+                            }
+                            val itemToggleSound: ((Boolean) -> UiInteractionSound?)? =
+                                when (val action = item.action) {
+                                    is DesktopMenuAction.ToggleFloater ->
+                                        if (isDestinationBackedDesktopFloater(action.floaterId)) {
+                                            { nextValue ->
+                                                if (nextValue) null else UiInteractionSound.TOGGLE_OFF
+                                            }
+                                        } else {
+                                            null
+                                        }
+
+                                    else -> null
+                                }
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
                                 label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
@@ -312,6 +352,8 @@ internal fun DesktopMenuButtonsRow(
                                     )
                                     item.action?.let(dispatchAction)
                                 },
+                                sound = itemSound,
+                                toggleSound = itemToggleSound,
                                 modifier = Modifier.testTag("desktop_menu_item_${item.id}"),
                             )
                         }
@@ -459,7 +501,7 @@ internal fun DesktopTaskbar(
         shape = RectangleShape,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = if (isBevel) null else state.look.borderStroke(cs.outlineVariant, 1.dp),
+        border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
         useDefaultBorder = false,
         applySurfaceTreatment = false,
     ) {
@@ -522,6 +564,11 @@ internal fun DesktopTaskbar(
                         floater.isMinimized -> "minimized"
                         else -> "unfocused"
                     }
+                    val pillSound = if (!floater.isFocused && isDestinationBackedDesktopFloater(floater.id)) {
+                        null
+                    } else {
+                        UiInteractionSound.BUTTON_TAP
+                    }
                     DesktopTaskbarWindowPill(
                         title = if (floater.titleRes != 0) stringResource(floater.titleRes) else floater.title,
                         isFocused = floater.isFocused,
@@ -537,6 +584,7 @@ internal fun DesktopTaskbar(
                         } else {
                             null
                         },
+                        sound = pillSound,
                         modifier = Modifier.testTag("desktop_floater_pill_${floater.id}_$stateKey"),
                     )
                 }
@@ -588,6 +636,17 @@ internal fun DesktopTaskbar(
                 horizontalArrangement = Arrangement.spacedBy((densityTokens.listSpacing / 2).coerceAtMost(4.dp)),
             ) {
                 desktop.dockButtons.forEach { btn ->
+                    val dockSound: ((Boolean) -> UiInteractionSound?)? = when (btn.id) {
+                        DesktopDockButtonId.INV,
+                        DesktopDockButtonId.RADAR,
+                        -> { nextValue ->
+                            if (nextValue) null else UiInteractionSound.TOGGLE_OFF
+                        }
+
+                        DesktopDockButtonId.MAP -> { _ -> null }
+
+                        else -> null
+                    }
                     DesktopTaskbarToggleButton(
                         accessibleLabel = stringResource(btn.id.contentDescriptionRes),
                         active = btn.active,
@@ -604,6 +663,7 @@ internal fun DesktopTaskbar(
                         } else {
                             null
                         },
+                        sound = dockSound,
                         modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
                     ) { contentColor ->
                         Text(
@@ -624,6 +684,22 @@ internal fun DesktopTaskbar(
             }
         }
     }
+}
+
+private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when (floaterId) {
+    "chat",
+    "radar",
+    "map",
+    "parcel",
+    "objects",
+    "friends",
+    "inventory",
+    "outfits",
+    "transactions",
+    "mute_list",
+    -> true
+
+    else -> false
 }
 
 internal fun navigateForDesktopFloater(

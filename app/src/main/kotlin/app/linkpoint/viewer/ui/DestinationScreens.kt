@@ -1492,7 +1492,7 @@ fun OfflineGridScreen(
                     item(key = "offline_grid_cache_sizing") {
                         OfflineGridCacheSizingCard(
                             host = host,
-                            usedBytes = cacheOverview?.allGridsBytesUsed ?: 0L,
+                            usedBytes = cacheOverview?.enforcedGlobalBytesUsed ?: 0L,
                         )
                     }
                     item(key = "offline_grid_cache") {

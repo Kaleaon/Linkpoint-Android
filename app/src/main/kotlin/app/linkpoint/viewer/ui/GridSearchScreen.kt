@@ -1558,13 +1558,18 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
             if (showPaginationBar) {
                 item(key = "grid_search_pagination_bar") {
                     val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 4.dp)
                             .testTag("grid_search_pagination_bar"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        horizontalArrangement = Arrangement.spacedBy(
+                            LocalLinkpointLook.current.densityTokens.listSpacing,
+                            Alignment.CenterHorizontally,
+                        ),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
                             onClick = {

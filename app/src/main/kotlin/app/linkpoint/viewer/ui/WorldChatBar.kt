@@ -1561,6 +1561,12 @@ fun WorldChatBar(
     }
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val localTypingPeers by host.session.localTypingPeers.collectAsStateWithLifecycle()
+    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
 
     fun openMiniFeed() {
         setShowFeed(true)
@@ -1626,7 +1632,11 @@ fun WorldChatBar(
 
     val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
     val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
-    val containerColor = look.panelSurface.copy(alpha = 0.90f)
+    val containerColor = if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
+        look.panelSurface.copy(alpha = 1f)
+    } else {
+        look.panelSurface
+    }
     val border: BorderStroke? = resolveWorldChatBarBorder(
         pack = pack,
         look = look,
@@ -1911,6 +1921,19 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
+        val localTypingText = rememberLocalTypingText(
+            typingPeers = localTypingPeers,
+            redactNames = hideNearbyNames || privacyShield.isActive,
+        )
+        if (localTypingText != null) {
+            LocalTypingIndicatorRow(
+                text = localTypingText,
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .testTag("local_typing_indicator"),
+            )
+        }
+
         val topPivotAccentBarHeight = worldChatBarTopPivotAccentHeight(pack.navChrome)
         val topPivotAccentColor = if (inputFocused) cs.primary else look.inputFocusedBorder.copy(alpha = 0.72f)
 
@@ -2141,7 +2164,7 @@ fun WorldChatBar(
                                     text = activeChannelLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = rangeOnAccent.copy(alpha = 0.85f),
+                                    color = rangeOnAccent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("world_chat_channel_label"),
@@ -2196,7 +2219,7 @@ fun WorldChatBar(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                            containerColor = resolveWorldChatChannelBadgeContainerColor(cs),
                             contentColor = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("world_chat_channel_label"),
                         ) {
@@ -2613,21 +2636,11 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillBorder: BorderStroke = when (pack.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
-                    look.borderStroke(Color.Transparent, width = 0.5.dp)
-
-                NavChrome.SKEUOMORPH ->
-                    look.borderStroke(
-                        color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
-                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                    )
-
-                else ->
-                    look.borderStroke(
-                        color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
-                    )
-            }
+            val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
+                pack = pack,
+                look = look,
+                borderAlpha = borderAlpha,
+            )
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (pack.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
@@ -2671,6 +2684,7 @@ private fun NearbyChatOverlayStrip(
                 containerColor = look.panelSurface.copy(alpha = pillContainerAlpha),
                 contentColor = cs.onSurface,
                 border = pillBorder,
+                useDefaultBorder = false,
                 tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
