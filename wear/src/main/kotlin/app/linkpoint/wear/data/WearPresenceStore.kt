@@ -10,6 +10,8 @@ import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceKeys
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
@@ -107,6 +109,26 @@ object WearPresenceDataMapCodec {
             putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
         }
     }
+
+    fun offersFromDataMap(dataMap: DataMap): WearOffersSnapshot = WearOffersSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
+
+    fun toDataMap(snapshot: WearOffersSnapshot): DataMap {
+        val norm = snapshot.normalized()
+        return DataMap().apply {
+            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
+            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
+        }
+    }
+
+    fun outfitsFromDataMap(dataMap: DataMap): WearOutfitsSnapshot = WearOutfitsSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
+
+    fun toDataMap(snapshot: WearOutfitsSnapshot): DataMap {
+        val norm = snapshot.normalized()
+        return DataMap().apply {
+            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
+            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
+        }
+    }
 }
 
 /**
@@ -120,6 +142,8 @@ object WearPresenceStore {
     private const val KEY_RADAR_JSON = "radar_nearby_json"
     private const val KEY_ROUTINES_JSON = "routines_state_json"
     private const val KEY_CAMERA_STATUS_JSON = "camera_status_json"
+    private const val KEY_OFFERS_JSON = "offers_pending_json"
+    private const val KEY_OUTFITS_JSON = "outfits_saved_json"
 
     private val lock = Any()
     private val _snapshot = MutableStateFlow(WearPresenceSnapshot.OFFLINE)
@@ -127,6 +151,8 @@ object WearPresenceStore {
     private val _nearbyRadar = MutableStateFlow(WearRadarSnapshot.EMPTY)
     private val _routines = MutableStateFlow(WearRoutinesSnapshot.EMPTY)
     private val _cameraStatus = MutableStateFlow(WearCameraStatusSnapshot.IDLE)
+    private val _pendingOffers = MutableStateFlow(WearOffersSnapshot.EMPTY)
+    private val _savedOutfits = MutableStateFlow(WearOutfitsSnapshot.EMPTY)
 
     @Volatile
     private var hydrated = false
@@ -158,6 +184,8 @@ object WearPresenceStore {
     val nearbyRadar: StateFlow<WearRadarSnapshot> = _nearbyRadar.asStateFlow()
     val routines: StateFlow<WearRoutinesSnapshot> = _routines.asStateFlow()
     val cameraStatus: StateFlow<WearCameraStatusSnapshot> = _cameraStatus.asStateFlow()
+    val pendingOffers: StateFlow<WearOffersSnapshot> = _pendingOffers.asStateFlow()
+    val savedOutfits: StateFlow<WearOutfitsSnapshot> = _savedOutfits.asStateFlow()
 
     fun read(context: Context): WearPresenceSnapshot {
         ensureHydrated(context)
@@ -182,6 +210,16 @@ object WearPresenceStore {
     fun readCameraStatus(context: Context): WearCameraStatusSnapshot {
         ensureHydrated(context)
         return _cameraStatus.value
+    }
+
+    fun readPendingOffers(context: Context): WearOffersSnapshot {
+        ensureHydrated(context)
+        return _pendingOffers.value
+    }
+
+    fun readSavedOutfits(context: Context): WearOutfitsSnapshot {
+        ensureHydrated(context)
+        return _savedOutfits.value
     }
 
     fun update(context: Context, candidate: WearPresenceSnapshot) {
@@ -241,6 +279,29 @@ object WearPresenceStore {
         saveJsonPreference(context, KEY_CAMERA_STATUS_JSON, normalized.toJsonString())
     }
 
+    fun updatePendingOffers(context: Context, candidate: WearOffersSnapshot) {
+        val normalized = candidate.normalized()
+        ensureHydrated(context)
+        val tileCountChanged = synchronized(lock) {
+            val prevCount = _pendingOffers.value.totalCount
+            _pendingOffers.value = normalized
+            prevCount != normalized.totalCount
+        }
+        saveJsonPreference(context, KEY_OFFERS_JSON, normalized.toJsonString())
+        if (tileCountChanged) {
+            val _ = runCatching { tileUpdateDispatcher(context) }
+        }
+    }
+
+    fun updateSavedOutfits(context: Context, candidate: WearOutfitsSnapshot) {
+        val normalized = candidate.normalized()
+        ensureHydrated(context)
+        synchronized(lock) {
+            _savedOutfits.value = normalized
+        }
+        saveJsonPreference(context, KEY_OUTFITS_JSON, normalized.toJsonString())
+    }
+
     /**
      * Pulls all cached `/linkpoint/` DataItems from the local Wearable DataClient so
      * cold-launched watch UI immediately reflects the phone's last published state.
@@ -274,6 +335,14 @@ object WearPresenceStore {
                                 WearDataLayerPaths.CAMERA_STATUS_DATA_PATH -> {
                                     updateCameraStatus(appContext, WearPresenceDataMapCodec.cameraStatusFromDataMap(dataMap))
                                 }
+
+                                WearDataLayerPaths.OFFERS_PENDING_DATA_PATH -> {
+                                    updatePendingOffers(appContext, WearPresenceDataMapCodec.offersFromDataMap(dataMap))
+                                }
+
+                                WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH -> {
+                                    updateSavedOutfits(appContext, WearPresenceDataMapCodec.outfitsFromDataMap(dataMap))
+                                }
                             }
                         }
                     } finally {
@@ -291,6 +360,8 @@ object WearPresenceStore {
             _nearbyRadar.value = WearRadarSnapshot.EMPTY
             _routines.value = WearRoutinesSnapshot.EMPTY
             _cameraStatus.value = WearCameraStatusSnapshot.IDLE
+            _pendingOffers.value = WearOffersSnapshot.EMPTY
+            _savedOutfits.value = WearOutfitsSnapshot.EMPTY
         }
         tileUpdateDispatcher = { context ->
             val appContext = context.applicationContext ?: context
@@ -319,6 +390,8 @@ object WearPresenceStore {
         val radar: WearRadarSnapshot,
         val routines: WearRoutinesSnapshot,
         val cameraStatus: WearCameraStatusSnapshot,
+        val pendingOffers: WearOffersSnapshot,
+        val savedOutfits: WearOutfitsSnapshot,
     )
 
     private fun ensureHydrated(context: Context) {
@@ -337,6 +410,8 @@ object WearPresenceStore {
         _nearbyRadar.value = loaded.radar
         _routines.value = loaded.routines
         _cameraStatus.value = loaded.cameraStatus
+        _pendingOffers.value = loaded.pendingOffers
+        _savedOutfits.value = loaded.savedOutfits
         hydrated = true
     }
 
@@ -349,6 +424,8 @@ object WearPresenceStore {
             radar = WearRadarSnapshot.EMPTY,
             routines = WearRoutinesSnapshot.EMPTY,
             cameraStatus = WearCameraStatusSnapshot.IDLE,
+            pendingOffers = WearOffersSnapshot.EMPTY,
+            savedOutfits = WearOutfitsSnapshot.EMPTY,
         )
 
         val connected = prefs.getBoolean(WearPresenceKeys.CONNECTED, false)
@@ -379,6 +456,8 @@ object WearPresenceStore {
             radar = WearRadarSnapshot.fromJsonString(prefs.getString(KEY_RADAR_JSON, null)),
             routines = WearRoutinesSnapshot.fromJsonString(prefs.getString(KEY_ROUTINES_JSON, null)),
             cameraStatus = WearCameraStatusSnapshot.fromJsonString(prefs.getString(KEY_CAMERA_STATUS_JSON, null)),
+            pendingOffers = WearOffersSnapshot.fromJsonString(prefs.getString(KEY_OFFERS_JSON, null)),
+            savedOutfits = WearOutfitsSnapshot.fromJsonString(prefs.getString(KEY_OUTFITS_JSON, null)),
         )
     }
 

@@ -362,7 +362,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONNECTION_PANEL_KEY,
         titleRes = R.string.settings_connection_panel_title,
         keywordsRes = R.string.settings_search_keywords_connection,
-        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network"),
+        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network", "alarm", "alarms", "exact", "reminders"),
         category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         defaultExpanded = false,
     ),
@@ -566,6 +566,8 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_connection_subtitle_battery_unrestricted),
             stringResource(R.string.settings_connection_subtitle_battery_optimized),
             stringResource(R.string.settings_connection_subtitle_battery_restricted),
+            stringResource(R.string.settings_connection_subtitle_exact_alarm_allowed),
+            stringResource(R.string.settings_connection_subtitle_exact_alarm_restricted),
         ).joinToString(" "),
         SETTINGS_MATURITY_PANEL_KEY to listOf(
             stringResource(R.string.settings_maturity_subtitle_current_max, "", ""),
@@ -948,7 +950,7 @@ internal fun SettingsScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag(if (activeSubView == "cache") "settings_cache_section" else "settings_prefs_section"),
-                contentPadding = densityTokens.screenContentPadding,
+                contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (activeSubView == "cache") {
@@ -2152,6 +2154,7 @@ internal fun AutoReplaceSettingsDialogHost(
     val modalShape = LocalLinkpointLook.current.cardShape
     ThemedModalDialog(
         onDismissRequest = onDismiss,
+        paneTitle = stringResource(R.string.settings_auto_replace_screen_title),
         properties = androidx.compose.ui.window.DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,

@@ -104,6 +104,7 @@ internal fun GroupsRolesSubView(
         modifier = Modifier.fillMaxSize(),
         listModifier = Modifier.testTag("groups_roles_view"),
         maxWidth = 760.dp,
+        applyShellOverlayBottomPadding = true,
     ) {
         item(key = "roles_back_header") {
             Row(

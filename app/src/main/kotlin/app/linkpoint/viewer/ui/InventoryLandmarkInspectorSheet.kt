@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.PreTeleportOrigin
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -261,7 +262,20 @@ internal fun InventoryLandmarkInspectorSheet(
                 onClick = {
                     onDismiss()
                     if (assetId != null) {
-                        host.session.teleportToLandmark(assetId, landmark.name)
+                        val dest = effectiveResolved?.destination
+                        val resolvedRecord = resolvedLandmarks[landmark.id]
+                            ?: resolvedLandmarks[resolvedItem.id]
+                        host.requestPreTeleportLandmark(
+                            assetId = assetId,
+                            landmarkName = landmark.name,
+                            regionName = dest?.region ?: resolvedRecord?.regionName,
+                            x = dest?.x ?: resolvedRecord?.localX?.toInt(),
+                            y = dest?.y ?: resolvedRecord?.localY?.toInt(),
+                            z = dest?.z ?: resolvedRecord?.localZ?.toInt(),
+                            gridX = resolvedRecord?.gridX,
+                            gridY = resolvedRecord?.gridY,
+                            origin = PreTeleportOrigin.LANDMARK_INSPECTOR,
+                        )
                     }
                 },
                 enabled = assetId != null,
