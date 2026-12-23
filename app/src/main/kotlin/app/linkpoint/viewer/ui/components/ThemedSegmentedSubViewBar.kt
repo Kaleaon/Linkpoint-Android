@@ -393,13 +393,27 @@ fun ThemedSegmentedSubViewBar(
                             else -> if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
                         }
                         val displayLabel = if (isPipBoy && selected) "> $baseLabel" else baseLabel
+                        val macAquaTabGel = if (isMacAquaFill && selected) {
+                            resolveMacAquaSegmentedTabGel(
+                                containerColor = activeContainer,
+                                contentColor = activeContent,
+                                primary = cs.primary,
+                                scrim = cs.scrim,
+                                onSurface = cs.onSurface,
+                                specularHighlight = lp.specularHighlight,
+                                enabled = enabled,
+                            )
+                        } else {
+                            null
+                        }
                         val segBg = if (selected) {
                             if (enabled) activeContainer else activeContainer.copy(alpha = 0.38f)
                         } else {
                             inactiveContainer
                         }
                         val baseFg = if (selected) activeContent else inactiveContent
-                        val segFg = if (enabled) baseFg else baseFg.copy(alpha = 0.38f)
+                        val segFg = macAquaTabGel?.contentColor
+                            ?: if (enabled) baseFg else baseFg.copy(alpha = 0.38f)
                         val underlineColor = if (enabled) activeContent else activeContent.copy(alpha = 0.38f)
                         val minTouchHeight = if (isPipBoy) {
                             densityTokens.minTouchTarget.coerceAtLeast(48.dp)
@@ -545,7 +559,11 @@ fun ThemedSegmentedSubViewBar(
 
                             isFrostedFill -> Modifier.background(segBg.copy(alpha = 1f))
 
-                            isMacAquaFill && selected -> Modifier.macAquaGel(tint = segBg, cornerRadius = 999.dp)
+                            macAquaTabGel != null -> Modifier.macAquaGel(
+                                base = macAquaTabGel.base,
+                                highlight = macAquaTabGel.highlight,
+                                cornerRadius = macAquaTabGel.cornerRadius,
+                            )
 
                             useAeroSegmentGloss -> Modifier.frutigerAeroGloss(
                                 cornerRadius = layout.cornerSmall,
@@ -620,6 +638,34 @@ fun ThemedSegmentedSubViewBar(
             }
         }
     }
+}
+
+internal fun resolveMacAquaSegmentedTabGel(
+    containerColor: Color,
+    contentColor: Color,
+    primary: Color,
+    scrim: Color,
+    onSurface: Color,
+    specularHighlight: Color,
+    enabled: Boolean = true,
+): MacAquaGelStyle {
+    val resolved = resolveMacAquaGelStyle(
+        containerColor = containerColor.copy(alpha = 1f),
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight,
+        foreground = contentColor,
+        alternateForeground = onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        cornerRadius = 999.dp,
+    )
+    if (enabled) return resolved
+    val disabledBase = resolved.base.copy(alpha = 0.38f)
+    return resolved.copy(
+        base = disabledBase,
+        contentColor = resolved.contentColor?.copy(alpha = 0.38f),
+        specularPeakSurface = macAquaGelSpecularPeak(disabledBase, resolved.highlight),
+    )
 }
 
 internal data class HairlineChipTabTokens(
