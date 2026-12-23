@@ -4573,7 +4573,7 @@ internal fun LoginCardShell(
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
-                        chamferSize = layout.cornerLarge.coerceAtLeast(8.dp),
+                        chamferSize = layout.cornerLarge,
                     )
                 }
 

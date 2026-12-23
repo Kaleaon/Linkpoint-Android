@@ -328,6 +328,7 @@ class StargateTacticalFramingComposeRobolectricTest {
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)
         var splitMode by mutableStateOf(SplitCockpitMode.WIDE_HORIZONTAL)
+        var sidePaneVisible by mutableStateOf(true)
         var toggleClicks = 0
 
         fun pumpFrames() {
@@ -352,7 +353,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
-                        sidePaneVisible = true,
+                        sidePaneVisible = sidePaneVisible,
                         onToggleSidePaneVisible = { toggleClicks++ },
                     ) {
                         Text("Primary Pane")
@@ -367,6 +368,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 palette = targetPalette
                 layout = LayoutPacks.STARGATE
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+                sidePaneVisible = true
             }
             pumpFrames()
 
@@ -388,11 +390,18 @@ class StargateTacticalFramingComposeRobolectricTest {
             expectedClicks++
             assertEquals("Side pane toggle callback must fire for ${targetPalette.key}/stargate", expectedClicks, toggleClicks)
 
-            // Tabletop hinge spacer and horizontal toggle bar render Stargate chevron accents
-            composeRule.runOnUiThread { splitMode = SplitCockpitMode.TABLETOP }
+            // Tabletop hinge spacer renders Stargate chevron accent while side pane is visible
+            composeRule.runOnUiThread {
+                splitMode = SplitCockpitMode.TABLETOP
+                sidePaneVisible = true
+            }
             pumpFrames()
             val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_split_hinge_stargate_chevron_accent").assertIsDisplayed()
+
+            // Collapsed tabletop horizontal toggle bar renders Stargate chevron accent
+            composeRule.runOnUiThread { sidePaneVisible = false }
+            pumpFrames()
             val tabletopAccentBounds = composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent", useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot
             assertTrue(
@@ -411,6 +420,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.runOnUiThread {
                 layout = LayoutPacks.DEFAULT
                 splitMode = SplitCockpitMode.TABLETOP
+                sidePaneVisible = false
             }
             pumpFrames()
             composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent").assertDoesNotExist()
@@ -427,6 +437,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.runOnUiThread {
                 layout = LayoutPacks.DEFAULT
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+                sidePaneVisible = true
             }
             pumpFrames()
             composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent").assertDoesNotExist()
