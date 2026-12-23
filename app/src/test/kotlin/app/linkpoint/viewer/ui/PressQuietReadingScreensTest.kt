@@ -20,13 +20,17 @@ import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.viewer.DisconnectNotice
+import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -45,8 +49,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.shouldRouteCardBorderColorToRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -57,6 +63,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class PressQuietReadingScreensTest {
@@ -65,6 +72,7 @@ class PressQuietReadingScreensTest {
     val composeRule = createComposeRule()
 
     private val pressPack by lazy { LayoutPacks.byKey("press") }
+    private val metroPack by lazy { LayoutPacks.byKey("metro") }
     private val boxPack by lazy { LayoutPacks.ALL.first { it.look.card == CardStyle.BOX } }
 
     @Suppress("UNCHECKED_CAST")
@@ -210,6 +218,204 @@ class PressQuietReadingScreensTest {
         assertTrue(activeSearch.border!!.width >= 2.dp)
         assertEquals(0.dp, activeSearch.bottomRuleWidth)
         assertEquals(0.dp, activeSearch.startAccentBarWidth)
+    }
+
+    @Test
+    fun metroFlatChatRowUsesBorderlessTonalTilesAndContrastSafeStartAccentBars() {
+        val metroLightPack = metroPack.copy(useVoidBackground = false)
+        val cases = Palettes.ALL.map { it to metroPack } +
+            Palettes.ALL.filter { it.light }.map { it to metroLightPack }
+
+        for ((palette, pack) in cases) {
+            val label = "${palette.key}/${if (pack.useVoidBackground) "void" else "light"}"
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
+
+            assertEquals("$label: expected CardStyle.FLAT", CardStyle.FLAT, look.look.card)
+            assertNull("$label: expected null default cardBorder", look.cardBorder)
+
+            val incoming = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isOutgoing = false,
+                isActiveSearchMessage = false,
+            ).surfaceStyle
+            assertEquals("$label: incoming should use surfaceContainer fill", cs.surfaceContainer, incoming.containerColor)
+            assertNotEquals("$label: incoming fill should not be transparent", Color.Transparent, incoming.containerColor)
+            assertNull("$label: incoming should omit four-sided border", incoming.border)
+            assertEquals(0.dp, incoming.bottomRuleWidth)
+            assertEquals(Color.Transparent, incoming.bottomRuleColor)
+            assertEquals(0.dp, incoming.startAccentBarWidth)
+            assertEquals(Color.Transparent, incoming.startAccentBarColor)
+            assertTrue("$label: incoming should defer to null cardBorder default", incoming.useDefaultBorder)
+
+            val outgoing = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isOutgoing = true,
+                isActiveSearchMessage = false,
+            ).surfaceStyle
+            assertNotEquals("$label: outgoing should use distinct tonal fill from incoming", incoming.containerColor, outgoing.containerColor)
+            assertNotEquals(Color.Transparent, outgoing.containerColor)
+            assertNull("$label: outgoing should omit four-sided border", outgoing.border)
+            assertEquals(0.dp, outgoing.bottomRuleWidth)
+            assertEquals(Color.Transparent, outgoing.bottomRuleColor)
+            assertEquals(4.dp, outgoing.startAccentBarWidth)
+            assertTrue(
+                "$label: outgoing accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(outgoing.startAccentBarColor, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$label: outgoing accent bar must meet WCAG AA chrome contrast against bubble fill",
+                ColorContrast.contrastRatio(
+                    outgoing.startAccentBarColor,
+                    ColorContrast.compositeOver(outgoing.containerColor, cs.background),
+                ) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val keyword = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+                isOutgoing = false,
+                isActiveSearchMessage = false,
+            ).surfaceStyle
+            assertEquals(alertStyle.bubbleSurface, keyword.containerColor)
+            assertNull("$label: keyword match should omit four-sided border", keyword.border)
+            assertEquals(0.dp, keyword.bottomRuleWidth)
+            assertEquals(4.dp, keyword.startAccentBarWidth)
+            assertTrue(
+                "$label: keyword accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(keyword.startAccentBarColor, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$label: keyword accent bar must meet WCAG AA chrome contrast against bubble fill",
+                ColorContrast.contrastRatio(
+                    keyword.startAccentBarColor,
+                    ColorContrast.compositeOver(keyword.containerColor, cs.background),
+                ) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val historicalKeyword = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = true,
+                isOutgoing = true,
+                isActiveSearchMessage = false,
+            ).surfaceStyle
+            assertEquals(alertStyle.historicalBubbleSurface, historicalKeyword.containerColor)
+            assertNull("$label: historical keyword match should omit four-sided border", historicalKeyword.border)
+            assertEquals(0.dp, historicalKeyword.bottomRuleWidth)
+            assertEquals(4.dp, historicalKeyword.startAccentBarWidth)
+            assertTrue(
+                "$label: historical keyword accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(historicalKeyword.startAccentBarColor, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$label: historical keyword accent bar must meet WCAG AA chrome contrast against bubble fill",
+                ColorContrast.contrastRatio(
+                    historicalKeyword.startAccentBarColor,
+                    ColorContrast.compositeOver(historicalKeyword.containerColor, cs.background),
+                ) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val activeSearch = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+                isOutgoing = true,
+                isActiveSearchMessage = true,
+            ).surfaceStyle
+            val activeSearchEffectiveBg = ColorContrast.compositeOver(activeSearch.containerColor, cs.background)
+            val expectedActiveSearchColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = cs.secondary,
+                bg1 = cs.background,
+                bg2 = activeSearchEffectiveBg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            assertNull("$label: active search should omit four-sided border", activeSearch.border)
+            assertEquals(0.dp, activeSearch.bottomRuleWidth)
+            assertEquals(4.dp, activeSearch.startAccentBarWidth)
+            assertEquals(
+                "$label: active search accent bar must take priority over keyword match and outgoing",
+                expectedActiveSearchColor,
+                activeSearch.startAccentBarColor,
+            )
+            assertTrue(
+                "$label: active search accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(activeSearch.startAccentBarColor, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$label: active search accent bar must meet WCAG AA chrome contrast against bubble fill",
+                ColorContrast.contrastRatio(activeSearch.startAccentBarColor, activeSearchEffectiveBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
+    fun metroChatScreenRendersFlatIncomingAndOutgoingRows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 301L,
+                    kind = ChatKind.LOCAL,
+                    fromId = PEER_ID,
+                    fromName = "Elena Vance",
+                    text = "Incoming Metro flat tonal message.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+                ChatEntry(
+                    id = 302L,
+                    kind = ChatKind.LOCAL,
+                    fromId = SELF_ID,
+                    fromName = "You",
+                    text = "Outgoing Metro message with accent bar.",
+                    timestampMs = 1_700_000_060_000L,
+                    outgoing = true,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ChatScreen(host = host)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("chat_message_row_301").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_message_row_302").assertIsDisplayed()
+        composeRule.onNodeWithText("Incoming Metro flat tonal message.").assertIsDisplayed()
+        composeRule.onNodeWithText("Outgoing Metro message with accent bar.").assertIsDisplayed()
     }
 
     @Test
@@ -680,10 +886,417 @@ class PressQuietReadingScreensTest {
         composeRule.onNodeWithTag("notecard_editor_attachment_row_0").assertDoesNotExist()
     }
 
+    @Test
+    fun pressConferenceConversationRendersQuietRowsAndKeywordAlertBadge() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        host.setChatLogsEnabled(false)
+        val previousKeywordConfig = host.keywordAlertConfig.value
+        host.keywordAlertConfig.value = KeywordAlertConfig(
+            enabled = true,
+            rawKeywords = "urgent",
+            watchPrivateIm = true,
+        )
+        setSessionFlow(
+            host.session,
+            "_conferenceSessions",
+            mapOf(
+                CONF_ID to ConferenceSession(
+                    sessionId = CONF_ID,
+                    title = "Editorial Desk",
+                    participantIds = setOf(PEER_ID),
+                    participantNames = mapOf(PEER_ID to "Elena Vance"),
+                    startedAtMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_conferenceChat",
+            mapOf(
+                CONF_ID to listOf(
+                    ConferenceChatEntry(
+                        id = 301L,
+                        sessionId = CONF_ID,
+                        fromId = PEER_ID,
+                        fromName = "Elena Vance",
+                        text = "Standard conference update in Press mode.",
+                        timestampMs = 1_700_000_000_000L,
+                    ),
+                    ConferenceChatEntry(
+                        id = 302L,
+                        sessionId = CONF_ID,
+                        fromId = PEER_ID,
+                        fromName = "Elena Vance",
+                        text = "Urgent deadline notice for the pressroom.",
+                        timestampMs = 1_700_000_030_000L,
+                    ),
+                ),
+            ),
+        )
+        host.conferenceTarget.value = CONF_ID to "Editorial Desk"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        ChatScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("conference_message_row_301").assertIsDisplayed()
+            composeRule.onNodeWithTag("conference_message_row_302").assertIsDisplayed()
+            composeRule.onNodeWithTag("conference_keyword_alert_badge_302", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Standard conference update in Press mode.").assertIsDisplayed()
+            composeRule.onNodeWithText("Urgent deadline notice for the pressroom.").assertIsDisplayed()
+        } finally {
+            host.keywordAlertConfig.value = previousKeywordConfig
+            host.conferenceTarget.value = null
+        }
+    }
+
+    @Test
+    fun pressProfileCardsRenderFlushHorizontallyWhileBoxedPacksKeepCardPadding() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = GROUP_ID, name = "Press Reading Guild", acceptNotices = true)),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ProfileScreen(
+                        host = host,
+                        selfIdOverride = SELF_ID,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = SELF_ID,
+                                about = "Flush editorial biography.",
+                                bornOn = "04/12/2018",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = 0L,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                        onCopyToClipboard = { _, _, _ -> true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cardBounds = composeRule.onNodeWithTag("profile_card_2nd_life")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bioBounds = composeRule.onNodeWithTag("profile_bio_text", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("profile_card_groups").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_card_rezzed").assertIsDisplayed()
+
+        assertTrue(
+            "Expected Press profile bio left (${bioBounds.left.value} dp) to align flush with card left (${cardBounds.left.value} dp)",
+            abs(bioBounds.left.value - cardBounds.left.value) <= 1f,
+        )
+    }
+
+    @Test
+    fun boxedProfileCardsKeepHorizontalCardPadding() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = GROUP_ID, name = "Boxed Reading Guild", acceptNotices = true)),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = boxPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ProfileScreen(
+                        host = host,
+                        selfIdOverride = SELF_ID,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = SELF_ID,
+                                about = "Boxed biography copy.",
+                                bornOn = "04/12/2018",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = 0L,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                        onCopyToClipboard = { _, _, _ -> true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cardBounds = composeRule.onNodeWithTag("profile_card_2nd_life")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bioBounds = composeRule.onNodeWithTag("profile_bio_text", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected boxed profile bio left (${bioBounds.left.value} dp) to be inset from card left (${cardBounds.left.value} dp)",
+            bioBounds.left.value >= cardBounds.left.value + 4f,
+        )
+    }
+
+    @Test
+    fun pressNotecardAttachmentsStackWithZeroGapAndFlushEdgesAndPreservePreviewCallback() {
+        var copiedItemId: UUID? = null
+        var previewedItemId: UUID? = null
+        val textureItem = NotecardEmbeddedItem(
+            extCharIndex = 0,
+            itemId = ITEM_ID,
+            name = "Press Masthead Texture",
+            description = "Editorial cover",
+            assetType = 0,
+            invType = 0,
+            assetId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+        )
+        val landmarkItem = NotecardEmbeddedItem(
+            extCharIndex = 1,
+            itemId = SECOND_ITEM_ID,
+            name = "Reading Room Landmark",
+            description = "Second attachment",
+            assetType = 3,
+            invType = 3,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "press-quiet-attachments",
+                    title = "Field Guide",
+                    loading = false,
+                    error = null,
+                    body = "Editorial body copy.",
+                    embeddedItems = listOf(textureItem, landmarkItem),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = { copiedItemId = it.itemId },
+                    onPreviewTexture = { previewedItemId = it.itemId },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bodyBounds = composeRule.onNodeWithTag("notecard_reader_body_text", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val row0Bounds = composeRule.onNodeWithTag("notecard_attachment_row_0")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val row1Bounds = composeRule.onNodeWithTag("notecard_attachment_row_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val verticalGap = row1Bounds.top.value - row0Bounds.bottom.value
+        assertTrue(
+            "Expected Press notecard attachment rows to stack with 0 dp gap (actual=$verticalGap dp)",
+            abs(verticalGap) <= 1f,
+        )
+        assertTrue(
+            "Expected Press notecard attachment row left (${row0Bounds.left.value} dp) to align flush with body left (${bodyBounds.left.value} dp)",
+            abs(row0Bounds.left.value - bodyBounds.left.value) <= 1f,
+        )
+
+        composeRule.onNodeWithTag("notecard_attachment_direct_action_button_0").performClick()
+        composeRule.onNodeWithTag("notecard_attachment_copy_button_0").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ITEM_ID, previewedItemId)
+        assertEquals(ITEM_ID, copiedItemId)
+    }
+
+    @Test
+    fun boxedNotecardAttachmentsKeepNonZeroVerticalSpacing() {
+        val firstItem = NotecardEmbeddedItem(
+            extCharIndex = 0,
+            itemId = ITEM_ID,
+            name = "Boxed Texture",
+            description = "First",
+            assetType = 0,
+            invType = 0,
+        )
+        val secondItem = NotecardEmbeddedItem(
+            extCharIndex = 1,
+            itemId = SECOND_ITEM_ID,
+            name = "Boxed Landmark",
+            description = "Second",
+            assetType = 3,
+            invType = 3,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = boxPack) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "boxed-attachments",
+                    title = "Field Guide",
+                    loading = false,
+                    error = null,
+                    body = "Boxed body copy.",
+                    embeddedItems = listOf(firstItem, secondItem),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val row0Bounds = composeRule.onNodeWithTag("notecard_attachment_row_0")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val row1Bounds = composeRule.onNodeWithTag("notecard_attachment_row_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val verticalGap = row1Bounds.top.value - row0Bounds.bottom.value
+        assertTrue(
+            "Expected boxed notecard attachment rows to preserve non-zero list spacing (actual=$verticalGap dp)",
+            verticalGap >= 4f,
+        )
+    }
+
+    @Test
+    fun pressRadarCardsRouteBordersToQuietBottomRulesAndBoxedPacksKeepFourSidedBorders() {
+        for (palette in Palettes.ALL) {
+            val pressCs = buildLinkpointColorScheme(palette, pressPack)
+            val pressLook = LookResolver.resolve(pressPack, pressCs, buildLinkpointExtraColors(palette, pressPack))
+
+            for ((isSelected, isConferenceSelected) in listOf(false to false, true to false, true to true)) {
+                val style = resolveRadarCardBorderStyle(
+                    look = pressLook,
+                    colorScheme = pressCs,
+                    isSelected = isSelected,
+                    isConferenceSelected = isConferenceSelected,
+                )
+                assertNull("${palette.key}: Press radar card must omit 4-sided border", style.border)
+                assertNotNull("${palette.key}: Press radar card must provide borderColor", style.borderColor)
+                if (isSelected || isConferenceSelected) {
+                    assertNotNull("${palette.key}: Press selected radar card must provide accentBarColor", style.accentBarColor)
+                } else {
+                    assertNull("${palette.key}: Press unselected radar card must omit accentBarColor", style.accentBarColor)
+                }
+                assertTrue(
+                    "${palette.key}: Press radar card must route borderColor to bottom rule",
+                    shouldRouteCardBorderColorToRule(pressLook, useDefaultBorder = true, border = style.border),
+                )
+                val ruleStyle = resolveThemedCardRuleStyle(
+                    look = pressLook,
+                    accentBarColor = style.accentBarColor,
+                    containerColor = pressLook.cardSurface,
+                    colorScheme = pressCs,
+                    useDefaultBorder = true,
+                    border = style.border,
+                    borderColor = style.borderColor,
+                )
+                assertEquals(1.dp, ruleStyle.bottomRuleWidth)
+                assertTrue(
+                    "${palette.key}: Press radar bottom rule must meet WCAG AA chrome contrast >= 3.0:1",
+                    ColorContrast.contrastRatio(ruleStyle.ruleColor, pressCs.surface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+
+        val palette = Palettes.ALL.first()
+        val boxCs = buildLinkpointColorScheme(palette, boxPack)
+        val boxLook = LookResolver.resolve(boxPack, boxCs, buildLinkpointExtraColors(palette, boxPack))
+
+        val boxedUnselected = resolveRadarCardBorderStyle(boxLook, boxCs, isSelected = false)
+        assertNotNull("Boxed unselected radar card must keep 4-sided border", boxedUnselected.border)
+        assertEquals(1.dp, boxedUnselected.border!!.width)
+        assertNull(boxedUnselected.borderColor)
+        assertNull(boxedUnselected.accentBarColor)
+        assertFalse(shouldRouteCardBorderColorToRule(boxLook, useDefaultBorder = true, border = boxedUnselected.border))
+
+        val boxedSelected = resolveRadarCardBorderStyle(boxLook, boxCs, isSelected = true)
+        assertNotNull("Boxed selected radar card must keep 4-sided border", boxedSelected.border)
+        assertEquals(1.5.dp, boxedSelected.border!!.width)
+        val boxedRule = resolveThemedCardRuleStyle(
+            look = boxLook,
+            accentBarColor = boxedSelected.accentBarColor,
+            containerColor = boxLook.cardSurface,
+            colorScheme = boxCs,
+            useDefaultBorder = true,
+            border = boxedSelected.border,
+            borderColor = boxedSelected.borderColor,
+        )
+        assertEquals(0.dp, boxedRule.bottomRuleWidth)
+    }
+
+    @Test
+    fun pressRadarScreenRendersNearbyAvatarRowCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = PEER_ID,
+                    name = "Elena Vance",
+                    x = 132,
+                    y = 128,
+                    z = 25,
+                    distance = 8.0,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, "radar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    RadarScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Elena Vance").assertIsDisplayed()
+    }
+
     private companion object {
         val SELF_ID: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val PEER_ID: UUID = UUID.fromString("22222222-3333-4444-5555-666666666666")
         val ITEM_ID: UUID = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val SECOND_ITEM_ID: UUID = UUID.fromString("33333333-4444-5555-6666-777777777778")
         val GROUP_ID: UUID = UUID.fromString("44444444-5555-6666-7777-888888888888")
+        val CONF_ID: UUID = UUID.fromString("55555555-6666-7777-8888-999999999999")
     }
 }

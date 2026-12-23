@@ -81,6 +81,7 @@ data class RlvaVisionSphereState(
 sealed class RlvaEffect {
     data class ReplyOnChannel(val channel: Int, val message: String) : RlvaEffect()
     data class ForceSit(val targetId: UUID) : RlvaEffect()
+    data object ForceSitGround : RlvaEffect()
     data object ForceUnsit : RlvaEffect()
     data class ForceTeleport(
         val regionHandle: Long,
@@ -223,6 +224,14 @@ class RlvaEngine(
                         runCatching { UUID.fromString(option) }.getOrNull()?.let { target ->
                             effects += RlvaEffect.ForceSit(target)
                         }
+                    } else {
+                        applyRestriction(objectId, behaviour, option, param)
+                    }
+                }
+
+                "sitground" -> {
+                    if (param.equals("force", ignoreCase = true)) {
+                        effects += RlvaEffect.ForceSitGround
                     } else {
                         applyRestriction(objectId, behaviour, option, param)
                     }

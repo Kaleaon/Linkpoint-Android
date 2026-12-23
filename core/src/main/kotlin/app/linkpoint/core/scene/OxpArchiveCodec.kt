@@ -121,10 +121,15 @@ data class OxpArchive(
     val creationDateIso: String = Instant.now().toString(),
     val linkset: List<OxpPrim>,
     val assets: Map<UUID, OxpBundledAsset> = emptyMap(),
+    val coordinateSpace: String? = null,
 ) {
     /** Index of the root prim within [linkset], defaulting to 0. */
     val rootIndex: Int
         get() = linkset.indexOfFirst { it.isRoot }.takeIf { it >= 0 } ?: 0
+
+    /** True when the archive explicitly declares region-space prim coordinates in `manifest.xml`. */
+    val hasRegionCoordinateSpace: Boolean
+        get() = coordinateSpace.equals(OxpArchiveCodec.COORDINATE_SPACE_REGION, ignoreCase = true)
 
     /** Compute asset-type counts across the archive's prims, contents, and bundled payloads. */
     fun summarize(): OxpAssetSummary {
@@ -243,6 +248,8 @@ object OxpArchiveCodec {
     const val DEFAULT_CLIENT_NAME: String = "Linkpoint-Android"
     const val MANIFEST_ENTRY: String = "manifest.xml"
     const val ASSETS_PREFIX: String = "assets/"
+    const val COORDINATE_SPACE_KEY: String = "coordinate_space"
+    const val COORDINATE_SPACE_REGION: String = "region"
 
     // Decompression safety limits matching PrimforgeProjectCodec.kt:L118-L150
     const val MAX_ZIP_ENTRIES: Int = 10_000
@@ -333,6 +340,9 @@ object OxpArchiveCodec {
             "linkset" to archive.linkset.map(::encodePrim),
             "assets" to assetMetaMap,
         )
+        archive.coordinateSpace?.trim()?.takeIf { it.isNotBlank() }?.let { space ->
+            manifestMap[COORDINATE_SPACE_KEY] = space
+        }
 
         val manifestBytes = Llsd.toXml(manifestMap).toByteArray(Charsets.UTF_8)
         val countingOut = CountingOutputStream(output)
@@ -445,7 +455,8 @@ object OxpArchiveCodec {
         val description = (root["description"] as? String).orEmpty()
         val author = (root["author"] as? String).orEmpty()
         val gridName = (root["grid"] as? String).orEmpty()
-        val client = (root["client"] as? String).orEmpty().ifBlank { DEFAULT_CLIENT_NAME }
+        val client = (root["client"] as? String)?.trim().orEmpty()
+        val coordinateSpace = (root[COORDINATE_SPACE_KEY] as? String)?.trim()?.takeIf { it.isNotBlank() }
         val creationDateIso = when (val rawDate = root["creation_date"]) {
             is LlsdDate -> rawDate.iso
             is String -> rawDate
@@ -512,6 +523,7 @@ object OxpArchiveCodec {
             creationDateIso = creationDateIso,
             linkset = prims,
             assets = assets,
+            coordinateSpace = coordinateSpace,
         )
     }
 
