@@ -914,8 +914,8 @@ private fun ThemedBottomSheetImpl(
 
     val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
     val sheetCloseSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
-    val sheetSurfaceContent: @Composable (Modifier, Boolean, Modifier?, Boolean) -> Unit =
-        { surfaceModifier, displayDragHandle, surfaceInsetsModifier, applySurfaceImePadding ->
+    val sheetSurfaceContent: @Composable (Modifier, Boolean, Modifier?, Boolean, Boolean) -> Unit =
+        { surfaceModifier, displayDragHandle, surfaceInsetsModifier, applySurfaceImePadding, applyPaneTitle ->
             app.linkpoint.viewer.ui.RegisterSoftKeys(
                 right = if (canDismiss) {
                     app.linkpoint.viewer.ui.SoftKeyAction(
@@ -964,7 +964,7 @@ private fun ThemedBottomSheetImpl(
                         Modifier
                     },
                     accentColor = accentColor,
-                    paneTitleText = paneTitleText,
+                    paneTitleText = if (applyPaneTitle) paneTitleText else null,
                     showDragHandle = displayDragHandle,
                     applyNavigationBarsPadding = true,
                     applyImePadding = applySurfaceImePadding,
@@ -1106,12 +1106,14 @@ private fun ThemedBottomSheetImpl(
                             showDragHandle,
                             null,
                             true,
+                            true,
                         )
                     }
                 }
             } else {
                 ThemedModalDialog(
                     onDismissRequest = handleDismissRequest,
+                    paneTitle = paneTitleText.orEmpty(),
                     properties = DialogProperties(
                         usePlatformDefaultWidth = false,
                         decorFitsSystemWindows = false,
@@ -1153,6 +1155,7 @@ private fun ThemedBottomSheetImpl(
                                 showDragHandle,
                                 null,
                                 true,
+                                false,
                             )
                         }
                     }
@@ -1164,6 +1167,7 @@ private fun ThemedBottomSheetImpl(
             val trailingScrimColor = adaptiveSheetScrimColorFor(archetype, cs.scrim)
             ThemedModalDialog(
                 onDismissRequest = handleDismissRequest,
+                paneTitle = paneTitleText.orEmpty(),
                 properties = DialogProperties(
                     usePlatformDefaultWidth = false,
                     decorFitsSystemWindows = false,
@@ -1211,6 +1215,7 @@ private fun ThemedBottomSheetImpl(
                             false,
                             Modifier.safeAreaChromePadding(WindowInsetsSides.End + WindowInsetsSides.Vertical),
                             true,
+                            false,
                         )
                     }
                 }
@@ -1221,6 +1226,7 @@ private fun ThemedBottomSheetImpl(
             val centeredScrimColor = adaptiveSheetScrimColorFor(archetype, cs.scrim)
             ThemedModalDialog(
                 onDismissRequest = handleDismissRequest,
+                paneTitle = paneTitleText.orEmpty(),
                 properties = DialogProperties(
                     usePlatformDefaultWidth = false,
                     decorFitsSystemWindows = false,
@@ -1281,6 +1287,7 @@ private fun ThemedBottomSheetImpl(
                                     .testTag("adaptive_centered_modal"),
                                 false,
                                 Modifier,
+                                false,
                                 false,
                             )
                         }

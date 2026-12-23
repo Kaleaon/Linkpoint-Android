@@ -233,9 +233,9 @@ data class RegionInfo(
     /** Hard simulator limits from `RegionInfo2`. */
     val hardMaxAgents: Int = 0,
     val hardMaxObjects: Int = 0,
-    /** Region X dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    /** Region X dimension in metres (256m on standard regions; up to 8192m on OpenSim VarRegions). */
     val regionSizeX: Float = DEFAULT_REGION_SIZE_METERS,
-    /** Region Y dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    /** Region Y dimension in metres (256m on standard regions; up to 8192m on OpenSim VarRegions). */
     val regionSizeY: Float = DEFAULT_REGION_SIZE_METERS,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
@@ -260,6 +260,20 @@ data class RegionInfo(
     companion object {
         /** Standard Second Life / OpenSim region edge length in metres. */
         const val DEFAULT_REGION_SIZE_METERS: Float = 256f
+        const val DEFAULT_SIZE_METERS: Float = DEFAULT_REGION_SIZE_METERS
+        const val MIN_SIZE_METERS: Float = 256f
+        const val MAX_SIZE_METERS: Float = 8192f
+
+        /**
+         * Sanitize an optional simulator-reported region dimension (in metres).
+         * Returns `null` when absent or non-positive/non-finite so callers fall back to
+         * [DEFAULT_REGION_SIZE_METERS] (256m), and clamps positive finite values to
+         * [MIN_SIZE_METERS]..[MAX_SIZE_METERS].
+         */
+        fun sanitizeSizeMeters(raw: Float?): Float? {
+            if (raw == null || !raw.isFinite() || raw <= 0f) return null
+            return raw.coerceIn(MIN_SIZE_METERS, MAX_SIZE_METERS)
+        }
     }
 }
 
@@ -7640,6 +7654,9 @@ data class TaskInventoryItem(
 
     /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
     val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
     val typeLabel: String get() =
         when (assetType) {
             0 -> "Texture"
