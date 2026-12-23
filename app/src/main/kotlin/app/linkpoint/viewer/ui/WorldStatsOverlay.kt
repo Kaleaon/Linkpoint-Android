@@ -24,6 +24,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -103,9 +104,10 @@ internal fun WorldStatsAndPerformanceOverlay(
         val look = LocalLinkpointLook.current
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
         val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
+        val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
         val scaledStatsStyle = MaterialTheme.typography.labelSmall
             .withTelemetryTabularMono()
-            .scaledForHudOverlay(clampedScale)
+            .scaledForHudOverlay(clampedScale, minMetadataDp)
         val statsContent: @Composable () -> Unit = {
             Column(Modifier.padding(horizontal = (8f * clampedScale).dp, vertical = (5f * clampedScale).dp)) {
                 val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""

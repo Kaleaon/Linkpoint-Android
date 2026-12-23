@@ -970,6 +970,8 @@ class LocalizedContextAndStringsTest {
             "ui/components/AccessibleControls.kt",
             "ui/WorldActionSheet.kt",
             "ui/OutfitsAppearanceScreen.kt",
+            "ui/ActiveOutfitHeroCard.kt",
+            "ui/WornAttachmentActionSheet.kt",
             "ui/AppearanceEditorTab.kt",
             "ui/SavedOutfitLookbookCard.kt",
             "ui/InfoScreens.kt",
@@ -992,6 +994,7 @@ class LocalizedContextAndStringsTest {
             "ui/BuildStudioSections.kt",
             "ui/BuildStudioControlRows.kt",
             "ui/PeopleScreens.kt",
+            "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
             "ui/ResourceInfoComponents.kt",
         )
