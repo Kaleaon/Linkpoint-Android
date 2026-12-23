@@ -19,9 +19,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AvatarPickSummary
@@ -109,6 +111,7 @@ data class FormFactorMatrixConfig(
     val densityProfile: DensityProfile? = null,
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
     val palette: PaletteDef = Palettes.ALL.first(),
+    val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     val checkMidWordWrap: Boolean = viewportWidthDp < 360f,
 )
 
@@ -1109,6 +1112,7 @@ object CatalogScreenRegistry {
 
         CompositionLocalProvider(
             LocalDensity provides effectiveDensity,
+            LocalLayoutDirection provides config.layoutDirection,
             LocalWindowPosture provides posture,
             LocalWindowLayoutClass provides windowLayoutClass,
             LocalKeypadMode provides keypadMode,
