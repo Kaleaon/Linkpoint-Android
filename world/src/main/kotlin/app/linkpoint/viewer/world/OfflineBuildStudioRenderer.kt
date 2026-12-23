@@ -1318,7 +1318,16 @@ class OfflineBuildStudioRenderer(
         val evictedTextures = textureBudgetController.enforceTierCap(
             deviceTier = nextTier,
             flushAndWait = {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio tier-cap eviction ($nextTier); deferring texture teardown",
+                        )
+                    },
+                )
             },
             onBeforeDestroyTexture = { tex ->
                 materials?.onBeforeDestroyTexture(tex, null)
@@ -1328,7 +1337,7 @@ class OfflineBuildStudioRenderer(
             },
         )
         if (evictedTextures > 0) {
-            val _ = materials?.reclaimUnusedRetired(emptySet())
+            reclaimUnusedRetiredMaterials()
         }
         val upgraded = maxOfflineGpuTexturesForTier(nextTier) > maxOfflineGpuTexturesForTier(previousTier) ||
             DressingRoomTextureBudget.forDeviceTier(nextTier).maxDecodedBytes >
@@ -1380,7 +1389,7 @@ class OfflineBuildStudioRenderer(
                 materials?.trimCaches(aggressive = false)
             },
             reclaimRetiredMaterials = {
-                val _ = materials?.reclaimUnusedRetired(emptySet())
+                reclaimUnusedRetiredMaterials()
             },
             clearStagingPool = {
                 stagingBufferPool.clear()
@@ -1752,6 +1761,28 @@ class OfflineBuildStudioRenderer(
                 primEntitiesByLocalId[obj.localId] = entitiesForObj
             }
         }
+        reclaimUnusedRetiredMaterials()
+    }
+
+    private fun reclaimUnusedRetiredMaterials() {
+        val mats = materials ?: return
+        val rm = engine.renderableManager
+        val activeNativeObjects = HashSet<Long>((primEntities.size + gridEntities.size) * 2)
+        collectActiveRenderableMaterialHandles(
+            entities = primEntities,
+            out = activeNativeObjects,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+        )
+        collectActiveRenderableMaterialHandles(
+            entities = gridEntities,
+            out = activeNativeObjects,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+        )
+        val _ = mats.reclaimUnusedRetired(activeNativeObjects)
     }
 
     private fun syncPrimTransformsInPlace() {
@@ -1874,7 +1905,16 @@ class OfflineBuildStudioRenderer(
         val evictedUnreferenced = textureBudgetController.evictUnreferenced(
             activeTextureIds = activeTextureIds,
             flushAndWait = {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio unreferenced texture eviction; deferring texture teardown",
+                        )
+                    },
+                )
             },
             onBeforeDestroyTexture = { tex ->
                 materials?.onBeforeDestroyTexture(tex, null)
@@ -1884,7 +1924,7 @@ class OfflineBuildStudioRenderer(
             },
         )
         if (evictedUnreferenced > 0) {
-            val _ = materials?.reclaimUnusedRetired(emptySet())
+            reclaimUnusedRetiredMaterials()
         }
         textureLoadQueue.pruneUnreferenced(activeTextureIds)
         textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)

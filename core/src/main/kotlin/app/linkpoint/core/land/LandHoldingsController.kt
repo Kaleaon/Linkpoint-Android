@@ -3,6 +3,7 @@ package app.linkpoint.core.land
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.LandHoldingsState
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -169,7 +170,7 @@ class LandHoldingsController(
             timeoutJob = null
             _state.value = _state.value.copy(
                 loading = false,
-                error = message,
+                error = LandRequestError.Custom(message),
             )
         }
     }
@@ -204,7 +205,7 @@ class LandHoldingsController(
                     totalBillableArea = if (current.hasReceivedReply) snapshot.sumOf { it.billableArea } else current.totalBillableArea,
                     loading = false,
                     complete = current.hasReceivedReply,
-                    error = if (current.hasReceivedReply) null else TIMEOUT_ERROR_MESSAGE,
+                    error = if (current.hasReceivedReply) null else LandRequestError.TimedOut,
                 )
             }
         }
@@ -219,6 +220,5 @@ class LandHoldingsController(
 
     companion object {
         const val DEFAULT_REQUEST_TIMEOUT_MS: Long = 10_000L
-        const val TIMEOUT_ERROR_MESSAGE: String = "Timed out waiting for land holdings data from the simulator"
     }
 }
