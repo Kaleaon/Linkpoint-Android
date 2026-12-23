@@ -36,11 +36,11 @@
     <string name="calendar_tab_events">События</string>
     <string name="calendar_tab_land_watchdog">Контроль земли</string>
     <string name="calendar_tab_land_watchdog_short">Контроль</string>
-    <string name="custom_grid_nearby_heading">Гриды поблизости</string>
-    <string name="custom_grid_allow_cleartext_title">Разрешить открытый http:// для этой сети</string>
     <string name="custom_grid_allow_cleartext_detail">Сети OpenSim часто отдают URL входа и возможностей по обычному http://. Включайте только для сети, которой доверяете; Second Life всегда остаётся на HTTPS.</string>
-    <string name="custom_grid_allow_insecure_tls_title">Разрешить непроверенный TLS для этой сети</string>
+    <string name="custom_grid_allow_cleartext_title">Разрешить открытый http:// для этой сети</string>
     <string name="custom_grid_allow_insecure_tls_detail">Для самоподписанных https://-серверов OpenSim: пропускать проверку сертификата и имени хоста только для этой сети.</string>
+    <string name="custom_grid_allow_insecure_tls_title">Разрешить непроверенный TLS для этой сети</string>
+    <string name="custom_grid_nearby_heading">Гриды поблизости</string>
     <string name="custom_grid_nearby_item_cd">Выбрать ближайший грид %1$s по адресу %2$s</string>
     <string name="custom_grid_nearby_scanning">Поиск в сети Wi-Fi…</string>
     <string name="desktop_floater_close_cd">Закрыть %1$s</string>

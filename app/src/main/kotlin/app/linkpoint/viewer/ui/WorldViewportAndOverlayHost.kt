@@ -210,6 +210,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     viewportHeightDp = maxHeight,
                     scale = hudOverlayLayout.chatBarScale,
                     extraHorizontalInsetDp = extraHudPadH,
+                    hasDesktopTaskbar = hasDesktopTaskbar,
                 )
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
@@ -525,6 +526,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         } else {
                             fallbackPadWidth
                         },
+                        hasDesktopTaskbar = hasDesktopTaskbar,
                     )
                     if (desktopCameraHudVisible) {
                         DesktopCameraHud(
@@ -545,16 +547,18 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                 ),
                         )
                     }
-                    DesktopCameraHudTaskbarToggle(
-                        visible = desktopCameraHudVisible,
-                        onToggle = { onToggleDesktopCameraHud() },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(
-                                end = desktopCameraHudPlacement.taskbarEndPaddingDp,
-                                bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
-                            ),
-                    )
+                    if (!hasDesktopTaskbar) {
+                        DesktopCameraHudTaskbarToggle(
+                            visible = desktopCameraHudVisible,
+                            onToggle = { onToggleDesktopCameraHud() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = desktopCameraHudPlacement.taskbarEndPaddingDp,
+                                    bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
+                                ),
+                        )
+                    }
                 }
             }
             WorldRadialAndCaptureOverlays(boxScope = this)

@@ -72,6 +72,7 @@ internal fun WorldScreenActiveContent(
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
     onFirstViewportFrameReady: () -> Unit,
     desktopCameraHudVisible: Boolean,
+    hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)?,
     onDismissDesktopCameraHud: (() -> Unit)?,
 ) {
@@ -170,6 +171,7 @@ internal fun WorldScreenActiveContent(
     state.onOpenDockedPane = onOpenDockedPane
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
     state.desktopCameraHudVisible = desktopCameraHudVisible
+    state.hasDesktopTaskbar = hasDesktopTaskbar
     state.onToggleDesktopCameraHud = onToggleDesktopCameraHud ?: host::toggleDesktopCameraHudVisible
     state.onDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
         host.setDesktopCameraHudVisible(false)

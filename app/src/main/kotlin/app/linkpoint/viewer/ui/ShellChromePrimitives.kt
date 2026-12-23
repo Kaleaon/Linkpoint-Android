@@ -1174,8 +1174,6 @@ internal data class ShellChromeState(
     val desktopChrome: DesktopChromeState = DesktopChromeState(),
     val splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
     val viewportWidthDp: Dp? = null,
-    val desktopCameraHudVisible: Boolean = true,
-    val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
     val isDesktopMode: Boolean
         get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled
