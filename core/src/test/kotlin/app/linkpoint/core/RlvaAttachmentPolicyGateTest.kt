@@ -1677,6 +1677,120 @@ class RlvaAttachmentPolicyGateTest {
     }
 
     @Test
+    fun `AttachmentRlvaGate canDetachSceneObject respects ignoreGlobalRemAttach under global self and per-point locks`() {
+        val rlva = RlvaEngine()
+        val tracker = WornAttachmentTracker()
+        val scene = app.linkpoint.core.scene.SceneStore()
+        val selfId = UUID.randomUUID()
+        val collarFullId = UUID.randomUUID()
+        val collarChildFullId = UUID.randomUUID()
+        val collarItemId = UUID.randomUUID()
+        val chestFullId = UUID.randomUUID()
+        val chestItemId = UUID.randomUUID()
+        val spineFullId = UUID.randomUUID()
+        val spineItemId = UUID.randomUUID()
+        val handFullId = UUID.randomUUID()
+        val handItemId = UUID.randomUUID()
+
+        val selfLocalId = 100L
+        val collarLocalId = 200L
+        val collarChildLocalId = 201L
+        val chestLocalId = 202L
+        val spineLocalId = 203L
+        val handLocalId = 204L
+
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(
+                localId = collarLocalId,
+                fullId = collarFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 39, // Neck
+                attachItemId = collarItemId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = collarChildLocalId,
+                fullId = collarChildFullId,
+                parentId = collarLocalId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = chestLocalId,
+                fullId = chestFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 1, // Chest
+                attachItemId = chestItemId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = spineLocalId,
+                fullId = spineFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 9, // Spine
+                attachItemId = spineItemId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = handLocalId,
+                fullId = handFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 6, // Right Hand
+                attachItemId = handItemId,
+            ),
+        )
+
+        val gate = AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = tracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { InventoryState() },
+            attachedItemIdsProvider = { setOf(collarItemId, chestItemId, spineItemId, handItemId) },
+        )
+
+        // Opt-in guarantee: disabled engine always allows regardless of ignoreGlobalRemAttach.
+        assertTrue(gate.canDetachSceneObject(handLocalId).isAllowed)
+        assertTrue(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = true).isAllowed)
+
+        rlva.enabled = true
+        val _ = rlva.processCommand(collarFullId, "Collar", "@remattach=n")
+
+        // Global @remattach=n blocks default (manual) calls and is bypassed when ignoreGlobalRemAttach = true.
+        assertFalse(gate.canDetachSceneObject(handLocalId).isAllowed)
+        assertFalse(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = false).isAllowed)
+        assertTrue(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertTrue(gate.canDetachSceneObject(chestLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertTrue(gate.canDetachSceneObject(spineLocalId, ignoreGlobalRemAttach = true).isAllowed)
+
+        // Per-object @detach=n and per-point @remattach:<point>=n / @detach:<point>=n remain enforced
+        // even when ignoreGlobalRemAttach = true.
+        val _ = rlva.processCommand(collarFullId, "Collar", "@detach=n,remattach:chest=n,detach:spine=n")
+        assertFalse(gate.canDetachSceneObject(collarLocalId, ignoreGlobalRemAttach = false).isAllowed)
+        assertFalse(gate.canDetachSceneObject(collarLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertFalse(gate.canDetachSceneObject(collarChildLocalId, ignoreGlobalRemAttach = true).isAllowed)
+
+        assertFalse(gate.canDetachSceneObject(chestLocalId, ignoreGlobalRemAttach = false).isAllowed)
+        assertFalse(gate.canDetachSceneObject(chestLocalId, ignoreGlobalRemAttach = true).isAllowed)
+
+        assertFalse(gate.canDetachSceneObject(spineLocalId, ignoreGlobalRemAttach = false).isAllowed)
+        assertFalse(gate.canDetachSceneObject(spineLocalId, ignoreGlobalRemAttach = true).isAllowed)
+
+        // Unrelated unlocked attachment stays allowed with ignoreGlobalRemAttach = true and blocked with false.
+        assertFalse(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = false).isAllowed)
+        assertTrue(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = true).isAllowed)
+
+        // Disabling RLVa restores immediate allow for all locks.
+        rlva.enabled = false
+        assertTrue(gate.canDetachSceneObject(collarLocalId, ignoreGlobalRemAttach = false).isAllowed)
+        assertTrue(gate.canDetachSceneObject(chestLocalId, ignoreGlobalRemAttach = true).isAllowed)
+    }
+
+    @Test
     fun `single-item #RLV attach sends resolved ownerId flags and permission masks for known and unknown points`() = runBlocking {
         data class DecodedSingleRez(
             val itemId: UUID,

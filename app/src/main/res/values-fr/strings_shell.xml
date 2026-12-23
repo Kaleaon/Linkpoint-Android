@@ -750,6 +750,8 @@
     <string name="privacy_shield_topbar_turn_off_action">Désactiver le bouclier de confidentialité</string>
     <string name="qr_action_close">Fermer la feuille QR</string>
     <string name="qr_action_scan">Scanner le QR</string>
+    <string name="qr_action_scan_pass">Scanner un pass</string>
+    <string name="qr_action_share_pass">Partager le pass</string>
     <string name="qr_action_show">Afficher le QR</string>
     <string name="qr_action_write_nfc">Écrire sur une étiquette NFC</string>
     <string name="qr_code_content_description">Code QR pour %1$s</string>
@@ -778,6 +780,19 @@
     <string name="qr_nfc_waiting_body">Approchez une étiquette NFC inscriptible de l’arrière de votre appareil.</string>
     <string name="qr_nfc_waiting_title">Prêt à écrire sur l’étiquette NFC</string>
     <string name="qr_nfc_write_success">Écrit sur l’étiquette NFC.</string>
+    <string name="qr_pass_copy_link">Copier le lien</string>
+    <string name="qr_pass_mode_request_linden">Demander des L$</string>
+    <string name="qr_pass_mode_resident">Pass résident</string>
+    <string name="qr_pass_summary_amount">Montant</string>
+    <string name="qr_pass_summary_group">Groupe</string>
+    <string name="qr_pass_summary_link">Lien d\'invitation</string>
+    <string name="qr_pass_summary_memo">Mémo</string>
+    <string name="qr_pass_summary_resident">Résident</string>
+    <string name="qr_pass_summary_slurl">SLurl du profil</string>
+    <string name="qr_pay_amount_custom">Autre</string>
+    <string name="qr_pay_custom_amount_label">Montant personnalisé en L$</string>
+    <string name="qr_pay_guardrail_notice">Les paiements scannés ouvrent la vérification et la confirmation biométrique.</string>
+    <string name="qr_pay_memo_placeholder">Ajouter un mémo…</string>
     <string name="qr_places_share_current_cd">Afficher le code QR de la position actuelle</string>
     <string name="qr_scan_confirm_apply">Remplir les détails</string>
     <string name="qr_scan_confirm_local_region_body">Vérifiez l\'URL de connexion LAN et le code d\'invitation à 8 chiffres avant de les remplir. Connectez-vous uniquement sur des réseaux Wi-Fi de confiance.</string>
@@ -786,8 +801,10 @@
     <string name="qr_scan_error_non_lan">Code QR de région locale refusé : seules les adresses Wi-Fi/LAN privées sont autorisées.</string>
     <string name="qr_scan_error_unrecognized">Aucun SLurl ni code d\'association Linkpoint pris en charge n\'a été trouvé dans ce code QR.</string>
     <string name="qr_screen_capture_blocked">Capture d\'écran bloquée tant que des secrets sont affichés</string>
+    <string name="qr_sheet_title_group_pass">Partager le pass du groupe</string>
     <string name="qr_sheet_title_local_region">Partager la région locale</string>
     <string name="qr_sheet_title_mcp">Associer un client MCP</string>
+    <string name="qr_sheet_title_resident_pass">Partager le pass résident</string>
     <string name="qr_sheet_title_slurl">Partager la destination</string>
     <string name="qr_summary_destination">Destination</string>
     <string name="qr_summary_endpoint">Point de terminaison</string>
@@ -1517,7 +1534,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_password_optional">Mot de passe (facultatif)</string>
     <string name="shell_login_password_saved_disclosure">Les mots de passe enregistrés et les empreintes MFA sont chiffrés au repos dans Android Keystore et envoyés uniquement à la grille sélectionnée.</string>
     <string name="shell_login_qr_destination_set">Destination définie : %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Connectez-vous pour ouvrir l\'invitation de groupe scannée.</string>
     <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>
+    <string name="shell_login_qr_pass_signin_hint">Connectez-vous pour ouvrir le pass résident scanné.</string>
+    <string name="shell_login_qr_pay_signin_hint">Connectez-vous pour vérifier la demande de paiement scannée de L$ %1$d.</string>
     <string name="shell_login_qr_routine_hint">Connectez-vous d\’abord pour exécuter des tags de déclenchement de routine.</string>
     <string name="shell_login_read_the_terms_of_service">Lire les termes de service %1$s</string>
     <string name="shell_login_region_region_x_y_z">Région, Région/x/y/z, ou SLurl</string>
@@ -1687,6 +1707,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d non lus</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Lien Web</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s : %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s : %2$s, intensité du signal %3$d sur %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">Indisponible</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>
@@ -1978,6 +2001,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="system_dialog_experience_permission_announcement">Demande d\'autorisation d\'expérience pour %1$s, propriétaire %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Autoriser cette expérience permet à ses scripts d\'animer votre avatar, d\'attacher des objets temporaires, de contrôler votre caméra et de vous téléporter sans redemander.</string>
     <string name="tab_chat">Discussion</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amis</string>
     <string name="tab_inventory">Inventaire</string>
     <string name="tab_inventory_rail">Inv.</string>
@@ -1989,6 +2013,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_outfits">Tenues</string>
     <string name="tab_parcel">Parcelle</string>
     <string name="tab_people">Personnes</string>
+    <string name="tab_people_compact">Gens</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_world">Monde</string>

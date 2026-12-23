@@ -238,6 +238,9 @@
         <item quantity="other">데모 항목 %1$d개를 휴지통으로 이동할까요? 현재 의상, 라이브러리 및 보호된 시스템 폴더는 건너뜁니다. 영구 삭제되지 않습니다.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">휴지통으로 이동</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">착용 중인 항목 또는 착용 중인 항목이 포함된 폴더 %1$d개는 건너뜁니다.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">데모를 휴지통으로 이동할까요?</string>
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
@@ -600,6 +603,9 @@
     <string name="social_chat_logs_chip">로그</string>
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
     <string name="social_chat_lure_from">%1$s에서</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="other">%1$s 외 %2$d명이 입력 중…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">%1$s 멘션</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">%1$s 멘션, %2$d미터 거리</item>
@@ -628,6 +634,7 @@
     <string name="social_chat_send_im">IM 보내기</string>
     <string name="social_chat_show_original">원문 보기</string>
     <string name="social_chat_show_translation">번역 보기</string>
+    <string name="social_chat_someone_is_typing">누군가 입력 중…</string>
     <string name="social_chat_switch_range_action">%1$s 범위로 전환</string>
     <string name="social_chat_tap_to_open_conversation">탭하여 대화 열기</string>
     <string name="social_chat_teleport_offer">Teleport 제안</string>
@@ -643,6 +650,7 @@
     <string name="social_chat_translation_error_translation_failed">번역에 실패했습니다</string>
     <string name="social_chat_translation_pack_required">언어 팩 필요</string>
     <string name="social_chat_translation_retry">다시 시도</string>
+    <string name="social_chat_two_typing">%1$s님과 %2$s님이 입력 중…</string>
     <string name="social_chat_unblock_resident">자주 묻는 질문</string>
     <string name="social_conference_cancel">취소</string>
     <string name="social_conference_select">회의</string>

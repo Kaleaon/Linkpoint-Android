@@ -17,7 +17,6 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
-import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
@@ -38,7 +37,6 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
-import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
@@ -78,8 +76,6 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
-import app.linkpoint.core.scene.ObjectChange
-import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
@@ -87,7 +83,6 @@ import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PredictiveTexturePreloader
-import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
@@ -151,12 +146,9 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
-import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
 import app.linkpoint.viewer.world.resolveEffectiveMrOrSpecTextureId
 import app.linkpoint.viewer.world.resolveEffectiveNormalTextureId
-import app.linkpoint.viewer.world.resolveLegacyNormalUv
-import app.linkpoint.viewer.world.resolveLegacySpecularMode
 import app.linkpoint.viewer.world.resolveTerrainPbrEnabled
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
@@ -7092,29 +7084,21 @@ class GlesWorldRenderer(
                     activateTextureUnit = activateUnit,
                 )
             } else {
-                val iblParamsLoc = prog.uniform("uIblParams")
-                if (iblParamsLoc >= 0) GLES20.glUniform4f(iblParamsLoc, 0f, 0f, 0f, 1f)
+                GlesSkyIblManager.bindDisabledForProgram(
+                    program = prog,
+                    envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                    brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                    activateTextureUnit = activateUnit,
+                )
                 val probeWeightLoc = prog.uniform(LocalBoxProbeBindingLogic.PARAM_WEIGHT)
                 if (probeWeightLoc >= 0) GLES20.glUniform1f(probeWeightLoc, 0f)
-                val envLoc = prog.uniform("uIblEnvMap")
-                if (envLoc >= 0) {
-                    activateUnit(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
-                    GLES20.glUniform1i(envLoc, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
-                }
-                val lutLoc = prog.uniform("uBrdfLut")
-                if (lutLoc >= 0) {
-                    activateUnit(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-                    GLES20.glUniform1i(lutLoc, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
-                }
                 val localProbeLoc = prog.uniform("uLocalProbeMap")
                 if (localProbeLoc >= 0) {
                     activateUnit(GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT)
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
                     GLES20.glUniform1i(localProbeLoc, GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT)
+                    activateUnit(0)
                 }
-                activateUnit(0)
             }
             val mirrorMapLoc = prog.uniform("uMirrorMap")
             if (mirrorMapLoc >= 0) {
@@ -8212,19 +8196,26 @@ class GlesWorldRenderer(
     }
 
     private fun evictInactiveCachesOnRegionChange() {
-        val activeBuffers = collectActiveMeshBuffers()
-        primCache.trim(aggressive = true, activeFaces = activeBuffers)
-        foliageCache.trim(aggressive = true, activeFaces = activeBuffers)
-        meshCache.trim(aggressive = true, activeFaces = activeBuffers)
-        riggedMeshCache.trim(aggressive = true, activeFaces = activeBuffers)
-        sculptCache.trim(aggressive = true, activeFaces = activeBuffers)
-        primCache.sweepPending(activeBuffers) { it.destroy() }
-        foliageCache.sweepPending(activeBuffers) { it.destroy() }
-        meshCache.sweepPending(activeBuffers) { it.destroy() }
-        riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
-        sculptCache.sweepPending(activeBuffers) { it.destroy() }
-        pickingSupport.clearSculptFaceCache()
-        textures?.evictInactiveOnRegionChange()
+        runGlesRegionChangeCacheEviction(
+            trimAndSweepGeometry = {
+                val activeBuffers = collectActiveMeshBuffers()
+                primCache.trim(aggressive = true, activeFaces = activeBuffers)
+                foliageCache.trim(aggressive = true, activeFaces = activeBuffers)
+                meshCache.trim(aggressive = true, activeFaces = activeBuffers)
+                riggedMeshCache.trim(aggressive = true, activeFaces = activeBuffers)
+                sculptCache.trim(aggressive = true, activeFaces = activeBuffers)
+                primCache.sweepPending(activeBuffers) { it.destroy() }
+                foliageCache.sweepPending(activeBuffers) { it.destroy() }
+                meshCache.sweepPending(activeBuffers) { it.destroy() }
+                riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+                sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            },
+            clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
+            evictInactiveTextures = { textures?.evictInactiveOnRegionChange() },
+            releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
+            releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
+            releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+        )
     }
 
     private fun collectActiveMeshBuffers(): Set<GlesMeshBuffer> {

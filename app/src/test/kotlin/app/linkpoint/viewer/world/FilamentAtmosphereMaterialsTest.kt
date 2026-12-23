@@ -338,7 +338,6 @@ class FilamentAtmosphereMaterialsTest {
             "god_rays.mat",
             "particle.mat",
             "particle_add.mat",
-            "particle_multiply.mat",
             "particle_screen.mat",
             "weather_precip.mat",
             "beacon.mat",
@@ -351,6 +350,24 @@ class FilamentAtmosphereMaterialsTest {
                 exposureInPremultipliedBaseColor.find(fragment) != null,
             )
         }
+
+        val multiplyParticleFragment = MatFileParser.parse(readCanonicalMat("particle_multiply.mat")).fragmentCode
+        assertFalse(
+            "particle_multiply.mat must omit getExposure() so multiply transmittance does not square HDR exposure",
+            "getExposure()" in multiplyParticleFragment,
+        )
+        assertTrue(
+            "particle_multiply.mat must clamp transmittance RGB and alpha to [0, 1]",
+            "clamp(c.rgb, vec3(0.0), vec3(1.0))" in multiplyParticleFragment &&
+                "clamp(c.a, 0.0, 1.0)" in multiplyParticleFragment,
+        )
+
+        val screenParticleFragment = MatFileParser.parse(readCanonicalMat("particle_screen.mat")).fragmentCode
+        assertTrue(
+            "particle_screen.mat must clamp exposed RGB and alpha to [0, 1] to prevent negative screen blend factors",
+            "clamp(c.rgb * getExposure() * alpha, vec3(0.0), vec3(1.0))" in screenParticleFragment &&
+                "clamp(c.a, 0.0, 1.0)" in screenParticleFragment,
+        )
 
         val mirrorFragment = MatFileParser.parse(readCanonicalMat("prim_mirror.mat")).fragmentCode
         assertTrue(
