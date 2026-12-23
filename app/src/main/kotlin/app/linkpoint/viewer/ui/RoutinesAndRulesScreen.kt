@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStepKind
@@ -114,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.world.HudTapMacro
 import java.util.Locale
 import java.util.UUID
 
@@ -216,6 +218,7 @@ fun RoutinesAndRulesDialog(
     val killSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
     val bannerState by host.automationBannerState.collectAsState()
     val aoProfile by host.aoProfile.collectAsState()
+    val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsState()
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
     val allLandmarks by host.session.allLandmarks.collectAsState()
@@ -279,6 +282,7 @@ fun RoutinesAndRulesDialog(
             availableAoSetNames = aoProfile.sets.map { it.name },
             availableOutfits = availableOutfits,
             availableLandmarks = availableLandmarks,
+            availableHudMacros = hudTapMacros,
             routineStatus = routineStatus,
             killSwitchEngaged = killSwitchEngaged,
             bannerState = bannerState,
@@ -331,6 +335,7 @@ fun RoutinesAndRulesContent(
     showTopBar: Boolean = true,
     availableOutfits: List<RoutineOutfitOption> = emptyList(),
     availableLandmarks: List<RoutineLandmarkOption> = emptyList(),
+    availableHudMacros: List<HudTapMacro> = emptyList(),
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
     onResetKillSwitch: (() -> Unit)? = null,
 ) {
@@ -780,6 +785,7 @@ fun RoutinesAndRulesContent(
             availableAoSetNames = availableAoSetNames,
             availableOutfits = availableOutfits,
             availableLandmarks = availableLandmarks,
+            availableHudMacros = availableHudMacros,
             onDismiss = {
                 showRoutineBuilder = false
                 editingRoutine = null
@@ -1194,6 +1200,7 @@ private fun RoutineBuilderSheet(
     availableAoSetNames: List<String>,
     availableOutfits: List<RoutineOutfitOption>,
     availableLandmarks: List<RoutineLandmarkOption>,
+    availableHudMacros: List<HudTapMacro> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (QuickRoutine) -> Unit,
 ) {
@@ -1208,6 +1215,7 @@ private fun RoutineBuilderSheet(
     var selectedStepKind by remember { mutableStateOf(AutomationStepKind.OUTFIT) }
     var textParam by remember { mutableStateOf("") }
     var selectedOutfitFolderUuid by remember { mutableStateOf<String?>(null) }
+    var selectedHudMacroId by remember { mutableStateOf<String?>(null) }
     var isHomeTeleportSelected by remember { mutableStateOf(false) }
     var presetParam by remember { mutableStateOf("online") }
     var drawDistanceParam by remember { mutableIntStateOf(96) }
@@ -1223,6 +1231,7 @@ private fun RoutineBuilderSheet(
             AutomationStepKind.CAMERA,
             AutomationStepKind.WEATHER,
             AutomationStepKind.GRAPHICS,
+            AutomationStepKind.HUD_TAP,
             AutomationStepKind.STOP_MOVEMENT,
         )
     }
@@ -1230,6 +1239,7 @@ private fun RoutineBuilderSheet(
     fun resetComposerInputs(kind: AutomationStepKind = selectedStepKind) {
         textParam = ""
         selectedOutfitFolderUuid = null
+        selectedHudMacroId = null
         isHomeTeleportSelected = false
         presetParam = when (kind) {
             AutomationStepKind.PRESENCE -> "online"
@@ -1245,6 +1255,7 @@ private fun RoutineBuilderSheet(
     fun loadStepIntoComposer(index: Int, step: QuickRoutineStep) {
         editingStepIndex = index
         selectedOutfitFolderUuid = null
+        selectedHudMacroId = null
         isHomeTeleportSelected = false
         textParam = ""
         drawDistanceParam = 96
@@ -1310,6 +1321,16 @@ private fun RoutineBuilderSheet(
                 selectedStepKind = AutomationStepKind.STOP_MOVEMENT
             }
 
+            AutomationStepKind.HUD_TAP -> {
+                selectedStepKind = AutomationStepKind.HUD_TAP
+                val macroId = step.stringArg("macroId").takeIf { it.isNotBlank() }
+                val macroName = step.stringArg("macroName").ifBlank {
+                    macroId?.let { id -> availableHudMacros.firstOrNull { it.id == id }?.label }.orEmpty()
+                }
+                selectedHudMacroId = macroId
+                textParam = macroName
+            }
+
             else -> {
                 selectedStepKind = AutomationStepKind.OUTFIT
                 resetComposerInputs(AutomationStepKind.OUTFIT)
@@ -1321,6 +1342,7 @@ private fun RoutineBuilderSheet(
         AutomationStepKind.OUTFIT -> textParam.isNotBlank() || !selectedOutfitFolderUuid.isNullOrBlank()
         AutomationStepKind.AO_SET -> textParam.isNotBlank()
         AutomationStepKind.LANDMARK -> isHomeTeleportSelected || textParam.isNotBlank()
+        AutomationStepKind.HUD_TAP -> textParam.isNotBlank() || !selectedHudMacroId.isNullOrBlank()
         else -> true
     }
 
@@ -1331,6 +1353,7 @@ private fun RoutineBuilderSheet(
             AutomationStepKind.OUTFIT -> stringResource(R.string.automation_hint_pick_or_enter_outfit)
             AutomationStepKind.AO_SET -> stringResource(R.string.automation_hint_pick_or_enter_ao_set)
             AutomationStepKind.LANDMARK -> stringResource(R.string.automation_hint_pick_or_enter_landmark)
+            AutomationStepKind.HUD_TAP -> stringResource(R.string.automation_hint_pick_or_enter_hud_macro)
             else -> null
         }
     }
@@ -1593,6 +1616,48 @@ private fun RoutineBuilderSheet(
                     }
                 }
 
+                AutomationStepKind.HUD_TAP -> {
+                    if (availableHudMacros.isNotEmpty()) {
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
+                        ) {
+                            for (macro in availableHudMacros) {
+                                val isSelected = if (selectedHudMacroId != null) {
+                                    selectedHudMacroId == macro.id
+                                } else {
+                                    textParam.equals(macro.label, ignoreCase = true)
+                                }
+                                ThemedChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        textParam = macro.label
+                                        selectedHudMacroId = macro.id
+                                    },
+                                    label = { Text(macro.label) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("routine_hud_macro_pick_${macro.id}"),
+                                )
+                            }
+                        }
+                    }
+                    ThemedTextField(
+                        value = textParam,
+                        onValueChange = { next ->
+                            val clean = next.take(64)
+                            textParam = clean
+                            selectedHudMacroId = availableHudMacros
+                                .firstOrNull { it.label.equals(clean.trim(), ignoreCase = true) }
+                                ?.id
+                        },
+                        label = { Text(stringResource(R.string.automation_param_hud_macro_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("routine_step_param_input"),
+                    )
+                }
+
                 AutomationStepKind.STOP_MOVEMENT,
                 AutomationStepKind.AVATAR_POSE,
                 AutomationStepKind.CINEMATIC_LOOK,
@@ -1656,6 +1721,19 @@ private fun RoutineBuilderSheet(
                     )
 
                     AutomationStepKind.STOP_MOVEMENT -> AutomationStepBuilders.stopMovementStep()
+
+                    AutomationStepKind.HUD_TAP -> {
+                        val macroName = textParam.trim()
+                        val macroId = selectedHudMacroId?.trim()?.takeIf { it.isNotEmpty() }
+                        if (macroName.isEmpty() && macroId == null) {
+                            null
+                        } else {
+                            AutomationStepBuilders.hudTapStep(
+                                macroName = macroName,
+                                macroId = macroId,
+                            )
+                        }
+                    }
 
                     AutomationStepKind.AVATAR_POSE -> AutomationStepBuilders.stopMovementStep()
 
@@ -2154,8 +2232,9 @@ private fun AutomationRuleEditorSheet(
                     },
                     isError = customDebounceInvalid,
                     errorMessage = if (customDebounceInvalid) {
-                        stringResource(
-                            R.string.automation_custom_range_error,
+                        pluralStringResource(
+                            R.plurals.automation_custom_range_error,
+                            MAX_DEBOUNCE_SEC,
                             MIN_DEBOUNCE_SEC,
                             MAX_DEBOUNCE_SEC,
                         )
@@ -2231,8 +2310,9 @@ private fun AutomationRuleEditorSheet(
                     },
                     isError = customCooldownInvalid,
                     errorMessage = if (customCooldownInvalid) {
-                        stringResource(
-                            R.string.automation_custom_range_error,
+                        pluralStringResource(
+                            R.plurals.automation_custom_range_error,
+                            MAX_COOLDOWN_SEC,
                             MIN_COOLDOWN_SEC,
                             MAX_COOLDOWN_SEC,
                         )
@@ -2559,6 +2639,7 @@ private fun stepKindLabel(kind: AutomationStepKind): String = when (kind) {
     AutomationStepKind.WEATHER -> stringResource(R.string.automation_step_weather)
     AutomationStepKind.GRAPHICS -> stringResource(R.string.automation_step_graphics)
     AutomationStepKind.STOP_MOVEMENT -> stringResource(R.string.automation_step_stop_movement)
+    AutomationStepKind.HUD_TAP -> stringResource(R.string.automation_step_hud_tap)
     AutomationStepKind.AVATAR_POSE -> stringResource(R.string.automation_step_pose)
     AutomationStepKind.CINEMATIC_LOOK -> stringResource(R.string.automation_step_look)
 }
