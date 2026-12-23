@@ -271,6 +271,7 @@ internal fun DesktopMenuButtonsRow(
                         fontWeight = if (isOpen || isFocusedHeader) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isOpen) cs.onPrimaryContainer else cs.onSurface,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                 }
@@ -364,6 +365,7 @@ internal fun DesktopMenuButtonsRow(
                                         ),
                                         color = cs.onSurfaceVariant,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         softWrap = false,
                                     )
                                 }
@@ -405,6 +407,7 @@ internal fun DesktopMenuTelemetryStrip(
             fontWeight = FontWeight.SemiBold,
             color = cs.primary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
             modifier = Modifier
                 .clip(controlShape)
@@ -427,6 +430,7 @@ internal fun DesktopMenuTelemetryStrip(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
             modifier = Modifier.testTag("desktop_status_fps"),
         )
@@ -435,6 +439,7 @@ internal fun DesktopMenuTelemetryStrip(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
             modifier = Modifier.testTag("desktop_status_clock"),
         )
@@ -608,6 +613,7 @@ internal fun DesktopTaskbar(
                         fontWeight = FontWeight.Bold,
                         color = cs.onPrimary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                 }
@@ -724,6 +730,7 @@ internal fun DesktopTaskbar(
                     fontWeight = FontWeight.SemiBold,
                     color = if (desktop.camHudActive) cs.onPrimaryContainer else cs.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     softWrap = false,
                 )
             }
@@ -774,6 +781,7 @@ internal fun DesktopTaskbar(
                             fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
                             color = if (btn.active) cs.onPrimaryContainer else cs.onSurface,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             softWrap = false,
                         )
                     }

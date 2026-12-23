@@ -344,6 +344,7 @@ private fun SavedOutfitContentItemRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onPrimaryContainer,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -366,6 +367,7 @@ private fun SavedOutfitContentItemRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onErrorContainer,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }

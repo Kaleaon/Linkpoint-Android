@@ -3034,6 +3034,7 @@ private fun LoginTopBar(
                 text = languagePillCode,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
         }
@@ -3053,6 +3054,7 @@ private fun LoginTopBar(
                 text = stringResource(R.string.shell_login_sound),
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
         }
@@ -3092,6 +3094,7 @@ private fun LoginTopBar(
                 text = stringResource(R.string.shell_login_settings),
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
         }

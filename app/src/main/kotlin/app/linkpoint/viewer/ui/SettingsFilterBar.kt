@@ -217,6 +217,7 @@ internal fun SettingsCategoryPillBar(
                     Text(
                         text = stringResource(R.string.enum_controls_section_filter_all),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 modifier = Modifier
@@ -235,6 +236,7 @@ internal fun SettingsCategoryPillBar(
                     Text(
                         text = stringResource(category.titleRes),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 modifier = Modifier

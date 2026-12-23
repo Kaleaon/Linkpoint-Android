@@ -232,6 +232,7 @@ fun PresenceStatusChip(
                 fontWeight = FontWeight.SemiBold,
                 color = content,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (onlineAutoResponseActive) {
                 Icon(
@@ -1265,6 +1266,7 @@ fun ChatLogHistorySheet(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             softWrap = false,
                                         )
                                     }

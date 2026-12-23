@@ -1278,6 +1278,7 @@ private fun LocalChat(
                                 fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
                                 color = pillFg,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -1857,6 +1858,7 @@ private fun Messages(
                         Text(
                             text = stringResource(R.string.chat_im_new_message),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             softWrap = false,
                         )
                     }
@@ -2300,6 +2302,7 @@ private fun Messages(
                                     stringResource(R.string.social_chat_load_older_messages)
                                 },
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 softWrap = false,
                             )
                         }
@@ -2957,6 +2960,7 @@ internal fun ConferenceConversationView(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         softWrap = false,
                                     )
                                 }

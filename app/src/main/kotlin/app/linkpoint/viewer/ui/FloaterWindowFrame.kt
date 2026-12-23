@@ -339,6 +339,7 @@ internal fun FloaterWindowFrame(
                                 color = chrome.elbowBadge.foreground,
                                 letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

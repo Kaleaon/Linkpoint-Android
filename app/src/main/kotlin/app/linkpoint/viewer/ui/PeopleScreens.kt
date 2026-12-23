@@ -4773,6 +4773,7 @@ internal fun RadarElevationBadge(
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = contentColor,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
@@ -4834,6 +4835,7 @@ private fun RadarDistanceChip(
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = textColor,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
@@ -4939,6 +4941,7 @@ private fun RadarRingLegendRow(
             style = MaterialTheme.typography.labelSmall,
             color = color,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Canvas(modifier = Modifier.size(8.dp)) {
             drawCircle(

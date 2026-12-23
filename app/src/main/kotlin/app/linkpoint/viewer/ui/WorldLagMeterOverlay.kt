@@ -832,6 +832,7 @@ private fun LagSubsystemTile(
                 ),
                 color = highlightedColors?.textTint ?: cs.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (highlighted) {

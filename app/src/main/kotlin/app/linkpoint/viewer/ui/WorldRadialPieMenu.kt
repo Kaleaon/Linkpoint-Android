@@ -1010,6 +1010,7 @@ internal fun WorldRadialPieMenuContent(
                         ),
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }

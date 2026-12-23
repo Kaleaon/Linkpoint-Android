@@ -1318,6 +1318,7 @@ private fun MetroMoreLiveTile(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -1369,6 +1370,7 @@ private fun MoreCountBadge(
             fontWeight = FontWeight.Bold,
             color = cs.onPrimaryContainer,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
         )
     }
@@ -1400,6 +1402,7 @@ private fun MoreSectionToggleHeader(
             fontWeight = FontWeight.Medium,
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("more_section_count_${section.name.lowercase()}"),
         )
         Icon(

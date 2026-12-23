@@ -119,6 +119,7 @@ internal fun InlineTranslationFooter(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.primary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

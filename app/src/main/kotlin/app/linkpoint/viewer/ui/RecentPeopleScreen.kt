@@ -685,6 +685,7 @@ private fun RecentPersonRow(
                     style = MaterialTheme.typography.titleSmall,
                     color = avatarTextColor,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Column(
@@ -714,6 +715,7 @@ private fun RecentPersonRow(
                             style = MaterialTheme.typography.labelSmall,
                             color = statusContentColor,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
@@ -1117,6 +1119,7 @@ internal fun PeopleSearchResultRow(
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onPrimaryContainer,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         Icon(

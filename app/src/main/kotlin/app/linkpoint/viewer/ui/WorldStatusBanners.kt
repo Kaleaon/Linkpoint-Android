@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
@@ -118,6 +119,7 @@ internal fun WorldFrozenBanner(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
             ThemedClickableSurface(
@@ -140,6 +142,7 @@ internal fun WorldFrozenBanner(
                         style = MaterialTheme.typography.labelMedium,
                         color = resumeColors.content,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

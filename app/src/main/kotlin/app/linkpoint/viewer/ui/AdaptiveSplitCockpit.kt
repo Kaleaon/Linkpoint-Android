@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -333,6 +334,7 @@ fun AdaptiveSplitCockpitPane(
                             fontWeight = FontWeight.SemiBold,
                             color = headerContentTint,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -423,6 +425,7 @@ fun AdaptiveSplitCockpitPane(
                                                 color = if (isSelected) cs.primary else cs.onSurface,
                                                 modifier = Modifier.weight(1f),
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                             if (isSelected) {
                                                 Icon(

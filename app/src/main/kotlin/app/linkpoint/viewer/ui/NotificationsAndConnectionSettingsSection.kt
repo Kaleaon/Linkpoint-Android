@@ -401,6 +401,7 @@ internal fun KeywordAlertsSettingsPanel(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                     if (isPreviewMatch) {

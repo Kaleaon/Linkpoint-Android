@@ -1341,6 +1341,7 @@ internal fun ShellTabBadge(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -2612,6 +2613,7 @@ internal fun MetroCompactPivotTab(
                 letterSpacing = if (compactWorldMode) (-0.25).sp else (-0.5).sp,
                 color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             LinkpointBadge(
                 count = badgeCount,
