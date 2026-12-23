@@ -11,7 +11,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt 32
 app/src/main/kotlin/app/linkpoint/viewer/ui/AssetBlacklistScreen.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueue.kt 18
+app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueue.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadPreviewCards.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsScreen.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarComplexityComponents.kt 2
@@ -35,7 +35,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt 18
+app/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatIntelligenceUi.kt 6
@@ -80,7 +80,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/HudOverlayLayoutControls.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InboundShareDestinationSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt 47
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt 18
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryClipboard.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt 5
@@ -110,7 +110,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceListingsView.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt 22
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt 18
+app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MicrophonePermissionController.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 37
