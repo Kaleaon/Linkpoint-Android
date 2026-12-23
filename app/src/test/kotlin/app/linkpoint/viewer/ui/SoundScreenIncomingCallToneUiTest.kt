@@ -90,7 +90,9 @@ class SoundScreenIncomingCallToneUiTest {
 
         // Clicking Choose Tone launches ACTION_RINGTONE_PICKER configured for TYPE_RINGTONE.
         val _ = chooseToneNode.performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val pickerIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull("Expected ringtone picker intent", pickerIntent)
         assertEquals(RingtoneManager.ACTION_RINGTONE_PICKER, pickerIntent.action)
@@ -147,7 +149,9 @@ class SoundScreenIncomingCallToneUiTest {
 
         // Clicking Choose Tone launches ACTION_RINGTONE_PICKER configured for TYPE_NOTIFICATION.
         val _ = chooseToneNode.performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val pickerIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull("Expected notification tone picker intent", pickerIntent)
         assertEquals(RingtoneManager.ACTION_RINGTONE_PICKER, pickerIntent.action)
@@ -204,7 +208,9 @@ class SoundScreenIncomingCallToneUiTest {
 
         // Clicking Choose Tone launches ACTION_RINGTONE_PICKER configured for TYPE_NOTIFICATION.
         val _ = chooseToneNode.performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val pickerIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull("Expected notification tone picker intent", pickerIntent)
         assertEquals(RingtoneManager.ACTION_RINGTONE_PICKER, pickerIntent.action)

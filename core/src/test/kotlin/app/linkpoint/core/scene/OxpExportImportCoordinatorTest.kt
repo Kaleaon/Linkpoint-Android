@@ -348,7 +348,12 @@ class OxpExportImportCoordinatorTest {
         )
         val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
 
-        val outcome = coordinator.importArchive(archive, uploadBundledAssets = true)
+        val quoteSummary = coordinator.quoteAssetUploads(archive, uploadBundledAssets = true)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            prequotedUploads = quoteSummary.quotesByAssetId,
+        )
         assertTrue(outcome is OxpImportOutcome.Completed)
         assertEquals(1, fakeImportSession.appliedSculpts.size)
         val (localId, appliedSculpt) = fakeImportSession.appliedSculpts.single()
@@ -408,7 +413,12 @@ class OxpExportImportCoordinatorTest {
         )
         val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
 
-        val outcome = coordinator.importArchive(archive, uploadBundledAssets = true)
+        val quoteSummary = coordinator.quoteAssetUploads(archive, uploadBundledAssets = true)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            prequotedUploads = quoteSummary.quotesByAssetId,
+        )
         assertTrue(outcome is OxpImportOutcome.Completed)
 
         // Textures must upload before materials.
@@ -584,6 +594,40 @@ class OxpExportImportCoordinatorTest {
         assertEquals(assetId, UUID(msb, lsb))
     }
 
+    @Test
+    fun `import fails fast when required asset upload quote is missing from prequotedUploads`() = runTest {
+        val archive = OxpArchive(
+            name = "Unquoted Build",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root Base"),
+            ),
+            assets = mapOf(
+                permittedTexId to OxpBundledAsset(
+                    permittedTexId,
+                    OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                    "Wood",
+                    "j2c",
+                    byteArrayOf(1, 2, 3),
+                ),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            restoreScriptsAndNotecards = true,
+            prequotedUploads = emptyMap(),
+        )
+        assertTrue(outcome is OxpImportOutcome.Failed)
+        val failed = outcome as OxpImportOutcome.Failed
+        assertEquals(0, failed.uploadedAssetsCount)
+        assertEquals(0, failed.rezzedPrimsCount)
+        assertEquals(0, fakeImportSession.uploadCount)
+        assertTrue(failed.cause is IllegalStateException)
+    }
+
     private class FakeOxpExportSession(
         override val selfId: UUID?,
         override val gridPlatform: GridPlatform,
@@ -651,6 +695,7 @@ class OxpExportImportCoordinatorTest {
         val committedFaceMaterialEdits = mutableListOf<Triple<UUID, Int, GltfMaterial>>()
         val copiedTaskItems = mutableListOf<Pair<Long, InventoryItem>>()
         var linkedLocalIds: List<Long> = emptyList()
+        var uploadCount = 0
 
         private fun quote(price: Int, assetType: String, assetTypeCode: Int) = AssetUploadQuote(
             assetType = assetType,
@@ -672,11 +717,14 @@ class OxpExportImportCoordinatorTest {
         override suspend fun requestNotecardUploadQuote(name: String, description: String) = quote(0, "notecard", 7)
         override suspend fun requestScriptUploadQuote(name: String, description: String) = quote(0, "lsltext", 10)
 
-        private fun uploaded(name: String) = UploadedAssetResult(
-            assetId = uploadedAssetIdOverrides[name] ?: UUID.randomUUID(),
-            inventoryItemId = UUID.randomUUID(),
-            folderId = UUID.randomUUID(),
-        )
+        private fun uploaded(name: String): UploadedAssetResult {
+            uploadCount++
+            return UploadedAssetResult(
+                assetId = uploadedAssetIdOverrides[name] ?: UUID.randomUUID(),
+                inventoryItemId = UUID.randomUUID(),
+                folderId = UUID.randomUUID(),
+            )
+        }
 
         override suspend fun uploadTexture(name: String, imageBytes: ByteArray, description: String, quote: AssetUploadQuote?): UploadedAssetResult {
             uploadOrder += "texture:$name"
