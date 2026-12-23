@@ -1322,6 +1322,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
+                        ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
                         else -> stringResource(R.string.world_tools_sheet_title)
                     }
                     WorldModalToolSheet(
@@ -1524,6 +1525,30 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         onOpenManager = {
                                             activeTool = ActiveWorldTool.NONE
                                             onOpenMoreDestination("GESTURES")
+                                        },
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        embeddedInSheet = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.TARGET_PICKER -> WorldTargetPickerSheet(
+                                        host = host,
+                                        onSelectTarget = { hit ->
+                                            val targetId = hit.fullId ?: hit.obj.fullId
+                                            if (!hit.isAvatar) {
+                                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                            }
+                                            activeTool = ActiveWorldTool.NONE
+                                            openPick(hit)
+                                        },
+                                        onOpenAreaSearch = {
+                                            activeTool = ActiveWorldTool.NONE
+                                            val onOpenDockedPane = this@WorldModalToolSheetHost.onOpenDockedPane
+                                            if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                                onOpenDockedPane(SplitCockpitPane.OBJECTS)
+                                            } else {
+                                                onOpenMoreDestination("AREA_SEARCH")
+                                            }
                                         },
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,

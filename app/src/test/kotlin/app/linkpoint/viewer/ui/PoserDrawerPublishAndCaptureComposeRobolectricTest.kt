@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.media.Image
 import android.net.Uri
 import android.provider.Settings
+import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -17,6 +18,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +47,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AnimDecoder
@@ -60,6 +64,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.poser.LiveCameraCapturePreview
+import app.linkpoint.viewer.ui.poser.LiveCaptureBudget
 import app.linkpoint.viewer.ui.poser.POSER_HAND_POSE_OPTIONS
 import app.linkpoint.viewer.ui.poser.PoseCaptureCameraProvider
 import app.linkpoint.viewer.ui.poser.PoseCaptureCameraProviderLoader
@@ -1545,5 +1550,150 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         assertNotNull("Exceeding 60.0s must auto-stop and emit the recorded face clip", faceClip)
         assertTrue(faceClip!!.durationSec <= 60.0f)
         assertTrue(faceClip.keyframes.size >= 2)
+    }
+
+    @Test
+    fun defaultPoseCaptureCameraSessionBinderEnforcesTierFrameIntervalAndClosesSkippedFrames() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+
+        val cases = listOf(
+            Triple(DeviceTier.CONSTRAINED, 100L, Size(320, 240)),
+            Triple(DeviceTier.STANDARD, 33L, Size(640, 480)),
+        )
+        for ((tier, expectedIntervalMs, expectedTargetSize) in cases) {
+            val previewView = PreviewView(app)
+            val fakeProvider = FakePoseCaptureCameraProvider()
+            val executor = Executors.newSingleThreadExecutor()
+            var nowMs = 1_000L
+            var capturedAnalyzer: ImageAnalysis.Analyzer? = null
+            var analyzedFrames = 0
+
+            val dispose = defaultPoseCaptureCameraSessionBinder(
+                previewView = previewView,
+                captureMode = PoseCaptureMode.BODY,
+                useFrontCamera = false,
+                lifecycleOwner = owner,
+                onLandmarksDetected = {},
+                onFaceDetected = {},
+                onDetectionError = {},
+                onCameraError = {},
+                deviceTier = tier,
+                clockMs = { nowMs },
+                providerLoader = PoseCaptureCameraProviderLoader { _, _, onReady ->
+                    onReady { fakeProvider }
+                },
+                frameAnalyzerFactory = { _, _, _, _, _ ->
+                    Result.success(
+                        object : PoseCaptureFrameAnalyzer {
+                            override fun analyze(imageProxy: ImageProxy) {
+                                analyzedFrames++
+                                imageProxy.close()
+                            }
+
+                            override fun close() = Unit
+                        },
+                    )
+                },
+                mainExecutorProvider = { Executor { it.run() } },
+                analysisExecutorFactory = { executor },
+                imageAnalysisFactory = { analysisExec, analyzer ->
+                    capturedAnalyzer = analyzer
+                    createLiveCaptureImageAnalysis(
+                        targetSize = LiveCaptureBudget.forTier(tier).analysisTargetSize,
+                    ).apply {
+                        setAnalyzer(analysisExec, analyzer)
+                    }
+                },
+            )
+            try {
+                assertEquals(
+                    expectedTargetSize,
+                    fakeProvider.boundAnalyses.single().resolutionSelector?.resolutionStrategy?.boundSize,
+                )
+                val analyzer = requireNotNull(capturedAnalyzer)
+
+                // First frame is always processed.
+                val firstFrame = FakePoseCaptureImageProxy()
+                analyzer.analyze(firstFrame)
+                assertEquals(1, analyzedFrames)
+                assertTrue(firstFrame.closed)
+
+                // Excess frame arriving before expectedIntervalMs is skipped and closed immediately.
+                nowMs += expectedIntervalMs - 1L
+                val skippedFrame = FakePoseCaptureImageProxy()
+                analyzer.analyze(skippedFrame)
+                assertEquals("Excess frame for $tier must not invoke analyzer", 1, analyzedFrames)
+                assertTrue("Skipped ImageProxy for $tier must be closed immediately", skippedFrame.closed)
+
+                // Frame arriving at expectedIntervalMs is processed.
+                nowMs += 1L
+                val nextFrame = FakePoseCaptureImageProxy()
+                analyzer.analyze(nextFrame)
+                assertEquals(2, analyzedFrames)
+                assertTrue(nextFrame.closed)
+            } finally {
+                dispose()
+            }
+        }
+    }
+
+    @Test
+    fun poseCaptureDialogStopsActiveLiveCameraOnAggressiveMemoryTrimFromViewerHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var activePreviewCount = 0
+        var previewDisposeCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PoseCaptureDialog(
+                    onDismiss = {},
+                    onLandmarksCaptured = { _, _ -> },
+                    onFaceCaptured = { _, _ -> },
+                    hasCameraHardwareOverride = true,
+                    cameraPermissionGrantedOverride = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    trimEvent = host.poserCaptureTrimEvent,
+                    liveCameraPreviewOverride = { _, _ ->
+                        DisposableEffect(Unit) {
+                            activePreviewCount += 1
+                            onDispose {
+                                activePreviewCount -= 1
+                                previewDisposeCount += 1
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, activePreviewCount)
+        assertEquals(0, previewDisposeCount)
+
+        // Normal trim keeps live camera active.
+        composeRule.runOnIdle {
+            host.trimMemory(MemoryTrimTier.NORMAL)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, activePreviewCount)
+        assertEquals(0, previewDisposeCount)
+
+        // Aggressive trim stops active live camera and displays localized low-memory notice.
+        composeRule.runOnIdle {
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, activePreviewCount)
+        assertEquals(1, previewDisposeCount)
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.world_poser_capture_paused_low_memory),
+        ).assertIsDisplayed()
     }
 }

@@ -151,6 +151,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -3736,11 +3737,10 @@ private fun ColumnScope.RadarObjectListSection(
             }
         } else {
             val toggleObjModLabel = stringResource(R.string.radar_toggle_moderation_action)
-            LazyColumn(
+            ResponsiveLazyColumn(
                 state = objectListState,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("radar_object_list"),
+                modifier = Modifier.weight(1f),
+                listModifier = Modifier.testTag("radar_object_list"),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
@@ -4158,11 +4158,10 @@ private fun ColumnScope.RadarAvatarListSection(
             }
         } else {
             val toggleAvatarModLabel = stringResource(R.string.radar_toggle_moderation_action)
-            LazyColumn(
+            ResponsiveLazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
+                modifier = Modifier.weight(1f),
+                listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
