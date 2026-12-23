@@ -310,6 +310,8 @@ fun PhototoolsDrawer(
     onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)? = null,
     onToggleCameraPassthroughLens: () -> Unit = {},
     onRecenterCameraPassthrough: () -> Unit = {},
+    onToggleLiveLightMatch: () -> Unit = {},
+    onResetArCoreAnchor: () -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -543,6 +545,8 @@ fun PhototoolsDrawer(
                         onSelectStudioBackdrop = onSelectStudioBackdrop,
                         onToggleCameraPassthroughLens = onToggleCameraPassthroughLens,
                         onRecenterCameraPassthrough = onRecenterCameraPassthrough,
+                        onToggleLiveLightMatch = onToggleLiveLightMatch,
+                        onResetArCoreAnchor = onResetArCoreAnchor,
                     )
                 }
 
@@ -1241,6 +1245,8 @@ private fun PhototoolsLookTabContent(
     onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)?,
     onToggleCameraPassthroughLens: () -> Unit,
     onRecenterCameraPassthrough: () -> Unit,
+    onToggleLiveLightMatch: () -> Unit,
+    onResetArCoreAnchor: () -> Unit,
 ) {
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     val savedLookPresets by host.savedLookPresets.collectAsStateWithLifecycle()
@@ -1548,14 +1554,37 @@ private fun PhototoolsLookTabContent(
                     onClick = onToggleCameraPassthroughLens,
                     modifier = Modifier.testTag("phototools_passthrough_switch_camera"),
                 )
-                ThemedHudChip(
-                    label = stringResource(R.string.world_phototools_passthrough_recenter),
-                    onClick = onRecenterCameraPassthrough,
-                    modifier = Modifier.testTag("phototools_passthrough_recenter"),
+                if (cameraPassthroughState.isArCoreActive) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_phototools_arcore_reset_anchor),
+                        onClick = onResetArCoreAnchor,
+                        modifier = Modifier.testTag("phototools_arcore_reset_anchor"),
+                    )
+                } else {
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_phototools_passthrough_recenter),
+                        onClick = onRecenterCameraPassthrough,
+                        modifier = Modifier.testTag("phototools_passthrough_recenter"),
+                    )
+                }
+            }
+            if (cameraPassthroughState.isArCoreActive) {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.world_phototools_arcore_live_light_match),
+                    summary = stringResource(R.string.world_phototools_arcore_live_light_match_summary),
+                    checked = cameraPassthroughState.liveLightMatchEnabled,
+                    onCheckedChange = { onToggleLiveLightMatch() },
+                    modifier = Modifier.testTag("phototools_arcore_live_light_match"),
                 )
             }
             Text(
-                text = stringResource(R.string.world_phototools_passthrough_hint),
+                text = stringResource(
+                    if (cameraPassthroughState.isArCoreActive) {
+                        R.string.world_phototools_arcore_hint
+                    } else {
+                        R.string.world_phototools_passthrough_hint
+                    },
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("phototools_passthrough_hint"),
