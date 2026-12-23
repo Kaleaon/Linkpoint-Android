@@ -39,6 +39,12 @@ class LcarsChromeTokensTest {
                 "${layout.key} panelSpineTotalWidth must exceed wideSpineWidth",
                 tokens.panelSpineTotalWidth > tokens.wideSpineWidth,
             )
+            assertTrue("${layout.key} panelSpineInnerRadius must be > 0", tokens.panelSpineInnerRadius > 0.dp)
+            assertTrue(
+                "${layout.key} panelSpineInnerRadius (${tokens.panelSpineInnerRadius}) must be < panelSpineSweepBarHeight (${tokens.panelSpineSweepBarHeight})",
+                tokens.panelSpineInnerRadius < tokens.panelSpineSweepBarHeight,
+            )
+            assertTrue("${layout.key} panelSpineVerticalPadding must be > 0", tokens.panelSpineVerticalPadding > 0.dp)
             assertTrue("${layout.key} sectionCapWidth must be > 0", tokens.sectionCapWidth > 0.dp)
             assertTrue("${layout.key} settingsCapWidth must be > 0", tokens.settingsCapWidth > 0.dp)
             assertTrue("${layout.key} dragHandlePrimaryWidth must be > 0", tokens.dragHandlePrimaryWidth > 0.dp)
@@ -120,6 +126,24 @@ class LcarsChromeTokensTest {
         assertMonotonic("compactSpineWidth", compact.compactSpineWidth, standard.compactSpineWidth, comfortable.compactSpineWidth)
         assertMonotonic("dragHandleGap", compact.dragHandleGap, standard.dragHandleGap, comfortable.dragHandleGap)
         assertMonotonic("panelSpineGap", compact.panelSpineGap, standard.panelSpineGap, comfortable.panelSpineGap)
+        assertMonotonic(
+            "panelSpineSweepBarHeight",
+            compact.panelSpineSweepBarHeight,
+            standard.panelSpineSweepBarHeight,
+            comfortable.panelSpineSweepBarHeight,
+        )
+        assertMonotonic(
+            "panelSpineInnerRadius",
+            compact.panelSpineInnerRadius,
+            standard.panelSpineInnerRadius,
+            comfortable.panelSpineInnerRadius,
+        )
+        assertMonotonic(
+            "panelSpineVerticalPadding",
+            compact.panelSpineVerticalPadding,
+            standard.panelSpineVerticalPadding,
+            comfortable.panelSpineVerticalPadding,
+        )
         assertMonotonic("headerHorizontalPadding", compact.headerHorizontalPadding, standard.headerHorizontalPadding, comfortable.headerHorizontalPadding)
         assertMonotonic("headerVerticalPadding", compact.headerVerticalPadding, standard.headerVerticalPadding, comfortable.headerVerticalPadding)
         assertMonotonic("worldHeaderHorizontalPadding", compact.worldHeaderHorizontalPadding, standard.worldHeaderHorizontalPadding, comfortable.worldHeaderHorizontalPadding)
