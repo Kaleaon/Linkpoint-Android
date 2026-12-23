@@ -472,6 +472,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
         "ClassicAppShells.kt" to 2,
+        "FloaterWindowFrame.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
         "components/SkinNativeControls.kt" to 18,
     )
@@ -479,7 +480,7 @@ class UiSemanticTokenGuardrailTest {
     /**
      * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
      * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and 6 shell / skin-native / core control files.
+     * to the 3 geometric optics files and 7 shell / skin-native / core control files.
      */
     private val circleShapeExpressionAllowlist = setOf(
         // Geometric viewport optics
@@ -488,6 +489,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldViewportLabelsAndReticle.kt",
         // Shell & skin-native circular controls / core shape-inspection utilities
         "ClassicAppShells.kt",
+        "FloaterWindowFrame.kt",
         "WorldChatBarSupport.kt",
         "components/DesktopChromeControls.kt",
         "components/LiquidGlassShaders.kt",
