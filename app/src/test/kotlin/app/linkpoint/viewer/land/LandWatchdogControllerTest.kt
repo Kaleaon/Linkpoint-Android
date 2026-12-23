@@ -12,9 +12,11 @@ import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeParser
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.RentLeaseStore
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -222,5 +224,68 @@ class LandWatchdogControllerTest {
 
         controller.dismissPendingLease()
         assertNull(controller.pendingLeasePrompt.value)
+    }
+
+    @Test
+    fun localeRefreshRebuildsPersistedRentReminderTitlesAndNotificationsAcrossLocales() {
+        val controller = LandWatchdogController(
+            context = app,
+            store = store,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        controller.bindAccount("secondlife_agni/alice.resident", "secondlife_agni")
+
+        val initialExpiry = nowMs + 7L * RentLeaseRecord.MS_PER_DAY
+        val lease = RentLeaseRecord(
+            id = "lease-locale",
+            rentBoxName = "Coral Bay Cottage",
+            ownerName = "Landlord Bob",
+            parcelName = "Coral Parcel",
+            slurl = "https://maps.secondlife.com/secondlife/Coral%20Bay/128/64/25",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = initialExpiry,
+            cycleDurationDays = 7,
+            amountLinden = 1500,
+        )
+        val _ = controller.saveManualLease(lease)
+
+        val initialReminders = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(3, initialReminders.size)
+        val expectedIds = initialReminders.map { it.id }
+        val expectedSeriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
+        val expectedRecurrenceMs = lease.cycleDurationMs
+        assertTrue(initialReminders.all { it.title == "Rent Due: Coral Bay Cottage" })
+
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        controller.refreshLocale(jaContext)
+        val jaReminders = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(expectedIds, jaReminders.map { it.id })
+        assertTrue(jaReminders.all { it.seriesId == expectedSeriesId })
+        assertTrue(jaReminders.all { it.recurrenceIntervalMs == expectedRecurrenceMs })
+        assertTrue(jaReminders.all { it.title == "賃料期限: Coral Bay Cottage" })
+        assertTrue(jaReminders.all { it.description.contains("賃料: L$1,500") })
+        val jaNotif = EventReminderNotification.buildNotification(jaContext, jaReminders.first())
+        assertEquals("賃料期限: Coral Bay Cottage", jaNotif.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
+
+        val arContext = AppLocaleController.createTargetLocaleContext(app, "ar")
+        controller.refreshLocale(arContext)
+        val arReminders = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(expectedIds, arReminders.map { it.id })
+        assertTrue(arReminders.all { it.title == "استحقاق الإيجار: Coral Bay Cottage" })
+        assertTrue(arReminders.all { it.description.contains("\u2066L$") && it.description.contains("\u2069") })
+        val arNotif = EventReminderNotification.buildNotification(arContext, arReminders.first())
+        assertEquals("استحقاق الإيجار: Coral Bay Cottage", arNotif.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
+
+        val deContext = AppLocaleController.createTargetLocaleContext(app, "de")
+        controller.refreshLocale(deContext)
+        val deReminders = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(expectedIds, deReminders.map { it.id })
+        assertTrue(deReminders.all { it.title == "Miete fällig: Coral Bay Cottage" })
+        assertTrue(deReminders.all { it.description.contains("Miete: L$1.500") })
+        assertTrue(deReminders.all { it.description.contains("Zyklus: 7 T") })
+        val deNotif = EventReminderNotification.buildNotification(deContext, deReminders.first())
+        assertEquals("Miete fällig: Coral Bay Cottage", deNotif.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
     }
 }
