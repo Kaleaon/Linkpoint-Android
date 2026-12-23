@@ -449,10 +449,10 @@ class AutoBugReporterTest {
 
     @Test
     fun meshScannerPanelUsesSingleCanonicalReportEmitterAndCopyDoesNotEmitReport() {
-        val bugUiFile = File("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
+        val bugUiFile = File("src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt")
             .takeIf { it.exists() }
-            ?: File("app/src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
-        assertTrue("BugReportUi.kt must exist at ${bugUiFile.path}", bugUiFile.exists())
+            ?: File("app/src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt")
+        assertTrue("MeshAssetIntegrityScannerPanel.kt must exist at ${bugUiFile.path}", bugUiFile.exists())
         val src = bugUiFile.readText()
         val scannerSection = src
             .substringAfter("fun MeshAssetIntegrityScannerPanel(")

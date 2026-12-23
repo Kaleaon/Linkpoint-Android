@@ -24,7 +24,6 @@ import android.util.Rational
 import android.view.Display
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
-import android.view.KeyboardShortcutInfo
 import android.view.Menu
 import android.view.MotionEvent
 import android.view.Window
@@ -34,17 +33,23 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
+import app.linkpoint.viewer.voice.HardwarePttBinding
+import app.linkpoint.viewer.voice.HardwarePttKeyRouter
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.voice.dispatchHardwarePttKeyEvent
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
 import app.linkpoint.viewer.world.WorldPresentationController
@@ -71,6 +76,7 @@ class MainActivity :
     private val screenCaptureToken = Any()
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var worldPresentationController: WorldPresentationController? = null
+    private val hardwarePttKeyRouter = HardwarePttKeyRouter()
     private var fullyDrawnReported = false
 
     override fun attachBaseContext(newBase: Context) {
@@ -123,6 +129,7 @@ class MainActivity :
         observeWindowColorMode()
         observeAppLanguageChanges()
         observeExternalPresentationState()
+        observeHardwarePttDisconnect()
         syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
         observeAndroidHandoffState()
         setContent { Root(host, onInitialContentReady = ::reportFullyDrawnOnce) }
@@ -188,6 +195,43 @@ class MainActivity :
         }
     }
 
+    private fun observeHardwarePttDisconnect() {
+        lifecycleScope.launch {
+            combine(
+                host.session.voice.state,
+                host.session.voice.isSpatialChannel,
+                host.session.voice.pttEnabled,
+                host.voiceHardwarePttBinding,
+            ) { voiceState, isSpatial, pttEnabled, binding ->
+                voiceState == VoiceSessionState.CONNECTED &&
+                    isSpatial &&
+                    pttEnabled &&
+                    binding != HardwarePttBinding.OFF
+            }.collect { active ->
+                if (!active) {
+                    releaseHardwarePttHold()
+                }
+            }
+        }
+    }
+
+    private fun releaseHardwarePttHold() {
+        if (!::host.isInitialized) return
+        val voice = host.session.voice
+        val isHoldModeActive = voice.pttEnabled.value &&
+            !voice.pttToggleMode.value &&
+            voice.pttActive.value
+        val _ = hardwarePttKeyRouter.releaseHold(
+            isHoldModePttActive = isHoldModeActive,
+            onSetUserPttState = voice::setUserPttState,
+        )
+    }
+
+    private fun isImeVisible(): Boolean {
+        val decor = window?.decorView ?: return false
+        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    }
+
     override fun onStart() {
         super.onStart()
         screenCaptureProtectionBridge?.register()
@@ -209,7 +253,13 @@ class MainActivity :
 
     override fun onPause() {
         McpUiAutomation.unregister(this)
-        if (::host.isInitialized) handleActivityPaused(host.worldInput, host.worldHaptics)
+        if (::host.isInitialized) {
+            handleActivityPaused(
+                worldInput = host.worldInput,
+                worldHaptics = host.worldHaptics,
+                releaseHardwarePttHold = ::releaseHardwarePttHold,
+            )
+        }
         super.onPause()
     }
 
@@ -453,6 +503,7 @@ class MainActivity :
                 worldHaptics = host.worldHaptics,
                 releasePointerCapture = ::releaseWindowPointerCapture,
                 haltMovement = host.session::haltMovement,
+                releaseHardwarePttHold = ::releaseHardwarePttHold,
             )
         }
     }
@@ -479,6 +530,25 @@ class MainActivity :
             },
         ) { event ->
             if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
+            val suppressHardwarePttForUi = host.activeModalAlert.value != null ||
+                host.pendingWebLinkModal.value != null ||
+                host.worldInput.textInputFocused ||
+                host.worldInput.captureListener != null ||
+                currentFocus?.onCheckIsTextEditor() == true ||
+                isImeVisible()
+            if (
+                dispatchHardwarePttKeyEvent(
+                    event = event,
+                    router = hardwarePttKeyRouter,
+                    binding = host.voiceHardwarePttBinding.value,
+                    voice = host.session.voice,
+                    suppressForUi = suppressHardwarePttForUi,
+                    hapticView = window?.decorView,
+                    hapticsEnabled = host.hapticFeedbackEnabled.value,
+                )
+            ) {
+                return@wrapKeyInterceptingWindowCallback true
+            }
             if (event.action == KeyEvent.ACTION_DOWN &&
                 event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
                 host.worldInput.pointerCaptured.value
@@ -892,7 +962,9 @@ internal fun handleActivityTouchEvent(
 internal fun handleActivityPaused(
     worldInput: app.linkpoint.viewer.input.WorldInputController,
     worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
+    releaseHardwarePttHold: () -> Unit = {},
 ) {
+    releaseHardwarePttHold()
     worldInput.clearHeld()
     worldHaptics?.cancelAll()
 }
@@ -916,9 +988,11 @@ internal fun handleWindowFocusChanged(
     worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
     releasePointerCapture: () -> Unit = {},
     haltMovement: () -> Unit = {},
+    releaseHardwarePttHold: () -> Unit = {},
 ) {
     worldInput.setWindowHasFocus(hasFocus)
     if (!hasFocus) {
+        releaseHardwarePttHold()
         releasePointerCapture()
         worldInput.clearHeld()
         worldHaptics?.cancelAll()
@@ -961,46 +1035,4 @@ internal fun wrapKeyInterceptingWindowCallback(
  * Builds categorized Android keyboard shortcut groups (`Meta + /`) for desktop menu commands,
  * build-mode tools, and floater window toggles dispatched by `Root.kt`.
  */
-internal fun buildDesktopKeyboardShortcutGroups(): List<KeyboardShortcutGroup> = listOf(
-    KeyboardShortcutGroup(
-        "Desktop Menu",
-        listOf(
-            KeyboardShortcutInfo("Take Snapshot", KeyEvent.KEYCODE_S, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Preferences", KeyEvent.KEYCODE_P, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Theme Studio", KeyEvent.KEYCODE_T, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Upload Asset", KeyEvent.KEYCODE_U, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Teleport Home", KeyEvent.KEYCODE_H, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("World Map", KeyEvent.KEYCODE_M, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Mini-Map", KeyEvent.KEYCODE_M, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Places & Landmarks", KeyEvent.KEYCODE_L, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Sit / Stand", KeyEvent.KEYCODE_S, KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON),
-        ),
-    ),
-    KeyboardShortcutGroup(
-        "Build Mode",
-        listOf(
-            KeyboardShortcutInfo("Toggle Build Tools", KeyEvent.KEYCODE_B, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Focus / Select", KeyEvent.KEYCODE_1, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Move", KeyEvent.KEYCODE_2, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Rotate", KeyEvent.KEYCODE_3, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Stretch", KeyEvent.KEYCODE_4, KeyEvent.META_CTRL_ON),
-        ),
-    ),
-    KeyboardShortcutGroup(
-        "Floaters & Windows",
-        listOf(
-            KeyboardShortcutInfo("Nearby Chat", KeyEvent.KEYCODE_H, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Inventory", KeyEvent.KEYCODE_I, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Search", KeyEvent.KEYCODE_F, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Outfits & Appearance", KeyEvent.KEYCODE_O, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("Friends", KeyEvent.KEYCODE_F, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Groups", KeyEvent.KEYCODE_G, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Radar", KeyEvent.KEYCODE_R, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Objects", KeyEvent.KEYCODE_O, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Teleport", KeyEvent.KEYCODE_T, KeyEvent.META_CTRL_ON),
-            KeyboardShortcutInfo("My Profile", KeyEvent.KEYCODE_P, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Diagnostics & Stats", KeyEvent.KEYCODE_1, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
-            KeyboardShortcutInfo("Cycle Side Pane", KeyEvent.KEYCODE_TAB, KeyEvent.META_CTRL_ON),
-        ),
-    ),
-)
+internal fun buildDesktopKeyboardShortcutGroups(): List<KeyboardShortcutGroup> = app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups()
