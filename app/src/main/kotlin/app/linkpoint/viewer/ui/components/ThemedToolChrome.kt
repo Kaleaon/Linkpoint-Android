@@ -37,7 +37,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
@@ -101,6 +100,7 @@ import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -574,7 +574,7 @@ internal fun ToolPanelCloseButton(
             playInteractionSound = false,
         ) {
             Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = contentDescription,
                 tint = effectiveTint,
                 modifier = if (iconSize != null) Modifier.size(iconSize) else Modifier,
@@ -615,7 +615,7 @@ internal fun ToolPanelCloseButton(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = contentDescription,
                         tint = tint,
                         modifier = Modifier.size(iconSize ?: 13.dp),
@@ -1348,14 +1348,16 @@ fun ThemedHudSurface(
     )
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: resolvedLook.panelSurface,
+        fallbackContainerColor = containerColorOverride ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
-        fallbackBorder = resolvedLook.panelBorder ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
+        fallbackBorder = resolvedLook.viewportOverlayBorder
+            ?: resolvedLook.panelBorder
+            ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
@@ -1391,6 +1393,7 @@ fun ThemedHudSurface(
         useDefaultBorder = false,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
+        applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
         if (showTopStrip && style.topStripHeight > 0.dp) {
@@ -1666,6 +1669,7 @@ fun ThemedToolPanel(
             useDefaultBorder = false,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
+            applySurfaceTreatment = false,
             allowSurfaceTreatment = false,
         ) {
             PanelSpineContainer(

@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.FadedNearbyLight
 import app.linkpoint.core.scene.FilamentLightSpec
@@ -62,6 +63,8 @@ class LightSyncBenchmarkTest {
         val measureFrames = 1_500
         val store = buildLitScene(lightCount)
         val baseCam = Vec3(128f, 128f, 25f)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         fun runBaseline(frames: Int, movingCamera: Boolean): Pair<Long, Int> {
             val fader = NearbyLightFader()
@@ -93,6 +96,7 @@ class LightSyncBenchmarkTest {
                 val specs = resolveFilamentLights(
                     faded.map { NearbyLight(it.localId, it.position, it.params, it.distance, it.rotation, it.lightImage) },
                 )
+                blackhole.consume(specs.size)
                 checksum += specs.size
             }
             return (System.nanoTime() - startNs) to checksum
@@ -170,6 +174,7 @@ class LightSyncBenchmarkTest {
             for (frame in 0 until frames) {
                 val camX = if (movingCamera) baseCam.x + (frame % 32) * 0.1f else baseCam.x
                 syncOnce(camX, baseCam.y, baseCam.z)
+                blackhole.consume(lastSpecCount)
                 checksum += lastSpecCount
             }
             return (System.nanoTime() - startNs) to checksum
@@ -211,6 +216,9 @@ class LightSyncBenchmarkTest {
 
         assertEquals("stationary spec counts must match", baseStationaryCheck, optStationaryCheck)
         assertEquals("active spec counts must match", baseActiveCheck, optActiveCheck)
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         val stationarySpeedup = baseStationaryTotalNs.toDouble() / optStationaryTotalNs.coerceAtLeast(1L).toDouble()
         BenchmarkReporter.recordNanos(
