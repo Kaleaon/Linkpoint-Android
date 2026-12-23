@@ -35,6 +35,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -274,9 +275,9 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf("Hello Ahern"), sentMessages)
 
         // Floater pills (active, unfocused, minimized)
-        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
-        val _ = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused").performClick()
-        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performScrollTo().performClick()
         assertEquals(listOf("inventory", "friends", "radar"), clickedPills)
 
         // CAM HUD toggle
