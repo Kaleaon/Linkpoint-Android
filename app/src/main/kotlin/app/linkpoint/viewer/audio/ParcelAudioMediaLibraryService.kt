@@ -569,6 +569,10 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         StreamLibraryStore(StreamLibraryStore.defaultFile(context)).load()
     }
 
+    internal var mediaButtonHandler: (Intent) -> Boolean = { intent ->
+        (applicationContext as? LinkpointApp)?.hostOrNull?.dispatchBackgroundHeadsetPttMediaButton(intent) == true
+    }
+
     internal var librarySession: MediaLibrarySession? = null
         private set
 
@@ -788,6 +792,15 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            intent: Intent,
+        ): Boolean {
+            if (mediaButtonHandler(intent)) return true
+            return super.onMediaButtonEvent(session, controllerInfo, intent)
+        }
+
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,

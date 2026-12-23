@@ -34,6 +34,9 @@ import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Pure snapshot of [ViewerService]'s foreground notification and service-type decision,
@@ -154,6 +157,18 @@ open class ViewerService : Service() {
 
     internal fun clearTimedOutFgsTypes() {
         timedOutFgsTypes = 0
+        syncMicrophoneForegroundServiceState()
+    }
+
+    private fun syncMicrophoneForegroundServiceState() {
+        val sdkInt = currentSdkInt()
+        _microphoneForegroundServiceActive.value = hasMicrophoneForegroundServiceType(
+            sdkInt = sdkInt,
+            isRunning = isRunning,
+            currentFgsType = currentFgsType,
+            voiceActive = lastVoiceActive,
+            microphoneTimedOut = isMicrophoneTimedOut(sdkInt),
+        )
     }
 
     @Volatile
@@ -335,6 +350,7 @@ open class ViewerService : Service() {
             }
         }
         currentFgsType = 0
+        syncMicrophoneForegroundServiceState()
         clearCachedLiveUpdateStates()
         val _ = runCatching {
             invokeHostForegroundServiceTimeout(
@@ -368,6 +384,7 @@ open class ViewerService : Service() {
             }
         }
         currentFgsType = 0
+        syncMicrophoneForegroundServiceState()
         clearCachedLiveUpdateStates()
         if (!keepHostSessionState) {
             publishOfflinePresence()
@@ -704,6 +721,7 @@ open class ViewerService : Service() {
                 logWarning("startForeground rejected for type=$requestedFgsType; fell back to type=$appliedType")
             }
             currentFgsType = appliedType
+            syncMicrophoneForegroundServiceState()
             return true
         } catch (e: SecurityException) {
             logWarning("startForeground rejected for type=$requestedFgsType; falling back", e)
@@ -719,6 +737,7 @@ open class ViewerService : Service() {
             try {
                 startForegroundCompat(notification, baseFgsType)
                 currentFgsType = baseFgsType
+                syncMicrophoneForegroundServiceState()
                 return true
             } catch (e: SecurityException) {
                 logWarning("Base startForeground rejected for type=$baseFgsType; using notify fallback", e)
@@ -827,6 +846,7 @@ open class ViewerService : Service() {
             }
         }
         currentFgsType = 0
+        syncMicrophoneForegroundServiceState()
         clearCachedLiveUpdateStates()
         stopForegroundCompat(STOP_FOREGROUND_REMOVE)
         requestStopSelf(startId)
@@ -1034,6 +1054,7 @@ open class ViewerService : Service() {
                 if (promoted) {
                     isRunning = true
                     activeInstance = this
+                    syncMicrophoneForegroundServiceState()
                 }
                 if (wasIncomingCallRinging) {
                     cancelIncomingCallNotification()
@@ -1090,6 +1111,7 @@ open class ViewerService : Service() {
                     isRunning = true
                     clearStopPending()
                     activeInstance = this
+                    syncMicrophoneForegroundServiceState()
                     syncWifiLock()
                 } else {
                     stopColdOrRunningService(startId, ensureForegroundIfCold = false)
@@ -1204,6 +1226,7 @@ open class ViewerService : Service() {
             isRunning = true
             clearStopPending()
             activeInstance = this
+            syncMicrophoneForegroundServiceState()
             syncWifiLock()
             publishCurrentPresenceSnapshot(forceImmediate = true)
         } else {
@@ -1266,6 +1289,31 @@ open class ViewerService : Service() {
 
         @Volatile
         internal var activeInstance: ViewerService? = null
+
+        private val _microphoneForegroundServiceActive = MutableStateFlow(false)
+
+        /**
+         * `true` while [ViewerService] is running with [ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE]
+         * (or active voice foreground service on API 29) and microphone FGS has not timed out.
+         */
+        val microphoneForegroundServiceActive: StateFlow<Boolean> =
+            _microphoneForegroundServiceActive.asStateFlow()
+
+        @SuppressLint("InlinedApi")
+        internal fun hasMicrophoneForegroundServiceType(
+            sdkInt: Int,
+            isRunning: Boolean,
+            currentFgsType: Int,
+            voiceActive: Boolean,
+            microphoneTimedOut: Boolean,
+        ): Boolean {
+            if (!isRunning || microphoneTimedOut) return false
+            return if (sdkInt >= Build.VERSION_CODES.R) {
+                (currentFgsType and FGS_TYPE_MICROPHONE) != 0
+            } else {
+                voiceActive
+            }
+        }
 
         internal fun markStopPending() {
             stopPending = true
@@ -1965,6 +2013,7 @@ open class ViewerService : Service() {
                 instance.lastStatusText = resolvedStatus
                 instance.lastVoiceActive = effectiveVoice
                 instance.lastVoiceConnecting = effectiveVoiceConnecting
+                instance.syncMicrophoneForegroundServiceState()
                 instance.lastVoiceMuted = resolvedVoiceMuted
                 instance.lastVoiceSpeakerOn = resolvedVoiceSpeakerOn
                 instance.lastVoiceCallLabel = effectiveVoiceCallLabel
@@ -2358,6 +2407,7 @@ open class ViewerService : Service() {
                 instance.lastVoiceActive = effectiveVoice
                 instance.lastVoiceMuted = voiceMuted
                 instance.lastPresenceStatus = presenceStatus
+                instance.syncMicrophoneForegroundServiceState()
             }
             val snapshot = if (connected) {
                 SessionPresenceSnapshot(
