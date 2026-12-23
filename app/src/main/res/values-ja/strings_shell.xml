@@ -297,6 +297,8 @@
     <string name="more_inventory_subtitle">フォルダ、ウェアラブル、アイテム</string>
     <string name="more_mcp_agent_label">MCP エージェント サーバー</string>
     <string name="more_mcp_agent_subtitle">ローカルAIブリッジ、パーミッション&amp;キルスイッチ</string>
+    <string name="more_my_land_label">所有土地</string>
+    <string name="more_my_land_subtitle">所有区画、土地枠、グループ寄付</string>
     <string name="more_offline_grid_label">オフライングリッド</string>
     <string name="more_offline_grid_subtitle">ホストのローカル単一地域サンドボックス</string>
     <string name="more_outfits_label">アウトフィット、ウェア&amp;シェイプ</string>

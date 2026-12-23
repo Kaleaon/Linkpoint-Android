@@ -5926,7 +5926,7 @@ data class GroupProfile(
     val money: Int = 0,
 )
 
-/** Group-owned parcel entry returned by `PlacesReply` (Low 30). */
+/** Parcel entry returned by `PlacesReply` (Low 30) for both agent-owned and group-owned land queries. */
 data class GroupParcelInfo(
     val ownerId: UUID,
     val name: String,
@@ -5942,6 +5942,7 @@ data class GroupParcelInfo(
     val dwell: Float = 0f,
     val price: Int = 0,
     val parcelId: UUID = UUID(0L, 0L),
+    val productSku: String = "",
 ) {
     /** 64-bit simulator region handle derived from [globalX] and [globalY], or `0L` when unknown. */
     val regionHandle: Long
@@ -5955,7 +5956,63 @@ data class GroupParcelInfo(
     val localX: Float get() = if (globalX > 0f) globalX % 256f else 128f
     val localY: Float get() = if (globalY > 0f) globalY % 256f else 128f
     val localZ: Float get() = globalZ
+
+    /** Human-readable land type decoded from [productSku], or `"—"` when unavailable. */
+    val landTypeLabel: String get() = resolveLandTypeFromProductSku(productSku)
 }
+
+/**
+ * Resolve a Second Life `PlacesReply` `ProductSKU` value into a human-readable land type label.
+ * Returns `"—"` when [productSku] is blank (never invents unknown land types).
+ */
+fun resolveLandTypeFromProductSku(productSku: String): String {
+    val trimmed = productSku.trim()
+    if (trimmed.isEmpty()) return "—"
+    return when (trimmed.lowercase()) {
+        "056", "066", "mainland" -> "Mainland"
+        "023", "estate", "full region", "full" -> "Estate"
+        "127", "homestead" -> "Homestead"
+        "129", "openspace", "open space" -> "OpenSpace"
+        else -> trimmed
+    }
+}
+
+/**
+ * Resident land tier allowance totals parsed from `MoneyBalanceReply` (Low 314):
+ * - [allowedSqm]: `SquareMetersCredit` (allowed land holdings at current payment plan)
+ * - [committedSqm]: `SquareMetersCommitted` (current holdings + group contributions)
+ */
+data class LandTierSummary(
+    val allowedSqm: Int = 0,
+    val committedSqm: Int = 0,
+    val hasReceivedTier: Boolean = false,
+) {
+    /** Remaining square meters available for land purchases. */
+    val availableSqm: Int get() = (allowedSqm - committedSqm).coerceAtLeast(0)
+
+    /** Fraction of allowed tier currently used in `[0f, 1f]`, or `0f` when [allowedSqm] <= 0. */
+    val usageFraction: Float
+        get() = if (allowedSqm > 0) (committedSqm.toFloat() / allowedSqm.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+/**
+ * Aggregated My Land overview state combining:
+ * - personal owned parcels (`PlacesQuery` / `PlacesReply` with `DFQ_AGENT_OWNED = 0x08`)
+ * - tier allowance totals (`MoneyBalanceReply` `SquareMetersCredit` / `SquareMetersCommitted`)
+ * - active group tier contributions (`GroupInfo.contribution > 0`)
+ */
+data class LandHoldingsState(
+    val parcels: List<GroupParcelInfo> = emptyList(),
+    val totalParcelArea: Int = 0,
+    val totalBillableArea: Int = 0,
+    val tier: LandTierSummary = LandTierSummary(),
+    val groupContributions: List<GroupInfo> = emptyList(),
+    val totalGroupContribution: Int = 0,
+    val loading: Boolean = false,
+    val complete: Boolean = false,
+    val hasReceivedReply: Boolean = false,
+    val error: String? = null,
+)
 
 /** Per-group parcel listing state assembled from `PlacesQuery` / `PlacesReply` (Low 29/30). */
 data class GroupParcelsState(

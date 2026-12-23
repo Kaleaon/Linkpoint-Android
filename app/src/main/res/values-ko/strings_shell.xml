@@ -297,6 +297,8 @@
     <string name="more_inventory_subtitle">폴더, 착용 가능 및 항목</string>
     <string name="more_mcp_agent_label">MCP 에이전트 서버</string>
     <string name="more_mcp_agent_subtitle">로컬 AI 브리지, 권한 및 킬 스위치</string>
+    <string name="more_my_land_label">내 토지</string>
+    <string name="more_my_land_subtitle">소유 구획, 티어 한도 및 그룹 기부</string>
     <string name="more_offline_grid_label">Offline 그리드</string>
     <string name="more_offline_grid_subtitle">로컬 단일 방향 샌드박스 호스팅</string>
     <string name="more_outfits_label">걸출한 착용 &amp; 모양</string>

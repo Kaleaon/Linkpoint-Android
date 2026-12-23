@@ -313,6 +313,8 @@
     <string name="more_inventory_subtitle">Pastas, roupas e itens</string>
     <string name="more_mcp_agent_label">Servidor de agente MCP</string>
     <string name="more_mcp_agent_subtitle">Ponte de IA local, permissões e interruptor de morte.</string>
+    <string name="more_my_land_label">Meus terrenos</string>
+    <string name="more_my_land_subtitle">Parcelas próprias, cota de nível e contribuições a grupos</string>
     <string name="more_offline_grid_label">Rede Offline</string>
     <string name="more_offline_grid_subtitle">Hospede uma única região local.</string>
     <string name="more_outfits_label">Roupas, usar &amp; forma</string>

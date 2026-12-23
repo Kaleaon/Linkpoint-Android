@@ -337,6 +337,8 @@
     <string name="more_inventory_subtitle">أصناف الفول السوداني والملابس</string>
     <string name="more_mcp_agent_label">MCP وكيل سيرفر</string>
     <string name="more_mcp_agent_subtitle">جسر الذكاء الاصطناعي المحلي والأذونات ومفتاح الإيقاف الفوري</string>
+    <string name="more_my_land_label">أرضي</string>
+    <string name="more_my_land_subtitle">القطع المملوكة، حصة المستوى ومنح المجموعات</string>
     <string name="more_offline_grid_label">الشبكة الخارجية</string>
     <string name="more_offline_grid_subtitle">صندوق رمل محلي مأهول</string>
     <string name="more_outfits_label">الأزياء والارتداء والشكل</string>

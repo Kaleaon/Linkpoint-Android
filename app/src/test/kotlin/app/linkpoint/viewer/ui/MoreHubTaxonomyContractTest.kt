@@ -88,6 +88,7 @@ class MoreHubTaxonomyContractTest {
         /** Android-specific sectioned screens supplementing v1 taxonomy destinations. */
         private val ANDROID_EXTRA_SECTIONED_SCREENS: Map<MoreScreen, MoreSection> = mapOf(
             MoreScreen.EXPERIENCES to MoreSection.SOCIAL_AND_GRID,
+            MoreScreen.MY_LAND to MoreSection.WORLD_AND_ASSETS,
         )
     }
 

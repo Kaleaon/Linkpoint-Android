@@ -313,6 +313,8 @@
     <string name="more_inventory_subtitle">Carpetas, artículos canjeables</string>
     <string name="more_mcp_agent_label">Servidor de agente MCP</string>
     <string name="more_mcp_agent_subtitle">Puente local de IA, permisos e interruptor de corte</string>
+    <string name="more_my_land_label">Mi terreno</string>
+    <string name="more_my_land_subtitle">Parcelas propias, cuota de nivel y aportes a grupos</string>
     <string name="more_offline_grid_label">Rejilla de distribución</string>
     <string name="more_offline_grid_subtitle">Hostia de arena local de una sola lista</string>
     <string name="more_outfits_label">Atuendos, vestuario y forma</string>
