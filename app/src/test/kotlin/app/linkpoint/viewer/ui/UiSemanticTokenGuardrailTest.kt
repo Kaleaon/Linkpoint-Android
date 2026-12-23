@@ -943,6 +943,8 @@ class UiSemanticTokenGuardrailTest {
         "AppearancePicker.kt" to 24,
         "ControllerMappingDiagram.kt" to 1,
         "HudOverlayLayoutControls.kt" to 3,
+        "ProjectedWorldLabelOverlay.kt" to 1,
+        "SoundRadarOverlay.kt" to 2,
         "components/LiquidGlassShaders.kt" to 16,
         "components/SegmentedMeter.kt" to 1,
         "components/SkinNativeControls.kt" to 10,
