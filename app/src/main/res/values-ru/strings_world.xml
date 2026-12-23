@@ -646,12 +646,25 @@
     <string name="render_fallback_vulkan_init_failed">Не удалось инициализировать Filament Vulkan на этом GPU (%1$s). Filament автоматически переключился на OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Аппаратная поддержка Vulkan 1.1+ недоступна на этом устройстве. Filament автоматически переключился на OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Устройство сообщает Vulkan %1$d.%2$d, а для Linkpoint требуется Vulkan 1.1+. Filament автоматически переключился на OpenGL ES.</string>
-    <string name="sketchpad_brush_size_label">Размер: %1$d px</string>
+    <string name="sketchpad_brush_size_label">Размер кисти</string>
+    <string name="sketchpad_brush_size_value">%1$d px</string>
+    <string name="sketchpad_canvas_cd">Холст для рисования UV-текстуры</string>
+    <string name="sketchpad_canvas_state">Масштаб %1$d%%, %2$s</string>
     <string name="sketchpad_clear_cd">Очистить холст блокнота</string>
     <string name="sketchpad_clear_undo_action">Отменить</string>
     <string name="sketchpad_cleared_undo_banner">Холст очищен</string>
-    <string name="sketchpad_color_swatch_cd">Выбрать цвет кисти %1$d</string>
-    <string name="sketchpad_opacity_label">Непрозрачность: %1$d%%</string>
+    <string name="sketchpad_color_bronze_brown">Бронзово-коричневый</string>
+    <string name="sketchpad_color_cobalt_blue">Кобальтово-синий</string>
+    <string name="sketchpad_color_crimson_red">Малиново-красный</string>
+    <string name="sketchpad_color_gold">Золотой</string>
+    <string name="sketchpad_color_jet_black">Угольно-чёрный</string>
+    <string name="sketchpad_color_pure_white">Чисто-белый</string>
+    <string name="sketchpad_color_rose_pink">Ярко-розовый</string>
+    <string name="sketchpad_color_swatch_cd">Выбрать цвет кисти: %1$s</string>
+    <string name="sketchpad_color_teal">Бирюзовый</string>
+    <string name="sketchpad_color_violet">Фиолетовый</string>
+    <string name="sketchpad_color_warm_terracotta">Тёплый терракотовый</string>
+    <string name="sketchpad_opacity_label">Непрозрачность</string>
     <string name="sketchpad_promote_action">Опубликовать</string>
     <string name="sketchpad_redo_cd">Повторить штрих</string>
     <string name="sketchpad_reload_error">Не удалось обновить предпросмотр текстуры в реальном времени. Ваши штрихи сохранены — повторите попытку.</string>
@@ -668,6 +681,8 @@
     <string name="sketchpad_uv_lower">UV низа</string>
     <string name="sketchpad_uv_none">Без UV</string>
     <string name="sketchpad_uv_upper">UV верха</string>
+    <string name="sketchpad_zoom_in_cd">Увеличить холст</string>
+    <string name="sketchpad_zoom_out_cd">Уменьшить холст</string>
     <string name="snapshot_preview_split_compare_cd">Переключить шторку сравнения «до и после»</string>
     <string name="snapshot_preview_split_compare_toggle">Шторка A/B</string>
     <string name="sound_audio_profile_glass_aqua">Стекло и Aqua</string>
@@ -1322,7 +1337,7 @@
     <string name="world_beacons_highlights_subtitle">Подсветка прозрачных граней и поиск объектов со скриптами, физикой, звуком, частицами и медиа в 3D</string>
     <plurals name="world_build_align_all_locked">
         <item quantity="one">Пропущен %1$d заблокированный набор</item>
-        <item quantity="few">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="few">Пропущено %1$d заблокированных набора</item>
         <item quantity="many">Пропущено %1$d заблокированных наборов</item>
         <item quantity="other">Пропущено %1$d заблокированных наборов</item>
     </plurals>
@@ -1349,43 +1364,43 @@
     <string name="world_build_align_mode_stack">Встык</string>
     <plurals name="world_build_align_redo_applied">
         <item quantity="one">Выравнивание повторено (%1$d набор обновлён)</item>
-        <item quantity="few">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="few">Выравнивание повторено (%1$d набора обновлено)</item>
         <item quantity="many">Выравнивание повторено (%1$d наборов обновлено)</item>
         <item quantity="other">Выравнивание повторено (%1$d наборов обновлено)</item>
     </plurals>
     <plurals name="world_build_align_result_distribute">
         <item quantity="one">Распределён %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Распределено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_distribute_skipped">
         <item quantity="one">Распределён %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Распределено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
     <plurals name="world_build_align_result_flush">
         <item quantity="one">Выровнен %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Выровнено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_flush_skipped">
         <item quantity="one">Выровнен %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Выровнено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
     <plurals name="world_build_align_result_stack">
         <item quantity="one">Сложен %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Сложено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_stack_skipped">
         <item quantity="one">Сложен %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Сложено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
@@ -1393,7 +1408,7 @@
     <string name="world_build_align_select_two_hint">Выберите 2 или более примов для выравнивания.</string>
     <plurals name="world_build_align_undo_applied">
         <item quantity="one">Выравнивание отменено (%1$d набор восстановлен)</item>
-        <item quantity="few">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="few">Выравнивание отменено (%1$d набора восстановлено)</item>
         <item quantity="many">Выравнивание отменено (%1$d наборов восстановлено)</item>
         <item quantity="other">Выравнивание отменено (%1$d наборов восстановлено)</item>
     </plurals>
@@ -1420,6 +1435,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">На этом участке запрещено создавать объекты.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Количество примов в наборе (%1$d) превышает допустимый максимум (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Создание объектов сейчас ограничено правилами RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
@@ -1436,25 +1452,25 @@
     <string name="world_build_rez_studio_plan_change_file">Сменить план</string>
     <string name="world_build_rez_studio_plan_close_button">Закрыть</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
-        <item quantity="one">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="one">У %1$d прима есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="few">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="many">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="other">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
-        <item quantity="one">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
-        <item quantity="one">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
@@ -2797,6 +2813,7 @@
     <string name="world_live_face_camera_denied">Для мимики с камеры требуется разрешение на камеру. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_camera_error">Камера живого лица приостановлена из-за ошибки камеры. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_battery">Камера живого лица приостановлена в режиме энергосбережения. Голосовой липсинк остаётся активным.</string>
+    <string name="world_live_face_paused_low_memory">Камера живого лица приостановлена из-за нехватки памяти устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_privacy">Камера живого лица приостановлена при активном щите приватности. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_thermal">Камера живого лица приостановлена из-за нагрева устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_lsl_preproc_button">Препроцессор</string>
@@ -2833,6 +2850,23 @@
     <string name="world_lsl_script_editor_discard_keep">Продолжить редактирование</string>
     <string name="world_lsl_script_editor_discard_title">Отменить несохранённые изменения?</string>
     <string name="world_lsl_script_editor_download_failed">Ошибка загрузки: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">Загрузить из файла…</string>
+    <string name="world_lsl_script_editor_file_load_binary">Файл содержит двоичные данные и не может быть загружен как скрипт.</string>
+    <string name="world_lsl_script_editor_file_load_failed">Не удалось загрузить файл: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">Файл не является корректным текстом UTF-8 и не может быть загружен как скрипт.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">Не удалось открыть выбранный файл.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">Файл слишком велик для загрузки (максимум %1$d КиБ).</string>
+    <string name="world_lsl_script_editor_file_loaded">Загружен %1$s</string>
+    <string name="world_lsl_script_editor_file_menu">Действия с файлом</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">Изменения в \"%1$s\" еще не сохранены. Загрузка файла заменит текущее содержимое редактора (отмена останется доступной).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">Отмена</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">Заменить</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">Заменить несохраненный скрипт?</string>
+    <string name="world_lsl_script_editor_file_save">Сохранить в файл…</string>
+    <string name="world_lsl_script_editor_file_save_failed">Не удалось сохранить файл: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">Не удалось открыть целевой файл для записи.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">Сохранить предобработанный LSL…</string>
+    <string name="world_lsl_script_editor_file_saved">Сохранен %1$s</string>
     <string name="world_lsl_script_editor_find_next">Следующее совпадение</string>
     <string name="world_lsl_script_editor_find_placeholder">Найти…</string>
     <string name="world_lsl_script_editor_find_prev">Предыдущее совпадение</string>
@@ -3397,6 +3431,9 @@
         <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Обнаружен устаревший архив Linkpoint: дочерние примы, похоже, используют локальные координаты родителя. Включите восстановление, чтобы пересчитать их относительно корневого прима.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Пересчитывает позиции и повороты дочерних примов относительно корневого прима перед резом.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Восстановить устаревшие локальные координаты</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>
@@ -3432,9 +3469,9 @@
     <string name="world_parcel_section_allowed_banned">Разрешённые и заблокированные жители</string>
     <string name="world_parcel_section_rights_flags">Права и флаги участка</string>
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
-    <string name="world_perf_overlay_asset_cache">Кэш: RAM %1$s · Диск %2$s · Мимо %3$s · Ош %4$s (%5$s акт)</string>
+    <string name="world_perf_overlay_asset_cache">Кэш: RAM %1$s · Диск %2$s · Мимо %3$s · Объед %4$s · Ош %5$s (%6$s акт)</string>
     <string name="world_perf_overlay_asset_decode">Декод.: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s · скульпт %4$s</string>
     <string name="world_perf_overlay_asset_streamer">Поток: %1$s оч · %2$s акт · %3$s GPU (%4$sMB) · %5$s сбой</string>
     <string name="world_perf_overlay_hide_cd">Скрыть оверлей монитора производительности</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (ср %3$s, макс %4$s)</string>
@@ -3698,7 +3735,7 @@
     <string name="world_poser_capture_frame_action">Захватить кадр</string>
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="one">Обнаружена %1$d ключевая точка · %2$s</item>
-        <item quantity="few">Обнаружено %1$d ключевых точек · %2$s</item>
+        <item quantity="few">Обнаружены %1$d ключевые точки · %2$s</item>
         <item quantity="many">Обнаружено %1$d ключевых точек · %2$s</item>
         <item quantity="other">Обнаружено %1$d ключевых точек · %2$s</item>
     </plurals>
@@ -3706,6 +3743,7 @@
     <string name="world_poser_capture_mode_face">Лицо</string>
     <string name="world_poser_capture_no_face">Мимика лица не распознана. Улучшите освещение и смотрите прямо в камеру.</string>
     <string name="world_poser_capture_no_pose">Чёткая поза тела не обнаружена. Попробуйте улучшить освещение или взять более полный ракурс.</string>
+    <string name="world_poser_capture_paused_low_memory">Захват с камеры в реальном времени приостановлен из-за нехватки памяти устройства.</string>
     <string name="world_poser_capture_pick_photo">Выбрать фото</string>
     <string name="world_poser_capture_pose_action">Захватить позу</string>
     <string name="world_poser_capture_processing">Определение 3D-точек позы…</string>
@@ -3771,8 +3809,17 @@
     <string name="world_poser_publish_dialog_title">Опубликовать анимацию позы</string>
     <string name="world_poser_publish_ease_in_label">Плавный вход (с)</string>
     <string name="world_poser_publish_ease_out_label">Плавный выход (с)</string>
+    <string name="world_poser_publish_emote_anger">Злость</string>
+    <string name="world_poser_publish_emote_frown">Хмурый взгляд</string>
+    <string name="world_poser_publish_emote_kiss">Поцелуй</string>
     <string name="world_poser_publish_emote_label">Классическая эмоция (необязательно)</string>
+    <string name="world_poser_publish_emote_laugh">Смех</string>
     <string name="world_poser_publish_emote_none">Нет</string>
+    <string name="world_poser_publish_emote_sad">Грусть</string>
+    <string name="world_poser_publish_emote_smile">Улыбка</string>
+    <string name="world_poser_publish_emote_surprise">Удивление</string>
+    <string name="world_poser_publish_emote_tooth_smile">Широкая улыбка</string>
+    <string name="world_poser_publish_emote_wink">Подмигивание</string>
     <string name="world_poser_publish_error_compile">Не удалось скомпилировать данные .anim.</string>
     <string name="world_poser_publish_error_quote">Не удалось получить расчёт стоимости загрузки от сетки.</string>
     <string name="world_poser_publish_error_upload">Не удалось загрузить анимацию.</string>
@@ -4416,7 +4463,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Нажать: Идти · Удерживать: ТП</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s об.%4$s · %5$s fps%6$s · %7$sМБ</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Аватары: %1$s · Акс.: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Отрисовка: %1$s вызовов · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>

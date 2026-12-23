@@ -1016,15 +1016,6 @@ class WorldHudCoordinatorTest {
         // Clear span = 1024 - 12 - 360 = 652 -> capped at 460.dp with 360.dp end padding.
         assertEquals(460.dp, bannerLayout.maxWidthDp)
         assertEquals(360.dp, bannerLayout.endPaddingDp)
-        assertEquals(
-            460.dp,
-            computeTopBannerMaxWidth(
-                viewportWidthDp = 1024.dp,
-                minimapVisible = false,
-                minimapWidthDp = 196.dp,
-                trailingOcclusionWidthDp = 360.dp,
-            ),
-        )
     }
 
     @Test
@@ -2459,6 +2450,132 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun computeDefaultClusterBoundsMatchesLiveComposeClearancesAcrossPortraitAndLandscape() {
+        val cases = listOf(
+            // Portrait phone 360x740dp, left-handed thumbstick, no trailing drawer
+            Triple(360f to 740f, ThumbstickPlacement.LEFT, 0f),
+            // Landscape phone 740x320dp, right-handed thumbstick, with trailing drawer clearance
+            Triple(740f to 320f, ThumbstickPlacement.RIGHT, 220f),
+        )
+        for ((viewport, thumbstick, trailingDrawer) in cases) {
+            val (w, h) = viewport
+            val extraH = 6f
+            val extraTop = 4f
+            val extraBottom = 8f
+            val topStartEndPad = 96f
+            val perfLagTopOffset = 74f
+            val perfLagEndPad = maxOf(8f + extraH, trailingDrawer)
+            val minimapTop = 112f
+            val hudBottom = 76f
+
+            val topEssentials = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusterWidthDp = 190f,
+                clusterHeightDp = 48f,
+                thumbstickPlacement = thumbstick,
+                topStartEndPaddingDp = topStartEndPad,
+                extraHudPadHDp = extraH,
+                extraHudPadTopDp = extraTop,
+            )
+            assertEquals(8f + extraH, topEssentials.left, 1e-3f)
+            assertEquals(8f + extraTop, topEssentials.top, 1e-3f)
+            assertEquals(8f + extraH + 190f, topEssentials.right, 1e-3f)
+            assertEquals(8f + extraTop + 48f, topEssentials.bottom, 1e-3f)
+
+            val perfLag = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.PERF_LAG,
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusterWidthDp = 180f,
+                clusterHeightDp = 64f,
+                thumbstickPlacement = thumbstick,
+                perfLagTopOffsetDp = perfLagTopOffset,
+                perfLagEndPaddingDp = perfLagEndPad,
+                extraHudPadHDp = extraH,
+            )
+            assertEquals(8f + extraH, perfLag.left, 1e-3f)
+            assertEquals(perfLagTopOffset, perfLag.top, 1e-3f)
+            assertEquals(perfLagTopOffset + 64f, perfLag.bottom, 1e-3f)
+
+            val minimap = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.MINIMAP,
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusterWidthDp = 128f,
+                clusterHeightDp = 128f,
+                thumbstickPlacement = thumbstick,
+                minimapTopClearanceDp = minimapTop,
+                extraHudPadHDp = extraH,
+            )
+            assertEquals(w - (10f + extraH), minimap.right, 1e-3f)
+            assertEquals(minimap.right - 128f, minimap.left, 1e-3f)
+            assertEquals(minimapTop, minimap.top, 1e-3f)
+            assertEquals(minimapTop + 128f, minimap.bottom, 1e-3f)
+
+            val movement = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusterWidthDp = 120f,
+                clusterHeightDp = 120f,
+                thumbstickPlacement = thumbstick,
+                hudBottomClearanceDp = hudBottom,
+                extraHudPadHDp = extraH,
+                trailingDrawerClearanceDp = trailingDrawer,
+            )
+            assertEquals(h - hudBottom, movement.bottom, 1e-3f)
+            assertEquals(movement.bottom - 120f, movement.top, 1e-3f)
+            if (thumbstick == ThumbstickPlacement.LEFT) {
+                assertEquals(12f + extraH, movement.left, 1e-3f)
+                assertEquals(12f + extraH + 120f, movement.right, 1e-3f)
+            } else {
+                val expectedEndPad = maxOf(12f + extraH, trailingDrawer)
+                assertEquals(w - expectedEndPad, movement.right, 1e-3f)
+                assertEquals(movement.right - 120f, movement.left, 1e-3f)
+            }
+
+            val action = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusterWidthDp = 112f,
+                clusterHeightDp = 96f,
+                thumbstickPlacement = thumbstick,
+                hudBottomClearanceDp = hudBottom,
+                extraHudPadHDp = extraH,
+                trailingDrawerClearanceDp = trailingDrawer,
+            )
+            assertEquals(h - hudBottom, action.bottom, 1e-3f)
+            assertEquals(action.bottom - 96f, action.top, 1e-3f)
+            if (thumbstick == ThumbstickPlacement.LEFT) {
+                val expectedEndPad = maxOf(12f + extraH, trailingDrawer)
+                assertEquals(w - expectedEndPad, action.right, 1e-3f)
+                assertEquals(action.right - 112f, action.left, 1e-3f)
+            } else {
+                assertEquals(12f + extraH, action.left, 1e-3f)
+                assertEquals(12f + extraH + 112f, action.right, 1e-3f)
+            }
+
+            val chatBar = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.CHAT_BAR,
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusterWidthDp = 300f,
+                clusterHeightDp = 52f,
+                thumbstickPlacement = thumbstick,
+                extraHudPadHDp = extraH,
+                extraHudPadBottomDp = extraBottom,
+            )
+            assertEquals((w - 300f) * 0.5f, chatBar.left, 1e-3f)
+            assertEquals((w + 300f) * 0.5f, chatBar.right, 1e-3f)
+            assertEquals(h - (6f + extraBottom), chatBar.bottom, 1e-3f)
+            assertEquals(chatBar.bottom - 52f, chatBar.top, 1e-3f)
+        }
+    }
+
+    @Test
     fun shouldShowHudMacroStripAlignsGuardsWithBottomControlsAndSheets() {
         fun show(
             zenMode: Boolean = false,
@@ -2915,6 +3032,59 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun computeTopBannerBoundsUsesMinHeightFloorAndSolverClearsEditBannerObstacle() {
+        val viewportW = 360f
+        val viewportH = 740f
+        val hudTopClearance = 64f
+        val bannerLayout = computeTopBannerSlotLayout(
+            viewportWidthDp = viewportW.dp,
+            minimapVisible = true,
+            minimapWidthDp = 120.dp,
+        )
+
+        // Before first measurement (0dp), height must floor at HUD_MIN_TOP_BANNER_HEIGHT.
+        val unmeasuredBounds = WorldHudSlotLayout.computeTopBannerBounds(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            hudTopClearanceDp = hudTopClearance,
+            topBannerLayout = bannerLayout,
+            measuredBannerHeightDp = 0f,
+        )
+        assertEquals(hudTopClearance, unmeasuredBounds.top, 1e-3f)
+        assertEquals(hudTopClearance + HUD_MIN_TOP_BANNER_HEIGHT.value, unmeasuredBounds.bottom, 1e-3f)
+
+        // Measured banner height larger than floor is preserved.
+        val measuredBounds = WorldHudSlotLayout.computeTopBannerBounds(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            hudTopClearanceDp = hudTopClearance,
+            topBannerLayout = bannerLayout,
+            measuredBannerHeightDp = 72f,
+        )
+        assertEquals(hudTopClearance + 72f, measuredBounds.bottom, 1e-3f)
+
+        // During Edit Mode, a cluster targeting top-center must not overlap the banner obstacle.
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    widthDp = 120f,
+                    heightDp = 100f,
+                    customPosition = Hud2dClusterPosition(0.5f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS),
+                ),
+            ),
+            fixedObstacles = listOf(measuredBounds),
+        )
+        val minimapRect = resolved.getValue(Hud2dClusterId.MINIMAP).bounds
+        assertFalse(
+            "Solved cluster ($minimapRect) must clear active top-center banner obstacle ($measuredBounds)",
+            minimapRect.overlaps(measuredBounds),
+        )
+    }
+
+    @Test
     fun oneHandedBannerPaddingClampsInsideViewportAndUtilityRailHidesOnIme() {
         assertTrue(shouldShowOneHandedUtilityRail(isOneHandedActive = true, imeVisible = false))
         assertFalse(shouldShowOneHandedUtilityRail(isOneHandedActive = true, imeVisible = true))
@@ -3229,6 +3399,47 @@ class WorldHudCoordinatorTest {
             "Larger measured DesktopCameraHud height must collapse minimap to pill on 1024x600dp",
             largeFontClearance.minimapBudget.collapsedToPill,
         )
+    }
+
+    @Test
+    fun solve2dClusterLayoutDoesNotShiftUpperLeftCustomClusterWhenPerfLagIsOmitted() {
+        val viewportW = 360f
+        val viewportH = 740f
+        val topEssentialsObstacle = WorldHudSlotLayout.computeDefaultClusterBounds(
+            clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusterWidthDp = 210f,
+            clusterHeightDp = 48f,
+            topStartEndPaddingDp = 72f,
+        )
+        val targetPos = Hud2dClusterPosition(0f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportW, viewportH)
+        val idealRect = WorldHudSlotLayout.resolveClusterBounds(
+            position = targetPos,
+            clusterWidthDp = 132f,
+            clusterHeightDp = 96f,
+            safeArea = safeArea,
+        )
+
+        // Without a phantom PERF_LAG obstacle, MINIMAP stays right at its requested upper-left slot below TOP_ESSENTIALS.
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    widthDp = 132f,
+                    heightDp = 96f,
+                    customPosition = targetPos,
+                ),
+            ),
+            fixedObstacles = listOf(topEssentialsObstacle),
+        )
+        val minimapRect = resolved.getValue(Hud2dClusterId.MINIMAP).bounds
+        assertEquals("MINIMAP left should remain at target when PERF_LAG is disabled", idealRect.left, minimapRect.left, 0.5f)
+        assertEquals("MINIMAP top should remain at target when PERF_LAG is disabled", idealRect.top, minimapRect.top, 0.5f)
+        assertFalse("MINIMAP must remain clear of TOP_ESSENTIALS", minimapRect.overlaps(topEssentialsObstacle))
     }
 
     @Test

@@ -81,12 +81,12 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -417,9 +417,16 @@ fun GridSearchScreen(host: ViewerHost) {
             GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
         }
         val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            } else {
+                null
+            },
         ) {
             ThemedToolPanel(
                 title = stringResource(R.string.commerce_grid_search_title),
@@ -1077,11 +1084,18 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val onlineStatusLabel = stringResource(R.string.presence_status_online)
         val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
 
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("grid_search_results_list"),
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+            } else {
+                PaddingValues()
+            },
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
@@ -2413,21 +2427,21 @@ internal fun SearchResultCard(
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
 ) {
-    Surface(
+    val rowEnabled = actionLabel == null || (!isLoading && !secondaryIsLoading)
+    ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+        useDefaultBorder = false,
+        enabled = rowEnabled,
         modifier = Modifier
             .fillMaxWidth()
             .then(
                 if (actionLabel != null) {
-                    val rowEnabled = !isLoading && !secondaryIsLoading
-                    Modifier
-                        .themedEnabledState(rowEnabled)
-                        .audioClickable(
-                            enabled = rowEnabled,
-                            role = Role.Button,
-                            onClick = onAction,
-                        )
+                    Modifier.audioClickable(
+                        enabled = rowEnabled,
+                        role = Role.Button,
+                        onClick = onAction,
+                    )
                 } else {
                     Modifier
                 },

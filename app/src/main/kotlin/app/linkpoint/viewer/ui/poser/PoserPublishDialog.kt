@@ -74,20 +74,20 @@ val POSER_HAND_POSE_OPTIONS: List<HandPoseOption> = listOf(
 /** Optional classic Second Life `.anim` v1.0 facial emote fallback (`emoteName`). */
 data class EmoteFallbackOption(
     val emoteName: String,
-    val label: String,
+    @param:StringRes val labelRes: Int,
 )
 
 val POSER_EMOTE_OPTIONS: List<EmoteFallbackOption> = listOf(
-    EmoteFallbackOption("", "None"),
-    EmoteFallbackOption("express_smile", "Smile"),
-    EmoteFallbackOption("express_toothsmile", "Tooth Smile"),
-    EmoteFallbackOption("express_laugh", "Laugh"),
-    EmoteFallbackOption("express_frown", "Frown"),
-    EmoteFallbackOption("express_surprise", "Surprise"),
-    EmoteFallbackOption("express_wink", "Wink"),
-    EmoteFallbackOption("express_sad", "Sad"),
-    EmoteFallbackOption("express_anger", "Anger"),
-    EmoteFallbackOption("express_kiss", "Kiss"),
+    EmoteFallbackOption("", R.string.world_poser_publish_emote_none),
+    EmoteFallbackOption("express_smile", R.string.world_poser_publish_emote_smile),
+    EmoteFallbackOption("express_toothsmile", R.string.world_poser_publish_emote_tooth_smile),
+    EmoteFallbackOption("express_laugh", R.string.world_poser_publish_emote_laugh),
+    EmoteFallbackOption("express_frown", R.string.world_poser_publish_emote_frown),
+    EmoteFallbackOption("express_surprise", R.string.world_poser_publish_emote_surprise),
+    EmoteFallbackOption("express_wink", R.string.world_poser_publish_emote_wink),
+    EmoteFallbackOption("express_sad", R.string.world_poser_publish_emote_sad),
+    EmoteFallbackOption("express_anger", R.string.world_poser_publish_emote_anger),
+    EmoteFallbackOption("express_kiss", R.string.world_poser_publish_emote_kiss),
 )
 
 /**
@@ -465,13 +465,7 @@ fun PoserPublishDialog(
                                 selected = emoteNameState.value == opt.emoteName,
                                 onClick = { emoteNameState.value = opt.emoteName },
                                 label = {
-                                    Text(
-                                        if (opt.emoteName.isEmpty()) {
-                                            stringResource(R.string.world_poser_publish_emote_none)
-                                        } else {
-                                            opt.label
-                                        },
-                                    )
+                                    Text(stringResource(opt.labelRes))
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)

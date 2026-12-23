@@ -80,15 +80,21 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropTargetModifierNode
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -201,13 +207,14 @@ private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
  *   pass visibly beneath translucent glass capsules without clipping first/last items or composers.
  *
  * Inset consumption contract for floating shells:
- * - Shells that measure chrome inside safe-area padding (such as [OrbitalHudShell]) publish
- *   chrome-only insets and leave [WindowInsets] unconsumed.
- * - Shells that measure chrome outside safe-area padding (such as [LiquidGlassShell]) publish
- *   total measured chrome-plus-safe-area depth and must consume only the covered
- *   [safeAreaChromeInsets] edges (never `End`, [WindowInsets.ime], or edges with `0.dp` inset)
- *   on their destination content layer so downstream consumers combining `WindowInsets.safeDrawing`
- *   or [safeBottomBarPadding] with [LocalShellOverlayInsets] never double-count safe-area insets.
+ * - Shells that measure chrome inside safe-area padding publish chrome-only insets and leave
+ *   [WindowInsets] unconsumed.
+ * - Shells that measure chrome outside safe-area padding (such as [LiquidGlassShell] and
+ *   [OrbitalHudShell]) publish total measured chrome-plus-safe-area depth and must consume only
+ *   the covered [safeAreaChromeInsets] edges (never `End`, [WindowInsets.ime], or edges with
+ *   `0.dp` inset) on their destination content layer so downstream consumers combining
+ *   `WindowInsets.safeDrawing` or [safeBottomBarPadding] with [LocalShellOverlayInsets] never
+ *   double-count safe-area insets.
  */
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
@@ -2054,23 +2061,37 @@ private fun AdaptiveRailOverflowOverlay(
     scrollState: ScrollState,
     fadeColor: Color,
     modifier: Modifier = Modifier,
+    surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
 ) {
     if (!showTop && !showBottom) return
     val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val scope = rememberCoroutineScope()
     val stepPx = with(LocalDensity.current) { 144.dp.toPx() }
     val chevronTint = cs.primary.copy(alpha = 0.88f)
+    val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+    val resolvedFadeBase = if (isFrosted) cs.surfaceContainerHigh else fadeColor
+    val edgeAlpha = when {
+        !isFrosted -> 0.94f
+        glassEnabled -> 0.32f
+        else -> 0.72f
+    }
+    val midAlpha = when {
+        !isFrosted -> 0.58f
+        glassEnabled -> 0.14f
+        else -> 0.38f
+    }
     val scrollUpLabel = stringResource(R.string.shell_rail_scroll_up)
     val scrollDownLabel = stringResource(R.string.shell_rail_scroll_down)
     val topColors = listOf(
-        fadeColor.copy(alpha = 0.94f),
-        fadeColor.copy(alpha = 0.58f),
+        resolvedFadeBase.copy(alpha = edgeAlpha),
+        resolvedFadeBase.copy(alpha = midAlpha),
         Color.Transparent,
     )
     val bottomColors = listOf(
         Color.Transparent,
-        fadeColor.copy(alpha = 0.58f),
-        fadeColor.copy(alpha = 0.94f),
+        resolvedFadeBase.copy(alpha = midAlpha),
+        resolvedFadeBase.copy(alpha = edgeAlpha),
     )
 
     Box(modifier = modifier) {
@@ -2183,7 +2204,6 @@ internal fun DecoratedScrollableShellRail(
     minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2219,7 +2239,6 @@ internal fun DecoratedScrollableShellRail(
             minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
-            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
@@ -2263,6 +2282,7 @@ internal fun ScrollableShellRail(
     extraFixedHeight: Dp = 0.dp,
     pinnedPrimaryItemCount: Int = 0,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
     val resolvedBaseWidth = packGeometry?.let(::resolvePackRailBaseWidth) ?: baseWidth
@@ -2324,6 +2344,47 @@ internal fun ScrollableShellRail(
         )
         val resolvedArrangement = verticalArrangement ?: Arrangement.spacedBy(fitMetrics.itemSpacing)
         val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
+        val maskOpaqueColor = overflowFadeColor.copy(alpha = 1f)
+        val frostedFadeMaskModifier = if (
+            surfaceTreatment == SurfaceTreatment.FROSTED &&
+            (showTopOverflow || showBottomOverflow)
+        ) {
+            Modifier
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fadeHeightPx = 24.dp.toPx().coerceAtMost(size.height * 0.45f)
+                    if (fadeHeightPx > 0f) {
+                        if (showTopOverflow) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, maskOpaqueColor),
+                                    startY = 0f,
+                                    endY = fadeHeightPx,
+                                ),
+                                topLeft = Offset.Zero,
+                                size = Size(size.width, fadeHeightPx),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                        if (showBottomOverflow) {
+                            val bottomStartY = (size.height - fadeHeightPx).coerceAtLeast(0f)
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(maskOpaqueColor, Color.Transparent),
+                                    startY = bottomStartY,
+                                    endY = size.height,
+                                ),
+                                topLeft = Offset(0f, bottomStartY),
+                                size = Size(size.width, size.height - bottomStartY),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                }
+        } else {
+            Modifier
+        }
         val overflowClearance = if (showTopOverflow || showBottomOverflow) {
             SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT
         } else {
@@ -2340,6 +2401,7 @@ internal fun ScrollableShellRail(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
+                .then(frostedFadeMaskModifier)
                 .verticalScroll(scrollState)
                 .padding(resolvedContentPadding)
                 .selectableGroup(),
@@ -2386,6 +2448,7 @@ internal fun ScrollableShellRail(
             showBottom = showBottomOverflow,
             scrollState = scrollState,
             fadeColor = overflowFadeColor,
+            surfaceTreatment = surfaceTreatment,
             modifier = Modifier.matchParentSize(),
         )
     }
