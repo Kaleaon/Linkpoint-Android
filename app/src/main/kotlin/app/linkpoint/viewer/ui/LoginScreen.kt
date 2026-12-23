@@ -8,30 +8,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -111,6 +91,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -129,7 +110,6 @@ import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
-import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1523,9 +1503,9 @@ private fun ColumnScope.LoginStatusBanners(
             ) {
                 Icon(
                     imageVector = when {
-                        pendingInboundUpload != null -> Icons.Filled.Image
+                        pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
                         pendingInboundTextShare != null -> Icons.AutoMirrored.Filled.Chat
-                        else -> Icons.Filled.Explore
+                        else -> LinkpointIcons.World.Compass
                     },
                     contentDescription = null,
                     tint = cs.primary,
@@ -1546,7 +1526,7 @@ private fun ColumnScope.LoginStatusBanners(
                         .testTag("login_pending_inbound_dismiss"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.inbound_share_login_dismiss_cd),
                         tint = cs.onSurfaceVariant,
                     )
@@ -1651,7 +1631,7 @@ private fun ColumnScope.LoginStatusBanners(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Warning,
+                            imageVector = LinkpointIcons.Status.Warning,
                             contentDescription = null,
                             tint = disconnectColors.content,
                             modifier = Modifier.size(22.dp),
@@ -1685,7 +1665,7 @@ private fun ColumnScope.LoginStatusBanners(
                                 .testTag("login_disconnect_dismiss"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
                                 tint = cs.onSurfaceVariant,
                             )
@@ -1714,7 +1694,7 @@ private fun ColumnScope.LoginStatusBanners(
                             .testTag("login_disconnect_reconnect"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1855,7 +1835,7 @@ private fun ColumnScope.LoginGridSelectorField(
                         modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
                     ) {
                         Icon(
-                            Icons.Filled.Delete,
+                            LinkpointIcons.Action.Trash,
                             contentDescription = stringResource(R.string.shell_login_delete_grid_cd, g.label),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -1866,7 +1846,7 @@ private fun ColumnScope.LoginGridSelectorField(
             ThemedHudChip(
                 label = stringResource(R.string.shell_login_add_custom_tile),
                 contentDescription = stringResource(R.string.shell_login_add_custom_grid),
-                icon = Icons.Filled.Add,
+                icon = LinkpointIcons.Action.Add,
                 enabled = !working,
                 onClick = onRequestAddCustomGrid,
                 modifier = Modifier
@@ -1981,7 +1961,7 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
                 modifier = Modifier.testTag("login_password_visibility_button"),
             ) {
                 Icon(
-                    imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    imageVector = if (passwordVisible) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
                     contentDescription = stringResource(
                         if (passwordVisible) {
                             R.string.shell_login_hide_password_cd
@@ -2015,7 +1995,7 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
             .testTag("login_use_saved_credential_button"),
     ) {
         Icon(
-            imageVector = Icons.Filled.Key,
+            imageVector = LinkpointIcons.System.AuthKey,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )
@@ -2173,11 +2153,11 @@ private fun ColumnScope.LoginStartLocationSection(
     )
     val normalizedCurrentStartUri = LoginStartSelectorLogic.normalizedUriOrNull(start)
     val startLeadingIcon = when (startSelectionKind) {
-        StartSelectionKind.LAST -> Icons.Filled.History
-        StartSelectionKind.HOME -> Icons.Filled.Home
-        StartSelectionKind.FAVORITE -> Icons.Filled.Star
-        StartSelectionKind.RECENT -> Icons.Filled.Schedule
-        StartSelectionKind.CUSTOM -> Icons.Filled.Explore
+        StartSelectionKind.LAST -> LinkpointIcons.Nav.History
+        StartSelectionKind.HOME -> LinkpointIcons.Nav.Home
+        StartSelectionKind.FAVORITE -> LinkpointIcons.Action.Favorite
+        StartSelectionKind.RECENT -> LinkpointIcons.Status.PresenceAway
+        StartSelectionKind.CUSTOM -> LinkpointIcons.World.Compass
     }
     val startLeadingTint = when (startSelectionKind) {
         StartSelectionKind.FAVORITE, StartSelectionKind.CUSTOM -> cs.primary
@@ -2209,7 +2189,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 selected = isLastSelected,
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.History,
+                        imageVector = LinkpointIcons.Nav.History,
                         contentDescription = null,
                         tint = if (isLastSelected) cs.primary else cs.onSurfaceVariant,
                     )
@@ -2223,7 +2203,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 trailingIcon = if (isLastSelected) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp),
@@ -2242,7 +2222,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 selected = isHomeSelected,
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Home,
+                        imageVector = LinkpointIcons.Nav.Home,
                         contentDescription = null,
                         tint = if (isHomeSelected) cs.primary else cs.onSurfaceVariant,
                     )
@@ -2256,7 +2236,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 trailingIcon = if (isHomeSelected) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp),
@@ -2289,7 +2269,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         selected = isSelected,
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Star,
+                                imageVector = LinkpointIcons.Action.Favorite,
                                 contentDescription = null,
                                 tint = if (isSelected) cs.primary else cs.tertiary,
                             )
@@ -2316,7 +2296,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         trailingIcon = if (isSelected) {
                             {
                                 Icon(
-                                    imageVector = Icons.Filled.Check,
+                                    imageVector = LinkpointIcons.Status.Confirm,
                                     contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(18.dp),
@@ -2351,7 +2331,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         selected = isSelected,
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Schedule,
+                                imageVector = LinkpointIcons.Status.PresenceAway,
                                 contentDescription = null,
                                 tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                             )
@@ -2378,7 +2358,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         trailingIcon = if (isSelected) {
                             {
                                 Icon(
-                                    imageVector = Icons.Filled.Check,
+                                    imageVector = LinkpointIcons.Status.Confirm,
                                     contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(18.dp),
@@ -2399,7 +2379,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 selected = customStartMode,
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Explore,
+                        imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
                         tint = cs.primary,
                     )
@@ -2708,7 +2688,7 @@ private fun ColumnScope.LoginRememberAndTosSection(
 
                 localStatusIsError ->
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = cs.error,
                         modifier = Modifier.size(16.dp),
@@ -2716,7 +2696,7 @@ private fun ColumnScope.LoginRememberAndTosSection(
 
                 else ->
                     Icon(
-                        imageVector = Icons.Filled.Info,
+                        imageVector = LinkpointIcons.Status.Info,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp),
@@ -2834,7 +2814,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Info,
+                    imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier
@@ -2860,7 +2840,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
                 .testTag("login_browse_offline_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.CloudOff,
+                imageVector = LinkpointIcons.Status.CloudOffline,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -2878,7 +2858,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
             .testTag("login_offline_build_studio_button"),
     ) {
         Icon(
-            imageVector = Icons.Filled.Build,
+            imageVector = LinkpointIcons.World.BuildTools,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )
@@ -3369,7 +3349,7 @@ private fun LoginResponsiveLayout(
                         ) {
                             ThemedHudChip(
                                 label = stringResource(R.string.shell_login_tab_sign_in),
-                                icon = Icons.AutoMirrored.Filled.Login,
+                                icon = LinkpointIcons.System.Login,
                                 selected = compactPane == CompactLoginPane.SIGN_IN,
                                 role = Role.Tab,
                                 onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
@@ -3377,7 +3357,7 @@ private fun LoginResponsiveLayout(
                             )
                             ThemedHudChip(
                                 label = stringResource(R.string.shell_login_tab_splash_destinations),
-                                icon = Icons.Filled.Explore,
+                                icon = LinkpointIcons.World.Compass,
                                 selected = compactPane == CompactLoginPane.SPLASH,
                                 role = Role.Tab,
                                 accent = cs.secondary,
@@ -4276,7 +4256,7 @@ private fun LoginHandoffBanner(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Info,
+                imageVector = LinkpointIcons.Status.Info,
                 contentDescription = null,
                 tint = handoffColors.content,
                 modifier = Modifier.size(18.dp),

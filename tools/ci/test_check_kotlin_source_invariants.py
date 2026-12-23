@@ -14,6 +14,7 @@ if _TOOLS_CI_DIR not in sys.path:
 from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
+    ICON_REGISTRY_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
     UI_KOTLIN_REL_PATH,
@@ -37,6 +38,7 @@ from check_kotlin_source_invariants import (
     find_themed_bottom_sheet_archetype_violations,
     is_package_level_wildcard,
     load_collect_as_state_allowlist,
+    load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
 )
 
@@ -774,6 +776,78 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("NewScreen.kt:1:", violations[0])
             self.assertIn("LinkpointIcons", violations[0])
+
+    def test_raw_material_icons_rejects_registry_mapped_icons_even_when_allowlisted(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+        registry_names = {
+            "Folder": ("LinkpointIcons.Inventory.Folder",),
+            "Person": ("LinkpointIcons.Avatar.Profile", "LinkpointIcons.Avatar.ResidentRound"),
+        }
+        source_mixed = "val a = Icons.Filled.Folder\nval b = Icons.Filled.Place\n"
+        violations, count = find_raw_material_icons_violations(
+            source_mixed,
+            rel_path,
+            {rel_path: 2},
+            registry_material_names=registry_names,
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("Icons.Filled.Folder", violations[0])
+        self.assertIn("icon-registry.v1.json", violations[0])
+        self.assertIn("LinkpointIcons.Inventory.Folder", violations[0])
+
+        source_unmapped = "val b = Icons.Filled.Place\n"
+        unmapped_violations, unmapped_count = find_raw_material_icons_violations(
+            source_unmapped,
+            rel_path,
+            {rel_path: 1},
+            registry_material_names=registry_names,
+        )
+        self.assertEqual(unmapped_count, 1)
+        self.assertEqual(unmapped_violations, [])
+
+    def test_check_repo_rejects_registry_mapped_raw_icon_in_allowlisted_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (root / "tools/ci").mkdir(parents=True)
+            registry_file = root / ICON_REGISTRY_REL_PATH
+            registry_file.parent.mkdir(parents=True)
+            registry_file.write_text(
+                '{"schemaVersion": 1, "icons": ['
+                '{"key": "inventory.folder", "semanticRole": "inventory", '
+                '"androidMaterial": {"family": "Filled", "name": "Folder", "autoMirrored": false}}'
+                "]}\n",
+                encoding="utf-8",
+            )
+            allowlist_file = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_file.write_text(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 2\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "LegacyScreen.kt").write_text(
+                "val a = Icons.Filled.Folder\nval b = Icons.Filled.Place\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("LegacyScreen.kt:1:", violations[0])
+            self.assertIn("icon-registry.v1.json", violations[0])
+            self.assertIn("LinkpointIcons.Inventory.Folder", violations[0])
+
+    def test_load_icon_registry_material_names_reads_live_registry(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        registry_path = repo_root / ICON_REGISTRY_REL_PATH
+        mapping, errors = load_icon_registry_material_names(registry_path)
+        self.assertEqual(errors, [])
+        self.assertIn("Folder", mapping)
+        self.assertIn("LinkpointIcons.Inventory.Folder", mapping["Folder"])
+        self.assertIn("Person", mapping)
+        self.assertEqual(
+            mapping["Person"],
+            ("LinkpointIcons.Avatar.Profile", "LinkpointIcons.Avatar.ResidentRound"),
+        )
 
     # --- End-to-end check_repo on temporary directory ---
 

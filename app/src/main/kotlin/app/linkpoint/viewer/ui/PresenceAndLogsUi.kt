@@ -28,22 +28,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -100,6 +90,7 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -154,7 +145,7 @@ private val chatLogTimeFmt: DateTimeFormatter =
 /** Returns the Material icon representing [PresenceStatus]. */
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
     PresenceStatus.ONLINE -> Icons.Filled.CheckCircle
-    PresenceStatus.AWAY -> Icons.Filled.Schedule
+    PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
     PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
 }
 
@@ -296,7 +287,7 @@ fun PresenceQuickStatusMenu(
                         trailingIcon = if (isSelected) {
                             {
                                 Icon(
-                                    imageVector = Icons.Filled.Check,
+                                    imageVector = LinkpointIcons.Status.Confirm,
                                     contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(18.dp),
@@ -350,7 +341,7 @@ fun PresenceQuickStatusMenu(
                 text = { Text(stringResource(R.string.social_presence_auto_response_settings)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Settings,
+                        imageVector = LinkpointIcons.Nav.Settings,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -660,7 +651,7 @@ fun PresenceSettingsDialog(
                     }
                     ThemedHudChip(
                         label = label,
-                        icon = Icons.Filled.Schedule,
+                        icon = LinkpointIcons.Status.PresenceAway,
                         selected = autoAwayTimeoutSeconds == seconds,
                         role = Role.RadioButton,
                         onClick = { autoAwayTimeoutSeconds = seconds },
@@ -924,7 +915,7 @@ fun ChatLogHistorySheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Filled.History, contentDescription = null, tint = cs.primary)
+                Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = cs.primary)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.social_presence_and_logs_chat_im_logs),
@@ -961,7 +952,7 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_save_button"),
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.social_logs_save_text_cd))
+                    Icon(LinkpointIcons.Action.Download, contentDescription = stringResource(R.string.social_logs_save_text_cd))
                 }
                 ThemedIconButton(
                     onClick = {
@@ -1029,7 +1020,7 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_share_button"),
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd))
+                    Icon(LinkpointIcons.Action.Share, contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd))
                 }
                 ThemedIconButton(
                     onClick = { confirmClear = true },
@@ -1064,7 +1055,7 @@ fun ChatLogHistorySheet(
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.social_presence_and_logs_search_transcripts)) },
                 placeholder = { Text(stringResource(R.string.social_presence_and_logs_filter_by_resident_channel_or)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(onClick = { searchQuery = "" }) {
@@ -1415,7 +1406,7 @@ fun AltAccountSwitcherDialog(
                         modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.social_presence_and_logs_auto_reply))
                     }
@@ -1622,7 +1613,7 @@ private fun SavedAccountRow(
                     )
                     if (hasSavedPassword) {
                         Icon(
-                            imageVector = Icons.Filled.Key,
+                            imageVector = LinkpointIcons.System.AuthKey,
                             contentDescription = stringResource(R.string.social_accounts_saved_password_cd),
                             tint = cs.primary,
                             modifier = Modifier.size(12.dp),
@@ -1648,7 +1639,7 @@ private fun SavedAccountRow(
                     .testTag("alt_remove_${profile.gridKey}_${profile.residentName}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Delete,
+                    imageVector = LinkpointIcons.Action.Trash,
                     contentDescription = stringResource(R.string.social_accounts_remove_resident_cd, profile.residentName),
                     tint = cs.onSurfaceVariant,
                 )

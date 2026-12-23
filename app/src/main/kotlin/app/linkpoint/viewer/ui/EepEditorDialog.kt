@@ -19,15 +19,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Water
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +52,7 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -557,9 +552,9 @@ fun EepEditorDialog(
                 ThemedHudChip(
                     label = stringResource(tab.labelRes),
                     icon = when (tab) {
-                        EepTab.SKY -> Icons.Filled.WbSunny
+                        EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
                         EepTab.WATER -> Icons.Filled.Water
-                        EepTab.DAY_CYCLE -> Icons.Filled.Schedule
+                        EepTab.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                     },
                     selected = activeTab == tab,
                     role = Role.Tab,
@@ -992,7 +987,7 @@ private fun EepEditorPinnedFooter(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_apply_parcel"),
             ) {
-                Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = stringResource(R.string.world_eep_editor_apply_to_parcel),
@@ -1031,7 +1026,7 @@ private fun EepEditorPinnedFooter(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_load_inventory_button"),
             ) {
-                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = stringResource(R.string.world_eep_editor_load_from_inventory),
@@ -1048,7 +1043,7 @@ private fun EepEditorPinnedFooter(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_open_save_dialog_button"),
             ) {
-                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = stringResource(R.string.world_gesture_editor_action_save),
@@ -1065,7 +1060,7 @@ private fun EepEditorPinnedFooter(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_revert_local"),
             ) {
-                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = stringResource(R.string.world_eep_editor_revert),
@@ -1113,7 +1108,7 @@ private fun EepSaveToInventoryDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_save_inventory_button"),
             ) {
-                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_gesture_editor_action_save))
             }

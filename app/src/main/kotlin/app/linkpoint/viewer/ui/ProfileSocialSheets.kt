@@ -17,8 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +48,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -269,7 +268,7 @@ internal fun ProfileFriendControlsDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("profile_remove_friend_btn"),
             ) {
-                Icon(Icons.Filled.PersonRemove, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Avatar.RemoveBlock, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.social_people_remove_friend))
             }
@@ -450,7 +449,7 @@ internal fun InviteResidentToGroupDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Groups,
+                                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
                                     contentDescription = null,
                                     tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),

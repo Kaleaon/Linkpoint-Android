@@ -22,9 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -67,6 +64,7 @@ import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -272,7 +270,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("controls_refresh_gamepads"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_controls_scan_controllers_cd))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.settings_controls_scan_controllers_cd))
                         }
                     },
                 ) {
@@ -283,7 +281,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         checked = config.keyboardEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(keyboardEnabled = it)) },
                         leadingContent = {
-                            Icon(Icons.Filled.Keyboard, contentDescription = null, tint = cs.primary)
+                            Icon(LinkpointIcons.Comms.TypingInput, contentDescription = null, tint = cs.primary)
                         },
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.keyboardEnabled) onOffState.first else onOffState.second }
@@ -507,7 +505,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .testTag("controls_reset_defaults_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_controls_settings_reset_sl_defaults))
                         }
@@ -830,7 +828,7 @@ private fun BindingRow(
                 ThemedHudChip(
                     label = primaryVisibleLabel,
                     onClick = onEditPrimary,
-                    icon = Icons.Filled.Keyboard,
+                    icon = LinkpointIcons.Comms.TypingInput,
                     active = primaryKey != null,
                     stateDescription = primaryState,
                     modifier = run {

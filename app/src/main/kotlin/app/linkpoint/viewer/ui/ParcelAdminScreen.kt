@@ -26,14 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -111,6 +105,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -1571,7 +1566,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                         if (isMusicActive) {
                             Icons.Filled.Stop
                         } else {
-                            Icons.Filled.PlayArrow
+                            LinkpointIcons.Media.Play
                         },
                         contentDescription = null,
                     )
@@ -1593,7 +1588,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    imageVector = LinkpointIcons.Media.VolumeOn,
                     contentDescription = stringResource(R.string.parcel_audio_volume_label),
                     tint = cs.onSurfaceVariant,
                 )
@@ -2394,7 +2389,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
             ThemedEntityIconButton(
                 actionLabel = stringResource(R.string.settings_parcel_admin_remove_allowed),
                 entityName = entryLabel,
-                icon = Icons.Filled.Delete,
+                icon = LinkpointIcons.Action.Trash,
                 enabled = canManage,
                 onClick = {
                     host.session.updateParcelAccessList(
@@ -2431,7 +2426,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
             ThemedEntityIconButton(
                 actionLabel = stringResource(R.string.settings_parcel_admin_unban),
                 entityName = entryLabel,
-                icon = Icons.Filled.Delete,
+                icon = LinkpointIcons.Action.Trash,
                 enabled = canManage,
                 onClick = {
                     host.session.updateParcelAccessList(
@@ -3364,7 +3359,7 @@ internal fun ParcelBoundsSelectorSection(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("parcel_grid_zoom_out"),
                 ) {
-                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_out))
+                    Icon(LinkpointIcons.Action.Decrease, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_out))
                 }
                 Text(
                     text = stringResource(
@@ -3385,7 +3380,7 @@ internal fun ParcelBoundsSelectorSection(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("parcel_grid_zoom_in"),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_in))
+                    Icon(LinkpointIcons.Action.Add, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_in))
                 }
             }
             ThemedButton(
@@ -3401,7 +3396,7 @@ internal fun ParcelBoundsSelectorSection(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("parcel_grid_reset"),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.settings_parcel_bounds_reset))
             }

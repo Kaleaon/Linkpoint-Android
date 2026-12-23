@@ -11,12 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +38,7 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -422,7 +417,7 @@ private fun SavedOutfitContentItemRow(
                     SavedOutfitItemPrimaryAction.ADD -> {
                         ThemedHudChip(
                             label = addLabel,
-                            icon = Icons.Filled.Add,
+                            icon = LinkpointIcons.Action.Add,
                             active = false,
                             enabled = mutationsEnabled,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -440,7 +435,7 @@ private fun SavedOutfitContentItemRow(
                     SavedOutfitItemPrimaryAction.WEAR -> {
                         ThemedHudChip(
                             label = wearLabel,
-                            icon = Icons.Filled.Checkroom,
+                            icon = LinkpointIcons.Avatar.Outfit,
                             active = true,
                             enabled = mutationsEnabled,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -500,7 +495,7 @@ private fun SavedOutfitContentItemRow(
 
                 if (onFindOriginalItem != null) {
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.MyLocation,
+                        icon = LinkpointIcons.World.TargetCrosshair,
                         actionLabel = findOriginalLabel,
                         entityName = actionState.resolvedName,
                         iconSize = 18.dp,
@@ -514,7 +509,7 @@ private fun SavedOutfitContentItemRow(
                 if (actionState.hasOverflowActions) {
                     Box {
                         ThemedEntityIconButton(
-                            icon = Icons.Filled.MoreVert,
+                            icon = LinkpointIcons.Action.MoreVertical,
                             actionLabel = moreActionsLabel,
                             entityName = actionState.resolvedName,
                             enabled = mutationsEnabled,
@@ -534,7 +529,7 @@ private fun SavedOutfitContentItemRow(
                                     text = { Text(addLabel) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.Add,
+                                            imageVector = LinkpointIcons.Action.Add,
                                             contentDescription = null,
                                         )
                                     },
@@ -554,7 +549,7 @@ private fun SavedOutfitContentItemRow(
                                     text = { Text(replaceLabel) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.Checkroom,
+                                            imageVector = LinkpointIcons.Avatar.Outfit,
                                             contentDescription = null,
                                         )
                                     },
@@ -574,7 +569,7 @@ private fun SavedOutfitContentItemRow(
                                     text = { Text(editLabel) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.Edit,
+                                            imageVector = LinkpointIcons.Action.Edit,
                                             contentDescription = null,
                                             tint = cs.primary,
                                         )
@@ -613,7 +608,7 @@ private fun SavedOutfitContentItemRow(
                                     text = { Text(removeFromOutfitLabel, color = cs.error) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.Delete,
+                                            imageVector = LinkpointIcons.Action.Trash,
                                             contentDescription = null,
                                             tint = cs.error,
                                         )

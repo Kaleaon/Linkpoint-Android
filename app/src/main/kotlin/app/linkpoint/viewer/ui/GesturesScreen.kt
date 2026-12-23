@@ -6,14 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +32,7 @@ import app.linkpoint.core.tools.GestureAuthoringFailure
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -539,7 +533,7 @@ private fun GesturesControlBar(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("gestures_new_button"),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.world_gesture_editor_new_gesture))
         }
@@ -563,7 +557,7 @@ private fun GesturesSearchAndFilterBar(
         placeholder = { Text(stringResource(R.string.world_gestures_search_placeholder)) },
         leadingIcon = {
             Icon(
-                Icons.Filled.Search,
+                LinkpointIcons.Action.Search,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )
@@ -577,7 +571,7 @@ private fun GesturesSearchAndFilterBar(
                         .testTag("gestures_search_clear"),
                 ) {
                     Icon(
-                        Icons.Filled.Close,
+                        LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_gestures_clear_search_cd),
                     )
                 }
@@ -608,7 +602,7 @@ private fun GesturesSearchAndFilterBar(
             leadingIcon = if (filterMode == GestureFilterMode.ACTIVE_ONLY) {
                 {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -804,7 +798,7 @@ private fun ActiveGestureRow(
                     .minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    Icons.Filled.PlayArrow,
+                    LinkpointIcons.Media.Play,
                     contentDescription = stringResource(R.string.world_gestures_play_cd, gestureName),
                 )
             }
@@ -815,7 +809,7 @@ private fun ActiveGestureRow(
                     .minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    Icons.Filled.Edit,
+                    LinkpointIcons.Action.Edit,
                     contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, gestureName),
                 )
             }
@@ -827,7 +821,7 @@ private fun ActiveGestureRow(
                         .minimumInteractiveComponentSize(),
                 ) {
                     Icon(
-                        Icons.Filled.Close,
+                        LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_gestures_deactivate_cd, gestureName),
                     )
                 }
@@ -929,7 +923,7 @@ private fun InventoryGestureRow(
                     .minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    Icons.Filled.PlayArrow,
+                    LinkpointIcons.Media.Play,
                     contentDescription = stringResource(R.string.world_gestures_play_cd, itemName),
                 )
             }
@@ -940,7 +934,7 @@ private fun InventoryGestureRow(
                     .minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    Icons.Filled.Edit,
+                    LinkpointIcons.Action.Edit,
                     contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, itemName),
                 )
             }
@@ -950,7 +944,7 @@ private fun InventoryGestureRow(
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
                     Icon(
-                        Icons.Filled.PowerSettingsNew,
+                        LinkpointIcons.System.PowerDisconnect,
                         contentDescription = stringResource(
                             if (isActive) {
                                 R.string.world_gestures_deactivate_cd

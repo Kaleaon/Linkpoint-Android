@@ -27,11 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -771,7 +766,7 @@ internal fun ChangeThumbnailSheet(
                         .testTag("change_thumbnail_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.thumbnail_sheet_close_cd),
                         tint = cs.onSurfaceVariant,
                     )
@@ -831,7 +826,7 @@ internal fun ChangeThumbnailSheet(
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             ChangeThumbnailActionRow(
-                icon = Icons.Filled.PhotoCamera,
+                icon = LinkpointIcons.Media.Camera,
                 title = stringResource(R.string.thumbnail_sheet_capture_upload_title),
                 subtitle = stringResource(
                     if (canSync && !hasUploadCap) {
@@ -1126,9 +1121,9 @@ private fun ChangeThumbnailPreviewHeader(
                 ) {
                     Icon(
                         imageVector = when (target) {
-                            is ChangeThumbnailTarget.OutfitFolder -> Icons.Filled.Checkroom
-                            is ChangeThumbnailTarget.GeneralFolder -> Icons.Filled.Folder
-                            is ChangeThumbnailTarget.Item -> Icons.Filled.Inventory2
+                            is ChangeThumbnailTarget.OutfitFolder -> LinkpointIcons.Avatar.Outfit
+                            is ChangeThumbnailTarget.GeneralFolder -> LinkpointIcons.Inventory.Folder
+                            is ChangeThumbnailTarget.Item -> LinkpointIcons.Inventory.Object
                         },
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
