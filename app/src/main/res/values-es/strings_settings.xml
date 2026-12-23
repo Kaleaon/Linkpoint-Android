@@ -2232,6 +2232,7 @@
     <string name="settings_tactile_haptic_feedback">Respuesta háptica táctil</string>
     <string name="settings_tactile_haptics_disabled_summary">Desactivada — sin vibración para la vista 3D ni los controles de ajustes</string>
     <string name="settings_tactile_haptics_enabled_summary">Activada — respuesta táctil nítida al tocar objetos 3D, HUD, controles de movimiento y ajustes (sigue la configuración háptica del sistema)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">Art déco</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">Brillo de cristal húmedo, resplandor de aurora y dock luminoso Vista/7</string>
