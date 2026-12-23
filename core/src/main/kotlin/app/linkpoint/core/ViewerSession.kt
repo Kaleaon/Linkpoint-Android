@@ -5149,7 +5149,7 @@ class ViewerSession(
     /** True when the most recent session disconnect was triggered by a simulator `KickUser` packet. */
     val lastDisconnectWasKick: Boolean get() = lastDisconnectWasKickBacking
 
-    suspend fun connect(result: LoginResult, grid: Grid? = null) {
+    suspend fun connect(result: LoginResult, grid: Grid? = null, isAutoReconnect: Boolean = false) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         lastDisconnectWasKickBacking = false
         _state.value = ConnectionState.CONNECTING
@@ -5348,7 +5348,11 @@ class ViewerSession(
                 }
             }
             syncSimulatorAlwaysRun()
-            val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+            val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
+            syncAgentPauseOnConnected(
+                immediateBackgroundPause = isAutoReconnect || matchingSnapshot != null,
+                syncPresence = false,
+            )
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
             addSessionJob(scope.launch { processRlvaSharedEffectsLoop(rlvCh) })
@@ -38422,13 +38426,17 @@ class ViewerSession(
             }
         }
         if (shouldSendPause && !tearingDown && _state.value == ConnectionState.CONNECTED) {
-            val identity = snapshotSessionIdentity() ?: return@launch
-            val root = circuit ?: return@launch
-            val serial = pauseSerial.incrementAndGet()
-            root.send(Messages.agentPause(identity.agentId, identity.sessionId, serial))
-            sendActiveThrottleToAllCircuits()
-            sendAgentUpdate(includeChildrenWhenPaused = true)
+            sendAgentPauseToActiveCircuit()
         }
+    }
+
+    private fun sendAgentPauseToActiveCircuit() {
+        val identity = snapshotSessionIdentity() ?: return
+        val root = circuit ?: return
+        val serial = pauseSerial.incrementAndGet()
+        root.send(Messages.agentPause(identity.agentId, identity.sessionId, serial))
+        sendActiveThrottleToAllCircuits()
+        sendAgentUpdate(includeChildrenWhenPaused = true)
     }
 
     private fun resetAgentPauseState(rescheduleIfBackgrounded: Boolean = false): Job? {
@@ -38454,21 +38462,34 @@ class ViewerSession(
         return cancelledJob
     }
 
-    private fun syncAgentPauseOnConnected() {
-        val shouldResume = synchronized(pauseLock) {
-            if (tearingDown || _state.value != ConnectionState.CONNECTED) {
-                false
-            } else if (_inForeground.value) {
-                pauseTimerJob?.cancel()
-                pauseTimerJob = null
-                val wasPaused = _agentPaused.value
-                updateAgentPaused(false)
-                wasPaused
-            } else {
-                if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
+    private fun syncAgentPauseOnConnected() = syncAgentPauseOnConnected(
+        immediateBackgroundPause = _reconnectSnapshotActive.value,
+        syncPresence = true,
+    )
+
+    private fun syncAgentPauseOnConnected(
+        immediateBackgroundPause: Boolean,
+        syncPresence: Boolean = true,
+    ) {
+        var shouldResume = false
+        var shouldPauseNow = false
+        synchronized(pauseLock) {
+            if (!tearingDown && _state.value == ConnectionState.CONNECTED) {
+                if (_inForeground.value) {
+                    pauseTimerJob?.cancel()
+                    pauseTimerJob = null
+                    shouldResume = _agentPaused.value
+                    updateAgentPaused(false)
+                } else if (immediateBackgroundPause) {
+                    pauseTimerJob?.cancel()
+                    pauseTimerJob = null
+                    if (!_agentPaused.value) {
+                        updateAgentPaused(true)
+                        shouldPauseNow = true
+                    }
+                } else if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
                     pauseTimerJob = launchBackgroundPauseTimer()
                 }
-                false
             }
         }
         if (shouldResume && !tearingDown && _state.value == ConnectionState.CONNECTED) {
@@ -38480,8 +38501,10 @@ class ViewerSession(
                 sendActiveThrottleToAllCircuits()
                 sendAgentUpdate()
             }
+        } else if (shouldPauseNow && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            sendAgentPauseToActiveCircuit()
         }
-        if (!tearingDown && _state.value == ConnectionState.CONNECTED) {
+        if (syncPresence && !tearingDown && _state.value == ConnectionState.CONNECTED) {
             evaluateBackgroundAutoAwayIfConnected()
             syncPresenceInactivityMonitor(resetActivityClock = true)
         }

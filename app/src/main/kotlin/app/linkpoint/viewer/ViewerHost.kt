@@ -3565,6 +3565,14 @@ class ViewerHost(
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
+    private data class KeepaliveSyncInputs(
+        val state: ConnectionState,
+        val agentPaused: Boolean,
+        val online: Boolean,
+        val autoReconnectState: AutoReconnectState,
+        val inForeground: Boolean,
+    )
+
     /** Drives bounded AlarmManager wakeup heartbeats while background-paused and online. */
     internal val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = BackgroundKeepaliveScheduler(
         scope = scope,
@@ -3572,6 +3580,8 @@ class ViewerHost(
         connectionStateProvider = { session.state.value },
         isAgentPausedProvider = { session.isAgentPaused.value },
         isOnlineProvider = { networkMonitor.isOnline.value },
+        autoReconnectStateProvider = { autoReconnectController.state.value },
+        isInForegroundProvider = { session.inForeground.value },
         withWakeLock = { reason, timeoutMs, block ->
             powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
                 block()
@@ -5350,13 +5360,23 @@ class ViewerHost(
                 session.state,
                 session.isAgentPaused,
                 networkMonitor.isOnline,
-            ) { state, paused, online ->
-                Triple(state, paused, online)
-            }.distinctUntilChanged().collect { (state, paused, online) ->
-                backgroundKeepaliveScheduler.sync(
+                autoReconnectController.state,
+                session.inForeground,
+            ) { state, paused, online, reconnectState, inForeground ->
+                KeepaliveSyncInputs(
                     state = state,
                     agentPaused = paused,
                     online = online,
+                    autoReconnectState = reconnectState,
+                    inForeground = inForeground,
+                )
+            }.distinctUntilChanged().collect { inputs ->
+                backgroundKeepaliveScheduler.sync(
+                    state = inputs.state,
+                    agentPaused = inputs.agentPaused,
+                    online = inputs.online,
+                    autoReconnectState = inputs.autoReconnectState,
+                    inForeground = inputs.inForeground,
                 )
             }
         }
@@ -7437,7 +7457,7 @@ class ViewerHost(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
-                session.connect(result, grid)
+                session.connect(result, grid, isAutoReconnect = isAutoReconnect)
                 _pendingHandoffSession.value?.let { pending ->
                     requestAppNavigation(
                         tab = pending.tab,
