@@ -20,6 +20,16 @@
         <item quantity="other">%1$d 임시</item>
     </plurals>
     <string name="blacklist_type_all">모든 유형</string>
+    <string name="calendar_duration_custom_label">사용자 지정 (분)</string>
+    <string name="calendar_duration_label">기간</string>
+    <string name="calendar_duration_minutes_chip">%1$d분</string>
+    <string name="calendar_picker_confirm">확인</string>
+    <string name="calendar_share_ics_short">.ics 공유</string>
+    <string name="calendar_start_date_label">시작 날짜</string>
+    <string name="calendar_start_time_label">시작 시간</string>
+    <string name="calendar_tab_events">이벤트</string>
+    <string name="calendar_tab_land_watchdog">토지 감시</string>
+    <string name="calendar_tab_land_watchdog_short">감시</string>
     <string name="custom_grid_nearby_heading">근처 그리드</string>
     <string name="custom_grid_nearby_item_cd">근처 그리드 %1$s(%2$s) 선택</string>
     <string name="custom_grid_nearby_scanning">Wi-Fi 네트워크 검색 중…</string>
@@ -134,7 +144,8 @@
     <string name="event_action_reminder_set">알림 설정됨</string>
     <string name="event_action_save_to_calendar">캘린더에 저장</string>
     <string name="event_error_share_failed">이 기기에서는 캘린더 이벤트를 공유할 수 없습니다.</string>
-    <string name="event_planner_manual_form_title">수동 이벤트 만들기</string>
+    <string name="event_planner_new_event_action">새 이벤트</string>
+    <string name="event_planner_new_event_title">새 이벤트</string>
     <string name="event_planner_reminder_meta">%1$s · %2$d분 전 알림</string>
     <string name="event_planner_upcoming_empty">예약된 이벤트 알림이 없습니다. 그리드 검색이나 그룹 공지에서 알림을 저장해 보세요.</string>
     <string name="event_planner_upcoming_title">예정된 이벤트</string>
@@ -323,6 +334,22 @@
     <string name="notif_channel_event_reminders_name">이벤트 알림</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpoint가 백그라운드 또는 화면 속 화면(PiP) 모드일 때 대기 중인 MCP 에이전트 도구 요청을 승인, 거부 또는 연장하기 위한 높은 우선순위 알림</string>
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">프림 %1$d개를 삭제했습니다</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">프림 생성</string>
+    <string name="offline_build_edit_kind_delete">프림 삭제</string>
+    <string name="offline_build_edit_kind_nudge">미세 이동</string>
+    <string name="offline_build_edit_kind_position">위치</string>
+    <string name="offline_build_edit_kind_prim_params">모양 매개변수</string>
+    <string name="offline_build_edit_kind_rotation">회전</string>
+    <string name="offline_build_edit_kind_scale">크기</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">%1$s 다시 실행함(프림 %2$d개)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">%1$s 실행 취소함(프림 %2$d개)</item>
+    </plurals>
     <string name="offline_build_shape_box">상자</string>
     <string name="offline_build_shape_cylinder">원기둥</string>
     <string name="offline_build_shape_prism">프리즘</string>
@@ -333,7 +360,9 @@
     <string name="offline_build_studio_delete">삭제</string>
     <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
     <string name="offline_build_studio_position_section">위치 (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d개 프림 · %2$d개 선택됨</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="other">%1$d개 프림 · %2$d개 선택됨</item>
+    </plurals>
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
@@ -822,7 +851,9 @@
     <string name="shell_bug_report_inverted_repeat_faces">반전된 TextureEntry 반복 면: %1$s</string>
     <string name="shell_bug_report_last_upload_error">마지막 업로드 오류 : %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint는 이전 세션 동안 충돌했습니다. 암호, 오스틴 토큰, 세션 ID, 기능 URL 및 공개 IP는 자동으로 적색되었습니다.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s 얼굴 (s) · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="other">%1$s · LOD %2$s · %3$d면 · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">긴 더미 추적은 GitHub URL 제한에 맞게 트리밍됩니다. 전체 위생 된 보고서는 클립 보드에 자동으로 복사됩니다.</string>
     <string name="shell_bug_report_manual_general">일반</string>
     <string name="shell_bug_report_manual_notes_title">수동 버그 보고서(%1$s)</string>
@@ -1008,6 +1039,12 @@
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">카메라 HUD</string>
     <string name="shell_desktop_floater_open">열기</string>
+    <string name="shell_desktop_menu_build">빌드</string>
+    <string name="shell_desktop_menu_edit">편집</string>
+    <string name="shell_desktop_menu_file">파일</string>
+    <string name="shell_desktop_menu_help">도움말</string>
+    <string name="shell_desktop_menu_view">보기</string>
+    <string name="shell_desktop_menu_world">월드</string>
     <string name="shell_desktop_nearby_chat_placeholder">근처 채팅…</string>
     <string name="shell_desktop_say_button">말하기</string>
     <string name="shell_desktop_theme_studio">테마 스튜디오</string>
@@ -1325,11 +1362,9 @@
     <string name="shell_more_contact_deleted_undo">삭제 된 접촉 \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">컨트롤러: L-Stick 이동 · R-Stick 카메라 · 점프 %1$s · 비행 %2$s</string>
     <string name="shell_more_copy">복사</string>
-    <string name="shell_more_create_and_share_ics">생성 및 공유 .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">개발자 설정 (3D HUD : %1$s · 로그 내보내기 : %2$s · 퍼프 : %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">차단된 주민, 오브젝트 및 사운드 필터링</string>
     <string name="shell_more_invite_code">Invite 부호: %1$s</string>
-    <string name="shell_more_length_in_minutes">분에 있는 길이</string>
     <string name="shell_more_links">링크</string>
     <string name="shell_more_mute_all_channels_off">모든 음소거 채널이 꺼져 있습니다. 채널을 다시 켜거나 차단을 해제하기 전까지 실질적으로 음소거가 해제된 상태입니다.</string>
     <string name="shell_more_mute_flag_particles">파티클</string>
@@ -1340,10 +1375,8 @@
     <string name="shell_more_note">메모</string>
     <string name="shell_more_remove">제거</string>
     <string name="shell_more_return_to_tab">%1$s로 돌아가기</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">시작 (현지, 예. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">공유 주소는 서버가 시작된 후 나타납니다. 방문자는 사용자 정의 그리드 로그인 URL로 입력합니다.</string>
     <string name="shell_more_title">1명2명3명4명5명5명6명7명9명～</string>
-    <string name="shell_more_turn_an_event_you_read">그룹 공지를 캘린더 앱에 읽는 이벤트를 켭니다.</string>
     <string name="shell_more_unblock">차단을 해제</string>
     <string name="shell_more_username_id_or_address">사용자 이름, ID 또는 주소</string>
     <string name="shell_more_visual_game_controller_key_mapping">시각적 게임 컨트롤러 및 키 매핑 (SL 기본값)</string>
@@ -1560,10 +1593,16 @@
     <string name="shell_update_checking">업데이트에 대한 확인 …</string>
     <string name="shell_update_dismiss">닫기</string>
     <string name="shell_update_download_detail_checksum">다운로드가 SHA-256 체크섬 검사에 실패했습니다</string>
-    <string name="shell_update_download_detail_exceeded">다운로드가 최대 허용 크기 %1$d바이트를 초과했습니다</string>
-    <string name="shell_update_download_detail_exceeds">다운로드가 최대 허용 크기 %1$d바이트를 초과합니다</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="other">다운로드가 최대 허용 크기 %1$d바이트를 초과했습니다</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="other">다운로드가 최대 허용 크기 %1$d바이트를 초과합니다</item>
+    </plurals>
     <string name="shell_update_download_detail_http">다운로드 실패 (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">다운로드 불완전: %2$d바이트 중 %1$d바이트 수신</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="other">다운로드 불완전: %2$d바이트 중 %1$d바이트 수신</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">다운로드 Linkpoint %1$s …</string>
     <string name="shell_update_downloading_progress">%1$d%%의 Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">다운로드 업데이트</string>
@@ -1605,6 +1644,16 @@
     <string name="split_detail_empty_outfits">저장된 의상을 선택하여 구성 항목과 착용 컨트롤을 확인하세요.</string>
     <string name="split_detail_empty_parcel">아직 구획 세부 정보가 로드되지 않았습니다.</string>
     <string name="split_detail_empty_transactions">거래를 선택하여 영수증과 작업을 확인하세요.</string>
+    <string name="split_detail_inventory_rename_failed">“%1$s”의 이름을 변경하지 못했습니다</string>
+    <string name="split_detail_inventory_renamed_notice">“%1$s”(으)로 이름을 변경했습니다</string>
+    <string name="split_detail_inventory_restore_failed">“%1$s”을(를) 복원하지 못했습니다</string>
+    <string name="split_detail_inventory_restored_notice">“%1$s”을(를) 복원했습니다</string>
+    <string name="split_detail_inventory_rez_failed">“%1$s”을(를) 레즈하지 못했습니다</string>
+    <string name="split_detail_inventory_rezzed_notice">“%1$s”을(를) 레즈했습니다</string>
+    <string name="split_detail_inventory_trash_confirm_body">“%1$s”을(를) 휴지통으로 이동할까요?</string>
+    <string name="split_detail_inventory_trash_failed">“%1$s”을(를) 휴지통으로 이동하지 못했습니다</string>
+    <string name="split_detail_inventory_trashed_notice">“%1$s”을(를) 휴지통으로 이동했습니다</string>
+    <string name="split_detail_inventory_wear_failed">“%1$s”을(를) 착용하지 못했습니다</string>
     <string name="split_detail_label_area">면적</string>
     <string name="split_detail_label_balance">잔액</string>
     <string name="split_detail_label_blocked_objects">오브젝트</string>
@@ -1621,6 +1670,23 @@
     <string name="split_detail_label_transactions">거래</string>
     <string name="split_detail_label_type">유형</string>
     <string name="split_detail_label_worn">착용 중</string>
+    <string name="split_detail_mute_restore_failed">“%1$s” 차단을 복원하지 못했습니다</string>
+    <string name="split_detail_mute_restored_notice">“%1$s” 차단을 복원했습니다</string>
+    <string name="split_detail_mute_unblock_failed">“%1$s” 차단을 해제하지 못했습니다</string>
+    <string name="split_detail_mute_unblocked_notice">“%1$s” 차단을 해제했습니다</string>
+    <string name="split_detail_object_mute_failed">“%1$s”을(를) 음소거하지 못했습니다</string>
+    <string name="split_detail_object_muted_notice">“%1$s”을(를) 음소거했습니다</string>
+    <string name="split_detail_object_sat_notice">“%1$s”에 앉았습니다</string>
+    <string name="split_detail_object_sit_failed">“%1$s”에 앉지 못했습니다</string>
+    <string name="split_detail_object_take_failed">“%1$s”을(를) 가져오지 못했습니다</string>
+    <string name="split_detail_object_taken_notice">“%1$s”을(를) 인벤토리로 가져왔습니다</string>
+    <string name="split_detail_object_touch_failed">“%1$s”을(를) 터치하지 못했습니다</string>
+    <string name="split_detail_object_touched_notice">“%1$s”을(를) 터치했습니다</string>
+    <string name="split_detail_object_unmute_failed">“%1$s” 음소거를 해제하지 못했습니다</string>
+    <string name="split_detail_object_unmuted_notice">“%1$s” 음소거를 해제했습니다</string>
+    <string name="split_detail_outfit_action_add">의상에 추가</string>
+    <string name="split_detail_outfit_action_remove">의상 벗기</string>
+    <string name="split_detail_outfit_action_wear">의상 착용</string>
     <string name="split_detail_rename_label">새 이름</string>
     <string name="state_block_loading_progress_cd">로딩 진행률</string>
     <string name="system_dialog_experience_allow">허용</string>
