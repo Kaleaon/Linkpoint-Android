@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.em
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -94,12 +95,12 @@ private fun WorldToolChipGrid(
     val safeColumns = columns.coerceAtLeast(1)
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         chips.chunked(safeColumns).forEach { rowChips ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 rowChips.forEach { chip ->
                     WorldToolGridChip(
@@ -188,7 +189,7 @@ private fun WorldToolSafetyPill(
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Icon(
                 imageVector = icon,
@@ -610,11 +611,11 @@ internal fun WorldToolsMenuSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("world_tools_bottom_sheet_content"),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 // Category 1: Camera & Photo
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     modifier = Modifier.testTag("world_tools_category_camera_photo"),
                 ) {
                     Text(
@@ -629,7 +630,7 @@ internal fun WorldToolsMenuSheetContent(
 
                 // Category 2: Avatar & Appearance
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     modifier = Modifier.testTag("world_tools_category_avatar_appearance"),
                 ) {
                     Text(
@@ -644,7 +645,7 @@ internal fun WorldToolsMenuSheetContent(
 
                 // Category 3: Navigation & World
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     modifier = Modifier.testTag("world_tools_category_navigation_world"),
                 ) {
                     Text(
@@ -659,7 +660,7 @@ internal fun WorldToolsMenuSheetContent(
 
                 // Category 4: Diagnostics
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     modifier = Modifier.testTag("world_tools_category_diagnostics"),
                 ) {
                     Text(
@@ -674,7 +675,7 @@ internal fun WorldToolsMenuSheetContent(
 
                 // Section 5: Safety & Integrations (shown only when enabled/active; <= 2 taps from HUD)
                 if (hasSafetyIntegrations) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                         Text(
                             text = stringResource(R.string.world_tools_section_safety),
                             style = MaterialTheme.typography.labelMedium,
@@ -684,7 +685,7 @@ internal fun WorldToolsMenuSheetContent(
                         )
                         FocusableHorizontalStrip(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             WorldToolSafetyPill(
                                 label = stringResource(
@@ -776,7 +777,7 @@ internal fun WorldToolsMenuSheetContent(
                 }
 
                 // Section 6: Open in More (canonical deep links with 1-tap Return to World)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                     Text(
                         text = stringResource(R.string.world_tools_section_more),
                         style = MaterialTheme.typography.labelMedium,
@@ -786,7 +787,7 @@ internal fun WorldToolsMenuSheetContent(
                     )
                     FocusableHorizontalStrip(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         WorldToolMoreLinkPill(
                             label = stringResource(R.string.world_tools_more_area_search),

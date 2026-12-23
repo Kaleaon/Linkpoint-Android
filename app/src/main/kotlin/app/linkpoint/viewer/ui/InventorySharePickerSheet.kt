@@ -55,6 +55,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -1126,7 +1127,7 @@ internal fun InventoryPickerBrowserContent(
                     Modifier
                 },
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         if (showHeader) {
             Row(
@@ -1219,7 +1220,7 @@ internal fun InventoryPickerBrowserContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 if (activeFolderId != inv.rootId) {
                     ThemedIconButton(
@@ -1315,7 +1316,7 @@ internal fun InventoryPickerBrowserContent(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("${testTagPrefix}_list"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 items(visible.folders, key = { "folder_${it.id}" }) { folder ->
                     val folderAction = remember(inv, folder, folderActionFor) {
@@ -1340,7 +1341,7 @@ internal fun InventoryPickerBrowserContent(
                                     bottom = 4.dp,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1351,7 +1352,7 @@ internal fun InventoryPickerBrowserContent(
                                         searchQuery = ""
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Folder,

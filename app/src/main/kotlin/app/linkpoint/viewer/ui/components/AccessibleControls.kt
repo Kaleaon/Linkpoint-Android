@@ -147,6 +147,7 @@ import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
@@ -2362,13 +2363,13 @@ fun ThemedSwitchRow(
                 )
                 .padding(vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             leadingContent?.invoke()
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = title,
@@ -2499,7 +2500,7 @@ fun ThemedRadioRow(
                 )
                 .padding(horizontal = 6.dp, vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             SkinRadioIndicator(
                 selected = selected,
@@ -2510,7 +2511,7 @@ fun ThemedRadioRow(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = title,
@@ -2821,12 +2822,12 @@ fun ThemedInlineStatusBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = verticalPad),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 if (icon != null) {
                     Icon(
@@ -2973,7 +2974,7 @@ fun ThemedExpandableRow(
     expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
     collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
@@ -3090,7 +3091,7 @@ fun ThemedLabeledSlider(
     if (numericInputConfig == null && onResetToBaseline == null) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             if (showHeader) {
                 Row(
@@ -3101,7 +3102,7 @@ fun ThemedLabeledSlider(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Text(
                             text = label,
@@ -3273,11 +3274,11 @@ fun ThemedLabeledSlider(
             .fillMaxWidth()
             .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             if (showHeader) {
                 Text(
@@ -4055,7 +4056,7 @@ fun ThemedStatusBadge(
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             if (icon != null) {
                 Icon(

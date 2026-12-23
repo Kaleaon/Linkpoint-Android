@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -407,7 +408,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     Column(
                         modifier = Modifier.testTag("world_dpad"),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         DirectionalPadButton(
                             icon = Icons.Filled.KeyboardArrowUp,
@@ -420,7 +421,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         )
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 DirectionalPadButton(

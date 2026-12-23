@@ -40,6 +40,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -158,12 +159,12 @@ internal fun WorldMapLandmarksPanel(
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedTextField(
                     value = filterQuery,
@@ -190,7 +191,7 @@ internal fun WorldMapLandmarksPanel(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedChip(
                     selected = !favoritesOnly,
@@ -251,11 +252,11 @@ internal fun WorldMapLandmarksPanel(
                                     .fillMaxWidth()
                                     .padding(vertical = 6.dp)
                                     .testTag("world_map_landmark_row_${lm.itemId}"),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                 ) {
                                     if (lm.isFavorite) {
                                         Icon(
@@ -308,7 +309,7 @@ internal fun WorldMapLandmarksPanel(
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                 ) {
                                     ThemedButton(
                                         enabled = lm.status == ResolvedLandmark.Status.RESOLVED && lm.gridX != null && lm.gridY != null,

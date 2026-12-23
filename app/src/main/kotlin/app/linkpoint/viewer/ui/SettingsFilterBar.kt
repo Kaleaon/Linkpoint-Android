@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -138,7 +139,7 @@ internal fun SettingsSearchAndCategoryHeader(
             .fillMaxWidth()
             .padding(top = densityTokens.screenPadding)
             .testTag("settings_search_and_category_header"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Box(
             modifier = Modifier
@@ -204,7 +205,7 @@ internal fun SettingsCategoryPillBar(
             .selectableGroup()
             .testTag("settings_category_pill_bar"),
         contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = settingsCategoryPillTag(null)) {

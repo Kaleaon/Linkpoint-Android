@@ -93,6 +93,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -687,7 +688,7 @@ internal fun OfflineBuildStudioScreen(
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         Column(
             modifier = paneModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             val viewportModifier = if (fillViewportHeight) {
                 Modifier
@@ -775,7 +776,7 @@ internal fun OfflineBuildStudioScreen(
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -784,7 +785,7 @@ internal fun OfflineBuildStudioScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
@@ -955,7 +956,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_build_li_breakdown"),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             ThemedFlowActionRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1003,7 +1004,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_build_budget_controls"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.offline_build_budget_title),
@@ -1045,7 +1046,7 @@ internal fun OfflineBuildStudioScreen(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 ThemedTextField(
@@ -1937,7 +1938,7 @@ private fun OfflineColladaExportDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("offline_build_collada_dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.offline_build_collada_scope_title))
             ThemedFlowActionRow(
@@ -2094,7 +2095,7 @@ private fun OfflineBuildObjectPanel(
         )
 
         // Scale section + stretch toggles
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
             OfflineVec3TransformSection(
                 title = stringResource(R.string.world_build_studio_size_section),
                 value = prim.scale,
@@ -2117,7 +2118,7 @@ private fun OfflineBuildObjectPanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_tab_shape))
                 val activePreset = OfflinePrimShapePreset.fromParams(prim.params)
@@ -2213,7 +2214,7 @@ private fun OfflineVec3TransformSection(
             ThemedSectionTitle(title)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedTextField(
                     value = xText,
@@ -2253,7 +2254,7 @@ private fun OfflineVec3TransformSection(
             if (onNudge != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     TransformAxis.entries.forEach { axis ->
                         Row(
@@ -2474,7 +2475,7 @@ private fun OfflineBuildTexturePanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.offline_build_studio_texture_label, textureDisplayLabel),
@@ -2527,7 +2528,7 @@ private fun OfflineBuildTexturePanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedLabeledSlider(
                     label = stringResource(R.string.world_build_studio_pbr_red),
@@ -2602,11 +2603,11 @@ private fun OfflineBuildTexturePanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     ThemedTextField(
                         value = repeatUText,
@@ -2633,7 +2634,7 @@ private fun OfflineBuildTexturePanel(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     ThemedTextField(
                         value = offsetUText,
@@ -2694,7 +2695,7 @@ private fun OfflineBuildTexturePanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
                 val activeMapping = LegacyMappingOption.fromWireValue(face.texGen) ?: LegacyMappingOption.DEFAULT
@@ -2702,7 +2703,7 @@ private fun OfflineBuildTexturePanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     LegacyMappingOption.entries.forEach { option ->
                         ThemedChip(

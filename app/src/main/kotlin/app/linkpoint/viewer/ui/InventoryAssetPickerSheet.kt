@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -187,7 +188,7 @@ internal fun InventoryAssetPickerSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -246,7 +247,7 @@ internal fun InventoryAssetPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("inventory_picker_root_switcher"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedChip(
@@ -286,7 +287,7 @@ internal fun InventoryAssetPickerSheet(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     if (parentFolderId != null && activeFolderId != inv.rootId && activeFolderId != inv.libraryRootId) {
                         ThemedIconButton(
@@ -358,7 +359,7 @@ internal fun InventoryAssetPickerSheet(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .testTag("inventory_picker_list"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     items(visible.folders, key = { "folder_${it.id}" }) { folder ->
                         Surface(
@@ -376,7 +377,7 @@ internal fun InventoryAssetPickerSheet(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Inventory.Folder,
@@ -417,7 +418,7 @@ internal fun InventoryAssetPickerSheet(
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                                 ) {
                                     Icon(
                                         imageVector = if (assetType == InventoryActionLogic.ASSET_MATERIAL) {

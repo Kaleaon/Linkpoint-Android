@@ -81,6 +81,7 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
@@ -273,7 +274,7 @@ fun AutoPilotFloatingChip(
         Row(
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
@@ -683,7 +684,7 @@ private fun SystemDialogSheetContainer(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag(sheetTestTag),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -692,7 +693,7 @@ private fun SystemDialogSheetContainer(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
@@ -829,7 +830,7 @@ internal fun RegionRestartEvacuationSheet(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -883,7 +884,7 @@ internal fun RegionRestartEvacuationSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             if (selectedLandmark != null) {
                 ThemedButton(
@@ -901,7 +902,7 @@ internal fun RegionRestartEvacuationSheet(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onTeleportHome,
@@ -953,7 +954,7 @@ internal fun RegionRestartEvacuationSheet(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onStay,
@@ -1127,7 +1128,7 @@ private fun OfferSheetContent(
                     stringResource(NotecardReaderLogic.typeLabelResForAssetType(offer.assetType))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = offer.text.ifBlank { assetTypeLabel },
@@ -1276,8 +1277,8 @@ private fun OfferSheetContent(
         }
 
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             ThemedButton(
                 onClick = {
@@ -1395,8 +1396,8 @@ internal fun ScriptPermissionSheetContent(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             val blockObjectCd = stringResource(R.string.social_script_perm_block_object_cd, objectLabel, ownerLabel)
             val ignorePermCd = stringResource(R.string.social_script_perm_ignore_cd, permsLabel, objectLabel, ownerLabel)
@@ -1598,8 +1599,8 @@ internal fun ExperiencePermissionSheetContent(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             ThemedButton(
                 onClick = { submitDecision(ExperiencePermissionDecision.BLOCK) },
@@ -1719,8 +1720,8 @@ private fun ScriptDialogSheetContent(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             ThemedButton(
                 onClick = {

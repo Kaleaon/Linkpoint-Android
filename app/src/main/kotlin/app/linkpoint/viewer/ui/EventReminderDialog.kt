@@ -27,6 +27,7 @@ import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -177,7 +178,7 @@ internal fun EventReminderPickerDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.event_reminder_starts_at, localStart),
@@ -206,7 +207,7 @@ internal fun EventReminderPickerDialog(
             if (!effectiveCanScheduleExactAlarms) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.event_reminder_exact_alarm_denied_notice),
@@ -246,7 +247,7 @@ internal fun EventReminderPickerDialog(
                     .fillMaxWidth()
                     .selectableGroup()
                     .testTag("event_reminder_lead_time_group"),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedRadioRow(
                     title = stringResource(R.string.event_reminder_lead_15_min),

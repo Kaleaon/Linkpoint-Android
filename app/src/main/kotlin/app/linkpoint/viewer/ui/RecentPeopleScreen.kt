@@ -74,6 +74,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -483,7 +484,7 @@ private fun RecentPeopleControlsHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         val searchPlaceholder = stringResource(R.string.social_recent_search_placeholder)
         ThemedTextField(
@@ -522,8 +523,8 @@ private fun RecentPeopleControlsHeader(
                 modifier = Modifier
                     .selectableGroup()
                     .testTag("recent_people_filter_group"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 for (option in RecentPeopleFilter.entries) {
                     ThemedChip(
@@ -543,7 +544,7 @@ private fun RecentPeopleControlsHeader(
                     label = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                         ) {
                             Text(stringResource(R.string.social_recent_sort_label, activeSortName))
                             Icon(
@@ -690,7 +691,7 @@ private fun RecentPersonRow(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -823,8 +824,8 @@ private fun RecentPersonDetailPanel(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 val messageLabel = stringResource(R.string.social_people_message)
                 ThemedHudChip(
@@ -1024,12 +1025,12 @@ internal fun PeopleSearchResultRow(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 Box(
                     modifier = Modifier

@@ -65,6 +65,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
@@ -273,7 +274,7 @@ internal fun CacheOperationStatusBanner(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     CrystalLoader(
                         modifier = Modifier
@@ -308,7 +309,7 @@ internal fun CacheOperationStatusBanner(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
@@ -342,7 +343,7 @@ internal fun CacheOperationStatusBanner(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ErrorOutline,
@@ -407,7 +408,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
 
         val totalLimitBytes = sliderMb.toLong() * AssetCacheManager.BYTES_PER_MIB
 
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             ThemedToolPanel(
                 title = stringResource(R.string.settings_cache_storage_panel_title),
                 subtitle =
@@ -691,7 +692,7 @@ private fun CacheUsageLegendItem(
     Row(
         modifier = modifier.semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Box(
             modifier =
@@ -730,8 +731,8 @@ private fun CacheUsageOverviewSection(
     )
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         for (stat in overview.buckets) {
             CacheUsageLegendItem(
@@ -912,7 +913,7 @@ private fun CacheBudgetAndLocationControls(
         if (isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 cacheLimitField(Modifier.fillMaxWidth())
                 ThemedFlowActionRow(
@@ -930,11 +931,11 @@ private fun CacheBudgetAndLocationControls(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 cacheLimitField(Modifier.weight(1f))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                         gbUnitChip()
                         mbUnitChip()
                     }
@@ -948,8 +949,8 @@ private fun CacheBudgetAndLocationControls(
         Modifier
             .fillMaxWidth()
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         for (presetMb in CACHE_PRESETS_MB) {
             ThemedHudChip(
@@ -1086,7 +1087,7 @@ private fun CacheSharedAppStoragePanel(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_cache_shared_row_$contributorId"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 Text(
                     text = label,
@@ -1153,8 +1154,8 @@ private fun CacheBackgroundMaintenancePanel(
             Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             for (presetMb in MIN_FREE_DISK_PRESETS_MB) {
                 ThemedHudChip(
@@ -1260,9 +1261,9 @@ private fun CachePerBucketStoragePanel(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
             ThemedSectionTitle(stringResource(R.string.settings_cache_buckets_panel_title))
             Text(
                 text = stringResource(R.string.settings_cache_buckets_panel_subtitle),
@@ -1337,7 +1338,7 @@ private fun CachePerBucketStoragePanel(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     ThemedSwitchRow(
                         title = bucketLabel,

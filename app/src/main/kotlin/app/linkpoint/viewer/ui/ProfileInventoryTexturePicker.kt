@@ -33,6 +33,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -318,7 +319,7 @@ internal fun InventoryTexturePickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("profile_texture_picker_scope_switcher"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedChip(
@@ -355,7 +356,7 @@ internal fun InventoryTexturePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.social_texture_picker_empty),
@@ -407,7 +408,7 @@ internal fun InventoryTexturePickerDialog(
                         .weight(1f, fill = false)
                         .heightIn(max = 340.dp)
                         .testTag("profile_texture_picker_list"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     items(filteredTextures, key = { it.item.id }) { entry ->
                         Surface(
@@ -426,7 +427,7 @@ internal fun InventoryTexturePickerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 ProfileTexturePreview(
@@ -439,7 +440,7 @@ internal fun InventoryTexturePickerDialog(
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     Text(
                                         text = entry.displayName,
@@ -578,7 +579,7 @@ internal fun EditDisplayNameDialog(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
         ) {
             ThemedButton(
                 onClick = onDismiss,
@@ -687,11 +688,11 @@ internal fun ProfileGroupInspectorDialog(
             ) { gp ->
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ProfileTexturePreview(

@@ -138,6 +138,7 @@ import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -2558,7 +2559,7 @@ internal fun HeaderActionIcons(
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Text(
                     text = balance,
@@ -2738,7 +2739,7 @@ internal fun HeaderActionIcons(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 // Resident Header
                 val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
@@ -2752,7 +2753,7 @@ internal fun HeaderActionIcons(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Box(contentAlignment = Alignment.BottomEnd) {
                         Icon(
@@ -2829,8 +2830,8 @@ internal fun HeaderActionIcons(
                         Modifier
                             .fillMaxWidth()
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         PresenceStatus.entries.forEach { st ->
                             ThemedHudChip(
@@ -3125,7 +3126,7 @@ internal fun TopOverlayStack(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("top_overlay_stack"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AlertToastHost(
@@ -3493,7 +3494,7 @@ private fun PolishedGlassShell(
                         Row(
                             modifier = itemModifier,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -3902,7 +3903,7 @@ private fun TerminalWireframeShell(
                             .padding(horizontal = 8.dp, vertical = if (fitMetrics.compressionPass > 0) 4.dp else 8.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Text(
                             text = if (active) "> " else "  ",
@@ -4444,7 +4445,7 @@ private fun LcarsSplitFrameShell(
                                     if (isCompressed) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
                                             ShellTabBadge(
@@ -4467,7 +4468,7 @@ private fun LcarsSplitFrameShell(
                                     } else {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                         ) {
                                             ShellTabBadge(
                                                 count = badgeCount,
@@ -4557,7 +4558,7 @@ private fun LcarsSplitFrameShell(
                                                     }
                                                     .padding(horizontal = 6.dp, vertical = if (isCompressed) 0.dp else 4.dp)
                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
@@ -4877,7 +4878,7 @@ private fun MetroPivotShell(
                             .padding(vertical = if (fitMetrics.compressionPass > 0) 4.dp else 6.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Box(
                             modifier =
@@ -5008,7 +5009,7 @@ private fun MetroPivotShell(
                                     ).padding(vertical = 2.dp, horizontal = if (isScrollable) 10.dp else 4.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing, Alignment.CenterVertically),
                             ) {
                                 Box(
                                     modifier =
@@ -5019,7 +5020,7 @@ private fun MetroPivotShell(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
@@ -5187,7 +5188,7 @@ private fun RuleAndRailShell(
                                     .weight(1f)
                                     .padding(vertical = 2.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -5343,7 +5344,7 @@ private fun RuleAndRailShell(
                                     horizontal = if (isScrollable) 10.dp else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -5448,7 +5449,7 @@ private fun PressEditorialShell(
                                 .padding(vertical = if (isCompressed) 4.dp else 8.dp, horizontal = 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Text(
                                 text = localizedTabLabel(dest, useRailLabel = true),
@@ -5796,7 +5797,7 @@ private fun OrbitalHudShell(
                     Row(
                         modifier = itemModifier,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
                     ) {
                         ShellBadgedTabIcon(
                             destination = dest,

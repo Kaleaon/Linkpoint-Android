@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
@@ -155,7 +156,7 @@ internal fun CustomThemeStudioTabContent(
     val metadataColumn: @Composable (Modifier) -> Unit = { colModifier ->
         Column(
             modifier = colModifier,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
         ) {
             if (!errorMessage.isNullOrBlank()) {
                 ThemedInlineStatusBanner(
@@ -209,7 +210,7 @@ internal fun CustomThemeStudioTabContent(
                             .fillMaxWidth()
                             .padding(12.dp),
                         verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Status.Warning,
@@ -221,7 +222,7 @@ internal fun CustomThemeStudioTabContent(
                         )
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.theme_studio_low_contrast_title),
@@ -242,7 +243,7 @@ internal fun CustomThemeStudioTabContent(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -280,12 +281,12 @@ internal fun CustomThemeStudioTabContent(
     val swatchesColumn: @Composable (Modifier) -> Unit = { colModifier ->
         Column(
             modifier = colModifier,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             for (pair in CustomThemeCodec.EDITABLE_THEME_TOKENS.chunked(2)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     for (token in pair) {
                         val resolvedHex = (
@@ -323,7 +324,7 @@ internal fun CustomThemeStudioTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("theme_studio_two_column_layout"),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
                 verticalAlignment = Alignment.Top,
             ) {
                 metadataColumn(Modifier.weight(0.42f))
@@ -332,7 +333,7 @@ internal fun CustomThemeStudioTabContent(
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
             ) {
                 metadataColumn(Modifier.fillMaxWidth())
                 swatchesColumn(Modifier.fillMaxWidth())
@@ -368,7 +369,7 @@ private fun TokenSwatchTile(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -427,7 +428,7 @@ internal fun CustomThemeStudioFooter(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -454,11 +455,11 @@ internal fun CustomThemeStudioFooter(
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         StudioSecondaryFooterButton(
                             label = stringResource(R.string.theme_studio_action_share_link),
@@ -481,7 +482,7 @@ internal fun CustomThemeStudioFooter(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         StudioSecondaryFooterButton(
                             label = stringResource(R.string.theme_studio_action_import),
@@ -595,7 +596,7 @@ internal fun TokenColorPickerDialog(
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
@@ -619,7 +620,7 @@ internal fun TokenColorPickerDialog(
         },
         text = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 ThemedTextField(
                     value = hexText,
@@ -677,12 +678,12 @@ internal fun TokenColorPickerDialog(
                 val swatchShape = MaterialTheme.shapes.extraSmall
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     for (rowSwatches in QUICK_PICKER_SWATCHES.chunked(4)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             for (swatch in rowSwatches) {
                                 val presetColor = CustomThemeCodec.parseHexToColor(swatch.hex) ?: cs.surface

@@ -57,6 +57,7 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -136,7 +137,7 @@ internal fun ColladaToGltfPipelineCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -145,7 +146,7 @@ internal fun ColladaToGltfPipelineCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
@@ -178,7 +179,7 @@ internal fun ColladaToGltfPipelineCard(
             // 3-step visual pipeline indicator
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 PipelineStepPill(
                     stepNumber = "1",
@@ -248,7 +249,7 @@ internal fun ColladaToGltfPipelineCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     val needsConvert = stage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ||
                         stage == MeshConversionStage.CONVERSION_FAILED
@@ -301,7 +302,7 @@ internal fun ColladaToGltfPipelineCard(
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.world_upload_section_geometry_telemetry))
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                     if (conv != null) {
                         TelemetryStatRow("Source Axis / Unit", "${conv.sourceUpAxis} · ${conv.unitMeterScale}m (${conv.authoringTool})")
                         TelemetryStatRow(
@@ -334,7 +335,7 @@ internal fun ColladaToGltfPipelineCard(
                 ) {
                     Column(
                         modifier = Modifier.padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.commerce_upload_multi_lod_physics_hull),
@@ -366,7 +367,7 @@ internal fun ColladaToGltfPipelineCard(
                     Row(
                         modifier = Modifier.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Icon(
                             imageVector = if (diag.isHealthy) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
@@ -540,7 +541,7 @@ private fun PipelineStepPill(
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Text(
                 text = stepGlyph,
@@ -588,7 +589,7 @@ internal fun NonMeshAssetInspectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             when (inspection) {
                 is AssetInspection.Image -> {
@@ -721,7 +722,7 @@ internal fun NonMeshAssetInspectionCard(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Box(
                             modifier = Modifier
@@ -826,7 +827,7 @@ internal fun UploadReceiptsCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             ThemedSectionTitle(
                 title = stringResource(R.string.world_upload_section_uploaded_inventory, receipts.size),
@@ -923,7 +924,7 @@ private fun InlineWarningBanner(message: String) {
         Row(
             modifier = Modifier.padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.WarningAmber,
@@ -989,7 +990,7 @@ internal fun ServerFeeQuoteTray(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

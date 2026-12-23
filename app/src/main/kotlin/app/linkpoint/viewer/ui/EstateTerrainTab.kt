@@ -60,6 +60,7 @@ import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -699,7 +700,7 @@ private fun TerrainGroundSurfacesCard(
             .fillMaxWidth()
             .testTag("estate_terrain_surfaces_card"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -720,7 +721,7 @@ private fun TerrainGroundSurfacesCard(
             // Segmented surface mode toggle: Diffuse Textures vs PBR Materials
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 val isDiffuse = surfaceMode == TerrainSurfaceMode.DIFFUSE
                 val isPbr = surfaceMode == TerrainSurfaceMode.PBR
@@ -777,7 +778,7 @@ private fun TerrainGroundSurfacesCard(
             for (rowIdx in 0 until 2) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     for (colIdx in 0 until 2) {
                         val slotIdx = rowIdx * 2 + colIdx
@@ -853,7 +854,7 @@ private fun TerrainGroundSurfacesCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     TerrainDecimalField(
                         value = activeUv.scaleU,
@@ -876,7 +877,7 @@ private fun TerrainGroundSurfacesCard(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     TerrainDecimalField(
                         value = activeUv.offsetU,
@@ -926,7 +927,7 @@ private fun TerrainElevationRangesCard(
             .fillMaxWidth()
             .testTag("estate_terrain_elevation_card"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             Text(
                 text = stringResource(R.string.settings_estate_admin_terrain_elevation_ranges),
                 style = MaterialTheme.typography.titleMedium,
@@ -935,7 +936,7 @@ private fun TerrainElevationRangesCard(
             for (rowIdx in 0 until 2) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     for (colIdx in 0 until 2) {
                         val cornerIdx = rowIdx * 2 + colIdx
@@ -945,7 +946,7 @@ private fun TerrainElevationRangesCard(
                             contentPadding = PaddingValues(10.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                                 Text(
                                     text = stringResource(TERRAIN_CORNER_LABEL_RES[cornerIdx]),
                                     style = MaterialTheme.typography.labelLarge,
@@ -953,7 +954,7 @@ private fun TerrainElevationRangesCard(
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                 ) {
                                     TerrainDecimalField(
                                         value = startHeightTexts[cornerIdx],
@@ -1006,7 +1007,7 @@ private fun TerrainWaterLimitsCard(
             .fillMaxWidth()
             .testTag("estate_terrain_limits_card"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             Text(
                 text = stringResource(R.string.settings_estate_admin_terrain_water_and_limits),
                 style = MaterialTheme.typography.titleMedium,
@@ -1014,7 +1015,7 @@ private fun TerrainWaterLimitsCard(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 TerrainDecimalField(
                     value = waterHeightText,
@@ -1074,7 +1075,7 @@ private fun TerrainOperationsCard(
             .fillMaxWidth()
             .testTag("estate_terrain_operations_card"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             Text(
                 text = stringResource(R.string.settings_estate_admin_terrain_operations),
                 style = MaterialTheme.typography.titleMedium,
@@ -1107,7 +1108,7 @@ private fun TerrainOperationsCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onRequestDownloadRaw,
@@ -1184,7 +1185,7 @@ private fun TerrainSurfaceSwatch(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         modifier = Modifier.padding(8.dp),
                     ) {
                         Icon(
@@ -1379,9 +1380,9 @@ private fun InventoryMaterialPickerDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
             if (inventory.libraryRootId != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                     ThemedChip(
                         selected = !effectiveUseLibrary,
                         onClick = { useLibrary = false },
@@ -1416,7 +1417,7 @@ private fun InventoryMaterialPickerDialog(
                 )
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 280.dp),
@@ -1430,7 +1431,7 @@ private fun InventoryMaterialPickerDialog(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("terrain_material_picker_item_${entry.item.id}"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                                 Text(
                                     text = entry.displayName,
                                     style = MaterialTheme.typography.bodyMedium,

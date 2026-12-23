@@ -591,7 +591,7 @@ internal fun PeopleSubScreenFilterStrip(
             }
             Row(
                 modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else densityTokens.itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 entries.forEach { entry ->

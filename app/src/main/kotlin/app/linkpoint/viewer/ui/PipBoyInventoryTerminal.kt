@@ -91,6 +91,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -306,12 +307,12 @@ internal fun PipBoyInventoryCommandBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         if (canNavigateBack) {
                             PipBoyCommandBackButton(
@@ -331,7 +332,7 @@ internal fun PipBoyInventoryCommandBar(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Row(
                             modifier = Modifier
@@ -339,7 +340,7 @@ internal fun PipBoyInventoryCommandBar(
                                 .horizontalScroll(rememberScrollState())
                                 .testTag("inventory_pipboy_command_actions"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             PipBoyCommandActionButtons(
                                 findLabel = findLabel,
@@ -384,7 +385,7 @@ internal fun PipBoyInventoryCommandBar(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     if (canNavigateBack) {
                         PipBoyCommandBackButton(
@@ -651,7 +652,7 @@ private fun PipBoyBreadcrumbRow(
                 contentDescription = "$displayPath, $countAnnouncement"
             },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Text(
             text = displayPath,
@@ -1007,7 +1008,7 @@ internal fun PipBoyInventoryInspectorPane(
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag("inventory_pipboy_inspector_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Text(
                     text = if (target != null) "> $headerTitle" else headerTitle,
@@ -1154,7 +1155,7 @@ internal fun PipBoyInventoryInspectorPane(
 
                 Column(
                     modifier = detailsModifier.testTag("inventory_pipboy_inspector_fields"),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     PipBoyTelemetryFieldRow(
                         label = stringResource(R.string.inventory_pipboy_inspector_field_type),
@@ -1211,7 +1212,7 @@ internal fun PipBoyInventoryInspectorPane(
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .testTag("inventory_pipboy_inspector_actions"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when (target) {
@@ -1455,7 +1456,7 @@ private fun PipBoyTelemetryFieldRow(
             .fillMaxWidth()
             .testTag(tag),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Text(
             text = "$label:",
@@ -1555,7 +1556,7 @@ internal fun PipBoyInventoryThumbTabs(
                 .horizontalScroll(scrollState)
                 .selectableGroup()
                 .padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             entries.forEach { entry ->
@@ -1592,7 +1593,7 @@ internal fun PipBoyInventoryThumbTabs(
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Text(
                             text = if (selected) "> $label" else label,
@@ -2582,7 +2583,7 @@ internal fun PipBoyFolderRow(
         leadingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Text(
                     text = if (isPipBoyInverted) ">" else " ",
@@ -2667,7 +2668,7 @@ internal fun PipBoyItemRow(
         leadingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Text(
                     text = if (isPipBoyInverted) ">" else " ",
@@ -2695,7 +2696,7 @@ internal fun PipBoyItemRow(
             {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     if (isAttached && !hasWornWearable) {
                         ThemedSurface(

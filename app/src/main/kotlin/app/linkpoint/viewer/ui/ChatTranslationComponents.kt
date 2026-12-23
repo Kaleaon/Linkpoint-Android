@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -65,7 +66,7 @@ internal fun InlineTranslationFooter(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
     ) {
         ThemedHorizontalDivider()
         when (state) {
@@ -103,7 +104,7 @@ internal fun InlineTranslationFooter(
                         }
                         .testTag("chat_translation_toggle_$messageId"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = "$translatedPrefix ·",
@@ -327,7 +328,7 @@ internal fun OutgoingTranslationPreviewStrip(
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.social_chat_reply_in_chip, replyLanguageCode.uppercase()),

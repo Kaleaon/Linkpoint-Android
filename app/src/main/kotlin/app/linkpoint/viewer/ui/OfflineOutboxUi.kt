@@ -71,6 +71,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -228,12 +229,12 @@ internal fun OfflineOutboxTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("offline_hub_outbox_tab"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -322,7 +323,7 @@ internal fun OfflineOutboxTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_outbox_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
                         items(items, key = { it.id }) { item ->
@@ -594,7 +595,7 @@ internal fun OfflineOutboxItemCard(
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Schedule,
@@ -811,7 +812,7 @@ internal fun OfflineOutboxImReplyDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             Text(
                 text = stringResource(R.string.offline_outbox_im_dialog_recipient, recipientName),
                 style = MaterialTheme.typography.labelLarge,
@@ -900,7 +901,7 @@ internal fun OfflineOutboxNotecardDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             ThemedTextField(
                 value = title,
                 onValueChange = {
@@ -1019,7 +1020,7 @@ internal fun OfflineOutboxOutfitEditDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             Text(
                 text = outfitTitle,
                 style = MaterialTheme.typography.titleSmall,
@@ -1113,7 +1114,7 @@ internal fun OfflineOutboxStudioBuildEditDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             Text(
                 text = payload.projectName,
                 style = MaterialTheme.typography.titleSmall,
@@ -1302,7 +1303,7 @@ internal fun OfflineOutboxReviewSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             syncNotice?.let { notice ->
                 Text(
@@ -1320,7 +1321,7 @@ internal fun OfflineOutboxReviewSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("offline_outbox_review_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(items, key = { it.id }) { item ->
@@ -1341,7 +1342,7 @@ internal fun OfflineOutboxReviewSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(

@@ -64,6 +64,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -754,7 +755,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("world_camera_controls_panel"),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                                     ) {
                                         WorldCameraControlsSheetContent(
                                             host = host,
@@ -1137,7 +1138,7 @@ internal fun WorldDockedViewportHostFrame(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         ThemedSheetDragHandle(
                             style = handleStyle,
@@ -1145,7 +1146,7 @@ internal fun WorldDockedViewportHostFrame(
                             secondaryColor = cs.secondary,
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(bottom = 4.dp),
                         ) {

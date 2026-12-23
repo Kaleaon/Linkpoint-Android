@@ -85,6 +85,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -322,7 +323,7 @@ fun HudOverlayLayoutControls(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_controls"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         if (showSummary) {
             Text(
@@ -519,7 +520,7 @@ fun HudOverlayLayoutControls(
 
         ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
         ) {
             if (onEdit2dLayout != null) {
                 ThemedButton(
@@ -598,7 +599,7 @@ private fun HudClusterVisibilityControls(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_visibility_section"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         ThemedSectionTitle(stringResource(R.string.hud_visibility_section_title))
         ThemedSwitchRow(
