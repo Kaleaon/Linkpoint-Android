@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.provider.MediaStore
@@ -1598,6 +1599,47 @@ class ParcelAudioMediaLibraryServiceTest {
             val _ = libraryController.destroy()
             shadowOf(Looper.getMainLooper()).idle()
         }
+    }
+
+    @Test
+    fun `viewerService microphone FGS helper tracks active microphone type and timeout`() {
+        assertTrue(
+            ViewerService.hasMicrophoneForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                isRunning = true,
+                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                voiceActive = true,
+                microphoneTimedOut = false,
+            ),
+        )
+        assertFalse(
+            ViewerService.hasMicrophoneForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                isRunning = true,
+                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+                voiceActive = true,
+                microphoneTimedOut = false,
+            ),
+        )
+        assertFalse(
+            ViewerService.hasMicrophoneForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                isRunning = true,
+                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                voiceActive = true,
+                microphoneTimedOut = true,
+            ),
+        )
+        assertFalse(
+            ViewerService.hasMicrophoneForegroundServiceType(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                isRunning = false,
+                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                voiceActive = true,
+                microphoneTimedOut = false,
+            ),
+        )
     }
 
     private fun locateAppFile(relativePath: String): File {

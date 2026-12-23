@@ -100,6 +100,7 @@ import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshEntityTextures
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -567,6 +568,7 @@ fun WorldActionSheet(
     var showBuildInventory by remember(hit) { mutableStateOf(false) }
     var showDangerModeration by remember(hit) { mutableStateOf(false) }
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
+    var showBackupObjectDialog by remember(hit) { mutableStateOf(false) }
     var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
     var showPermanentDeleteDialog by remember(hit) { mutableStateOf(false) }
     var showReturnConfirmDialog by remember(hit) { mutableStateOf(false) }
@@ -1121,8 +1123,15 @@ fun WorldActionSheet(
                     selfId = session.selfId,
                     activeGroupId = activeGroupId,
                 )
+                val gridPlatform = session.gridCapabilityProfile.value.platform
+                val canShowBackupObject =
+                    unpackTargetOwnerId == null ||
+                        unpackTargetOwnerId == session.selfId ||
+                        gridPlatform == app.linkpoint.core.net.GridPlatform.OPENSIM ||
+                        gridPlatform == app.linkpoint.core.net.GridPlatform.LOCAL
                 val buildInventoryCount =
                     3 +
+                        (if (canShowBackupObject) 1 else 0) +
                         (if (isWornAttachment || canAttach) 1 else 0) +
                         (if (canShowDrop) 1 else 0) +
                         (if (canUnpack) 1 else 0) +
@@ -1164,6 +1173,15 @@ fun WorldActionSheet(
                             onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                         )
+                        if (canShowBackupObject) {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_action_backup_object_chip),
+                                icon = LinkpointIcons.Inventory.Archive,
+                                enabled = isConnected,
+                                onClick = { showBackupObjectDialog = true },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_backup_object"),
+                            )
+                        }
                         if (isWornAttachment) {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_hud_action_detach),
@@ -1521,6 +1539,18 @@ fun WorldActionSheet(
                     onPurchased = { msg ->
                         statusMsg = msg
                         showBuyConfirm = false
+                    },
+                )
+            }
+
+            if (showBackupObjectDialog && !hit.isAvatar) {
+                ObjectBackupExportDialog(
+                    session = session,
+                    targetLocalId = worldActionRoot.localId,
+                    fallbackName = displayName,
+                    onDismiss = { showBackupObjectDialog = false },
+                    onStatus = { msg, _ ->
+                        statusMsg = msg
                     },
                 )
             }

@@ -1,0 +1,677 @@
+package app.linkpoint.viewer.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.scene.OxpExportAuditReport
+import app.linkpoint.core.scene.OxpExportCoordinator
+import app.linkpoint.core.scene.OxpExportOutcome
+import app.linkpoint.core.scene.OxpExportPhase
+import app.linkpoint.core.scene.OxpExportProgress
+import app.linkpoint.core.scene.OxpExportSession
+import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+
+/**
+ * Mobile modal dialog for auditing linkset export permissions and saving a Firestorm-compatible
+ * `.oxp` v2 backup archive via Android Storage Access Framework.
+ */
+@Composable
+fun ObjectBackupExportDialog(
+    session: ViewerSession,
+    targetLocalId: Long,
+    fallbackName: String,
+    onDismiss: () -> Unit,
+    onStatus: (String, Boolean) -> Unit = { _, _ -> },
+) {
+    val adapter = remember(session) { ViewerSessionOxpExportAdapter(session) }
+    ObjectBackupExportDialog(
+        exportSession = adapter,
+        targetLocalId = targetLocalId,
+        fallbackName = fallbackName,
+        onDismiss = onDismiss,
+        onStatus = onStatus,
+    )
+}
+
+@Composable
+internal fun ObjectBackupExportDialog(
+    exportSession: OxpExportSession,
+    targetLocalId: Long,
+    fallbackName: String,
+    onDismiss: () -> Unit,
+    onStatus: (String, Boolean) -> Unit = { _, _ -> },
+    exportSinkOverride: ((suggestedName: String) -> OutputStream?)? = null,
+) {
+    val context = LocalContext.current
+    val resources = context.resources
+    val scope = rememberCoroutineScope()
+    val density = LocalLinkpointLook.current.densityTokens
+    val coordinator = remember(exportSession) { OxpExportCoordinator(exportSession) }
+
+    var includeContents by remember { mutableStateOf(true) }
+    var isAuditing by remember { mutableStateOf(true) }
+    var auditReport by remember { mutableStateOf<OxpExportAuditReport?>(null) }
+    var auditError by remember { mutableStateOf<String?>(null) }
+
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+    var isExporting by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<OxpExportProgress?>(null) }
+    var outcome by remember { mutableStateOf<OxpExportOutcome?>(null) }
+    var writeError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(targetLocalId, includeContents) {
+        isAuditing = true
+        auditError = null
+        try {
+            auditReport = coordinator.auditLinkset(
+                targetLocalId = targetLocalId,
+                includeContents = includeContents,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            auditReport = null
+            auditError = e.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
+        } finally {
+            isAuditing = false
+        }
+    }
+
+    val runExportToStream: (suspend () -> OutputStream?) -> Unit = { openStream ->
+        val currentAudit = auditReport
+        if (!isExporting && currentAudit != null) {
+            isExporting = true
+            outcome = null
+            writeError = null
+            val currentName = currentAudit.rootName.ifBlank { fallbackName }
+            progress = OxpExportProgress(
+                phase = OxpExportPhase.AUDITING_PROPERTIES,
+                currentStep = 0,
+                totalSteps = 1,
+                activeLabel = currentName,
+            )
+            activeJob = scope.launch {
+                try {
+                    val buffer = ByteArrayOutputStream()
+                    val result = coordinator.exportLinkset(
+                        audit = currentAudit,
+                        includeContents = includeContents,
+                        output = buffer,
+                        onProgress = { snapshot -> progress = snapshot },
+                    )
+                    if (result is OxpExportOutcome.Completed) {
+                        val bytes = buffer.toByteArray()
+                        val wroteOk = withContext(Dispatchers.IO) {
+                            val os = openStream() ?: return@withContext false
+                            os.use { it.write(bytes) }
+                            true
+                        }
+                        if (wroteOk) {
+                            outcome = result
+                            val summary = resources.getString(
+                                R.string.world_oxp_backup_completed_summary,
+                                result.writeResult.primCount,
+                                result.writeResult.assetCount,
+                                result.writeResult.contentItemCount,
+                            )
+                            onStatus(summary, false)
+                        } else {
+                            writeError = resources.getString(R.string.world_oxp_backup_open_output_error)
+                        }
+                    } else {
+                        outcome = result
+                    }
+                } finally {
+                    progress = null
+                    activeJob = null
+                    isExporting = false
+                }
+            }
+        }
+    }
+
+    val createDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runExportToStream {
+            context.contentResolver.openOutputStream(uri)
+        }
+    }
+
+    val launchExport: () -> Unit = {
+        val rawName = (auditReport?.rootName?.ifBlank { fallbackName } ?: fallbackName).trim()
+        val safeBase = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "object_backup" }
+        val suggestedFileName = if (safeBase.endsWith(".oxp", ignoreCase = true)) safeBase else "$safeBase.oxp"
+        if (exportSinkOverride != null) {
+            runExportToStream { exportSinkOverride(suggestedFileName) }
+        } else {
+            createDocumentLauncher.launch(suggestedFileName)
+        }
+    }
+
+    ThemedDialog(
+        title = stringResource(R.string.world_oxp_backup_title),
+        subtitle = stringResource(R.string.world_oxp_backup_subtitle),
+        onDismissRequest = {
+            if (!isExporting) onDismiss()
+        },
+        canDismiss = !isExporting,
+        showCloseButton = !isExporting,
+        closeTestTag = "oxp_backup_close_icon",
+        modifier = Modifier.testTag("oxp_backup_export_dialog"),
+        dismissButton = {
+            if (isExporting) {
+                ThemedButton(
+                    onClick = { activeJob?.cancel() },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("oxp_backup_cancel_button"),
+                ) {
+                    Text(stringResource(R.string.world_oxp_backup_cancel_button))
+                }
+            } else {
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("oxp_backup_close_button"),
+                ) {
+                    Text(stringResource(R.string.world_oxp_backup_close_button))
+                }
+            }
+        },
+        confirmButton = if (!isExporting && outcome == null) {
+            {
+                ThemedButton(
+                    onClick = launchExport,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    enabled = !isAuditing && auditReport?.canExportAnything == true,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("oxp_backup_export_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Inventory.Archive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_oxp_backup_export_button),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            if (isExporting && progress != null) {
+                OxpBackupProgressCard(progress = progress!!)
+            } else if (outcome != null) {
+                OxpBackupOutcomeSection(outcome = outcome!!)
+            } else {
+                if (writeError != null) {
+                    ThemedInlineStatusBanner(
+                        message = writeError!!,
+                        tone = StatusBadgeTone.ERROR,
+                        modifier = Modifier.testTag("oxp_backup_write_error"),
+                    )
+                }
+                if (auditError != null) {
+                    ThemedInlineStatusBanner(
+                        message = auditError!!,
+                        tone = StatusBadgeTone.ERROR,
+                        modifier = Modifier.testTag("oxp_backup_audit_error"),
+                    )
+                }
+                if (isAuditing) {
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("oxp_backup_auditing_card"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(density.cardPadding),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CrystalLoader(
+                                modifier = Modifier.size(20.dp),
+                                variant = CrystalLoaderVariant.Inline,
+                            )
+                            Text(
+                                text = stringResource(R.string.world_oxp_backup_auditing),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                } else if (auditReport != null) {
+                    val report = auditReport!!
+                    OxpBackupSummaryCard(
+                        report = report,
+                        fallbackName = fallbackName,
+                        includeContents = includeContents,
+                        onIncludeContentsChange = { includeContents = it },
+                    )
+                    if (!report.canExportAnything) {
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.world_oxp_backup_blocked_banner),
+                            tone = StatusBadgeTone.ERROR,
+                            modifier = Modifier.testTag("oxp_backup_blocked_banner"),
+                        )
+                    }
+                    OxpBackupAuditChecklist(report = report)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OxpBackupSummaryCard(
+    report: OxpExportAuditReport,
+    fallbackName: String,
+    includeContents: Boolean,
+    onIncludeContentsChange: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val badgeTone = when {
+        report.isFullyPermitted -> StatusBadgeTone.POSITIVE
+        report.canExportAnything -> StatusBadgeTone.WARNING
+        else -> StatusBadgeTone.ERROR
+    }
+    val badgeLabel = when {
+        report.isFullyPermitted -> stringResource(R.string.world_oxp_backup_badge_full)
+        report.canExportAnything -> stringResource(R.string.world_oxp_backup_badge_partial)
+        else -> stringResource(R.string.world_oxp_backup_badge_blocked)
+    }
+    val badgeIcon = when {
+        report.isFullyPermitted -> LinkpointIcons.System.PermissionsShield
+        report.canExportAnything -> LinkpointIcons.Status.Warning
+        else -> LinkpointIcons.Action.BlockBan
+    }
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("oxp_backup_summary_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = report.rootName.ifBlank { fallbackName },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                ThemedStatusBadge(
+                    label = badgeLabel,
+                    icon = badgeIcon,
+                    tone = badgeTone,
+                    modifier = Modifier.testTag("oxp_backup_permission_badge"),
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.world_oxp_backup_summary_counts,
+                    report.permittedPrims.size,
+                    report.primEntries.size,
+                    report.permittedAssets.size,
+                    report.assetEntries.size,
+                    report.permittedContents.size,
+                    report.contentEntries.size,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("oxp_backup_summary_counts"),
+            )
+            ThemedHorizontalDivider()
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_oxp_backup_include_contents_title),
+                summary = stringResource(R.string.world_oxp_backup_include_contents_summary),
+                checked = includeContents,
+                onCheckedChange = onIncludeContentsChange,
+                modifier = Modifier.testTag("oxp_backup_include_contents_toggle"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val density = LocalLinkpointLook.current.densityTokens
+
+    val blockedRows = buildList<Pair<String, ObjectPermissionsLogic.ExportDenyReason?>> {
+        for (prim in report.blockedPrims) {
+            add(prim.name to prim.eligibility.denyReason)
+        }
+        for (asset in report.blockedAssets) {
+            add(asset.label to asset.eligibility.denyReason)
+        }
+        for (content in report.blockedContents) {
+            add("${content.primName} / ${content.item.name}" to content.eligibility.denyReason)
+        }
+    }
+
+    if (blockedRows.isNotEmpty()) {
+        ThemedSectionTitle(stringResource(R.string.world_oxp_backup_restricted_section))
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("oxp_backup_restricted_list"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for ((idx, entry) in blockedRows.take(12).withIndex()) {
+                    val (label, reason) = entry
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("oxp_backup_restricted_item_$idx"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.BlockBan,
+                            contentDescription = null,
+                            tint = cs.error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = exportDenyReasonLabel(reason),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    } else if (report.primEntries.isNotEmpty()) {
+        ThemedSectionTitle(stringResource(R.string.world_oxp_backup_checklist_section))
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("oxp_backup_permitted_list"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (prim in report.permittedPrims.take(8)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Confirm,
+                            contentDescription = null,
+                            tint = lp.ok,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = prim.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_oxp_backup_item_permitted),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = lp.ok,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OxpBackupProgressCard(progress: OxpExportProgress) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val phaseText = when (progress.phase) {
+        OxpExportPhase.AUDITING_PROPERTIES ->
+            stringResource(R.string.world_oxp_backup_phase_auditing, progress.activeLabel)
+
+        OxpExportPhase.FETCHING_INVENTORY ->
+            stringResource(R.string.world_oxp_backup_phase_inventory, progress.activeLabel)
+
+        OxpExportPhase.DOWNLOADING_ASSETS ->
+            stringResource(
+                R.string.world_oxp_backup_phase_downloading,
+                progress.downloadedAssetsCount.coerceAtLeast(1),
+                progress.totalAssetsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
+
+        OxpExportPhase.WRITING_ARCHIVE ->
+            stringResource(R.string.world_oxp_backup_phase_writing)
+    }
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("oxp_backup_progress_card"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CrystalLoader(
+                modifier = Modifier.size(22.dp),
+                variant = CrystalLoaderVariant.Inline,
+            )
+            Text(
+                text = phaseText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
+    val context = LocalContext.current
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("oxp_backup_outcome_section"),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        when (outcome) {
+            is OxpExportOutcome.Completed -> {
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.world_oxp_backup_completed_summary,
+                        outcome.writeResult.primCount,
+                        outcome.writeResult.assetCount,
+                        outcome.writeResult.contentItemCount,
+                    ),
+                    tone = StatusBadgeTone.POSITIVE,
+                    modifier = Modifier.testTag("oxp_backup_outcome_banner"),
+                )
+                if (outcome.skippedAssetsCount > 0 || outcome.skippedContentsCount > 0) {
+                    ThemedInlineStatusBanner(
+                        message = stringResource(
+                            R.string.world_oxp_backup_completed_with_skips,
+                            outcome.skippedAssetsCount,
+                            outcome.skippedContentsCount,
+                        ),
+                        tone = StatusBadgeTone.WARNING,
+                    )
+                }
+            }
+
+            is OxpExportOutcome.Blocked -> {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.world_oxp_backup_blocked_banner),
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("oxp_backup_outcome_banner"),
+                )
+            }
+
+            is OxpExportOutcome.Cancelled -> {
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.world_oxp_backup_cancelled_summary,
+                        outcome.downloadedAssetsCount,
+                        outcome.totalAssetsCount,
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    modifier = Modifier.testTag("oxp_backup_outcome_banner"),
+                )
+            }
+
+            is OxpExportOutcome.Interrupted -> {
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.world_oxp_backup_interrupted_summary,
+                        outcome.downloadedAssetsCount,
+                        outcome.totalAssetsCount,
+                    ),
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("oxp_backup_outcome_banner"),
+                )
+            }
+
+            is OxpExportOutcome.Failed -> {
+                val detail = outcome.cause.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.world_oxp_backup_failed_summary,
+                        outcome.downloadedAssetsCount,
+                        outcome.totalAssetsCount,
+                        detail,
+                    ),
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("oxp_backup_outcome_banner"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun exportDenyReasonLabel(reason: ObjectPermissionsLogic.ExportDenyReason?): String = when (reason) {
+    ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA ->
+        stringResource(R.string.world_oxp_backup_deny_missing_metadata)
+
+    ObjectPermissionsLogic.ExportDenyReason.NOT_OWNER ->
+        stringResource(R.string.world_oxp_backup_deny_not_owner)
+
+    ObjectPermissionsLogic.ExportDenyReason.NOT_CREATOR ->
+        stringResource(R.string.world_oxp_backup_deny_not_creator)
+
+    ObjectPermissionsLogic.ExportDenyReason.MISSING_FULL_PERMISSIONS ->
+        stringResource(R.string.world_oxp_backup_deny_missing_full_perms)
+
+    ObjectPermissionsLogic.ExportDenyReason.MISSING_EXPORT_PERMISSION ->
+        stringResource(R.string.world_oxp_backup_deny_missing_export_perm)
+
+    ObjectPermissionsLogic.ExportDenyReason.UNSUPPORTED_ASSET_TYPE ->
+        stringResource(R.string.world_oxp_backup_deny_unsupported_asset)
+
+    null -> stringResource(R.string.world_oxp_backup_item_permitted)
+}

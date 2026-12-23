@@ -6,11 +6,11 @@ import android.speech.SpeechRecognizer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
-import app.linkpoint.viewer.ui.UiText
+import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
+import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -140,7 +140,13 @@ class ChatVoiceDictationControllerTest {
         val err = controller.state.value as DictationState.Error
         assertEquals(SpeechRecognizer.ERROR_NO_MATCH, err.errorCode)
         assertTrue(err.recoverable)
-        assertEquals(UiText.StringResource(R.string.world_world_chat_bar_dictate_error_no_match), err.message)
+        assertEquals(
+            DictationMessage.StringResource(
+                MediaAudioHostBridge.stringResId(MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_ERROR_NO_MATCH),
+                MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_ERROR_NO_MATCH,
+            ),
+            err.message,
+        )
 
         // Can start listening again directly from Error state
         controller.startListening()
@@ -866,8 +872,8 @@ class ChatVoiceDictationControllerTest {
         )
         val mappedMessages = errorCodes.map(ChatVoiceDictationController::mapErrorMessage)
         assertTrue(
-            "All mapped dictation errors must be UiText.StringResource",
-            mappedMessages.all { it is UiText.StringResource },
+            "All mapped dictation errors must be DictationMessage.StringResource",
+            mappedMessages.all { it is DictationMessage.StringResource },
         )
         assertEquals("All 9 error branches must map to distinct string resources", 9, mappedMessages.toSet().size)
         assertEquals(
@@ -968,7 +974,7 @@ class ChatVoiceDictationControllerTest {
 
         val err = controller.state.value as DictationState.Error
         assertTrue(err.recoverable)
-        assertEquals(UiText.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE), err.message)
+        assertEquals(DictationMessage.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE), err.message)
         assertEquals(0, client.startCalls)
         assertEquals(0, bridge.dictationRequestCount)
         assertFalse(focusCoordinator.isDictationFocusActive)
@@ -996,7 +1002,7 @@ class ChatVoiceDictationControllerTest {
 
         val err = controller.state.value as DictationState.Error
         assertTrue(err.recoverable)
-        assertEquals(UiText.DynamicString(ChatVoiceDictationController.FOCUS_DENIED_ERROR_MESSAGE), err.message)
+        assertEquals(DictationMessage.DynamicString(ChatVoiceDictationController.FOCUS_DENIED_ERROR_MESSAGE), err.message)
         assertEquals(0, client.startCalls)
         assertEquals(1, bridge.dictationRequestCount)
         assertFalse(focusCoordinator.isDictationFocusActive)
@@ -1163,7 +1169,7 @@ class ChatVoiceDictationControllerTest {
         // New dictation attempt while voice focus is transiently lost is rejected.
         controller.startListening()
         val lostErr = controller.state.value as DictationState.Error
-        assertEquals(UiText.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE), lostErr.message)
+        assertEquals(DictationMessage.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE), lostErr.message)
         assertFalse(voiceMic.muted)
         focusCoordinator.abandonVoiceFocus(voiceOwner)
 
@@ -1185,7 +1191,7 @@ class ChatVoiceDictationControllerTest {
         // New dictation attempt while Telecom call is held is rejected.
         controller.startListening()
         val heldErr = controller.state.value as DictationState.Error
-        assertEquals(UiText.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE), heldErr.message)
+        assertEquals(DictationMessage.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE), heldErr.message)
         assertFalse(voiceMic.muted)
         assertEquals(0, bridge.dictationRequestCount)
         focusCoordinator.setTelecomVoiceActive(active = false)
@@ -1209,7 +1215,7 @@ class ChatVoiceDictationControllerTest {
         bridge.currentAudioMode = AudioManager.MODE_IN_COMMUNICATION
         controller.startListening()
         assertEquals(
-            UiText.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE),
+            DictationMessage.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE),
             (controller.state.value as DictationState.Error).message,
         )
         assertEquals(0, client.startCalls)
@@ -1219,7 +1225,7 @@ class ChatVoiceDictationControllerTest {
         voiceMic.sessionActive = true
         controller.startListening()
         assertEquals(
-            UiText.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE),
+            DictationMessage.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE),
             (controller.state.value as DictationState.Error).message,
         )
         assertEquals(0, client.startCalls)
@@ -1235,7 +1241,7 @@ class ChatVoiceDictationControllerTest {
         bridge.currentAudioMode = AudioManager.MODE_RINGTONE
         controller.startListening()
         assertEquals(
-            UiText.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE),
+            DictationMessage.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE),
             (controller.state.value as DictationState.Error).message,
         )
         assertEquals(0, client.startCalls)
@@ -1246,7 +1252,7 @@ class ChatVoiceDictationControllerTest {
         bridge.currentAudioMode = AudioManager.MODE_IN_CALL
         controller.startListening()
         assertEquals(
-            UiText.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE),
+            DictationMessage.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE),
             (controller.state.value as DictationState.Error).message,
         )
         assertEquals(0, client.startCalls)
