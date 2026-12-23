@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -122,7 +123,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-        val singleRowTopEssentials = maxHeight < 340.dp || (maxWidth < 340.dp && maxHeight < 420.dp)
+        val singleRowTopEssentials = maxHeight < 340.dp ||
+            (maxWidth < 340.dp && maxHeight < 420.dp) ||
+            (LocalDensity.current.fontScale >= 1.5f && maxWidth < 420.dp)
         val chipsContent: @Composable () -> Unit = {
             if (isTabletViewport || audioSettings.masterMuted) {
                 AudioMuteHudChip(

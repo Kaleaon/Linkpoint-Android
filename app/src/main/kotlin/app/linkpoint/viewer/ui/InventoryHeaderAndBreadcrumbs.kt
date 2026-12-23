@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -810,12 +811,8 @@ internal fun ClassicInventoryStickyToolbar(
                 .testTag("inventory_sticky_toolbar"),
         ) {
             val isCompactToolbar = maxWidth < 460.dp
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            val stackFullToolbarActions = !isCompactToolbar && maxWidth < 720.dp
+            val searchRowContent: @Composable RowScope.() -> Unit = {
                 val showBackOrClear = hasActiveSearch ||
                     ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())
                 if (showBackOrClear) {
@@ -936,42 +933,89 @@ internal fun ClassicInventoryStickyToolbar(
                         }
                     }
                 }
-                if (isCompactToolbar) {
-                    CompactStickyToolbarActions(
-                        uiState = uiState,
-                        isLibraryTab = isLibraryTab,
-                        isConnected = isConnected,
-                        canGoBack = canGoBack,
-                        canGoForward = canGoForward,
-                        onNavigateBack = onNavigateBack,
-                        onNavigateForward = onNavigateForward,
-                        canUndo = canUndo,
-                        canRedo = canRedo,
-                        onUndo = onUndo,
-                        onRedo = onRedo,
-                        tabContext = tabContext,
-                        folders = folders,
-                        items = items,
-                        triggerManualRefresh = triggerManualRefresh,
-                    )
-                } else {
-                    InventoryHeaderToolbarActions(
-                        uiState = uiState,
-                        isLibraryTab = isLibraryTab,
-                        isConnected = isConnected,
-                        canGoBack = canGoBack,
-                        canGoForward = canGoForward,
-                        onNavigateBack = onNavigateBack,
-                        onNavigateForward = onNavigateForward,
-                        canUndo = canUndo,
-                        canRedo = canRedo,
-                        onUndo = onUndo,
-                        onRedo = onRedo,
-                        tabContext = tabContext,
-                        folders = folders,
-                        items = items,
-                        triggerManualRefresh = triggerManualRefresh,
-                    )
+            }
+            if (stackFullToolbarActions) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        searchRowContent()
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        InventoryHeaderToolbarActions(
+                            uiState = uiState,
+                            isLibraryTab = isLibraryTab,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    searchRowContent()
+                    if (isCompactToolbar) {
+                        CompactStickyToolbarActions(
+                            uiState = uiState,
+                            isLibraryTab = isLibraryTab,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                    } else {
+                        InventoryHeaderToolbarActions(
+                            uiState = uiState,
+                            isLibraryTab = isLibraryTab,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                    }
                 }
             }
         }
