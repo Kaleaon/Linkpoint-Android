@@ -619,7 +619,11 @@ fun MoreScreen(
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
         val listMaxWidth = MORE_HUB_MAX_WIDTH
-        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
+        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(
+            maxWidth = listMaxWidth,
+            lookMeasure = look.measure,
+            respectLookMeasure = false,
+        )
         val metroTileColors = metroMoreTileColorPairs(cs)
         val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
@@ -639,6 +643,7 @@ fun MoreScreen(
                 modifier = Modifier.fillMaxSize(),
                 listModifier = Modifier.testTag("more_menu_list"),
                 maxWidth = listMaxWidth,
+                respectLookMeasure = false,
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
                 applyShellOverlayBottomPadding = true,
             ) {
@@ -1141,10 +1146,15 @@ private fun MoreSubscreenContent(
         MoreScreen.GESTURES -> GesturesScreen(host)
 
         MoreScreen.AREA_SEARCH -> {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
             ResponsiveScreenContainer(
                 contentPadding = if (hasShellOverlayBottom) {
-                    PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp)
+                    PaddingValues(
+                        start = densityTokens.screenPadding,
+                        top = densityTokens.screenPadding,
+                        end = densityTokens.screenPadding,
+                    )
                 } else {
                     null
                 },
