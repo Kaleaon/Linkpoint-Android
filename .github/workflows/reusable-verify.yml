@@ -199,9 +199,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
             gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-
 
       - name: Run Spotless, core & mockgrid tests, and optional OAR check
@@ -346,7 +346,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
   app-test-and-lint:
     name: Android App Unit Tests & Lint
@@ -405,9 +405,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
 
       - name: Run design token parity check, native texcomp, J2K & Vorbis tests, app unit tests, Roborazzi visual snapshots, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-tests
@@ -504,7 +504,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
   app-lint-debug:
     name: Android App Debug Lint
@@ -555,9 +555,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
 
       - name: Run Android Debug Lint
         id: app-lint-debug-gradle
@@ -606,7 +606,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
   app-lint-release:
     name: Android App Release Lint
@@ -656,9 +656,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-lint-release-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-lint-release-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-app-lint-release-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-app-lint-release-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
 
       - name: Run Android Release Lint
         id: app-lint-release-gradle
@@ -708,7 +708,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-lint-release-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-lint-release-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
   app-build:
     name: Android App Debug & Release APKs
@@ -760,9 +760,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
 
       - name: Set up and restore ccache (app-build)
         id: restore-ccache
@@ -850,7 +850,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save ccache (app-build)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
@@ -920,9 +920,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
 
       - name: Set up and restore ccache (app-instrumentation)
         id: restore-ccache
@@ -1052,7 +1052,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Check local ccache (app-instrumentation)
         id: check-ccache
@@ -1133,9 +1133,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
 
       - name: Set up and restore ccache (app-macrobenchmark)
         id: restore-ccache
@@ -1279,7 +1279,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Check local ccache (app-macrobenchmark)
         id: check-ccache
@@ -1346,9 +1346,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
 
       - name: Run Wear OS unit tests, AAR metadata checks, Android Lint, and optional release build
         id: wear-tests
@@ -1432,7 +1432,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
   import-build-compile:
     name: Slim Import-Build Compile Check
@@ -1498,9 +1498,9 @@ jobs:
           path: |
             ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}-
+            gradle-config-cache-v3-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}-
 
       - name: Set up and restore ccache (import-build-compile)
         id: restore-ccache
@@ -1583,7 +1583,7 @@ jobs:
           path: |
             ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save ccache (import-build-compile)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
@@ -1644,9 +1644,9 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-config-cache-v3-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-
+            gradle-config-cache-v3-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-
 
       - name: Run core, world, and app JVM benchmark suites
         id: run-benchmarks
@@ -1814,7 +1814,7 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-          key: gradle-config-cache-v3-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-config-cache-v3-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}
 
   verify-gate:
     name: Verify Gate

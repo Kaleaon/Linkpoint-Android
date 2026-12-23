@@ -4788,19 +4788,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "gradle-config-cache-v3-${{ runner.os }}-benchmarks-"
             "${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
             "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-            "'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}"
+            "'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', "
+            "'build-logic/src/**/*.kt') }}-${{ github.sha }}-${{ github.run_attempt }}"
         )
         bench_needle = (
             "gradle-config-cache-v2-${{ runner.os }}-benchmarks-"
             "${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
             "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-            "'gradle/signing.gradle.kts') }}"
+            "'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', "
+            "'build-logic/src/**/*.kt') }}"
         )
         shared_key = (
             "gradle-config-cache-v2-${{ runner.os }}-benchmarks-allowlisted-probe-"
             "${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
             "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-            "'gradle/signing.gradle.kts') }}"
+            "'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', "
+            "'build-logic/src/**/*.kt') }}"
         )
 
         reusable_original = reusable.read_text(encoding="utf-8")
@@ -4827,7 +4830,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-"
             "${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
             "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-            "'gradle/signing.gradle.kts') }}"
+            "'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', "
+            "'build-logic/src/**/*.kt') }}"
         )
         self.assertIn(bp_needle, bp_original)
         baseline_profile.write_text(

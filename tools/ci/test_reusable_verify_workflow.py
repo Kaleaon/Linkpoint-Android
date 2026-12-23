@@ -83,12 +83,14 @@ EXPECTED_BUILD_CACHE_SPECS = {
 EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-    "'gradle/signing.gradle.kts')"
+    "'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', "
+    "'build-logic/src/**/*.kt')"
 )
 EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-    "'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', "
+    "'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', "
+    "'build-logic/src/**/*.kt', 'tools/ci/export_sync_branches.py', "
     "'tools/ci/import_build_manifest.py')"
 )
 
@@ -1640,22 +1642,29 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn(":app:assembleRelease", sync_gradle[0])
         self.assertIn("-Plinkpoint.debugAbis=x86_64", sync_gradle[0])
         self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", sync_gradle[0])
-        self.assertTrue(
-            any(
-                isinstance(s, dict)
-                and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
-                and str(s.get("with", {}).get("path") or "").endswith(".gradle/configuration-cache")
-                for s in sync_steps
-            )
+        sync_config_restores = [
+            s
+            for s in sync_steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+            and str(s.get("with", {}).get("path") or "").endswith(".gradle/configuration-cache")
+        ]
+        sync_config_saves = [
+            s
+            for s in sync_steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+            and str(s.get("with", {}).get("path") or "").endswith(".gradle/configuration-cache")
+        ]
+        self.assertEqual(len(sync_config_restores), 1)
+        self.assertEqual(len(sync_config_saves), 1)
+        expected_sync_config_key = (
+            "gradle-config-cache-v2-${{ runner.os }}-import-build-sync-"
+            f"${{{{ {EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH} }}}}"
         )
-        self.assertTrue(
-            any(
-                isinstance(s, dict)
-                and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-                and str(s.get("with", {}).get("path") or "").endswith(".gradle/configuration-cache")
-                for s in sync_steps
-            )
-        )
+        self.assertEqual(sync_config_restores[0].get("id"), "restore-config-cache")
+        self.assertEqual(sync_config_restores[0]["with"]["key"], expected_sync_config_key)
+        self.assertEqual(sync_config_saves[0]["with"]["key"], expected_sync_config_key)
 
         for wf_name, job_id, expect_save in (
             ("pss-soak-baseline-refresh.yml", "refresh-pss-soak-baseline", True),

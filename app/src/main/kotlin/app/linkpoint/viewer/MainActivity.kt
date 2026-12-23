@@ -524,7 +524,6 @@ class MainActivity :
             ) {
                 releaseWindowPointerCapture()
             }
-            if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             if (
                 app.linkpoint.viewer.ui.dispatchSoftKeyIfEligible(
                     event = event,
@@ -535,6 +534,7 @@ class MainActivity :
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
+            if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             if (
                 host.worldInput.tryConsumeGlobalAction(
                     event = event,

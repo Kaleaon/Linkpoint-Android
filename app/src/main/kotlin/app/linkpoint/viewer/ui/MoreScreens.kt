@@ -74,7 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -124,7 +123,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
-import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -750,10 +749,10 @@ fun MoreScreen(
                                             }
 
                                             navChrome == NavChrome.SKEUOMORPH -> {
-                                                Modifier.skeuomorphRoundedBevel(
+                                                Modifier.roundedTactileBevel(
                                                     cornerRadius = layout.cornerMedium,
                                                     raised = true,
-                                                    thickness = 1.5.dp,
+                                                    drawRim = false,
                                                 )
                                             }
 
@@ -930,17 +929,11 @@ private fun MoreHubTile(
             }
 
             navChrome == NavChrome.SKEUOMORPH -> {
-                Modifier
-                    .shadow(
-                        elevation = tileElevation,
-                        shape = tileShape,
-                        clip = false,
-                    )
-                    .skeuomorphRoundedBevel(
-                        cornerRadius = layout.cornerMedium,
-                        raised = true,
-                        thickness = 1.5.dp,
-                    )
+                Modifier.roundedTactileBevel(
+                    cornerRadius = layout.cornerMedium,
+                    raised = true,
+                    drawRim = false,
+                )
             }
 
             navChrome == NavChrome.FRUTIGER_AERO -> {
@@ -1575,17 +1568,11 @@ private fun MoreProfileCard(
             }
 
             PreviewCardChrome.SKEUOMORPH_TACTILE -> {
-                Modifier
-                    .shadow(
-                        elevation = look.cardElevation,
-                        shape = profileShape,
-                        clip = false,
-                    )
-                    .skeuomorphRoundedBevel(
-                        cornerRadius = layout.cornerMedium,
-                        raised = true,
-                        thickness = 1.5.dp,
-                    )
+                Modifier.roundedTactileBevel(
+                    cornerRadius = layout.cornerMedium,
+                    raised = true,
+                    drawRim = false,
+                )
             }
 
             PreviewCardChrome.STARGATE_COMMAND -> {

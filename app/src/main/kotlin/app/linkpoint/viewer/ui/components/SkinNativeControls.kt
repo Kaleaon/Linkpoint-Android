@@ -2484,7 +2484,7 @@ internal fun resolveSkeuomorphRecessedLighting(
     bottomCatchlightColor = specularHighlight.copy(alpha = if (isLight) 0.24f else 0.18f),
 )
 
-private fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = Brush.verticalGradient(
+internal fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = Brush.verticalGradient(
     colorStops = arrayOf(
         0.0f to lighting.topShadowColor,
         0.48f to Color.Transparent,
