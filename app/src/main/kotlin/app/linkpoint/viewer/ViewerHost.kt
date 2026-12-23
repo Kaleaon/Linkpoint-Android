@@ -2308,6 +2308,15 @@ class ViewerHost(
      */
     internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
 
+    private val _snapshotPreviewTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open snapshot preview sheets can
+     * drop before-frame bitmaps on moderate/normal trim and release idle preview bitmaps on
+     * aggressive trim.
+     */
+    val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
+
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
     internal var activeBulkUploadSpoolDirPath: String? = null
@@ -15557,6 +15566,10 @@ class ViewerHost(
         )
         _poserCaptureTrimEvent.value = MemoryTrimEvent(
             sequence = _poserCaptureTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
+            sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L

@@ -133,6 +133,7 @@ internal suspend fun captureViewportSnapshotBitmap(
             surfaceView = sv,
             cameraBackgroundProvider = passthroughCameraBackgroundProvider,
             preferredColorSpace = preferredColorSpace,
+            maxLongEdgePx = maxLongEdgePx,
         )
     } else {
         SnapshotCapture.captureSurfaceBitmap(
