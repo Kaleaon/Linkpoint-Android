@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.os.Build
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -48,6 +46,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
@@ -336,10 +335,10 @@ fun HelpAndGridStatusScreen(
                     subtitle = "${stringResource(connState.labelRes())} · ${region?.name ?: noRegionLabel}",
                     modifier = Modifier.testTag("help_grid_status_about_panel"),
                 ) {
-                    Surface(
+                    ThemedSurface(
                         shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerHighest.copy(alpha = 0.6f),
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        containerColor = cs.surfaceContainerHighest.copy(alpha = 0.6f),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("help_system_info_card"),
@@ -390,10 +389,10 @@ fun HelpAndGridStatusScreen(
 
                     copiedNotice?.let { notice ->
                         val noticeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-                        Surface(
+                        ThemedSurface(
                             shape = MaterialTheme.shapes.small,
-                            color = noticeColors.container,
-                            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
+                            containerColor = noticeColors.container,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .linkpointPoliteStatus()
