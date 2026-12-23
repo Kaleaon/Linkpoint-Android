@@ -15573,7 +15573,7 @@ class ViewerSession(
                 (root.fullId != null && attachmentStateReconciler.isRecentlyDetached(root.fullId)) ||
                     (root.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(root.attachItemId))
             if (isOptimisticallyDetached) return
-            if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName).isAllowed) {
+            if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
                 root.attachItemId?.let { lockedItemIds += it }
                 root.fullId?.let { lockedItemIds += it }
                 return
@@ -15646,7 +15646,7 @@ class ViewerSession(
                 return
             }
 
-            if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName).isAllowed) {
+            if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
                 lockedItemIds += rawId
                 lockedItemIds += targetId
                 return
@@ -15794,7 +15794,7 @@ class ViewerSession(
                         current.keys.filter { slot ->
                             !slot.isMandatoryBodyPart &&
                                 !slot.isBodyPart &&
-                                rlva.canRemoveOutfit(slot.rlvaName) &&
+                                rlva.canRemoveOutfitLayer(slot.rlvaName) &&
                                 current[slot].orEmpty().isNotEmpty()
                         }
                     } else {
@@ -15802,7 +15802,7 @@ class ViewerSession(
                         if (targetSlot == null ||
                             targetSlot.isMandatoryBodyPart ||
                             targetSlot.isBodyPart ||
-                            !rlva.canRemoveOutfit(targetSlot.rlvaName) ||
+                            !rlva.canRemoveOutfitLayer(targetSlot.rlvaName) ||
                             current[targetSlot].orEmpty().isEmpty()
                         ) {
                             emptyList()
