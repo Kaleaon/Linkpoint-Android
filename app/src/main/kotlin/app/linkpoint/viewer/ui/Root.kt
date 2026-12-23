@@ -2696,6 +2696,7 @@ internal fun HeaderActionIcons(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -4445,6 +4446,7 @@ private fun LcarsSplitFrameShell(
                                             fontWeight = FontWeight.Bold,
                                             color = codeColor,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
                                     }
@@ -4550,6 +4552,7 @@ private fun LcarsSplitFrameShell(
                                                         fontWeight = FontWeight.Bold,
                                                         color = segColors.badgeForeground,
                                                         maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
                                                     )
                                                 }
                                             }
@@ -4560,6 +4563,7 @@ private fun LcarsSplitFrameShell(
                                                     fontWeight = FontWeight.Bold,
                                                     color = segCodeColor,
                                                     maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                         }

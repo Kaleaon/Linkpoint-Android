@@ -622,6 +622,7 @@ private fun ScriptDebugTabItem(
                 lineHeight = coordsLineHeight,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Box(
