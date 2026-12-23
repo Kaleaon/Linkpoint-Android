@@ -3914,6 +3914,7 @@ class ViewerHost(
         currentStatus = { session.presenceConfig.value.status },
         isAutoAwayActive = { session.autoAwayActive.value },
         onApplyOsDndPresence = { status -> session.setPresenceFromOsDnd(status) },
+        isSessionConnected = session.state.map { it == ConnectionState.CONNECTED },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
