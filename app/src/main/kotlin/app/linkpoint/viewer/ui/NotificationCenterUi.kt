@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
@@ -108,6 +109,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -140,6 +142,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -172,6 +175,7 @@ fun NotificationBellButton(
     modifier: Modifier = Modifier,
     tonalFloating: Boolean = false,
     testTagName: String = "topbar_notifications_button",
+    minSize: Dp = 48.dp,
 ) {
     val unreadCount by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
@@ -248,8 +252,9 @@ fun NotificationBellButton(
     } else {
         ThemedIconButton(
             onClick = onClick,
+            minSize = minSize,
             modifier = modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = minSize, minHeight = minSize)
                 .semantics { contentDescription = accessibilityDesc }
                 .testTag(testTagName),
             content = iconContent,
@@ -1132,6 +1137,17 @@ internal fun NotificationHubSummaryBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val isCompactScale = currentEffectiveFontScale() >= 1.5f
+    val sectionSpacing = if (isCompactScale) {
+        (densityTokens.listSpacing / 2).coerceAtLeast(4.dp)
+    } else {
+        densityTokens.listSpacing
+    }
+    val bannerVerticalPadding = if (isCompactScale) {
+        (densityTokens.cardPadding / 2).coerceAtLeast(6.dp)
+    } else {
+        densityTokens.cardPadding
+    }
     val unreadText = pluralStringResource(
         R.plurals.shell_notification_hub_unread_count,
         unreadCount,
@@ -1145,7 +1161,7 @@ internal fun NotificationHubSummaryBanner(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(sectionSpacing),
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
@@ -1157,13 +1173,15 @@ internal fun NotificationHubSummaryBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    .padding(horizontal = densityTokens.cardPadding, vertical = bannerVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             ) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = sectionSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showHubHeader) {
                         Text(
@@ -1174,9 +1192,11 @@ internal fun NotificationHubSummaryBanner(
                             modifier = Modifier.linkpointHeading(),
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ThemedFlowActionRow(
+                        fillMaxWidth = false,
+                        horizontalSpacing = densityTokens.listSpacing,
+                        verticalSpacing = sectionSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
@@ -1206,7 +1226,7 @@ internal fun NotificationHubSummaryBanner(
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalSpacing = densityTokens.listSpacing,
-                    verticalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = sectionSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1271,7 +1291,7 @@ internal fun NotificationHubSummaryBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = if (isCompactScale) 2.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1339,11 +1359,16 @@ private fun NotificationHubContent(
     }
 
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val summaryExtraBottomSpace = (10.dp - listSpacing).coerceAtLeast(0.dp)
+    val summaryExtraBottomSpace = if (currentEffectiveFontScale() >= 1.5f) {
+        0.dp
+    } else {
+        (10.dp - listSpacing).coerceAtLeast(0.dp)
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .testTag("notification_hub_list"),
+        contentPadding = if (fullScreen) PaddingValues().withShellOverlayBottom() else PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(listSpacing),
     ) {
         item(key = "notification_summary_banner") {
@@ -1553,8 +1578,8 @@ internal fun resolveNotificationCardSurfaceStyle(
         NotificationAlertSeverity.INFO -> colorScheme.primary
         null -> null
     }
-    if (look.look.card == CardStyle.QUIET) {
-        val quietRuleAccent = when {
+    if (look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE) {
+        val ruleAccent = when {
             isCautionCard && isActive -> colorScheme.error
             severityAccentColor != null && isActive -> severityAccentColor
             isUnread -> colorScheme.primary
@@ -1563,7 +1588,7 @@ internal fun resolveNotificationCardSurfaceStyle(
         return NotificationCardSurfaceStyle(
             containerColor = Color.Transparent,
             border = null,
-            accentBarColor = quietRuleAccent,
+            accentBarColor = ruleAccent,
         )
     }
     val cardBg = when {
@@ -2115,7 +2140,12 @@ private fun NotificationCard(
                                             enabled = isConnected,
                                             destructive = true,
                                             border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                                            colors = calibrateThemedButtonColors(
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                                                variant = ThemedButtonVariant.OUTLINED,
+                                                look = LocalLinkpointLook.current,
+                                                colorScheme = cs,
+                                            ),
                                             variant = ThemedButtonVariant.OUTLINED,
                                             testTag = "notif_offer_block_${item.id}",
                                         ),

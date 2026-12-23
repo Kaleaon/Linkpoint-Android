@@ -31,17 +31,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
@@ -86,6 +80,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -93,6 +88,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -101,7 +97,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -1750,7 +1748,13 @@ fun AssetUploadScreen(
                     )
                 },
                 modifier = Modifier
-                    .widthIn(max = effectiveResponsiveMaxWidth(if (isWide) 1160.dp else 720.dp, LocalLinkpointLook.current.measure))
+                    .widthIn(
+                        max = effectiveResponsiveMaxWidth(
+                            maxWidth = if (isWide) 1160.dp else 720.dp,
+                            lookMeasure = LocalLinkpointLook.current.measure,
+                            respectLookMeasure = !isWide,
+                        ),
+                    )
                     .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {
@@ -1995,23 +1999,24 @@ private fun UploadGridCapabilityPill(
     connected: Boolean,
     targetFolderName: String,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    Surface(
+    ThemedStatusCard(
+        tone = if (hasUploadCap) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        color = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
-        border = BorderStroke(1.dp, if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant),
-        modifier = Modifier.fillMaxWidth().testTag("upload_grid_capability_pill"),
-    ) {
+        blendFraction = if (hasUploadCap) 0.14f else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("upload_grid_capability_pill"),
+    ) { colors ->
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else LinkpointIcons.Status.CloudOffline,
                 contentDescription = null,
-                tint = if (hasUploadCap) lp.ok else cs.onSurfaceVariant,
+                tint = colors.iconTint,
                 modifier = Modifier.size(16.dp),
             )
             Text(
@@ -2023,7 +2028,7 @@ private fun UploadGridCapabilityPill(
                     stringResource(R.string.upload_grid_offline)
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurface,
+                color = colors.primaryTextColor,
             )
         }
     }
@@ -2081,7 +2086,7 @@ private fun AssetUploadFilePickerControls(
                         .testTag("upload_pick_file_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_mesh_upload_files_tga_j2k))
                 }
@@ -2100,7 +2105,7 @@ private fun AssetUploadFilePickerControls(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_record_mic_btn"),
                 ) {
-                    Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Media.VoiceMic, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.upload_record_mic))
                 }
@@ -2112,7 +2117,7 @@ private fun AssetUploadFilePickerControls(
                         .testTag("upload_pick_file_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (fileName.isBlank()) {
@@ -2143,7 +2148,7 @@ private fun AssetUploadFilePickerControls(
                     .testTag("upload_pick_file_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (fileName.isBlank()) {
@@ -2211,7 +2216,7 @@ private fun UploadStudioHeaderBalancePill(
         shape = MaterialTheme.shapes.small,
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.AccountBalanceWallet,
+                imageVector = LinkpointIcons.System.Wallet,
                 contentDescription = stringResource(R.string.commerce_refresh_linden_balance_cd),
                 tint = cs.primary,
                 modifier = Modifier.size(15.dp),
@@ -2256,7 +2261,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Image,
+                imageVector = LinkpointIcons.Inventory.Texture,
                 contentDescription = null,
                 tint = cs.tertiary,
                 modifier = Modifier.size(18.dp),
@@ -2300,9 +2305,9 @@ private fun UploadStudioSharedSourceBanner(
         ) {
             Icon(
                 imageVector = if (bannerKind == UploadAssetKind.TEXT) {
-                    Icons.Filled.Description
+                    LinkpointIcons.Inventory.Notecard
                 } else {
-                    Icons.Filled.Image
+                    LinkpointIcons.Inventory.Texture
                 },
                 contentDescription = null,
                 tint = cs.primary,
@@ -2535,14 +2540,16 @@ private fun UploadStudioResponsivePanes(
                 Box(
                     modifier = Modifier
                         .weight(1.15f)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .shellOverlayBottomPadding(),
                 ) {
                     sourcePane()
                 }
                 Box(
                     modifier = Modifier
                         .weight(0.85f)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .shellOverlayBottomPadding(),
                 ) {
                     metadataPane()
                 }
@@ -2552,6 +2559,7 @@ private fun UploadStudioResponsivePanes(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .shellOverlayBottomPadding()
                     .testTag("upload_studio_single_column_layout"),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -2565,11 +2573,11 @@ private fun UploadStudioResponsivePanes(
 
 private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
     UploadAssetKind.MESH -> Icons.Filled.ViewInAr
-    UploadAssetKind.IMAGE -> Icons.Filled.Image
+    UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.ANIMATION -> Icons.Filled.Animation
     UploadAssetKind.SOUND -> Icons.Filled.AudioFile
     UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
-    UploadAssetKind.TEXT -> Icons.Filled.Description
+    UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
 }
 
 private fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind) {

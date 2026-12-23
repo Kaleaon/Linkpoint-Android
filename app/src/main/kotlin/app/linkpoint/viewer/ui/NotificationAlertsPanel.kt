@@ -25,12 +25,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,9 +64,11 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 private data class NotificationCategoryRowSpec(
     val channel: BackgroundNotificationChannel,
@@ -74,8 +78,9 @@ private data class NotificationCategoryRowSpec(
     val onEnabledChange: (Boolean) -> Unit,
 )
 
-private data class PendingDndToneRotationRequest(
+internal data class NotificationTonePickerRequest(
     val channelTitle: String,
+    val channelKey: String,
     val ringtoneType: Int,
     val defaultUri: Uri?,
     val storedTone: String?,
@@ -84,6 +89,34 @@ private data class PendingDndToneRotationRequest(
     val specialKey: String? = null,
     val onOpenSettings: () -> Unit,
 )
+
+@Stable
+internal class NotificationTonePickerCoordinator internal constructor(
+    private val pendingDndRequestProvider: () -> NotificationTonePickerRequest?,
+    private val onRequestTonePicker: (NotificationTonePickerRequest) -> Unit,
+    private val onConfirmPendingDndRotation: () -> Unit,
+    private val onOpenPendingDndChannelSettings: () -> Unit,
+    private val onDismissPendingDndRotation: () -> Unit,
+) {
+    val pendingDndRotationRequest: NotificationTonePickerRequest?
+        get() = pendingDndRequestProvider()
+
+    fun requestTonePicker(request: NotificationTonePickerRequest) {
+        onRequestTonePicker(request)
+    }
+
+    fun confirmPendingDndRotation() {
+        onConfirmPendingDndRotation()
+    }
+
+    fun openPendingDndChannelSettings() {
+        onOpenPendingDndChannelSettings()
+    }
+
+    fun dismissPendingDndRotation() {
+        onDismissPendingDndRotation()
+    }
+}
 
 internal fun queryChannelCanBypassDnd(
     context: Context,
@@ -117,14 +150,190 @@ private fun buildRingtonePickerIntent(
     }
 }
 
+@Composable
+internal fun rememberNotificationTonePickerCoordinator(
+    host: ViewerHost,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    canBypassDndChecker: (String) -> Boolean = host::activeChannelKeyCanBypassDnd,
+): NotificationTonePickerCoordinator {
+    val scope = rememberCoroutineScope()
+    val currentHost by rememberUpdatedState(host)
+    val currentIoDispatcher by rememberUpdatedState(ioDispatcher)
+    val currentCanBypassDndChecker by rememberUpdatedState(canBypassDndChecker)
+
+    var pendingPickerChannelName by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingSpecialPickerKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingDndRotationRequest by remember { mutableStateOf<NotificationTonePickerRequest?>(null) }
+    val dndCheckInFlight = remember { AtomicBoolean(false) }
+
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val specialPickerKey = pendingSpecialPickerKey
+        val channel = pendingPickerChannelName?.let { name ->
+            BackgroundNotificationChannel.entries.firstOrNull { it.name == name }
+        }
+        pendingSpecialPickerKey = null
+        pendingPickerChannelName = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            val pickedUri = result.data?.let { data ->
+                IntentCompat.getParcelableExtra(
+                    data,
+                    RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
+                    Uri::class.java,
+                )
+            }
+            when (specialPickerKey) {
+                Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> {
+                    val mappedTone = mapPickedNotificationToneUri(
+                        pickedUriString = pickedUri?.toString(),
+                        defaultUriString = Settings.System.DEFAULT_RINGTONE_URI?.toString(),
+                    )
+                    currentHost.setIncomingVoiceCallRingtone(mappedTone)
+                }
+
+                Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> {
+                    val mappedTone = mapPickedNotificationToneUri(
+                        pickedUriString = pickedUri?.toString(),
+                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
+                    )
+                    currentHost.setMissedVoiceCallTone(mappedTone)
+                }
+
+                Prefs.APP_UPDATES_TONE_CHANNEL_ID -> {
+                    val mappedTone = mapPickedNotificationToneUri(
+                        pickedUriString = pickedUri?.toString(),
+                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
+                    )
+                    currentHost.setAppUpdatesTone(mappedTone)
+                }
+
+                else -> if (channel != null) {
+                    val mappedTone = mapPickedNotificationToneUri(
+                        pickedUriString = pickedUri?.toString(),
+                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
+                    )
+                    currentHost.setNotificationTone(channel, mappedTone)
+                }
+            }
+        }
+    }
+
+    fun launchChannelTonePicker(request: NotificationTonePickerRequest) {
+        currentHost.stopNotificationTonePreview()
+        pendingPickerChannelName = request.channelName
+        pendingSpecialPickerKey = request.specialKey
+        val intent = buildRingtonePickerIntent(
+            ringtoneType = request.ringtoneType,
+            pickerTitle = request.pickerTitle,
+            defaultUri = request.defaultUri,
+            storedTone = request.storedTone,
+        )
+        val _ = ringtonePickerLauncher.safeLaunch(intent) {
+            pendingPickerChannelName = null
+            pendingSpecialPickerKey = null
+        }
+    }
+
+    return remember(scope, ringtonePickerLauncher) {
+        NotificationTonePickerCoordinator(
+            pendingDndRequestProvider = { pendingDndRotationRequest },
+            onRequestTonePicker = { request ->
+                if (pendingDndRotationRequest == null && dndCheckInFlight.compareAndSet(false, true)) {
+                    val job = scope.launch {
+                        try {
+                            val canBypassDnd = withContext(currentIoDispatcher) {
+                                currentCanBypassDndChecker(request.channelKey)
+                            }
+                            if (canBypassDnd) {
+                                pendingDndRotationRequest = request
+                            } else {
+                                launchChannelTonePicker(request)
+                            }
+                        } finally {
+                            dndCheckInFlight.set(false)
+                        }
+                    }
+                    val _ = job.invokeOnCompletion {
+                        dndCheckInFlight.set(false)
+                    }
+                }
+            },
+            onConfirmPendingDndRotation = {
+                val request = pendingDndRotationRequest ?: return@NotificationTonePickerCoordinator
+                pendingDndRotationRequest = null
+                launchChannelTonePicker(request)
+            },
+            onOpenPendingDndChannelSettings = {
+                val request = pendingDndRotationRequest ?: return@NotificationTonePickerCoordinator
+                pendingDndRotationRequest = null
+                request.onOpenSettings()
+            },
+            onDismissPendingDndRotation = {
+                pendingDndRotationRequest = null
+            },
+        )
+    }
+}
+
+@Composable
+internal fun NotificationDndRotationGuardDialog(
+    coordinator: NotificationTonePickerCoordinator,
+) {
+    val req = coordinator.pendingDndRotationRequest ?: return
+    ThemedDialog(
+        title = stringResource(R.string.sound_notif_dnd_rotation_guard_title),
+        onDismissRequest = coordinator::dismissPendingDndRotation,
+        modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = coordinator::dismissPendingDndRotation,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_cancel"),
+            ) {
+                Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = coordinator::confirmPendingDndRotation,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_continue"),
+            ) {
+                Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_continue))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.sound_notif_dnd_rotation_guard_body, req.channelTitle),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            ThemedButton(
+                onClick = coordinator::openPendingDndChannelSettings,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sound_notif_dnd_rotation_guard_open_settings"),
+            ) {
+                Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_open_settings))
+            }
+        }
+    }
+}
+
 internal fun launchChannelSettingsAsync(
     scope: kotlinx.coroutines.CoroutineScope,
     context: Context,
     ensureChannelOnIo: () -> Unit,
     buildIntent: () -> Intent,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     scope.launch {
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             ensureChannelOnIo()
         }
         val _ = runCatching {
@@ -264,8 +473,12 @@ internal fun VipDndOverrideStatusBanner(
  * on-demand tone preview, and direct Android OS channel settings shortcuts.
  */
 @Composable
-internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
+internal fun NotificationAlertsAndTonesPanel(
+    host: ViewerHost,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
     val ctx = LocalContext.current
+    val appContext = remember(ctx) { ctx.applicationContext ?: ctx }
     val scope = rememberCoroutineScope()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsStateWithLifecycle()
     val notifyVipFriendIm by host.notifyVipFriendIm.collectAsStateWithLifecycle()
@@ -280,6 +493,9 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsStateWithLifecycle()
     val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsStateWithLifecycle()
     val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
+    val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
+    val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
+    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
@@ -291,32 +507,61 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val dndOverrideLostChannels by host.dndOverrideLostChannelIds.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    var pendingPickerChannelName by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingSpecialPickerKey by rememberSaveable { mutableStateOf<String?>(null) }
     var dndRefreshTick by remember { mutableIntStateOf(0) }
-    var pendingDndRotationRequest by remember { mutableStateOf<PendingDndToneRotationRequest?>(null) }
+    val tonePickerCoordinator = rememberNotificationTonePickerCoordinator(
+        host = host,
+        ioDispatcher = ioDispatcher,
+    )
 
     val vipRevision = (revisions[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1).coerceAtLeast(1)
     val vipChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(vipRevision)
     val vipCanBypassDnd by produceState(
-        initialValue = queryChannelCanBypassDnd(ctx, vipChannelId),
-        key1 = ctx,
-        key2 = vipChannelId,
-        key3 = dndRefreshTick,
+        initialValue = false,
+        keys = arrayOf(appContext, vipChannelId, dndRefreshTick, ioDispatcher),
     ) {
-        value = withContext(Dispatchers.IO) {
-            queryChannelCanBypassDnd(ctx, vipChannelId)
+        value = withContext(ioDispatcher) {
+            queryChannelCanBypassDnd(appContext, vipChannelId)
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    val vipIncomingVoiceRevision = incomingVoiceCallChannelRevision
+        .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+    val vipIncomingVoiceChannelId = app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(
+        revision = vipIncomingVoiceRevision,
+        isVipCaller = true,
+    )
+    val vipIncomingVoiceCanBypassDnd by produceState(
+        initialValue = false,
+        keys = arrayOf(appContext, vipIncomingVoiceChannelId, dndRefreshTick, ioDispatcher),
+    ) {
+        value = withContext(ioDispatcher) {
+            queryChannelCanBypassDnd(appContext, vipIncomingVoiceChannelId)
+        }
+    }
+
+    val vipMissedVoiceRevision = missedVoiceCallChannelRevision
+        .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+    val vipMissedVoiceChannelId = app.linkpoint.viewer.voice.VoiceCallNotifications.missedCallChannelId(
+        revision = vipMissedVoiceRevision,
+        isVipCaller = true,
+    )
+    val vipMissedVoiceCanBypassDnd by produceState(
+        initialValue = false,
+        keys = arrayOf(appContext, vipMissedVoiceChannelId, dndRefreshTick, ioDispatcher),
+    ) {
+        value = withContext(ioDispatcher) {
+            queryChannelCanBypassDnd(appContext, vipMissedVoiceChannelId)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, ioDispatcher) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> host.stopNotificationTonePreview()
 
                 Lifecycle.Event.ON_RESUME -> {
                     dndRefreshTick += 1
-                    scope.launch(Dispatchers.IO) {
+                    scope.launch(ioDispatcher) {
                         host.refreshDndOverrideLostChannels()
                     }
                 }
@@ -329,116 +574,6 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             lifecycleOwner.lifecycle.removeObserver(observer)
             host.stopNotificationTonePreview()
         }
-    }
-
-    val ringtonePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val specialPickerKey = pendingSpecialPickerKey
-        val channel = pendingPickerChannelName?.let { name ->
-            BackgroundNotificationChannel.entries.firstOrNull { it.name == name }
-        }
-        pendingSpecialPickerKey = null
-        pendingPickerChannelName = null
-        if (result.resultCode == Activity.RESULT_OK) {
-            val pickedUri = result.data?.let { data ->
-                IntentCompat.getParcelableExtra(
-                    data,
-                    RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
-                    Uri::class.java,
-                )
-            }
-            when (specialPickerKey) {
-                Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_RINGTONE_URI?.toString(),
-                    )
-                    host.setIncomingVoiceCallRingtone(mappedTone)
-                }
-
-                Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    host.setMissedVoiceCallTone(mappedTone)
-                }
-
-                Prefs.APP_UPDATES_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    host.setAppUpdatesTone(mappedTone)
-                }
-
-                else -> if (channel != null) {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    host.setNotificationTone(channel, mappedTone)
-                }
-            }
-        }
-    }
-
-    fun launchChannelTonePicker(
-        ringtoneType: Int,
-        defaultUri: Uri?,
-        storedTone: String?,
-        pickerTitle: String,
-        channelName: String? = null,
-        specialKey: String? = null,
-    ) {
-        host.stopNotificationTonePreview()
-        pendingPickerChannelName = channelName
-        pendingSpecialPickerKey = specialKey
-        val intent = buildRingtonePickerIntent(
-            ringtoneType = ringtoneType,
-            pickerTitle = pickerTitle,
-            defaultUri = defaultUri,
-            storedTone = storedTone,
-        )
-        val _ = ringtonePickerLauncher.safeLaunch(intent) {
-            pendingPickerChannelName = null
-            pendingSpecialPickerKey = null
-        }
-    }
-
-    fun requestChannelTonePicker(
-        channelTitle: String,
-        channelKey: String,
-        ringtoneType: Int,
-        defaultUri: Uri?,
-        storedTone: String?,
-        pickerTitle: String,
-        channelName: String? = null,
-        specialKey: String? = null,
-        onOpenSettings: () -> Unit,
-    ) {
-        if (host.activeChannelKeyCanBypassDnd(channelKey)) {
-            pendingDndRotationRequest = PendingDndToneRotationRequest(
-                channelTitle = channelTitle,
-                ringtoneType = ringtoneType,
-                defaultUri = defaultUri,
-                storedTone = storedTone,
-                pickerTitle = pickerTitle,
-                channelName = channelName,
-                specialKey = specialKey,
-                onOpenSettings = onOpenSettings,
-            )
-            return
-        }
-        launchChannelTonePicker(
-            ringtoneType = ringtoneType,
-            defaultUri = defaultUri,
-            storedTone = storedTone,
-            pickerTitle = pickerTitle,
-            channelName = channelName,
-            specialKey = specialKey,
-        )
     }
 
     fun previewTone(channel: BackgroundNotificationChannel) {
@@ -470,10 +605,11 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                     revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
                 )
             },
+            ioDispatcher = ioDispatcher,
         )
     }
 
-    fun openIncomingVoiceCallChannelSettings() {
+    fun openIncomingVoiceCallChannelSettings(isVipCaller: Boolean = false) {
         val activeRevision = incomingVoiceCallChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
         val toneUri = incomingVoiceCallRingtoneUri
@@ -495,12 +631,58 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
                     packageName = ctx.packageName,
                     revision = host.incomingVoiceCallChannelRevision.value,
+                    isVipCaller = isVipCaller,
                 )
             },
+            ioDispatcher = ioDispatcher,
         )
     }
 
-    fun openMissedVoiceCallChannelSettings() {
+    fun openDndGuardedIncomingVoiceCallChannelSettings() {
+        val activeRevision = incomingVoiceCallChannelRevision
+            .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        val toneUri = incomingVoiceCallRingtoneUri
+        var openVipChannel = false
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        incomingRevision = activeRevision,
+                        incomingToneUri = toneUri,
+                    )
+                }
+                val currentRev = host.incomingVoiceCallChannelRevision.value
+                    .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+                val standardBypass = queryChannelCanBypassDnd(
+                    appContext,
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(currentRev),
+                )
+                val vipBypass = queryChannelCanBypassDnd(
+                    appContext,
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(
+                        revision = currentRev,
+                        isVipCaller = true,
+                    ),
+                )
+                openVipChannel = vipBypass && !standardBypass
+            },
+            buildIntent = {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = host.incomingVoiceCallChannelRevision.value,
+                    isVipCaller = openVipChannel,
+                )
+            },
+            ioDispatcher = ioDispatcher,
+        )
+    }
+
+    fun openMissedVoiceCallChannelSettings(isVipCaller: Boolean = false) {
         val activeRevision = missedVoiceCallChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
         val toneUri = missedVoiceCallToneUri
@@ -522,8 +704,54 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
                     packageName = ctx.packageName,
                     revision = host.missedVoiceCallChannelRevision.value,
+                    isVipCaller = isVipCaller,
                 )
             },
+            ioDispatcher = ioDispatcher,
+        )
+    }
+
+    fun openDndGuardedMissedVoiceCallChannelSettings() {
+        val activeRevision = missedVoiceCallChannelRevision
+            .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        val toneUri = missedVoiceCallToneUri
+        var openVipChannel = false
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        missedRevision = activeRevision,
+                        missedToneUri = toneUri,
+                    )
+                }
+                val currentRev = host.missedVoiceCallChannelRevision.value
+                    .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+                val standardBypass = queryChannelCanBypassDnd(
+                    appContext,
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.missedCallChannelId(currentRev),
+                )
+                val vipBypass = queryChannelCanBypassDnd(
+                    appContext,
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.missedCallChannelId(
+                        revision = currentRev,
+                        isVipCaller = true,
+                    ),
+                )
+                openVipChannel = vipBypass && !standardBypass
+            },
+            buildIntent = {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = host.missedVoiceCallChannelRevision.value,
+                    isVipCaller = openVipChannel,
+                )
+            },
+            ioDispatcher = ioDispatcher,
         )
     }
 
@@ -547,6 +775,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                     revision = host.appUpdatesChannelRevision.value,
                 )
             },
+            ioDispatcher = ioDispatcher,
         )
     }
 
@@ -630,7 +859,9 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     )
 
     val incomingVoiceTitle = stringResource(R.string.sound_notif_channel_voice_incoming_call_title)
+    val vipIncomingVoiceTitle = stringResource(R.string.voice_vip_incoming_channel)
     val missedVoiceTitle = stringResource(R.string.sound_notif_channel_voice_missed_call_title)
+    val vipMissedVoiceTitle = stringResource(R.string.voice_vip_missed_channel)
     val appUpdatesTitle = stringResource(R.string.sound_notif_channel_app_updates_title)
 
     ThemedToolPanel(
@@ -644,7 +875,9 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                     put(spec.channel.channelId, stringResource(spec.titleRes))
                 }
                 put(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID, incomingVoiceTitle)
+                put(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID, vipIncomingVoiceTitle)
                 put(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID, missedVoiceTitle)
+                put(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID, vipMissedVoiceTitle)
                 put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
             }
             Surface(
@@ -677,7 +910,15 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                                     when (channelKey) {
                                         Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings()
 
+                                        Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(
+                                            isVipCaller = true,
+                                        )
+
                                         Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings()
+
+                                        Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(
+                                            isVipCaller = true,
+                                        )
 
                                         Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
 
@@ -723,19 +964,22 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 silentToneLabel = silentToneLabel,
                 onEnabledChange = spec.onEnabledChange,
                 onChooseTone = { pickerTitle ->
-                    requestChannelTonePicker(
-                        channelTitle = rowTitle,
-                        channelKey = spec.channel.channelId,
-                        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-                        defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-                        storedTone = storedUri,
-                        pickerTitle = pickerTitle,
-                        channelName = spec.channel.name,
-                        onOpenSettings = { openChannelSettings(spec.channel) },
+                    tonePickerCoordinator.requestTonePicker(
+                        NotificationTonePickerRequest(
+                            channelTitle = rowTitle,
+                            channelKey = spec.channel.channelId,
+                            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                            defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                            storedTone = storedUri,
+                            pickerTitle = pickerTitle,
+                            channelName = spec.channel.name,
+                            onOpenSettings = { openChannelSettings(spec.channel) },
+                        ),
                     )
                 },
                 onPreviewTone = { previewTone(spec.channel) },
                 onOpenChannelSettings = { openChannelSettings(spec.channel) },
+                ioDispatcher = ioDispatcher,
                 dndStatusContent = if (spec.channel == BackgroundNotificationChannel.VIP_FRIEND_IM) {
                     {
                         VipDndOverrideStatusSection(
@@ -771,19 +1015,32 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             silentToneLabel = silentToneLabel,
             onEnabledChange = host::setNotifyIncomingVoiceCalls,
             onChooseTone = { pickerTitle ->
-                requestChannelTonePicker(
-                    channelTitle = incomingVoiceTitle,
-                    channelKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
-                    ringtoneType = RingtoneManager.TYPE_RINGTONE,
-                    defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
-                    storedTone = incomingVoiceCallRingtoneUri,
-                    pickerTitle = pickerTitle,
-                    specialKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
-                    onOpenSettings = ::openIncomingVoiceCallChannelSettings,
+                tonePickerCoordinator.requestTonePicker(
+                    NotificationTonePickerRequest(
+                        channelTitle = incomingVoiceTitle,
+                        channelKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                        ringtoneType = RingtoneManager.TYPE_RINGTONE,
+                        defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
+                        storedTone = incomingVoiceCallRingtoneUri,
+                        pickerTitle = pickerTitle,
+                        specialKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                        onOpenSettings = ::openDndGuardedIncomingVoiceCallChannelSettings,
+                    ),
                 )
             },
             onPreviewTone = ::previewIncomingVoiceCallRingtone,
-            onOpenChannelSettings = ::openIncomingVoiceCallChannelSettings,
+            onOpenChannelSettings = { openIncomingVoiceCallChannelSettings() },
+            ioDispatcher = ioDispatcher,
+            dndStatusContent = {
+                VipDndOverrideStatusSection(
+                    canBypassDnd = vipIncomingVoiceCanBypassDnd,
+                    enabled = notifyIncomingVoiceCalls,
+                    onOpenChannelSettings = { openIncomingVoiceCallChannelSettings(isVipCaller = true) },
+                    statusTestTag = "sound_notif_${Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_dnd_status",
+                    buttonTestTag = "sound_notif_${Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button",
+                    channelLabel = vipIncomingVoiceTitle,
+                )
+            },
         )
         ThemedHorizontalDivider()
         NotificationToneChannelRow(
@@ -796,19 +1053,32 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             silentToneLabel = silentToneLabel,
             onEnabledChange = host::setNotifyMissedVoiceCalls,
             onChooseTone = { pickerTitle ->
-                requestChannelTonePicker(
-                    channelTitle = missedVoiceTitle,
-                    channelKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-                    defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-                    storedTone = missedVoiceCallToneUri,
-                    pickerTitle = pickerTitle,
-                    specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                    onOpenSettings = ::openMissedVoiceCallChannelSettings,
+                tonePickerCoordinator.requestTonePicker(
+                    NotificationTonePickerRequest(
+                        channelTitle = missedVoiceTitle,
+                        channelKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                        defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                        storedTone = missedVoiceCallToneUri,
+                        pickerTitle = pickerTitle,
+                        specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                        onOpenSettings = ::openDndGuardedMissedVoiceCallChannelSettings,
+                    ),
                 )
             },
             onPreviewTone = ::previewMissedVoiceCallTone,
-            onOpenChannelSettings = ::openMissedVoiceCallChannelSettings,
+            onOpenChannelSettings = { openMissedVoiceCallChannelSettings() },
+            ioDispatcher = ioDispatcher,
+            dndStatusContent = {
+                VipDndOverrideStatusSection(
+                    canBypassDnd = vipMissedVoiceCanBypassDnd,
+                    enabled = notifyMissedVoiceCalls,
+                    onOpenChannelSettings = { openMissedVoiceCallChannelSettings(isVipCaller = true) },
+                    statusTestTag = "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_status",
+                    buttonTestTag = "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button",
+                    channelLabel = vipMissedVoiceTitle,
+                )
+            },
         )
         ThemedHorizontalDivider()
         NotificationToneChannelRow(
@@ -821,79 +1091,36 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             silentToneLabel = silentToneLabel,
             onEnabledChange = host::setNotifyAppUpdates,
             onChooseTone = { pickerTitle ->
-                requestChannelTonePicker(
-                    channelTitle = appUpdatesTitle,
-                    channelKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-                    defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-                    storedTone = appUpdatesToneUri,
-                    pickerTitle = pickerTitle,
-                    specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-                    onOpenSettings = ::openAppUpdatesChannelSettings,
+                tonePickerCoordinator.requestTonePicker(
+                    NotificationTonePickerRequest(
+                        channelTitle = appUpdatesTitle,
+                        channelKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+                        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                        defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                        storedTone = appUpdatesToneUri,
+                        pickerTitle = pickerTitle,
+                        specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+                        onOpenSettings = ::openAppUpdatesChannelSettings,
+                    ),
                 )
             },
             onPreviewTone = ::previewAppUpdatesTone,
             onOpenChannelSettings = ::openAppUpdatesChannelSettings,
+            ioDispatcher = ioDispatcher,
+        )
+        ThemedHorizontalDivider()
+        FriendPresenceAlertsSubsection(
+            toastEnabled = friendPresenceToast,
+            localChatEnabled = friendPresenceLocalChat,
+            soundEnabled = friendPresenceSound,
+            onToastChange = host::setFriendPresenceToast,
+            onLocalChatChange = host::setFriendPresenceLocalChat,
+            onSoundChange = host::setFriendPresenceSound,
+            testTagPrefix = "sound_notif_friend_presence",
         )
     }
 
-    pendingDndRotationRequest?.let { req ->
-        ThemedDialog(
-            title = stringResource(R.string.sound_notif_dnd_rotation_guard_title),
-            onDismissRequest = { pendingDndRotationRequest = null },
-            modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_dialog"),
-            dismissButton = {
-                ThemedButton(
-                    onClick = { pendingDndRotationRequest = null },
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_cancel"),
-                ) {
-                    Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_cancel))
-                }
-            },
-            confirmButton = {
-                ThemedButton(
-                    onClick = {
-                        pendingDndRotationRequest = null
-                        launchChannelTonePicker(
-                            ringtoneType = req.ringtoneType,
-                            defaultUri = req.defaultUri,
-                            storedTone = req.storedTone,
-                            pickerTitle = req.pickerTitle,
-                            channelName = req.channelName,
-                            specialKey = req.specialKey,
-                        )
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_continue"),
-                ) {
-                    Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_continue))
-                }
-            },
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.sound_notif_dnd_rotation_guard_body, req.channelTitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                ThemedButton(
-                    onClick = {
-                        pendingDndRotationRequest = null
-                        req.onOpenSettings()
-                    },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sound_notif_dnd_rotation_guard_open_settings"),
-                ) {
-                    Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_open_settings))
-                }
-            }
-        }
-    }
+    NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
 }
 
 @Composable
@@ -901,11 +1128,21 @@ private fun VipDndOverrideStatusSection(
     canBypassDnd: Boolean,
     enabled: Boolean,
     onOpenChannelSettings: () -> Unit,
+    statusTestTag: String = "sound_notif_vip_dnd_status",
+    buttonTestTag: String = "sound_notif_vip_dnd_settings_button",
+    channelLabel: String? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (channelLabel != null) {
+            Text(
+                text = channelLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         Text(
             text = stringResource(
                 if (canBypassDnd) {
@@ -920,7 +1157,7 @@ private fun VipDndOverrideStatusSection(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            modifier = Modifier.testTag("sound_notif_vip_dnd_status"),
+            modifier = Modifier.testTag(statusTestTag),
         )
         if (!canBypassDnd) {
             ThemedButton(
@@ -928,9 +1165,19 @@ private fun VipDndOverrideStatusSection(
                 enabled = enabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("sound_notif_vip_dnd_settings_button"),
+                modifier = Modifier.testTag(buttonTestTag),
             ) {
                 Text(text = stringResource(R.string.sound_notif_vip_dnd_open_settings))
+            }
+        } else if (channelLabel != null) {
+            ThemedButton(
+                onClick = onOpenChannelSettings,
+                enabled = enabled,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.testTag(buttonTestTag),
+            ) {
+                Text(text = stringResource(R.string.sound_notif_dnd_reenable_open_channel, channelLabel))
             }
         }
     }
@@ -949,6 +1196,7 @@ private fun NotificationToneChannelRow(
     onChooseTone: (pickerTitle: String) -> Unit,
     onPreviewTone: () -> Unit,
     onOpenChannelSettings: () -> Unit,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     dndStatusContent: (@Composable () -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
@@ -958,6 +1206,7 @@ private fun NotificationToneChannelRow(
         toneUri = toneUri,
         defaultLabel = defaultToneLabel,
         silentLabel = silentToneLabel,
+        ioDispatcher = ioDispatcher,
     )
     val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
     val previewCd = stringResource(R.string.sound_notif_preview_cd, title)

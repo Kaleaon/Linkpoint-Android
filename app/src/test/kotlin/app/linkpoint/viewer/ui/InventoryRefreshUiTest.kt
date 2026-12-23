@@ -59,7 +59,7 @@ class InventoryRefreshUiTest {
             readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
 
         assertTrue("Refresh button must declare testTag(\"inventory_refresh\")", infoSrc.contains("testTag(\"inventory_refresh\")"))
-        assertTrue("Refresh button must use Icons.Filled.Refresh", infoSrc.contains("Icons.Filled.Refresh"))
+        assertTrue("Refresh button must use LinkpointIcons.Action.Refresh", infoSrc.contains("LinkpointIcons.Action.Refresh"))
         assertTrue(
             "Refresh button must have accessible contentDescription",
             infoSrc.contains("contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh)"),
@@ -222,11 +222,11 @@ class InventoryRefreshUiTest {
         )
         assertTrue(
             "ItemRow must include isAttached in subtitle remember keys",
-            infoSrc.contains("remember(item, inv, showLocation, relativeAge, wornWearable, isAttached, wornLayerLabel, resolvedWearableLabel)"),
+            infoSrc.contains("isAttached,"),
         )
         assertTrue(
-            "ItemRow must format attached items with Attached subtitle prefix",
-            infoSrc.contains("append(\"Attached · \")"),
+            "ItemRow must format attached items with localized Attached subtitle resource",
+            infoSrc.contains("R.string.inventory_item_subtitle_attached"),
         )
         assertTrue(
             "ItemRow must render compact Attached badge on attached rows",

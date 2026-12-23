@@ -119,8 +119,9 @@ internal suspend fun captureViewportSnapshotBitmap(
     renderer: WorldRenderEngine,
     requestHdr: Boolean,
     batterySaver: Boolean,
-    passthroughCameraBackgroundProvider: (() -> Bitmap?)? = null,
+    passthroughCameraBackgroundProvider: (suspend () -> Bitmap?)? = null,
     thermalProtectionActive: Boolean = false,
+    maxLongEdgePx: Int = 0,
 ): Bitmap? {
     val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
         ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -137,6 +138,7 @@ internal suspend fun captureViewportSnapshotBitmap(
         SnapshotCapture.captureSurfaceBitmap(
             surfaceView = sv,
             preferredColorSpace = preferredColorSpace,
+            maxLongEdgePx = maxLongEdgePx,
         )
     } ?: return null
     if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver, thermalProtectionActive)) {

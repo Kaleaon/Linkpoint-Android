@@ -25,16 +25,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +68,7 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -99,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -363,6 +359,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             .weight(1f)
                             .fillMaxWidth()
                             .testTag("recent_people_list"),
+                        contentPadding = PaddingValues().withShellOverlayBottom(),
                     ) {
                         items(visibleRecent, key = { it.id }) { person ->
                             val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
@@ -492,7 +489,7 @@ private fun RecentPeopleControlsHeader(
             onValueChange = onSearchQueryChange,
             placeholder = { Text(searchPlaceholder) },
             accessibilityLabel = searchPlaceholder,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     ThemedIconButton(
@@ -652,8 +649,10 @@ private fun RecentPersonRow(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
-    Surface(
-        color = rowBg,
+    ThemedSurface(
+        containerColor = rowBg,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)
@@ -748,7 +747,7 @@ private fun RecentPersonRow(
                         .testTag("recent_person_profile_${person.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Person,
+                        imageVector = LinkpointIcons.Avatar.Profile,
                         contentDescription = stringResource(R.string.social_contacts_open_profile_cd, displayName),
                     )
                 }
@@ -847,7 +846,7 @@ private fun RecentPersonDetailPanel(
                 val profileLabel = stringResource(R.string.social_people_profile)
                 ThemedHudChip(
                     label = profileLabel,
-                    icon = Icons.Filled.Person,
+                    icon = LinkpointIcons.Avatar.Profile,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         profileLabel,
                         displayName,
@@ -860,7 +859,7 @@ private fun RecentPersonDetailPanel(
                     val addFriendLabel = stringResource(R.string.social_profile_extras_add_friend)
                     ThemedHudChip(
                         label = addFriendLabel,
-                        icon = Icons.Filled.PersonAdd,
+                        icon = LinkpointIcons.Avatar.AddFriend,
                         enabled = isConnected,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             addFriendLabel,
@@ -919,7 +918,7 @@ private fun RecentPersonDetailPanel(
                 )
                 ThemedHudChip(
                     label = blockLabel,
-                    icon = Icons.Filled.Block,
+                    icon = LinkpointIcons.Action.BlockBan,
                     accent = if (isBlocked) cs.primary else cs.error,
                     checked = isBlocked,
                     enabled = isConnected && person.id != host.session.selfId,
@@ -943,7 +942,7 @@ private fun RecentPersonDetailPanel(
                 val reportLabel = stringResource(R.string.report_abuse_title)
                 ThemedHudChip(
                     label = reportLabel,
-                    icon = Icons.Filled.Flag,
+                    icon = LinkpointIcons.Status.ReportAbuse,
                     accent = cs.error,
                     enabled = person.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -991,80 +990,6 @@ internal fun residentAvatarMonogram(fullName: String): String {
     val first = parts.first().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
     val second = parts.getOrNull(1)?.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
     return (first + second).take(2)
-}
-
-@Composable
-internal fun PeopleSearchResultsList(
-    host: ViewerHost,
-    results: List<DirPeopleResult>,
-    isConnected: Boolean,
-    profileLabel: String,
-    disconnectedMsg: String,
-    onStatusUpdate: (String?, Boolean) -> Unit,
-    onOpenProfile: (UUID, String) -> Unit,
-) {
-    val ctx = LocalContext.current
-    val myFriends by host.session.friends.collectAsStateWithLifecycle()
-    val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
-    val friendIds = remember(myFriends) { myFriends.mapTo(HashSet()) { it.id } }
-    val onlineStatusLabel = stringResource(R.string.presence_status_online)
-    val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
-    val friendBadgeLabel = stringResource(R.string.social_people_badge_friend)
-    val offeredBadgeLabel = stringResource(R.string.commerce_grid_search_badge_offered)
-    val addFriendLabel = stringResource(R.string.social_people_add_friend)
-    val imLabel = stringResource(R.string.social_profile_action_im)
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(results, key = { it.agentId }) { person ->
-            val relationship = resolvePeopleSearchRelationship(
-                agentId = person.agentId,
-                selfId = host.session.selfId,
-                friendIds = friendIds,
-                outgoingFriendRequests = outgoingFriendRequests,
-            )
-            PeopleSearchResultRow(
-                person = person,
-                relationship = relationship,
-                isConnected = isConnected,
-                statusLabel = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
-                friendBadgeLabel = friendBadgeLabel,
-                offeredBadgeLabel = offeredBadgeLabel,
-                addFriendLabel = addFriendLabel,
-                imLabel = imLabel,
-                profileLabel = profileLabel,
-                onAddFriend = {
-                    if (person.agentId != host.session.selfId) {
-                        onStatusUpdate(null, true)
-                        val dispatched = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatusUpdate(it, true) },
-                        ) {
-                            host.session.sendFriendRequest(person.agentId)
-                        }
-                        if (dispatched) {
-                            onStatusUpdate(
-                                ctx.getString(
-                                    R.string.group_member_friend_request_sent,
-                                    LocaleFormatters.isolateBidi(person.fullName),
-                                ),
-                                false,
-                            )
-                        }
-                    }
-                },
-                onOpenIm = {
-                    host.imTarget.value = person.agentId to person.fullName.ifBlank { "—" }
-                },
-                onOpenProfile = {
-                    onOpenProfile(person.agentId, person.fullName)
-                },
-            )
-        }
-    }
 }
 
 @Composable
@@ -1124,7 +1049,7 @@ internal fun PeopleSearchResultRow(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Filled.Person,
+                            imageVector = LinkpointIcons.Avatar.ResidentRound,
                             contentDescription = null,
                             tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(20.dp),
@@ -1182,7 +1107,7 @@ internal fun PeopleSearchResultRow(
                         entityName = person.fullName,
                         onClick = onAddFriend,
                         style = EntityActionButtonStyle.FILLED,
-                        icon = Icons.Filled.PersonAdd,
+                        icon = LinkpointIcons.Avatar.AddFriend,
                         enabled = isConnected,
                         modifier = Modifier.testTag("grid_search_people_add_friend_${person.agentId}"),
                     )
@@ -1202,7 +1127,7 @@ internal fun PeopleSearchResultRow(
                     entityName = person.fullName,
                     onClick = onOpenProfile,
                     style = EntityActionButtonStyle.OUTLINED,
-                    icon = Icons.Filled.Person,
+                    icon = LinkpointIcons.Avatar.Profile,
                     modifier = Modifier.testTag("grid_search_people_profile_${person.agentId}"),
                 )
             }

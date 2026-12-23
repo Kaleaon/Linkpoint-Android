@@ -26,16 +26,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -82,6 +77,7 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
@@ -277,7 +273,7 @@ fun AutoPilotFloatingChip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
+                imageVector = LinkpointIcons.Avatar.Walk,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -586,6 +582,7 @@ private fun SystemDialogSheetContainer(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
+            sound = null,
             onInvoke = {
                 transitionAudio.emitCloseOnce()
                 currentOnClose()
@@ -706,7 +703,6 @@ private fun SystemDialogSheetContainer(
                                 text = categoryLabel.uppercase(Locale.getDefault()),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp,
                                 color = accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -820,7 +816,7 @@ internal fun RegionRestartEvacuationSheet(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_estate_message),
-        icon = Icons.Filled.Warning,
+        icon = LinkpointIcons.Status.Warning,
         queueSize = queueSize,
         onClose = onClose,
         modifier = modifier,
@@ -1085,7 +1081,7 @@ private fun OfferSheetContent(
                 } else {
                     stringResource(R.string.system_dialog_category_inventory_offer)
                 }
-                ) to Icons.Filled.Inventory2
+                ) to LinkpointIcons.Inventory.Object
 
         is PendingOffer.GroupInvitation -> stringResource(R.string.system_dialog_category_group_invitation) to Icons.Filled.Groups
 
@@ -1419,7 +1415,7 @@ internal fun ScriptPermissionSheetContent(
                     }
                     .testTag("script_permission_block_object"),
             ) {
-                Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.system_dialog_block_object))
             }
@@ -1740,7 +1736,7 @@ private fun ScriptDialogSheetContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("script_dialog_block_object"),
             ) {
-                Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     if (objectMuted) {
@@ -1767,7 +1763,7 @@ private fun ScriptDialogSheetContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("script_dialog_block_owner"),
                 ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
                         if (ownerMuted) {

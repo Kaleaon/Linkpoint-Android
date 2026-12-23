@@ -306,11 +306,19 @@
         <item quantity="other">%1$d надетых предметов или папок с надетыми предметами будут пропущены.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Переместить демо в корзину?</string>
+    <string name="inventory_filter_date_days">Дни</string>
+    <string name="inventory_filter_date_hours">Часы</string>
+    <string name="inventory_filter_date_newer_than">Новее чем</string>
+    <string name="inventory_filter_date_older_than">Старше чем</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
+    <string name="inventory_filter_section_date">Дата</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
     <string name="inventory_filter_section_permissions">Права (множественный выбор)</string>
     <string name="inventory_filter_section_scope">Область</string>
+    <string name="inventory_filter_since_logoff">С момента выхода</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Предыдущего выхода нет; используется время текущего входа.</string>
+    <string name="inventory_filter_since_logoff_summary">С окончания предыдущей сессии</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Фильтры, активно: %1$d</item>
         <item quantity="few">Фильтры, активно: %1$d</item>
@@ -883,6 +891,8 @@
     <string name="social_display_name_format_display_only">Только отображаемое имя</string>
     <string name="social_display_name_format_legacy_only">Только классический логин</string>
     <string name="social_display_name_format_title">Формат отображаемого имени</string>
+    <string name="social_group_notice_meta_from">От %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · От %2$s</string>
     <string name="social_group_tab_bans">Блокировки</string>
     <string name="social_group_tab_land_and_money">Земля и деньги</string>
     <string name="social_group_tab_members">Участники</string>
@@ -1704,6 +1714,10 @@
     <string name="social_voice_captions_error_recognizer_busy">Распознавание речи на устройстве занято.</string>
     <string name="social_voice_captions_error_unavailable">Живые субтитры временно недоступны.</string>
     <string name="social_voice_captions_hide_cd">Скрыть живые субтитры</string>
+    <string name="social_voice_captions_layout_bar">Только панель</string>
+    <string name="social_voice_captions_layout_both">Оба</string>
+    <string name="social_voice_captions_layout_cd">Режим субтитров: %1$s. Нажмите дважды для переключения.</string>
+    <string name="social_voice_captions_layout_spatial">Пространственный</string>
     <string name="social_voice_captions_listening">Прослушивание входящего голоса…</string>
     <string name="social_voice_captions_model_download_confirm">Скачать</string>
     <string name="social_voice_captions_model_download_dismiss">Скрыть</string>
@@ -1721,6 +1735,7 @@
     <string name="social_voice_captions_save_cd">Сохранить голосовую стенограмму</string>
     <string name="social_voice_captions_save_failed">Не удалось сохранить стенограмму</string>
     <string name="social_voice_captions_saved">Стенограмма сохранена</string>
+    <string name="social_voice_captions_speaker_redacted">Собеседник</string>
     <string name="social_voice_captions_spoken_language_auto">По умолчанию</string>
     <string name="social_voice_captions_spoken_language_chip">Речь: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Язык речи</string>
