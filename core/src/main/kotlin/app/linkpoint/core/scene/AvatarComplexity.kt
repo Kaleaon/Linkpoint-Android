@@ -118,6 +118,7 @@ object AvatarComplexity {
         wasJellyDolled: Boolean = false,
         isFriend: Boolean = false,
         alwaysShowFriends: Boolean = false,
+        exemptMaxComplexity: Int = 0,
     ): AvatarComplexityReport {
         var score = BASE_SYSTEM_AVATAR_COST
         var totalTris = 2_400
@@ -192,17 +193,21 @@ object AvatarComplexity {
             score >= crasherComplexityThreshold
 
         val releaseThreshold = (maxComplexity * JELLYDOLL_RELEASE_MARGIN_RATIO).roundToInt()
+        val exemptReleaseThreshold = (exemptMaxComplexity * JELLYDOLL_RELEASE_MARGIN_RATIO).roundToInt()
+        val isExempt = override == AvatarRenderOverride.ALWAYS_RENDER || (alwaysShowFriends && isFriend)
         val jelly = when {
             isSelf -> false
 
             // Never JellyDoll the resident's own avatar.
             forceJellyDoll || crasherSpike -> true
 
-            override == AvatarRenderOverride.ALWAYS_RENDER -> false
-
             override == AvatarRenderOverride.ALWAYS_JELLYDOLL -> true
 
-            alwaysShowFriends && isFriend -> false
+            isExempt -> when {
+                exemptMaxComplexity <= 0 -> false
+                wasJellyDolled -> score >= exemptReleaseThreshold
+                else -> score > exemptMaxComplexity
+            }
 
             maxComplexity <= 0 -> false
 

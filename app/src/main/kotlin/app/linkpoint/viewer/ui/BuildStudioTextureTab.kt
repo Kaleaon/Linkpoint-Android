@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -49,6 +51,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -372,62 +375,69 @@ internal fun BuildStudioTextureTab(
                     )
                 },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                ThemedTextField(
-                    repU,
-                    {
-                        repU = it
-                        repUError = null
-                    },
-                    label = {
-                        Text(stringResource(R.string.world_build_studio_repeat_u))
-                    },
-                    isError = repUError != null,
-                    errorMessage = repUError,
-                    singleLine = true,
-                    keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                    ),
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                        .testTag("build_repeat_u"),
-                )
-                ThemedTextField(
-                    repV,
-                    {
-                        repV = it
-                        repVError = null
-                    },
-                    label = {
-                        Text(stringResource(R.string.world_build_studio_repeat_v))
-                    },
-                    isError = repVError != null,
-                    errorMessage = repVError,
-                    singleLine = true,
-                    keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                    ),
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                        .testTag("build_repeat_v"),
-                )
-                ThemedButton(
-                    onClick = {
-                        texUuidStr = FaceAppearance.BLANK_ID.toString()
-                        pickedLegacyTexName =
-                            resources.getString(R.string.world_build_studio_blank_texture_name)
-                        legacyTexUuidError = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) { Text(stringResource(R.string.world_build_studio_blank)) }
-            }
+            val repeatSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveContentActionRow(
+                horizontalSpacing = repeatSpacing,
+                content = {
+                    ThemedTextField(
+                        repU,
+                        {
+                            repU = it
+                            repUError = null
+                        },
+                        label = {
+                            Text(stringResource(R.string.world_build_studio_repeat_u))
+                        },
+                        isError = repUError != null,
+                        errorMessage = repUError,
+                        singleLine = true,
+                        keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                        ),
+                        modifier =
+                        Modifier
+                            .weight(1f)
+                            .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                            .testTag("build_repeat_u"),
+                    )
+                    Spacer(Modifier.width(repeatSpacing))
+                    ThemedTextField(
+                        repV,
+                        {
+                            repV = it
+                            repVError = null
+                        },
+                        label = {
+                            Text(stringResource(R.string.world_build_studio_repeat_v))
+                        },
+                        isError = repVError != null,
+                        errorMessage = repVError,
+                        singleLine = true,
+                        keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                        ),
+                        modifier =
+                        Modifier
+                            .weight(1f)
+                            .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                            .testTag("build_repeat_v"),
+                    )
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = {
+                            texUuidStr = FaceAppearance.BLANK_ID.toString()
+                            pickedLegacyTexName =
+                                resources.getString(R.string.world_build_studio_blank_texture_name)
+                            legacyTexUuidError = null
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) { Text(stringResource(R.string.world_build_studio_blank)) }
+                },
+            )
             ShapeSlider(stringResource(R.string.world_build_studio_offset_u), offU, -1f..1f) { offU = it }
             ShapeSlider(stringResource(R.string.world_build_studio_offset_v), offV, -1f..1f) { offV = it }
             ThemedLabeledSlider(
