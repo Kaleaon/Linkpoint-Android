@@ -76,4 +76,34 @@ class SoundControllerAcousticsHostTest {
             host.close()
         }
     }
+
+    @Test
+    fun `SoundController syncs SoundScene maxChannels with maxBinauralSources on init and runtime updates`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("sound_ctrl_caps_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.CONSTRAINED)
+        val host = ViewerHost(app, prefs)
+        try {
+            assertEquals(
+                "CONSTRAINED tier should initialize SoundScene.maxChannels to 8",
+                DeviceTierDefaults.CONSTRAINED.maxBinauralAudioSources,
+                host.soundController.maxSceneChannels,
+            )
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED.maxBinauralAudioSources,
+                host.soundController.maxBinauralSources,
+            )
+
+            host.soundController.updateMaxBinauralSources(6)
+            assertEquals(6, host.soundController.maxSceneChannels)
+            assertEquals(6, host.soundController.maxBinauralSources)
+
+            host.soundController.updateMaxBinauralSources(12)
+            assertEquals(12, host.soundController.maxSceneChannels)
+            assertEquals(12, host.soundController.maxBinauralSources)
+        } finally {
+            host.close()
+        }
+    }
 }
