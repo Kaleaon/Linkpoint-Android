@@ -445,7 +445,7 @@ internal fun OfflineBuildStudioScreen(
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         Column(
             modifier = paneModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val viewportModifier = if (fillViewportHeight) {
                 Modifier
