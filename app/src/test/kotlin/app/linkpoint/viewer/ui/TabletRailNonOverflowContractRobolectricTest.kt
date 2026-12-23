@@ -1,0 +1,499 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Behavioral Compose Robolectric contract tests verifying that:
+ * - All 21 tablet layout shells fit all 12 navigation destinations at `1024x768` with
+ *   `scrollState.maxValue == 0` and no overflow chevrons.
+ * - All eight previously overflowing shells fit all 12 destinations at `1280x800`.
+ * - Overflowing rails on constrained viewports reserve scroll-end clearance padding and expose
+ *   localized `contentDescription` labels on the top and bottom chevron controls.
+ * - `railItemModifier` scrolls an item into view when a nested child receives focus via
+ *   `focusState.hasFocus`.
+ * - `AdaptiveM3NavigationRail` accounts for vertical `WindowInsets` when solving `fitRail`.
+ * - `LcarsSplitFrameShell` expands to its `132.dp` wide-tablet rail outside 3D World mode while
+ *   preserving the `76.dp` contract in World mode.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1024dp-h768dp-land")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TabletRailNonOverflowContractRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testApp(): TestLinkpointApp = ApplicationProvider.getApplicationContext()
+
+    private fun packFor(chrome: NavChrome): LayoutPack = LayoutPacks.ALL.first { it.navChrome == chrome }
+
+    @Composable
+    private fun makeState(
+        pack: LayoutPack,
+        isWide: Boolean = true,
+        isCompactHeight: Boolean = false,
+        viewportWidthDp: Dp = 1024.dp,
+        selected: NavDestination = NavDestination.WORLD,
+        onSelect: (NavDestination) -> Unit = {},
+    ): ShellChromeState = ShellChromeState(
+        title = "Welcome Island",
+        subtitle = "Resident · 128,128",
+        balance = "L$1,250",
+        isWide = isWide,
+        isCompactHeight = isCompactHeight,
+        viewportWidthDp = viewportWidthDp,
+        snack = SnackbarHostState(),
+        host = testApp().host,
+        destinationBadges = mapOf(NavDestination.CHAT to 3),
+        onOpenBalance = {},
+        onOpenMyProfile = {},
+        onOpenAppearance = {},
+        onLogout = {},
+        selectedDestination = selected,
+        onSelectDestination = onSelect,
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
+        packGeometry = LpLayoutModel.geometryFor(pack.key),
+    )
+
+    private fun collectVerticalScrollMaxValues(): List<Float> = composeRule
+        .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .mapNotNull { node -> node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() }
+
+    private fun expectedTabTag(chrome: NavChrome, dest: NavDestination): String = when {
+        chrome == NavChrome.FRUTIGER_AERO && dest == NavDestination.MORE -> "aero_start_orb_button"
+        chrome == NavChrome.WIN95_CLASSIC && dest == NavDestination.MORE -> "win95_start_button"
+        else -> "nav_tab_${dest.testTagKey}"
+    }
+
+    @Test
+    fun all21TabletShellsAt1024x768_fitWithoutVerticalRailScrollOverflow() {
+        val allChromes = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be covered", 21, allChromes.size)
+
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        var activeChrome by mutableStateOf(allChromes.first())
+
+        composeRule.setContent {
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            pack = pack,
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1024.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tablet_1024_content"))
+                    }
+                }
+            }
+        }
+
+        val violations = mutableListOf<String>()
+
+        for (chrome in allChromes) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+            }
+            composeRule.waitForIdle()
+
+            val maxScrollValues = collectVerticalScrollMaxValues()
+            val overflowingValues = maxScrollValues.filter { it > 0f }
+            if (overflowingValues.isNotEmpty()) {
+                violations += "$chrome: expected rail scrollState.maxValue == 0 at 1024x768, got $overflowingValues"
+            }
+
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_top").fetchSemanticsNodes().isNotEmpty()) {
+                violations += "$chrome: unexpected adaptive_rail_overflow_top at 1024x768"
+            }
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                violations += "$chrome: unexpected adaptive_rail_overflow_bottom at 1024x768"
+            }
+
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tag = expectedTabTag(chrome, dest)
+                val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+                if (nodes.isEmpty()) {
+                    violations += "$chrome: missing destination $tag at 1024x768"
+                }
+            }
+        }
+
+        assertTrue(
+            "Tablet 1024x768 non-overflow contract violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun eightAffectedTabletShellsAt1280x800_renderAll12DestinationsWithoutOverflow() {
+        val affectedChromes = listOf(
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.SWISS_GRID,
+            NavChrome.PSP_XMB,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.WIN95_CLASSIC,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.M3_EXPRESSIVE,
+        )
+
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        var activeChrome by mutableStateOf(affectedChromes.first())
+        var compactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            pack = pack,
+                            isWide = true,
+                            isCompactHeight = compactHeight,
+                            viewportWidthDp = 1280.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tablet_1280_content"))
+                    }
+                }
+            }
+        }
+
+        val violations = mutableListOf<String>()
+
+        for (chrome in affectedChromes) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+                compactHeight = false
+            }
+            composeRule.waitForIdle()
+
+            val overflowingValues = collectVerticalScrollMaxValues().filter { it > 0f }
+            if (overflowingValues.isNotEmpty()) {
+                violations += "$chrome (1280x800): expected scrollState.maxValue == 0, got $overflowingValues"
+            }
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                violations += "$chrome (1280x800): unexpected bottom overflow chevron"
+            }
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tag = expectedTabTag(chrome, dest)
+                if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                    violations += "$chrome (1280x800): missing $tag"
+                }
+            }
+        }
+
+        // Also exercise Win95ClassicShell's fitRail-wired start rail directly.
+        composeRule.runOnUiThread {
+            activeChrome = NavChrome.WIN95_CLASSIC
+            compactHeight = true
+        }
+        composeRule.waitForIdle()
+        if (composeRule.onAllNodesWithTag("shell_win95_compact_rail").fetchSemanticsNodes().isEmpty()) {
+            violations += "WIN95_CLASSIC rail: missing shell_win95_compact_rail"
+        }
+        val win95Overflow = collectVerticalScrollMaxValues().filter { it > 0f }
+        if (win95Overflow.isNotEmpty()) {
+            violations += "WIN95_CLASSIC rail (800dp): expected scrollState.maxValue == 0, got $win95Overflow"
+        }
+
+        assertTrue(
+            "Eight affected tablet shells 1280x800 violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun overflowingRailOnShortViewport_addsScrollEndClearanceAndLocalizedChevronLabels() {
+        val app = testApp()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val pack = packFor(NavChrome.BOTTOM_DOCK)
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                Box(Modifier.size(width = 1024.dp, height = 420.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            pack = pack,
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1024.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedScrollDown = app.getString(R.string.shell_rail_scroll_down)
+        val expectedScrollUp = app.getString(R.string.shell_rail_scroll_up)
+
+        val bottomChevronNode = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNode()
+        val bottomDescriptions = bottomChevronNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue(
+            "Bottom overflow chevron must expose localized contentDescription '$expectedScrollDown', got $bottomDescriptions",
+            bottomDescriptions.contains(expectedScrollDown),
+        )
+
+        val railBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertDoesNotExist()
+        val firstDest = NavDestination.ALL_ITEMS.first()
+        val _ = composeRule.onNodeWithTag("nav_tab_${firstDest.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Clicking first destination at scroll=0 must not be intercepted", firstDest, selected)
+
+        repeat(6) {
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+
+        val topChevronNode = composeRule.onNodeWithTag("adaptive_rail_overflow_top").fetchSemanticsNode()
+        val topDescriptions = topChevronNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue(
+            "Top overflow chevron must expose localized contentDescription '$expectedScrollUp', got $topDescriptions",
+            topDescriptions.contains(expectedScrollUp),
+        )
+
+        val lastDest = NavDestination.ALL_ITEMS.last()
+        val lastTabBounds = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Last rail item bottom (${lastTabBounds.bottom}) must reserve at least ${SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT} clearance above rail bottom (${railBounds.bottom})",
+            lastTabBounds.bottom <= railBounds.bottom - SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT + 0.5.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Clicking last destination must not be intercepted by overflow strip", lastDest, selected)
+    }
+
+    @Test
+    fun railItemModifier_scrollsItemIntoViewWhenNestedChildReceivesFocus() {
+        val targetFocusRequester = FocusRequester()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.size(width = 120.dp, height = 240.dp)) {
+                    ScrollableShellRail(
+                        modifier = Modifier.fillMaxSize().testTag("nested_focus_rail"),
+                        applySystemBarPadding = false,
+                        itemCount = 12,
+                        baseItemHeight = 48.dp,
+                    ) {
+                        repeat(12) { index ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .railItemModifier(selected = index == 0)
+                                    .testTag("nested_focus_item_$index"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .then(
+                                            if (index == 11) {
+                                                Modifier.focusRequester(targetFocusRequester)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .focusable()
+                                        .testTag("nested_focus_child_$index"),
+                                ) {
+                                    Text("Item $index")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialScroll = composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+            .value()
+        assertEquals(0f, initialScroll, 0.01f)
+
+        composeRule.runOnUiThread {
+            targetFocusRequester.requestFocus()
+        }
+        composeRule.waitForIdle()
+
+        val scrolledValue = composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+            .value()
+        assertTrue(
+            "Expected nested child focus to scroll rail via focusState.hasFocus, got scroll=$scrolledValue",
+            scrolledValue > 0f,
+        )
+    }
+
+    @Test
+    fun adaptiveM3NavigationRail_measuresInsideVerticalWindowInsetsWithoutOverflow() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.M3_EXPRESSIVE) {
+                Box(Modifier.size(width = 120.dp, height = 768.dp)) {
+                    AdaptiveM3NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        windowInsets = WindowInsets(top = 28.dp, bottom = 24.dp),
+                        modifier = Modifier.width(104.dp).testTag("inset_m3_rail"),
+                    ) {
+                        NavDestination.ALL_ITEMS.forEach { dest ->
+                            AdaptiveM3NavigationRailItem(
+                                selected = dest == NavDestination.WORLD,
+                                onClick = {},
+                                icon = { Text(dest.name.take(1)) },
+                                label = { Text(dest.name) },
+                                modifier = Modifier.testTag("nav_tab_${dest.testTagKey}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val maxScrollValues = collectVerticalScrollMaxValues()
+        assertTrue(
+            "AdaptiveM3NavigationRail with 52dp vertical insets at 768dp must fit with maxValue == 0, got $maxScrollValues",
+            maxScrollValues.all { it == 0f },
+        )
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+    }
+
+    @Test
+    fun lcarsWideTabletRail_expandsTo132dpOutsideWorldModeAndPreserves76dpInWorldMode() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val lcarsPack = packFor(NavChrome.LCARS_SPLIT_FRAME)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsPack) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            pack = lcarsPack,
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1024.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val worldRailWidth = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot().width
+        assertTrue(
+            "LCARS rail in 3D World mode ($worldRailWidth) must preserve 76.dp slim contract",
+            worldRailWidth in 74.dp..78.dp,
+        )
+        assertTrue(
+            "LCARS rail in World mode must not overflow at 1024x768",
+            collectVerticalScrollMaxValues().all { it == 0f },
+        )
+
+        composeRule.runOnUiThread {
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val chatRailWidth = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot().width
+        assertTrue(
+            "LCARS rail outside World mode on 1024dp tablet ($chatRailWidth) must expand to 132.dp",
+            chatRailWidth in 130.dp..134.dp,
+        )
+        assertTrue(
+            "LCARS rail in Chat mode must not overflow at 1024x768",
+            collectVerticalScrollMaxValues().all { it == 0f },
+        )
+    }
+}
