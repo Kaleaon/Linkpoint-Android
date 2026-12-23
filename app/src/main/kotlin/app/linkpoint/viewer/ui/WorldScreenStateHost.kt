@@ -567,6 +567,7 @@ internal class WorldScreenState(
     var worldSubView by mutableStateOf("cam")
     var mcpWorldToolReq by mutableStateOf(host.pendingWorldToolNavigation.value)
     var pendingBuildStudioEdit by mutableStateOf(host.pendingBuildStudioEdit.value)
+    var pendingDesktopBuildCommand by mutableStateOf(host.pendingDesktopBuildCommand.value)
     var camMode by mutableStateOf(renderer.cameraRig.modeFlow.value)
     var camFocusTarget by mutableStateOf(renderer.cameraRig.focusTargetFlow.value)
     var sitCamera by mutableStateOf(host.session.sitCamera.value)
@@ -1989,6 +1990,7 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
         host.consumeHud2dEditLayoutRequest(reqId)
     }
     val pendingBuildStudioEditState by host.pendingBuildStudioEdit.collectAsStateWithLifecycle()
+    val pendingDesktopBuildCommandState by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     val camModeState by renderer.cameraRig.modeFlow.collectAsStateWithLifecycle()
     val camFocusTargetState by renderer.cameraRig.focusTargetFlow.collectAsStateWithLifecycle()
     val sitCameraState by host.session.sitCamera.collectAsStateWithLifecycle()
@@ -2046,6 +2048,7 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
     worldSubView = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD] ?: "cam"
     mcpWorldToolReq = mcpWorldToolReqState
     pendingBuildStudioEdit = pendingBuildStudioEditState
+    pendingDesktopBuildCommand = pendingDesktopBuildCommandState
     camMode = camModeState
     camFocusTarget = camFocusTargetState
     sitCamera = sitCameraState
