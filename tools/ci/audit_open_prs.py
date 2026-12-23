@@ -507,6 +507,8 @@ class AuditDecision:
     should_disable_auto_merge: bool = False
     is_empty_diff: bool = False
     should_direct_merge: bool = False
+    active_pending_checks: tuple[str, ...] = ()
+    missing_checks: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -682,24 +684,27 @@ def _has_active_checks(check_contexts: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
-def evaluate_required_checks(
+def evaluate_required_checks_detailed(
     required_checks: Sequence[str],
     check_contexts: Sequence[dict[str, Any]],
-) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     """Evaluate required checks against statusCheckRollup contexts.
 
-    Returns ``(passing, failing, pending_or_missing)``.
+    Returns ``(passing, failing, active_pending, missing)`` where ``active_pending``
+    contains checks with an existing non-terminal context and ``missing`` contains
+    checks with no context (``ctx is None``).
     """
     latest_by_name = _latest_check_contexts_by_name(check_contexts)
 
     passing: list[str] = []
     failing: list[str] = []
-    pending: list[str] = []
+    active_pending: list[str] = []
+    missing: list[str] = []
 
     for check_name in required_checks:
         ctx = latest_by_name.get(check_name)
         if ctx is None:
-            pending.append(check_name)
+            missing.append(check_name)
             continue
 
         typename = ctx.get("__typename", "")
@@ -708,20 +713,48 @@ def evaluate_required_checks(
             if state == "SUCCESS":
                 passing.append(check_name)
             elif state in ("PENDING", "EXPECTED", ""):
-                pending.append(check_name)
+                active_pending.append(check_name)
             else:
                 failing.append(check_name)
         else:
             status = str(ctx.get("status") or "").upper()
             conclusion = str(ctx.get("conclusion") or "").upper()
             if status != "COMPLETED":
-                pending.append(check_name)
+                active_pending.append(check_name)
             elif conclusion == "SUCCESS":
                 passing.append(check_name)
             else:
                 failing.append(check_name)
 
-    return tuple(passing), tuple(failing), tuple(pending)
+    return tuple(passing), tuple(failing), tuple(active_pending), tuple(missing)
+
+
+def evaluate_required_checks(
+    required_checks: Sequence[str],
+    check_contexts: Sequence[dict[str, Any]],
+    *,
+    include_missing: bool = False,
+) -> tuple[tuple[str, ...], ...]:
+    """Evaluate required checks against statusCheckRollup contexts.
+
+    Returns ``(passing, failing, pending_or_missing)`` by default, or
+    ``(passing, failing, active_pending, missing)`` when ``include_missing=True``.
+    """
+    passing, failing, active_pending, missing = evaluate_required_checks_detailed(
+        required_checks,
+        check_contexts,
+    )
+    if include_missing:
+        return passing, failing, active_pending, missing
+
+    active_pending_set = set(active_pending)
+    missing_set = set(missing)
+    pending_or_missing = tuple(
+        check_name
+        for check_name in required_checks
+        if check_name in active_pending_set or check_name in missing_set
+    )
+    return passing, failing, pending_or_missing
 
 
 def parse_merge_tree_conflicts(returncode: int, stdout: str) -> tuple[str, ...]:
@@ -915,11 +948,20 @@ def classify_pr(
         except Exception as exc:
             effective_policy_error = str(exc) or exc.__class__.__name__
 
-    passing_checks, failing_checks, pending_checks = evaluate_required_checks(
-        required_checks,
-        pr.check_contexts,
+    passing_checks, failing_checks, active_pending_checks, missing_checks = (
+        evaluate_required_checks_detailed(
+            required_checks,
+            pr.check_contexts,
+        )
     )
-    gate_passing, _, _ = evaluate_required_checks(
+    active_pending_set = set(active_pending_checks)
+    missing_set = set(missing_checks)
+    pending_checks = tuple(
+        check_name
+        for check_name in required_checks
+        if check_name in active_pending_set or check_name in missing_set
+    )
+    gate_passing, _, _, gate_missing = evaluate_required_checks_detailed(
         (SENSITIVE_PATH_GATE_CHECK,),
         pr.check_contexts,
     )
@@ -937,6 +979,12 @@ def classify_pr(
         and not sensitive_path_gate_passed
         and _is_check_context_actively_pending(latest_gate_context)
     )
+    sensitive_path_gate_missing = (
+        bool(pr.head_ref_oid.strip())
+        and pr.check_contexts_complete
+        and not sensitive_path_gate_passed
+        and SENSITIVE_PATH_GATE_CHECK in gate_missing
+    )
 
     if pr.is_cross_repository:
         exclusion_reasons.append("PR originates from an external fork")
@@ -944,7 +992,12 @@ def classify_pr(
         exclusion_reasons.append(
             f"Failed to load sensitive-paths policy ({effective_policy_error}); failing closed for safety"
         )
-    if protected_paths and not sensitive_path_gate_passed and not sensitive_path_gate_pending:
+    if (
+        protected_paths
+        and not sensitive_path_gate_passed
+        and not sensitive_path_gate_pending
+        and not sensitive_path_gate_missing
+    ):
         exclusion_reasons.append(
             f"PR modifies protected path(s) awaiting passing '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
         )
@@ -964,11 +1017,12 @@ def classify_pr(
     waiting_reasons: list[str] = []
     if (
         protected_paths
-        and sensitive_path_gate_pending
+        and (sensitive_path_gate_pending or sensitive_path_gate_missing)
         and SENSITIVE_PATH_GATE_CHECK not in pending_checks
     ):
+        gate_state_desc = "in-progress" if sensitive_path_gate_pending else "missing"
         waiting_reasons.append(
-            f"PR modifies protected path(s) awaiting in-progress '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
+            f"PR modifies protected path(s) awaiting {gate_state_desc} '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
         )
     if is_empty_diff:
         waiting_reasons.append(
@@ -1084,6 +1138,8 @@ def classify_pr(
         should_disable_auto_merge=should_disable_auto_merge,
         is_empty_diff=is_empty_diff,
         should_direct_merge=should_direct_merge,
+        active_pending_checks=active_pending_checks,
+        missing_checks=missing_checks,
     )
 
 
@@ -1403,11 +1459,23 @@ def should_update_stale_branch(
     allowed_bot_logins: Iterable[str] | None = None,
     now: datetime | None = None,
     cooldown_hours: float = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
+    branch_update_client_configured: bool = True,
+    recover_stalled: bool = False,
 ) -> bool:
     """Return True if an open, non-draft, same-repo, MERGEABLE stale PR should be refreshed via update-branch."""
     if pr.is_draft or pr.is_cross_repository:
         return False
-    if not decision.is_stale:
+    is_zero_check_recovery = (
+        recover_stalled
+        and branch_update_client_configured
+        and len(pr.check_contexts) == 0
+        and pr.check_contexts_complete
+        and not _has_active_checks(pr.check_contexts)
+    )
+    if is_zero_check_recovery:
+        if not decision.is_stale and (pr.behind_by is None or pr.behind_by <= 0):
+            return False
+    elif not decision.is_stale:
         return False
     if (
         decision.is_conflicting
@@ -1416,11 +1484,13 @@ def should_update_stale_branch(
     ):
         return False
     if (
-        decision.pending_checks
-        or _has_active_checks(pr.check_contexts)
+        _has_active_checks(pr.check_contexts)
+        or decision.active_pending_checks
         or pr.in_merge_queue
         or not pr.check_contexts_complete
     ):
+        return False
+    if decision.pending_checks and not is_zero_check_recovery:
         return False
     if decision.should_direct_merge:
         return False
@@ -1431,7 +1501,7 @@ def should_update_stale_branch(
         pr,
         allowed_bot_logins=allowed_bot_logins,
         now=now,
-        cooldown_hours=cooldown_hours,
+        cooldown_hours=0.0 if is_zero_check_recovery else cooldown_hours,
     )
 
 
@@ -1504,6 +1574,8 @@ def plan_actions(
     rebase_cooldown_hours: float = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
     branch_update_cooldown_hours: float | None = None,
     use_update_branch: bool = True,
+    branch_update_client_configured: bool = True,
+    recover_stalled: bool = False,
 ) -> AuditActionPlan:
     """Compute idempotent label, comment, auto-merge, direct-merge, and branch refresh mutations."""
     current_time = _normalize_utc_now(now)
@@ -1575,6 +1647,8 @@ def plan_actions(
             allowed_bot_logins=allowed_bot_logins,
             now=current_time,
             cooldown_hours=effective_cooldown_hours,
+            branch_update_client_configured=branch_update_client_configured,
+            recover_stalled=recover_stalled,
         ):
             request_branch_update = True
             branch_update_method = "update-branch"
@@ -2139,10 +2213,20 @@ def apply_actions(
     if branch_update_requested and branch_update_method == "update-branch":
         head_short = pr.head_ref_oid[:12]
         branch_label = "Dependabot branch" if is_dependabot_author(pr.author_login) else "branch"
-        update_client = branch_update_client if branch_update_client is not None else client
-        if not dry_run:
+        if branch_update_client is None:
+            branch_update_failed = True
+            print(
+                f"[audit_open_prs] warning: skipping update-branch for {branch_label} "
+                f"on PR #{pr.number} because BRANCH_UPDATE_TOKEN is unset "
+                "(failing closed to avoid GITHUB_TOKEN check suppression).",
+                file=sys.stderr,
+            )
+            executed.append(
+                f"{prefix}warning: skipped update {branch_label} (BRANCH_UPDATE_TOKEN is unset)"
+            )
+        elif not dry_run:
             try:
-                update_client.update_branch(pr.number, pr.head_ref_oid)
+                branch_update_client.update_branch(pr.number, pr.head_ref_oid)
             except (RuntimeError, urllib.error.HTTPError) as exc:
                 status_code = _extract_http_status_code(exc)
                 if status_code in (403, 409, 422):
@@ -2310,6 +2394,7 @@ def audit_pull_requests(
     now: datetime | None = None,
     dependabot_rebase_client: Any | None = None,
     branch_update_client: Any | None = None,
+    recover_stalled: bool = False,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
     effective_max_updates = (
@@ -2379,6 +2464,8 @@ def audit_pull_requests(
             now=now,
             branch_update_cooldown_hours=effective_cooldown_hours,
             use_update_branch=use_update_branch,
+            branch_update_client_configured=branch_update_client is not None,
+            recover_stalled=recover_stalled,
         )
         error_message: str | None = None
         try:
@@ -2412,6 +2499,8 @@ def audit_pull_requests(
             action.startswith("warning: failed to post Dependabot rebase comment")
             or action.startswith("warning: failed to update Dependabot branch")
             or action.startswith("warning: failed to update branch")
+            or action.startswith("warning: skipped update ")
+            or action.startswith("[dry-run] warning: skipped update ")
             for action in actions
         )
         rejected_rebase_sha = detect_dependabot_rebase_rejection(
@@ -2454,6 +2543,7 @@ def audit_pull_requests(
                 "protected_paths": list(decision.protected_paths),
                 "failing_checks": list(decision.failing_checks),
                 "pending_checks": list(decision.pending_checks),
+                "missing_checks": list(decision.missing_checks),
                 "unresolved_threads": decision.unresolved_thread_count,
                 "review_decision": decision.review_decision,
                 "changes_requested_by": list(decision.changes_requested_by),
@@ -2488,7 +2578,12 @@ def _sanitize_markdown_cell(text: str) -> str:
     return " ".join(text.splitlines()).replace("|", "\\|").strip()
 
 
-def format_step_summary(results: Sequence[dict[str, Any]], dry_run: bool) -> str:
+def format_step_summary(
+    results: Sequence[dict[str, Any]],
+    dry_run: bool,
+    *,
+    branch_update_token_configured: bool = True,
+) -> str:
     """Format a deterministic Markdown table for GITHUB_STEP_SUMMARY."""
     mode = "Dry-Run" if dry_run else "Live"
     error_count = sum(1 for item in results if item.get("error"))
@@ -2498,6 +2593,13 @@ def format_step_summary(results: Sequence[dict[str, Any]], dry_run: bool) -> str
         f"Audited **{len(results)}** open non-draft pull request(s).",
         "",
     ]
+    if not branch_update_token_configured:
+        lines.append(
+            "> **Warning**: `BRANCH_UPDATE_TOKEN` is unset; automated `update-branch` refreshes "
+            "were skipped (fail-closed guardrail to prevent `GITHUB_TOKEN` from suppressing "
+            "`pull_request` workflows)."
+        )
+        lines.append("")
     if error_count:
         lines.append(
             f"Encountered errors on **{error_count}** pull request(s); remaining pull requests were still audited."
@@ -2601,6 +2703,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Optional bot author login override allowed for triage comment updates (defaults to github-actions / github-actions[bot]).",
     )
     parser.add_argument(
+        "--recover-stalled",
+        action="store_true",
+        help=(
+            "Allow update-branch recovery refreshes on pull requests with zero check contexts "
+            "(requires BRANCH_UPDATE_TOKEN)."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Compute and log deterministic decisions without modifying labels, comments, or auto-merge.",
@@ -2661,6 +2771,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         if branch_update_token
         else None
     )
+    if branch_update_client is None:
+        print(
+            "[audit_open_prs] warning: BRANCH_UPDATE_TOKEN is unset; "
+            "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
+            file=sys.stderr,
+        )
+        if args.recover_stalled:
+            print(
+                "audit_open_prs error: --recover-stalled requires BRANCH_UPDATE_TOKEN to be set.",
+                file=sys.stderr,
+            )
+            summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+            if summary_path:
+                with open(summary_path, "a", encoding="utf-8") as fh:
+                    fh.write(
+                        "## PR Conflict & Merge Queue Audit\n\n"
+                        "> **Error**: `--recover-stalled` requires `BRANCH_UPDATE_TOKEN` to be configured.\n"
+                    )
+            return 1
     open_prs = client.fetch_open_pull_requests(
         base_branch=args.base_branch,
         pr_number=args.pr_number,
@@ -2680,6 +2809,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         branch_update_cooldown_hours=args.branch_update_cooldown_hours,
         dependabot_rebase_client=dependabot_rebase_client,
         branch_update_client=branch_update_client,
+        recover_stalled=args.recover_stalled,
     )
 
     if args.json:
@@ -2700,7 +2830,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as fh:
-            fh.write(format_step_summary(results, dry_run=args.dry_run))
+            fh.write(
+                format_step_summary(
+                    results,
+                    dry_run=args.dry_run,
+                    branch_update_token_configured=branch_update_client is not None,
+                )
+            )
 
     return 0
 

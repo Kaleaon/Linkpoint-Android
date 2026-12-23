@@ -277,6 +277,8 @@ internal class ViewerHostSettingsBackupController(
         host.session.configureLovense(reloadedLovenseConfig)
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
         host.reloadAccountScopedPreferencesFromStore()
+        host.notifyVipFriendIm.value = prefs.notifyVipFriendIm
+        host.setSyncAndroidDndToBusy(prefs.syncAndroidDndToBusy)
         host.session.updatePresenceConfig(
             host.session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
@@ -293,6 +295,7 @@ internal class ViewerHostSettingsBackupController(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
 
