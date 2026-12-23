@@ -190,7 +190,7 @@ internal fun PipBoyConsoleShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val dockTelemetryInRail = compactPolicy.useStartRail && compactPolicy.isCompactHeight
+    val dockTelemetryInRail = compactPolicy.useStartRail
     val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -302,7 +302,7 @@ internal fun PipBoyConsoleShell(
                 state = state,
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
-                hideBottomBarOnWide = state.isCompactHeight,
+                hideBottomBarOnWide = compactPolicy.useStartRail,
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
@@ -1613,6 +1613,12 @@ internal fun LiquidGlassShell(
                             titleFontWeight = FontWeight.SemiBold,
                             titleLetterSpacing = layout.headerLetterSpacing.sp,
                             subtitleColor = look.liquidGlassSecondaryForeground,
+                            trailingActions = {
+                                HeaderActionIcons(
+                                    state = state,
+                                    forceCollapseSecondary = state.isWide,
+                                )
+                            },
                             modifier = Modifier.padding(
                                 start = 16.dp,
                                 end = 6.dp,

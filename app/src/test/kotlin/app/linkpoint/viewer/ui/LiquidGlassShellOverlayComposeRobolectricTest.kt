@@ -956,4 +956,82 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             1f,
         )
     }
+
+    private fun assertWideTabletTopBarPreservesTitleWidth(
+        qualifiers: String,
+        viewportLabel: String,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        try {
+            app.host.setPrivacyShieldManualEnabled(true)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$viewportLabel] Wide LiquidGlass top bar (${topBarBounds.width}) must stay within 400.dp pill cap",
+                topBarBounds.width.value <= 401f,
+            )
+
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$viewportLabel] LiquidGlass title slot (${titleSlotBounds.width}) must retain readable width (>= 120.dp) even with Privacy Shield active",
+                titleSlotBounds.width.value >= 120f,
+            )
+            composeRule.onNodeWithText("World").assertIsDisplayed()
+        } finally {
+            app.host.setPrivacyShieldManualEnabled(false)
+        }
+    }
+
+    @Test
+    fun wideTablet768dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w768dp-h1024dp-port",
+            viewportLabel = "768x1024",
+        )
+    }
+
+    @Test
+    fun wideTablet1024dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w1024dp-h768dp-land",
+            viewportLabel = "1024x768",
+        )
+    }
+
+    @Test
+    fun wideTablet1280dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w1280dp-h800dp-land",
+            viewportLabel = "1280x800",
+        )
+    }
 }
