@@ -2374,6 +2374,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX: String = "snapshot_journal_index"
         const val CONTRIBUTOR_BUILD_STUDIO_PROJECTS: String = "build_studio_projects"
         const val CONTRIBUTOR_OFFLINE_STUDIO_PROJECT: String = "offline_studio_project"
+        const val CONTRIBUTOR_HOP_ITINERARIES: String = "hop_itineraries"
         const val CONTRIBUTOR_RENT_LEASES: String = "rent_leases"
         const val CONTRIBUTOR_STUDIO_LOCAL_TEXTURES: String = "studio_local_textures"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
