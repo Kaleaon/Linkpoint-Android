@@ -9,6 +9,7 @@ import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
+import app.linkpoint.viewer.world.gles.runGlesRegionChangeCacheEviction
 import app.linkpoint.viewer.world.gles.runGlesStoppedTrimDrain
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import kotlinx.coroutines.CoroutineScope
@@ -281,6 +282,85 @@ class GlesLowMemoryTrimReclamationTest {
             cache.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
             assertEquals(0L, cache.localUploadPoolPooledBytes)
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun regionChangeCacheEvictionReleasesParticleWeatherTerrainAndGeometryScratchBuffers() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = HttpResponse(404, ByteArray(0))
+                },
+                scope = scope,
+                capability = { null },
+            )
+            val cache = GlesTextureCache(fetcher = fetcher, isEs3 = false, sharedPool = null)
+            val envPasses = GlesEnvironmentPasses(textures = cache, isEs3 = false)
+            envPasses.seedTerrainStagingBuffersForTest(compUploadBytes = 2048, uploadPoolSlabBytes = 8 * 1024)
+            GlesGeometryBuilder.seedScratchPoolForTest(16 * 1024)
+            assertTrue(envPasses.terrainStagingPoolPooledBytes >= 10_240L)
+            assertTrue(GlesGeometryBuilder.scratchPoolPooledBytes >= 16L * 1024L)
+
+            val events = mutableListOf<String>()
+            envPasses.resetTerrainForRegionChange()
+            runGlesRegionChangeCacheEviction(
+                trimAndSweepGeometry = { events += "trimAndSweepGeometry" },
+                clearSculptFaceCache = { events += "clearSculptFaceCache" },
+                evictInactiveTextures = { events += "evictInactiveTextures" },
+                releaseParticleBuffers = {
+                    events += "releaseParticleBuffers"
+                    envPasses.releaseParticleBuffers()
+                },
+                releaseWeatherBuffers = {
+                    events += "releaseWeatherBuffers"
+                    envPasses.releaseWeatherBuffers()
+                },
+                releaseGeometryScratchBuffers = {
+                    events += "releaseGeometryScratchBuffers"
+                    GlesGeometryBuilder.releaseScratchBuffers()
+                },
+            )
+
+            assertEquals(
+                listOf(
+                    "trimAndSweepGeometry",
+                    "clearSculptFaceCache",
+                    "evictInactiveTextures",
+                    "releaseParticleBuffers",
+                    "releaseWeatherBuffers",
+                    "releaseGeometryScratchBuffers",
+                ),
+                events,
+            )
+            assertEquals(
+                "Region-change eviction must release terrain staging buffers",
+                0L,
+                envPasses.terrainStagingPoolPooledBytes,
+            )
+            assertEquals(
+                "Region-change eviction must release GlesGeometryBuilder scratch slabs",
+                0L,
+                GlesGeometryBuilder.scratchPoolPooledBytes,
+            )
+        } finally {
+            GlesGeometryBuilder.releaseScratchBuffers()
             scope.cancel()
         }
     }
