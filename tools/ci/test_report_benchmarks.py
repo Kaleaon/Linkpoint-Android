@@ -2540,7 +2540,7 @@ jobs:
         self.assertEqual(baseline["defaults"]["hardThresholdPct"], 50.0)
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
         self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 75.0)
-        self.assertEqual(baseline["defaults"]["minSamples"], 15)
+        self.assertEqual(baseline["defaults"]["minSamples"], 30)
         self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
 
     def test_validate_baseline_rejects_bimodal_spread_ratio_and_supports_opt_out(self) -> None:
@@ -3212,6 +3212,190 @@ jobs:
                 rc = report_benchmarks.main(["--validate-baseline", bad_path])
             self.assertEqual(rc, 1)
             self.assertIn("identical copied (median, p95)", stderr_buf.getvalue())
+
+    def test_p05_tail_gating_and_persistence_for_higher_is_better_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            _write_json(
+                os.path.join(results_dir, "SpeedupSuite.json"),
+                _suite_envelope(
+                    "SpeedupSuite",
+                    [
+                        {
+                            "metric": "cold_bake_speedup",
+                            "unit": "ratio",
+                            "direction": "higher_is_better",
+                            "sampleCount": 30,
+                            "median": 4.0,
+                            "p05": 3.0,
+                            "p95": 5.0,
+                        }
+                    ],
+                ),
+            )
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                clear=False,
+            ), mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--write-baseline", baseline_path,
+                    "--soft-threshold-pct", "35",
+                    "--hard-threshold-pct", "50",
+                    "--p95-soft-threshold-pct", "40",
+                    "--p95-hard-threshold-pct", "60",
+                    "--min-samples", "30",
+                ])
+            self.assertEqual(rc, 0)
+            baseline = report_benchmarks.load_baseline(baseline_path)
+            assert baseline is not None
+            entry = baseline["benchmarks"]["SpeedupSuite::cold_bake_speedup"]
+            self.assertEqual(entry["p05"], 3.0)
+            self.assertEqual(entry["p95"], 5.0)
+            self.assertTrue(report_benchmarks.is_valid_sha256_hex(baseline["commit"]["benchmarksSha256"]))
+
+            # Worst-case low-speedup tail (p05) drops from 3.0 -> 1.0 (-66.7% >= 60% hard),
+            # while p95 rises from 5.0 -> 6.0 (better). Must FAIL with p05_regression.
+            regressed_records = {
+                "SpeedupSuite::cold_bake_speedup": {
+                    "key": "SpeedupSuite::cold_bake_speedup",
+                    "suite": "SpeedupSuite",
+                    "metric": "cold_bake_speedup",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 3.8,
+                    "p05": 1.0,
+                    "p95": 6.0,
+                }
+            }
+            comparison = report_benchmarks.compare_against_baseline(regressed_records, baseline, in_ci=True)
+            self.assertEqual(comparison["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+            self.assertEqual(comparison["rows"][0]["tailMetric"], "p05")
+            self.assertEqual([f["kind"] for f in comparison["failures"]], ["p05_regression"])
+            self.assertEqual(
+                report_benchmarks.extract_p95_only_rerun_suites(comparison, [], 1),
+                ["SpeedupSuite"],
+            )
+
+            # Confirmation rerun with healthy p05 clears p05_regression to WARN.
+            cleared_confirm = {
+                "SpeedupSuite::cold_bake_speedup": {
+                    "key": "SpeedupSuite::cold_bake_speedup",
+                    "suite": "SpeedupSuite",
+                    "metric": "cold_bake_speedup",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 3.9,
+                    "p05": 2.6,
+                    "p95": 5.1,
+                }
+            }
+            report_benchmarks.apply_p95_confirmation(comparison, cleared_confirm, baseline)
+            self.assertEqual(comparison["failures"], [])
+            self.assertEqual(comparison["rows"][0]["status"], report_benchmarks.STATUS_WARN)
+            self.assertEqual([w["kind"] for w in comparison["warnings"]], ["p05_confirmation_cleared"])
+
+            # Confirmation rerun with persistent p05 drop keeps FAIL.
+            comparison2 = report_benchmarks.compare_against_baseline(regressed_records, baseline, in_ci=True)
+            confirmed_fail = {
+                "SpeedupSuite::cold_bake_speedup": {
+                    "key": "SpeedupSuite::cold_bake_speedup",
+                    "suite": "SpeedupSuite",
+                    "metric": "cold_bake_speedup",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 3.7,
+                    "p05": 0.9,
+                    "p95": 5.8,
+                }
+            }
+            report_benchmarks.apply_p95_confirmation(comparison2, confirmed_fail, baseline)
+            self.assertEqual([f["kind"] for f in comparison2["failures"]], ["p05_regression"])
+            self.assertIn("Confirmed hard p05 regression", comparison2["failures"][0]["message"])
+
+            # Healthy p05 (3.0 -> 2.9) with lower p95 (5.0 -> 1.5) must NOT trigger a tail failure.
+            healthy_p05_records = {
+                "SpeedupSuite::cold_bake_speedup": {
+                    "key": "SpeedupSuite::cold_bake_speedup",
+                    "suite": "SpeedupSuite",
+                    "metric": "cold_bake_speedup",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 3.9,
+                    "p05": 2.9,
+                    "p95": 1.5,
+                }
+            }
+            comparison3 = report_benchmarks.compare_against_baseline(healthy_p05_records, baseline, in_ci=True)
+            self.assertEqual(comparison3["failures"], [])
+            self.assertEqual(comparison3["warnings"], [])
+
+    def test_baseline_provenance_digest_warns_on_hand_edited_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            _write_json(
+                os.path.join(results_dir, "SampleSuite.json"),
+                _suite_envelope(
+                    "SampleSuite",
+                    [
+                        {
+                            "metric": "op_ms",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 30,
+                            "median": 10.0,
+                            "p05": 8.5,
+                            "p95": 12.0,
+                        }
+                    ],
+                ),
+            )
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                clear=False,
+            ), mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--write-baseline", baseline_path,
+                    "--provenance-workflow", "Benchmark Baseline Refresh",
+                    "--provenance-run-id", "987654321",
+                ])
+            self.assertEqual(rc, 0)
+            baseline = report_benchmarks.load_baseline(baseline_path, require_run_provenance=True)
+            assert baseline is not None
+
+            # Hand-edit a benchmark median without regenerating the baseline digest.
+            tampered = json.loads(json.dumps(baseline))
+            tampered["benchmarks"]["SampleSuite::op_ms"]["median"] = 11.25
+            tampered_path = os.path.join(tmp, "tampered.json")
+            _write_json(tampered_path, tampered)
+
+            records, parse_errors, _ = report_benchmarks.parse_benchmark_reports(results_dir)
+            self.assertEqual(parse_errors, [])
+            comparison = report_benchmarks.compare_against_baseline(records, tampered, in_ci=True)
+            self.assertIn(
+                "baseline_provenance_mismatch",
+                [w["kind"] for w in comparison["warnings"]],
+            )
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_val = report_benchmarks.main([
+                    "--validate-baseline", tampered_path,
+                    "--require-run-provenance",
+                ])
+            self.assertEqual(rc_val, 1)
+            self.assertIn("benchmarksSha256", stderr_buf.getvalue())
 
 
 if __name__ == "__main__":

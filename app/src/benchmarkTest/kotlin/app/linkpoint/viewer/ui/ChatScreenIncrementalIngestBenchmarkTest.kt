@@ -203,7 +203,8 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             suite = "ChatScreenIncrementalIngestBenchmarkTest",
             metric = "group_chat_ingest_4000_incremental",
             samplesNanos = incrementalNanos,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
 
         assertTrue(
@@ -348,12 +349,12 @@ class ChatScreenIncrementalIngestBenchmarkTest {
 
         try {
             // Warmup
-            repeat(4) {
+            repeat(6) {
                 val _ = runLegacyUnscopedBurst()
                 val _ = runScopedBurst()
             }
 
-            val runs = 15
+            val runs = 30
             val legacyNanos = LongArray(runs)
             val scopedNanos = LongArray(runs)
             var legacyRecompositions = 0
