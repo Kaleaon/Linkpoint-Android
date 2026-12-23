@@ -741,11 +741,23 @@ private fun Modifier.themedTextFieldChromeModifier(
 
                 !enabled -> stateTokens.disabledBorderColor
 
-                else -> ColorContrast.ensureMinContrast(
-                    fg = look.inputUnfocusedBorder,
-                    bg = baseContainer.copy(alpha = 1f),
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
+                else -> {
+                    val inputEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = baseContainer,
+                        alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+                        highlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+                        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                        overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
+                    )
+                    ColorContrast.ensureMinContrastAgainstAll(
+                        fg = look.inputUnfocusedBorder,
+                        backgrounds = inputEnvelope,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
             val frostedRimWidth = if (isError || isFocused) 2.dp else look.controlBorderWidth
             val frostedCornerRadius = if (resolvedShape == RectangleShape) {
@@ -753,19 +765,13 @@ private fun Modifier.themedTextFieldChromeModifier(
             } else {
                 layout.cornerSmall.coerceAtLeast(10.dp)
             }
-            liquidGlassSurface(
-                tint = baseContainer.copy(alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA),
-                accent = colorScheme.primary,
-                highlight = lp.specularHighlight,
+            themedLiquidGlass(
                 cornerRadius = frostedCornerRadius,
-                isLight = lp.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                glassEnabled = true,
+                alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
                 borderColor = frostedRimColor,
+                tintOverride = baseContainer,
                 rimWidth = frostedRimWidth,
-                overlayColor = look.paletteOverlayColor,
-                overlayOpacity = look.paletteOverlayOpacity,
-                overlayBlendMode = look.paletteOverlayBlendMode,
             )
         }
 
@@ -814,7 +820,7 @@ internal fun resolveThemedTextFieldColors(
         unfocusedPlaceholderColor = look.inputPlaceholderColor,
         disabledPlaceholderColor = stateTokens.disabledPlaceholderColor,
         errorPlaceholderColor = stateTokens.errorPlaceholderColor,
-        focusedLabelColor = look.inputFocusedBorder,
+        focusedLabelColor = look.inputFocusedLabelColor,
         unfocusedLabelColor = look.inputPlaceholderColor,
         disabledLabelColor = stateTokens.disabledLabelColor,
         errorLabelColor = stateTokens.errorLabelColor,
@@ -826,8 +832,8 @@ internal fun resolveThemedTextFieldColors(
         unfocusedTrailingIconColor = look.inputPlaceholderColor,
         disabledTrailingIconColor = stateTokens.disabledTrailingIconColor,
         errorTrailingIconColor = stateTokens.errorTrailingIconColor,
-        focusedSupportingTextColor = colorScheme.onSurfaceVariant,
-        unfocusedSupportingTextColor = colorScheme.onSurfaceVariant,
+        focusedSupportingTextColor = look.inputSupportingTextColor,
+        unfocusedSupportingTextColor = look.inputSupportingTextColor,
         disabledSupportingTextColor = stateTokens.disabledSupportingTextColor,
         errorSupportingTextColor = stateTokens.errorSupportingTextColor,
         cursorColor = look.inputFocusedBorder,
@@ -1717,8 +1723,6 @@ fun ThemedTabRow(
 ) {
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
-    val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
@@ -1730,19 +1734,13 @@ fun ThemedTabRow(
         else -> containerColor
     }
     val frostedTabRowModifier = if (useFrostedGlass) {
-        Modifier.liquidGlassSurface(
-            tint = containerColor.copy(alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA),
-            accent = cs.primary,
-            highlight = lp.specularHighlight,
+        Modifier.themedLiquidGlass(
             cornerRadius = 0.dp,
-            isLight = lp.isLight,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            glassEnabled = true,
+            alpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
             borderColor = dividerColor,
+            tintOverride = containerColor,
             rimWidth = tabRowStyle.dividerThickness,
-            overlayColor = look.paletteOverlayColor,
-            overlayOpacity = look.paletteOverlayOpacity,
-            overlayBlendMode = look.paletteOverlayBlendMode,
         )
     } else {
         Modifier

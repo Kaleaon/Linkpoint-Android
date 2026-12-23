@@ -59,7 +59,6 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -139,6 +138,55 @@ val LocalLcarsRailHostedSubViewKey = compositionLocalOf<String?> { null }
  * the bar suppresses itself only while [LocalLcarsRailHostedSubViewKey] indicates that the wide
  * LCARS side rail is actively hosting sub-views.
  */
+internal data class FrostedSegmentedBarBorders(
+    val outerBorder: Color,
+    val activeBorder: Color,
+)
+
+internal fun resolveFrostedSegmentedBarBorders(
+    look: ResolvedLook,
+    primary: Color,
+    outlineVariant: Color,
+): FrostedSegmentedBarBorders {
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+    val inactiveEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = look.segInactiveContainer,
+        alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+        highlight = look.specularHighlight,
+        isLight = look.isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val activeEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = look.segActiveContainer,
+        alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA,
+        highlight = look.specularHighlight,
+        isLight = ColorContrast.isLightSurface(look.segActiveContainer),
+        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val outerBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = outlineVariant,
+        backgrounds = inactiveEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val activeBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = primary,
+        backgrounds = activeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedSegmentedBarBorders(
+        outerBorder = outerBorder,
+        activeBorder = activeBorder,
+    )
+}
+
 @Composable
 fun ThemedSegmentedSubViewBar(
     entries: List<SubViewEntry>,
@@ -162,7 +210,6 @@ fun ThemedSegmentedSubViewBar(
     if (hideOnLcars && isHostedByLcarsRail) return
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
-    val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
 
@@ -180,16 +227,17 @@ fun ThemedSegmentedSubViewBar(
     val inactiveContent = look.segInactiveContent
     val dividerColor = look.headerDividerColor
 
-    val frostedOuterBorder = ColorContrast.ensureMinContrast(
-        fg = cs.outlineVariant,
-        bg = inactiveContainer.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    val frostedActiveBorder = ColorContrast.ensureMinContrast(
-        fg = cs.primary,
-        bg = activeContainer.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    val frostedBorders = if (useFrostedGlass) {
+        resolveFrostedSegmentedBarBorders(
+            look = look,
+            primary = cs.primary,
+            outlineVariant = cs.outlineVariant,
+        )
+    } else {
+        null
+    }
+    val frostedOuterBorder = frostedBorders?.outerBorder ?: cs.outlineVariant
+    val frostedActiveBorder = frostedBorders?.activeBorder ?: cs.primary
     val containerColor = when {
         useFrostedGlass -> Color.Transparent
         isFrostedFill -> inactiveContainer.copy(alpha = 1f)
@@ -282,15 +330,12 @@ fun ThemedSegmentedSubViewBar(
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
         val frostedContainerModifier = if (useFrostedGlass) {
-            Modifier.liquidGlassSurface(
-                tint = inactiveContainer.copy(alpha = 0.72f),
-                accent = cs.primary,
-                highlight = lp.specularHighlight,
+            Modifier.themedLiquidGlass(
                 cornerRadius = layout.cornerLarge,
-                isLight = lp.isLight,
-                refractionStrength = 0.85f,
-                glassEnabled = true,
+                alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
                 borderColor = frostedOuterBorder,
+                tintOverride = inactiveContainer,
             )
         } else {
             Modifier
@@ -459,15 +504,13 @@ fun ThemedSegmentedSubViewBar(
                         selected &&
                         look.navChrome == NavChrome.FRUTIGER_AERO
                     val segmentFillModifier = when {
-                        useFrostedGlass && selected -> Modifier.liquidGlassSurface(
-                            tint = activeContainer.copy(alpha = 0.78f),
-                            accent = cs.primary,
-                            highlight = lp.specularHighlight,
+                        useFrostedGlass && selected -> Modifier.themedLiquidGlass(
                             cornerRadius = layout.cornerLarge,
-                            isLight = lp.isLight,
-                            refractionStrength = 0.85f,
-                            glassEnabled = true,
+                            alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
                             borderColor = frostedActiveBorder,
+                            tintOverride = activeContainer,
+                            isLightOverride = ColorContrast.isLightSurface(activeContainer),
                         )
 
                         useFrostedGlass -> Modifier
