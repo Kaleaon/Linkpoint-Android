@@ -3235,6 +3235,7 @@
     <string name="world_oxp_backup_deny_not_creator">Creato da un altro residente</string>
     <string name="world_oxp_backup_deny_not_owner">Non di tua proprietà</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo di risorsa non supportato per l\'esportazione .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Esportazione interrotta: %1$s supera il limite di %2$d MB per risorsa di questo dispositivo.</string>
     <string name="world_oxp_backup_export_button">Esporta .oxp</string>
     <string name="world_oxp_backup_failed_downloads_detail">Mancano %1$d risorse e %2$d elementi di contenuto il cui download non è riuscito.</string>
     <string name="world_oxp_backup_failed_summary">Esportazione fallita (%1$d di %2$d risorse scaricate): %3$s</string>
@@ -3243,6 +3244,7 @@
     <string name="world_oxp_backup_interrupted_summary">Disconnesso durante l\'esportazione (%1$d di %2$d risorse scaricate).</string>
     <string name="world_oxp_backup_inventory_load_warning">Impossibile caricare l\'inventario delle attività per: %1$s. Alcuni contenuti potrebbero mancare.</string>
     <string name="world_oxp_backup_item_permitted">Consentito</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Esportazione interrotta: l\'archivio ha superato il limite di %1$d MB di questo dispositivo (%2$d di %3$d risorse scaricate).</string>
     <string name="world_oxp_backup_open_output_error">Impossibile aprire il file di destinazione in scrittura.</string>
     <string name="world_oxp_backup_phase_auditing">Analisi prim: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Download %1$d/%2$d: %3$s</string>
@@ -3306,6 +3308,7 @@
     <string name="world_oxp_import_error_missing_manifest">Nell\'archivio manca il manifest LLSD.</string>
     <string name="world_oxp_import_error_open_file">Impossibile aprire l\'archivio selezionato.</string>
     <string name="world_oxp_import_error_safety_limit">L\'archivio supera i limiti di sicurezza di decompressione.</string>
+    <string name="world_oxp_import_error_too_large">L\'archivio supera il limite di %1$d MB di questo dispositivo.</string>
     <string name="world_oxp_import_error_unsupported_version">Versione formato .oxp non supportata: %1$d (max %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Costo stimato di caricamento:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Non stimato</string>
@@ -3320,6 +3323,7 @@
     <string name="world_oxp_import_legacy_coords_summary">Compone posizioni e rotazioni dei prim figli rispetto al prim radice prima del rez.</string>
     <string name="world_oxp_import_legacy_coords_toggle">Ripristina coordinate locali legacy</string>
     <string name="world_oxp_import_load_error">Impossibile caricare l\'archivio .oxp: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">L\'archivio caricato è stato rimosso per liberare memoria. Seleziona di nuovo il file .oxp per continuare.</string>
     <string name="world_oxp_import_parcel_label">Parcella: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Creazione oggetti: Consentita</string>
     <string name="world_oxp_import_permission_denied">Creazione oggetti: Negata</string>
