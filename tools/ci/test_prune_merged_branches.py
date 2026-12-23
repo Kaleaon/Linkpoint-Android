@@ -3124,6 +3124,752 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("delete_orphan_follow_up_stale`):** `1`", triage_md)
         self.assertIn("delete_post_merge_conflict_expired`):** `1`", triage_md)
 
+    def test_clean_post_merge_recovery_with_token_records_recovery_and_expires_cleanly(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        self._git(work, "push", "origin", "--delete", "stitch/merged-feature")
+        self._git(work, "fetch", "--prune", "origin")
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        self._git(work, "checkout", "-b", "stitch/pr2653", base_sha)
+        merged_sha = self._commit_file(work, "base2653.txt", "base\n", "pr2653 base")
+        clean_sha = self._commit_file(work, "fix2653.txt", "clean fix\n", "pr2653 late push")
+        self._git(work, "push", "-u", "origin", "stitch/pr2653")
+
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "base2653.txt", "base\n", "squash pr2653")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        class _FakeResp:
+            def __init__(self, payload: object, status: int = 200) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.status = status
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        closed_2653 = [
+            {
+                "number": 2653,
+                "state": "closed",
+                "merged_at": "2026-12-20T00:00:00Z",
+                "head": {"ref": "stitch/pr2653", "sha": merged_sha},
+            }
+        ]
+        posted_comments: list[dict[str, str]] = []
+
+        def _recovery_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST" and req.full_url.endswith("/pulls"):
+                return _FakeResp(
+                    {"number": 2700, "html_url": "https://github.com/Kaleaon/Linkpoint-Android/pull/2700"},
+                    status=201,
+                )
+            if req.method == "POST" and "/issues/2653/comments" in req.full_url:
+                assert req.data is not None
+                body = json.loads(req.data.decode("utf-8"))["body"]
+                posted_comments.append({"body": body, "created_at": "2026-12-22T00:00:00Z"})
+                return _FakeResp({"id": 26531}, status=201)
+            if req.method == "GET" and "/issues/2653/comments" in req.full_url:
+                return _FakeResp(posted_comments)
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_2653)
+            if "/git/ref/heads/follow-up/pr-2653" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(b"{}"))
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        # Phase 1: handle_post_merge_push with dedicated PR_CREATE_TOKEN opens draft PR and records recovery marker.
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_recovery_urlopen),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            rc_rec = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr2653",
+                pushed_sha=clean_sha,
+                token="gh-tok",
+                pr_create_token="pat-tok",
+                cwd=work,
+            )
+        self.assertEqual(rc_rec, 0)
+        self.assertEqual(len(posted_comments), 1)
+        self.assertIn("<!-- post-merge-recovery-recorded:2653:2700 -->", posted_comments[0]["body"])
+
+        # Verify find_post_merge_warning_comment detects recorded recovery PR.
+        with mock.patch("urllib.request.urlopen", side_effect=_recovery_urlopen):
+            info = prune_merged_branches.find_post_merge_warning_comment(
+                "Kaleaon/Linkpoint-Android",
+                2653,
+                "stitch/pr2653",
+                clean_sha,
+                token="gh-tok",
+            )
+        self.assertTrue(info.exists)
+        self.assertTrue(info.recovery_pr_recorded)
+
+        # Phase 2: Reconciliation expires original source branch cleanly while keeping follow-up/pr-2653 open PR intact.
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text(json.dumps(["follow-up/pr-2653"]), encoding="utf-8")
+        closed_prs_file = work / "closed_prs.json"
+        closed_prs_file.write_text(json.dumps(closed_2653), encoding="utf-8")
+
+        orig_cwd = os.getcwd()
+        try:
+            os.chdir(work)
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=_recovery_urlopen),
+                mock.patch.dict(os.environ, {"GH_TOKEN": "gh-tok", "PR_CREATE_TOKEN": "pat-tok"}, clear=False),
+                contextlib.redirect_stdout(io.StringIO()) as out_buf,
+            ):
+                rc_prune = prune_merged_branches.main(
+                    [
+                        "--prefix",
+                        "",
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--open-pr-branches-file",
+                        str(open_prs_file),
+                        "--closed-prs-file",
+                        str(closed_prs_file),
+                        "--archive-ref-prefix",
+                        "archive/orphaned",
+                    ]
+                )
+        finally:
+            os.chdir(orig_cwd)
+
+        self.assertEqual(rc_prune, 0)
+        stdout = out_buf.getvalue()
+        self.assertIn("reason=delete_post_merge_clean_expired", stdout)
+        self.assertIn(f"git push origin {clean_sha}:refs/heads/stitch/pr2653", stdout)
+        self.assertNotIn("Created archive ref", stdout, "archive ref is only created when PR_CREATE_TOKEN is absent")
+        self._git(work, "fetch", "--prune", "origin")
+        remaining = self._git(work, "branch", "-r")
+        self.assertNotIn("origin/stitch/pr2653", remaining)
+        self.assertIn("origin/follow-up/pr-2653", remaining)
+
+    def test_clean_post_merge_grace_window_expiry_and_optional_archive_ref_without_token(self) -> None:
+        merged_sha = "1" * 40
+        clean_sha = "2" * 40
+        merged_pr = prune_merged_branches.PullRequestInfo(
+            number=2674,
+            state="closed",
+            head_ref="stitch/pr2674",
+            head_sha=merged_sha,
+            merged=True,
+            merged_at="2026-12-01T00:00:00Z",
+        )
+        clean_eval = prune_merged_branches.TreeMergeEvaluation(status="clean", merged_tree_oid="b" * 40)
+
+        # 1. Comment younger than grace window -> preserved
+        d_young_comment = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2674",
+            current_sha=clean_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[merged_pr],
+            commits_behind=500,
+            age_days=20.0,
+            tree_eval=clean_eval,
+            recovery_comment=prune_merged_branches.RecoveryCommentInfo(exists=True, age_days=13.5),
+            clean_grace_days=14,
+        )
+        self.assertEqual(d_young_comment.action, "skip_post_merge_commits")
+
+        # 2. Comment past grace window but branch below behind and age thresholds -> preserved
+        d_below_thresholds = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2674",
+            current_sha=clean_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[merged_pr],
+            commits_behind=10,
+            min_commits_behind=250,
+            age_days=5.0,
+            tree_eval=clean_eval,
+            recovery_comment=prune_merged_branches.RecoveryCommentInfo(exists=True, age_days=15.0),
+            clean_grace_days=14,
+        )
+        self.assertEqual(d_below_thresholds.action, "skip_post_merge_commits")
+
+        # 3. Comment past grace window AND behind threshold met -> delete_post_merge_clean_expired
+        d_expired = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2674",
+            current_sha=clean_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[merged_pr],
+            commits_behind=300,
+            min_commits_behind=250,
+            age_days=5.0,
+            tree_eval=clean_eval,
+            recovery_comment=prune_merged_branches.RecoveryCommentInfo(exists=True, age_days=14.1),
+            clean_grace_days=14,
+        )
+        self.assertEqual(d_expired.action, "delete_post_merge_clean_expired")
+
+        # In stale_mode, defers to PR reconciliation pass.
+        d_expired_stale = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2674",
+            current_sha=clean_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[merged_pr],
+            stale_mode=True,
+            commits_behind=300,
+            min_commits_behind=250,
+            age_days=5.0,
+            tree_eval=clean_eval,
+            recovery_comment=prune_merged_branches.RecoveryCommentInfo(exists=True, age_days=14.1),
+            clean_grace_days=14,
+        )
+        self.assertEqual(d_expired_stale.action, "skip_handled_by_pr_reconciliation")
+
+        # 4. End-to-end dry-run and live archive-ref + deletion without PR_CREATE_TOKEN
+        _, work = self._setup_repo_with_remote()
+        self._git(work, "push", "origin", "--delete", "stitch/merged-feature")
+        self._git(work, "fetch", "--prune", "origin")
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        self._git(work, "checkout", "-b", "stitch/pr2674", base_sha)
+        pr_head_sha = self._commit_file(work, "base2674.txt", "base\n", "pr2674 base")
+        pr_clean_sha = self._commit_file(work, "fix2674.txt", "clean fix\n", "pr2674 late push")
+        self._git(work, "push", "-u", "origin", "stitch/pr2674")
+
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "base2674.txt", "base\n", "squash pr2674")
+        self._commit_file(work, "advance2674.txt", "adv\n", "advance main")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text("[]", encoding="utf-8")
+        closed_prs_file = work / "closed_prs.json"
+        closed_prs_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "number": 2674,
+                        "state": "closed",
+                        "merged_at": "2026-11-01T00:00:00Z",
+                        "head": {"ref": "stitch/pr2674", "sha": pr_head_sha},
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        class _FakeResp:
+            def __init__(self, payload: object, status: int = 200) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.status = status
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        aged_comment = [
+            {
+                "body": f"<!-- post-merge-push-guard:stitch/pr2674:{pr_clean_sha} -->\nCompare link",
+                "created_at": "2020-01-01T00:00:00Z",
+            }
+        ]
+
+        def _aged_comment_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "GET" and "/issues/2674/comments" in req.full_url:
+                return _FakeResp(aged_comment)
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        orig_cwd = os.getcwd()
+        try:
+            os.chdir(work)
+            # 4a. Dry-run: lists delete_post_merge_clean_expired and archive_ref without mutating anything.
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=_aged_comment_urlopen),
+                mock.patch.dict(os.environ, {"GH_TOKEN": "gh-tok", "PR_CREATE_TOKEN": ""}, clear=False),
+                contextlib.redirect_stdout(io.StringIO()) as dry_out,
+            ):
+                rc_dry = prune_merged_branches.main(
+                    [
+                        "--prefix",
+                        "",
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--min-commits-behind",
+                        "2",
+                        "--clean-grace-days",
+                        "14",
+                        "--archive-ref-prefix",
+                        "archive/orphaned",
+                        "--open-pr-branches-file",
+                        str(open_prs_file),
+                        "--closed-prs-file",
+                        str(closed_prs_file),
+                        "--dry-run",
+                    ]
+                )
+            self.assertEqual(rc_dry, 0)
+            self.assertIn("reason=delete_post_merge_clean_expired", dry_out.getvalue())
+            self.assertIn("archive_ref=refs/tags/archive/orphaned/stitch/pr2674", dry_out.getvalue())
+            self._git(work, "fetch", "--prune", "--tags", "origin")
+            self.assertIn("origin/stitch/pr2674", self._git(work, "branch", "-r"))
+            self.assertEqual(self._git(work, "ls-remote", "origin", "refs/tags/archive/orphaned/stitch/pr2674"), "")
+
+            # 4b. Live run with comment verification API error (HTTP 500) fails closed and preserves branch.
+            call_count = {"n": 0}
+
+            def _fail_second_get_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+                if req.method == "GET" and "/issues/2674/comments" in req.full_url:
+                    call_count["n"] += 1
+                    if call_count["n"] == 1:
+                        return _FakeResp(aged_comment)
+                    raise urllib.error.HTTPError(
+                        req.full_url, 500, "Internal Server Error", {}, io.BytesIO(b'{"message": "boom"}')
+                    )
+                raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=_fail_second_get_urlopen),
+                mock.patch.dict(os.environ, {"GH_TOKEN": "gh-tok", "PR_CREATE_TOKEN": ""}, clear=False),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()) as api_err_buf,
+            ):
+                rc_api_fail = prune_merged_branches.main(
+                    [
+                        "--prefix",
+                        "",
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--min-commits-behind",
+                        "2",
+                        "--clean-grace-days",
+                        "14",
+                        "--open-pr-branches-file",
+                        str(open_prs_file),
+                        "--closed-prs-file",
+                        str(closed_prs_file),
+                    ]
+                )
+            self.assertEqual(rc_api_fail, 1)
+            self.assertIn("failed to verify recovery comment on PR #2674", api_err_buf.getvalue())
+            self._git(work, "fetch", "--prune", "origin")
+            self.assertIn("origin/stitch/pr2674", self._git(work, "branch", "-r"))
+
+            # 4c. Live run with archive failure fails closed and preserves branch.
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=_aged_comment_urlopen),
+                mock.patch.object(
+                    prune_merged_branches,
+                    "create_archive_ref",
+                    side_effect=prune_merged_branches.PruneError("archive push denied"),
+                ),
+                mock.patch.dict(os.environ, {"GH_TOKEN": "gh-tok", "PR_CREATE_TOKEN": ""}, clear=False),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()) as err_buf,
+            ):
+                rc_arch_fail = prune_merged_branches.main(
+                    [
+                        "--prefix",
+                        "",
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--min-commits-behind",
+                        "2",
+                        "--clean-grace-days",
+                        "14",
+                        "--archive-ref-prefix",
+                        "archive/orphaned",
+                        "--open-pr-branches-file",
+                        str(open_prs_file),
+                        "--closed-prs-file",
+                        str(closed_prs_file),
+                    ]
+                )
+            self.assertEqual(rc_arch_fail, 1)
+            self.assertIn("failed to create archive ref", err_buf.getvalue())
+            self._git(work, "fetch", "--prune", "origin")
+            self.assertIn("origin/stitch/pr2674", self._git(work, "branch", "-r"))
+
+            # 4c. Live run succeeds: pushes archive tag and deletes branch with 40-char SHA recovery log.
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=_aged_comment_urlopen),
+                mock.patch.dict(os.environ, {"GH_TOKEN": "gh-tok", "PR_CREATE_TOKEN": ""}, clear=False),
+                contextlib.redirect_stdout(io.StringIO()) as live_out,
+            ):
+                rc_live = prune_merged_branches.main(
+                    [
+                        "--prefix",
+                        "",
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--min-commits-behind",
+                        "2",
+                        "--clean-grace-days",
+                        "14",
+                        "--archive-ref-prefix",
+                        "archive/orphaned",
+                        "--open-pr-branches-file",
+                        str(open_prs_file),
+                        "--closed-prs-file",
+                        str(closed_prs_file),
+                    ]
+                )
+        finally:
+            os.chdir(orig_cwd)
+
+        self.assertEqual(rc_live, 0)
+        self.assertIn("Created archive ref 'refs/tags/archive/orphaned/stitch/pr2674'", live_out.getvalue())
+        self.assertIn(f"git push origin {pr_clean_sha}:refs/heads/stitch/pr2674", live_out.getvalue())
+        self._git(work, "fetch", "--prune", "origin")
+        self.assertNotIn("origin/stitch/pr2674", self._git(work, "branch", "-r"))
+        archived_ls = self._git(work, "ls-remote", "origin", "refs/tags/archive/orphaned/stitch/pr2674")
+        self.assertIn(pr_clean_sha, archived_ls)
+
+    def test_closed_pr_sha_mismatch_expiry_gates_deletion_on_idempotent_recovery_comment(self) -> None:
+        closed_sha = "1" * 40
+        moved_sha = "2" * 40
+        closed_pr = prune_merged_branches.PullRequestInfo(
+            number=2435,
+            state="closed",
+            head_ref="stitch/pr2435",
+            head_sha=closed_sha,
+            merged=False,
+            closed_at="2026-11-01T00:00:00Z",
+        )
+        clean_eval = prune_merged_branches.TreeMergeEvaluation(status="clean", merged_tree_oid="b" * 40)
+
+        # Below thresholds -> skip_sha_mismatch
+        d_keep = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2435",
+            current_sha=moved_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=10,
+            min_commits_behind=250,
+            age_days=5.0,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_keep.action, "skip_sha_mismatch")
+
+        # Exceeds behind threshold -> delete_closed_sha_mismatch_expired
+        d_behind = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2435",
+            current_sha=moved_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=3764,
+            min_commits_behind=250,
+            age_days=2.0,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_behind.action, "delete_closed_sha_mismatch_expired")
+
+        # Exceeds custom age threshold -> delete_closed_sha_mismatch_expired (and defers in stale_mode)
+        d_aged = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2435",
+            current_sha=moved_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=10,
+            min_commits_behind=250,
+            age_days=10.5,
+            closed_sha_mismatch_max_age_days=10,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_aged.action, "delete_closed_sha_mismatch_expired")
+
+        d_aged_stale = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2435",
+            current_sha=moved_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            stale_mode=True,
+            commits_behind=10,
+            min_commits_behind=250,
+            age_days=10.5,
+            closed_sha_mismatch_max_age_days=10,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_aged_stale.action, "skip_handled_by_pr_reconciliation")
+
+        # End-to-end live gating in main(): fail closed on comment error, delete after recovery comment posted.
+        class _FakeResp:
+            def __init__(self, payload: object, status: int = 200) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.status = status
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        _, work = self._setup_repo_with_remote()
+        self._git(work, "push", "origin", "--delete", "stitch/merged-feature")
+        self._git(work, "fetch", "--prune", "origin")
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        self._git(work, "checkout", "-b", "stitch/pr2435", base_sha)
+        pr_head_sha = self._commit_file(work, "pr2435_base.txt", "base\n", "pr2435 base")
+        pr_moved_sha = self._commit_file(work, "pr2435_late.txt", "late\n", "pr2435 late push after close")
+        self._git(work, "push", "-u", "origin", "stitch/pr2435")
+
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "main1.txt", "1\n", "advance main 1")
+        self._commit_file(work, "main2.txt", "2\n", "advance main 2")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text("[]", encoding="utf-8")
+        closed_prs_file = work / "closed_prs.json"
+        closed_prs_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "number": 2435,
+                        "state": "closed",
+                        "merged_at": None,
+                        "closed_at": "2026-11-01T00:00:00Z",
+                        "head": {"ref": "stitch/pr2435", "sha": pr_head_sha},
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        # Dry-run: zero comments, zero deletions.
+        orig_cwd = os.getcwd()
+        try:
+            os.chdir(work)
+            with (
+                mock.patch(
+                    "urllib.request.urlopen",
+                    side_effect=AssertionError("dry-run must not call GitHub comment API for closed mismatch"),
+                ),
+                mock.patch.dict(os.environ, {"GH_TOKEN": "gh-tok"}, clear=False),
+                contextlib.redirect_stdout(io.StringIO()) as dry_out,
+            ):
+                rc_dry = prune_merged_branches.main(
+                    [
+                        "--prefix",
+                        "",
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--min-commits-behind",
+                        "2",
+                        "--open-pr-branches-file",
+                        str(open_prs_file),
+                        "--closed-prs-file",
+                        str(closed_prs_file),
+                        "--dry-run",
+                    ]
+                )
+            self.assertEqual(rc_dry, 0)
+            self.assertIn("reason=delete_closed_sha_mismatch_expired", dry_out.getvalue())
+
+            # Comment API HTTP 500 -> fail closed, branch preserved, exit code 1.
+            def _fail_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+                if req.method == "GET" and "/issues/2435/comments" in req.full_url:
+                    return _FakeResp([])
+                if req.method == "POST" and "/issues/2435/comments" in req.full_url:
+                    raise urllib.error.HTTPError(
+                        req.full_url, 500, "Internal Server Error", {}, io.BytesIO(b'{"message": "boom"}')
+                    )
+                raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=_fail_urlopen),
+                mock.patch.dict(os.environ, {"GH_TOKEN": "gh-tok"}, clear=False),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()) as err_buf,
+            ):
+                rc_fail = prune_merged_branches.main(
+                    [
+                        "--prefix",
+                        "",
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--min-commits-behind",
+                        "2",
+                        "--open-pr-branches-file",
+                        str(open_prs_file),
+                        "--closed-prs-file",
+                        str(closed_prs_file),
+                    ]
+                )
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("failed to post recovery comment on PR #2435", err_buf.getvalue())
+            self._git(work, "fetch", "--prune", "origin")
+            self.assertIn("origin/stitch/pr2435", self._git(work, "branch", "-r"))
+
+            # Live run with working comment API -> posts recovery comment and deletes ref.
+            posted_comments: list[str] = []
+
+            def _ok_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+                if req.method == "GET" and "/issues/2435/comments" in req.full_url:
+                    return _FakeResp([])
+                if req.method == "POST" and "/issues/2435/comments" in req.full_url:
+                    assert req.data is not None
+                    posted_comments.append(json.loads(req.data.decode("utf-8"))["body"])
+                    return _FakeResp({"id": 24351}, status=201)
+                raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=_ok_urlopen),
+                mock.patch.dict(os.environ, {"GH_TOKEN": "gh-tok"}, clear=False),
+                contextlib.redirect_stdout(io.StringIO()) as live_out,
+            ):
+                rc_ok = prune_merged_branches.main(
+                    [
+                        "--prefix",
+                        "",
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--min-commits-behind",
+                        "2",
+                        "--open-pr-branches-file",
+                        str(open_prs_file),
+                        "--closed-prs-file",
+                        str(closed_prs_file),
+                    ]
+                )
+        finally:
+            os.chdir(orig_cwd)
+
+        self.assertEqual(rc_ok, 0)
+        self.assertEqual(len(posted_comments), 1)
+        self.assertIn(f"<!-- post-merge-push-guard:stitch/pr2435:{pr_moved_sha} -->", posted_comments[0])
+        self.assertIn(pr_moved_sha, posted_comments[0])
+        self.assertIn("https://github.com/Kaleaon/Linkpoint-Android/compare/main...stitch/pr2435?expand=1", posted_comments[0])
+        self.assertIn(f"git cherry-pick {pr_moved_sha}", posted_comments[0])
+        self.assertIn(f"git push origin {pr_moved_sha}:refs/heads/stitch/pr2435", live_out.getvalue())
+        self._git(work, "fetch", "--prune", "origin")
+        self.assertNotIn("origin/stitch/pr2435", self._git(work, "branch", "-r"))
+
+    def test_protected_branches_open_prs_and_cli_validation_guards_for_expiry_lifecycle(self) -> None:
+        merged_pr = prune_merged_branches.PullRequestInfo(
+            number=3054,
+            state="closed",
+            head_ref="main",
+            head_sha="1" * 40,
+            merged=True,
+        )
+        clean_eval = prune_merged_branches.TreeMergeEvaluation(status="clean", merged_tree_oid="b" * 40)
+        aged_comment = prune_merged_branches.RecoveryCommentInfo(
+            exists=True,
+            age_days=30.0,
+            recovery_pr_recorded=True,
+        )
+
+        for protected in ("main", "master", "HEAD", "stitch/pr-assets", "import-build", "tests-only"):
+            with self.subTest(protected=protected):
+                d = prune_merged_branches.classify_reconciliation_branch(
+                    branch=protected,
+                    current_sha="2" * 40,
+                    is_git_merged=False,
+                    open_pr_branches=frozenset(),
+                    closed_prs=[merged_pr],
+                    commits_behind=1000,
+                    age_days=60.0,
+                    tree_eval=clean_eval,
+                    recovery_comment=aged_comment,
+                )
+                self.assertEqual(d.action, "skip_protected")
+
+        d_open = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr3054",
+            current_sha="2" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset({"stitch/pr3054"}),
+            closed_prs=[merged_pr],
+            commits_behind=1000,
+            age_days=60.0,
+            tree_eval=clean_eval,
+            recovery_comment=aged_comment,
+        )
+        self.assertEqual(d_open.action, "skip_open_pr")
+
+        # CLI argument validation rejects negative thresholds and invalid archive prefixes with exit code 2.
+        for bad_args, expected_err in (
+            (["--clean-grace-days", "-1"], "--clean-grace-days must be a non-negative integer"),
+            (
+                ["--closed-sha-mismatch-max-age-days", "-5"],
+                "--closed-sha-mismatch-max-age-days must be a non-negative integer",
+            ),
+            (["--archive-ref-prefix", "bad..prefix"], "invalid --archive-ref-prefix value"),
+        ):
+            with self.subTest(bad_args=bad_args):
+                res = subprocess.run(
+                    [sys.executable, str(PRUNE_PY_SCRIPT), *bad_args],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 2)
+                self.assertIn(expected_err, res.stderr)
+
+    def test_triage_markdown_and_branch_hygiene_workflow_report_new_expiry_counts_and_token_status(self) -> None:
+        report_dict = {
+            "deleted_by_reason": {
+                "delete_post_merge_clean_expired": 3,
+                "delete_closed_sha_mismatch_expired": 2,
+                "delete_post_merge_conflict_expired": 1,
+            },
+            "skipped_post_merge_commits": [],
+            "skipped_sha_mismatch": [],
+        }
+        md_unset = "\n".join(
+            prune_merged_branches.render_hygiene_triage_markdown(
+                report_dict,
+                dry_run=False,
+                pr_create_token_configured=False,
+            )
+        )
+        self.assertIn("Deleted expired clean post-merge branches (`delete_post_merge_clean_expired`):** `3`", md_unset)
+        self.assertIn(
+            "Deleted expired closed-PR SHA-mismatch branches (`delete_closed_sha_mismatch_expired`):** `2`",
+            md_unset,
+        )
+        self.assertIn("`PR_AUTOMATION_TOKEN` (`PR_CREATE_TOKEN`):** `not configured", md_unset)
+
+        md_set = "\n".join(
+            prune_merged_branches.render_hygiene_triage_markdown(
+                report_dict,
+                dry_run=False,
+                pr_create_token_configured=True,
+            )
+        )
+        self.assertIn("`PR_AUTOMATION_TOKEN` (`PR_CREATE_TOKEN`):** `configured", md_set)
+
+        hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
+        self.assertIn("clean_grace_days:", hygiene_wf)
+        self.assertIn("closed_sha_mismatch_max_age_days:", hygiene_wf)
+        self.assertIn("archive_ref_prefix:", hygiene_wf)
+        self.assertIn('--clean-grace-days "${CLEAN_GRACE_DAYS}"', hygiene_wf)
+        self.assertIn('--closed-sha-mismatch-max-age-days "${CLOSED_SHA_MISMATCH_MAX_AGE_DAYS}"', hygiene_wf)
+        self.assertIn('--archive-ref-prefix "${ARCHIVE_REF_PREFIX}"', hygiene_wf)
+        self.assertIn("pr_create_token_configured=pr_create_token_configured", hygiene_wf)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,17 +1,12 @@
 package app.linkpoint.viewer.ui
 
-import android.app.Activity
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.media.RingtoneManager
 import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +44,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,9 +55,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,11 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -90,6 +80,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.PlayerView
+import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundExplorerFilter
 import app.linkpoint.core.audio.SoundHistoryEntry
 import app.linkpoint.core.audio.SoundSourceCategory
@@ -102,7 +94,6 @@ import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.viewer.BackgroundNotificationChannel
-import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -144,9 +135,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -193,6 +182,13 @@ private fun SpatialAndRadarControlsSection(
         onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
         modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
     )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_sound_environment_acoustics),
+        summary = stringResource(R.string.world_sound_environment_acoustics_summary),
+        checked = cfg.environmentAcousticsEnabled,
+        onCheckedChange = { on -> host.setAudio { it.copy(environmentAcousticsEnabled = on) } },
+        modifier = Modifier.testTag("sound_environment_acoustics_switch"),
+    )
     SoundScreenBeatHapticsControls(host)
     SoundRadarModeSelector(
         selectedMode = cfg.soundRadarMode,
@@ -227,6 +223,7 @@ fun SoundScreen(host: ViewerHost) {
     val logPaused by host.soundController.logPaused.collectAsStateWithLifecycle()
     val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
     val blacklistSnapshot by host.assetBlacklist.collectAsStateWithLifecycle()
+    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
     val spatialStatus by host.soundController.spatializerStatus.collectAsStateWithLifecycle()
     val audio by host.parcelAudio.state.collectAsStateWithLifecycle()
     val bookmarks by host.parcelAudio.bookmarks.collectAsStateWithLifecycle()
@@ -245,6 +242,7 @@ fun SoundScreen(host: ViewerHost) {
     var pendingBookmarkAdd by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingBookmarkRename by remember { mutableStateOf<StreamBookmark?>(null) }
     var pendingClearTracks by remember { mutableStateOf(false) }
+    var showManageMediaSites by remember { mutableStateOf(false) }
 
     val soundListState = rememberLazyListState()
     val pendingSoundTargetKey by host.openSoundTargetKey.collectAsStateWithLifecycle()
@@ -702,6 +700,43 @@ fun SoundScreen(host: ViewerHost) {
                         unit = SliderValueUnit.PERCENT,
                         sliderModifier = Modifier.testTag("sound_media_slider"),
                     )
+                    ThemedHorizontalDivider()
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_media_filter_enable_title),
+                        summary = stringResource(R.string.world_media_filter_enable_summary),
+                        checked = cfg.mediaFilterEnabled,
+                        onCheckedChange = { on -> host.setAudio { it.copy(mediaFilterEnabled = on) } },
+                        modifier = Modifier.testTag("sound_media_filter_switch"),
+                    )
+                    ThemedButton(
+                        onClick = { showManageMediaSites = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sound_manage_media_sites_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Shield,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.world_media_filter_manage_button))
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.world_media_filter_counts_summary,
+                            mediaFilterSnapshot.allowedDomains.size,
+                            mediaFilterSnapshot.blockedDomains.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .testTag("sound_media_filter_counts"),
+                    )
+                    ThemedHorizontalDivider()
                     if (media == null) {
                         Text(
                             stringResource(R.string.world_sound_this_parcel_has_no_media),
@@ -785,7 +820,16 @@ fun SoundScreen(host: ViewerHost) {
                                 ThemedFlowActionRow {
                                     if (isVideo) {
                                         ThemedButton(
-                                            onClick = { videoPlayerUrl = media.url },
+                                            onClick = {
+                                                val evaluation =
+                                                    host.evaluateMediaDomain(
+                                                        url = media.url,
+                                                        source = MediaFilterSource.PARCEL_MEDIA,
+                                                    )
+                                                if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                                                    videoPlayerUrl = media.url
+                                                }
+                                            },
                                             modifier =
                                             Modifier
                                                 .defaultMinSize(
@@ -802,15 +846,22 @@ fun SoundScreen(host: ViewerHost) {
                                             onClick = {
                                                 val safeUrl = validatedExternalParcelMediaUrl(media.url)
                                                 if (safeUrl != null) {
-                                                    val _ =
-                                                        runCatching {
-                                                            ctx.startActivity(
-                                                                Intent(
-                                                                    Intent.ACTION_VIEW,
-                                                                    safeUrl.toUri(),
-                                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                                            )
-                                                        }
+                                                    val evaluation =
+                                                        host.evaluateMediaDomain(
+                                                            url = safeUrl,
+                                                            source = MediaFilterSource.PARCEL_MEDIA,
+                                                        )
+                                                    if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                                                        val _ =
+                                                            runCatching {
+                                                                ctx.startActivity(
+                                                                    Intent(
+                                                                        Intent.ACTION_VIEW,
+                                                                        safeUrl.toUri(),
+                                                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                                )
+                                                            }
+                                                    }
                                                 }
                                             },
                                             modifier =
@@ -857,6 +908,18 @@ fun SoundScreen(host: ViewerHost) {
             videoPlayerUrl =
                 null
         })
+    }
+
+    if (showManageMediaSites) {
+        ManageMediaSitesDialog(
+            snapshot = mediaFilterSnapshot,
+            onAddAllowed = host::addAllowedMediaDomain,
+            onAddBlocked = host::addBlockedMediaDomain,
+            onRemoveAllowed = host::removeAllowedMediaDomain,
+            onRemoveBlocked = host::removeBlockedMediaDomain,
+            onClearSessionDecisions = host::clearMediaFilterSessionDecisions,
+            onDismiss = { showManageMediaSites = false },
+        )
     }
 
     SoundStreamLibraryDialogs(
@@ -1677,621 +1740,7 @@ private fun statusText(
     s == StreamStatus.PREPARING -> message ?: stringResource(R.string.world_sound_stream_status_connecting)
     s == StreamStatus.PLAYING -> stringResource(R.string.world_sound_stream_status_playing)
     s == StreamStatus.PAUSED -> stringResource(R.string.world_sound_stream_status_paused)
-    else -> stringResource(R.string.world_sound_stream_status_idle)
-}
-
-private data class NotificationCategoryRowSpec(
-    val channel: BackgroundNotificationChannel,
-    val titleRes: Int,
-    val descRes: Int,
-    val enabled: Boolean,
-    val onEnabledChange: (Boolean) -> Unit,
-)
-
-private fun buildRingtonePickerIntent(
-    ringtoneType: Int,
-    pickerTitle: String,
-    defaultUri: Uri?,
-    storedTone: String?,
-): Intent {
-    val isSilent = Prefs.isSilentNotificationTone(storedTone)
-    val existingUri: Uri? = when {
-        isSilent -> null
-        !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
-        else -> defaultUri
-    }
-    return Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, ringtoneType)
-        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-        if (defaultUri != null) {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
-        }
-        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-    }
-}
-
-internal fun launchChannelSettingsAsync(
-    scope: kotlinx.coroutines.CoroutineScope,
-    context: Context,
-    ensureChannelOnIo: () -> Unit,
-    buildIntent: () -> Intent,
-) {
-    scope.launch {
-        withContext(Dispatchers.IO) {
-            ensureChannelOnIo()
-        }
-        val _ = runCatching {
-            val intent = buildIntent()
-            if (context !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }
-    }
-}
-
-/**
- * Unified five-channel Notification Alerts & Tones panel in [SoundScreen] providing per-category
- * toggles, system ringtone picker selection with versioned API 26+ channel rotation, isolated
- * on-demand tone preview, and direct Android OS channel settings shortcuts.
- */
-@Composable
-internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val notifyPrivateIm by host.notifyPrivateIm.collectAsStateWithLifecycle()
-    val notifyGroupChat by host.notifyGroupChat.collectAsStateWithLifecycle()
-    val notifyInventoryOffers by host.notifyInventoryOffers.collectAsStateWithLifecycle()
-    val notifyWorldAlerts by host.notifyWorldAlerts.collectAsStateWithLifecycle()
-    val notifyLocalChat by host.notifyLocalChat.collectAsStateWithLifecycle()
-    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
-    val notifyMcpApprovals by host.notifyMcpApprovals.collectAsStateWithLifecycle()
-    val notifyEventReminders by host.notifyEventReminders.collectAsStateWithLifecycle()
-    val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
-    val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsStateWithLifecycle()
-    val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsStateWithLifecycle()
-    val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
-    val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
-    val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
-    val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
-    val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
-    val missedVoiceCallToneUri by host.missedVoiceCallToneUri.collectAsStateWithLifecycle()
-    val missedVoiceCallChannelRevision by host.missedVoiceCallChannelRevision.collectAsStateWithLifecycle()
-    val appUpdatesToneUri by host.appUpdatesToneUri.collectAsStateWithLifecycle()
-    val appUpdatesChannelRevision by host.appUpdatesChannelRevision.collectAsStateWithLifecycle()
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var pendingPickerChannelName by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingSpecialPickerKey by rememberSaveable { mutableStateOf<String?>(null) }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                host.stopNotificationTonePreview()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            host.stopNotificationTonePreview()
-        }
-    }
-
-    val ringtonePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val specialPickerKey = pendingSpecialPickerKey
-        val channel = pendingPickerChannelName?.let { name ->
-            BackgroundNotificationChannel.entries.firstOrNull { it.name == name }
-        }
-        pendingSpecialPickerKey = null
-        pendingPickerChannelName = null
-        if (result.resultCode == Activity.RESULT_OK) {
-            val pickedUri = result.data?.let { data ->
-                IntentCompat.getParcelableExtra(
-                    data,
-                    RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
-                    Uri::class.java,
-                )
-            }
-            when (specialPickerKey) {
-                Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_RINGTONE_URI?.toString(),
-                    )
-                    host.setIncomingVoiceCallRingtone(mappedTone)
-                }
-
-                Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    host.setMissedVoiceCallTone(mappedTone)
-                }
-
-                Prefs.APP_UPDATES_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    host.setAppUpdatesTone(mappedTone)
-                }
-
-                else -> if (channel != null) {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    host.setNotificationTone(channel, mappedTone)
-                }
-            }
-        }
-    }
-
-    fun launchChannelTonePicker(
-        ringtoneType: Int,
-        defaultUri: Uri?,
-        storedTone: String?,
-        pickerTitle: String,
-        channelName: String? = null,
-        specialKey: String? = null,
-    ) {
-        host.stopNotificationTonePreview()
-        pendingPickerChannelName = channelName
-        pendingSpecialPickerKey = specialKey
-        val intent = buildRingtonePickerIntent(
-            ringtoneType = ringtoneType,
-            pickerTitle = pickerTitle,
-            defaultUri = defaultUri,
-            storedTone = storedTone,
-        )
-        val _ = ringtonePickerLauncher.safeLaunch(intent) {
-            pendingPickerChannelName = null
-            pendingSpecialPickerKey = null
-        }
-    }
-
-    fun previewTone(channel: BackgroundNotificationChannel) {
-        val _ = host.previewNotificationTone(channel)
-    }
-
-    fun previewIncomingVoiceCallRingtone() {
-        val _ = host.previewIncomingVoiceCallRingtone()
-    }
-
-    fun previewMissedVoiceCallTone() {
-        val _ = host.previewMissedVoiceCallTone()
-    }
-
-    fun previewAppUpdatesTone() {
-        val _ = host.previewAppUpdatesTone()
-    }
-
-    fun openChannelSettings(channel: BackgroundNotificationChannel) {
-        val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
-        launchChannelSettingsAsync(
-            scope = scope,
-            context = ctx,
-            ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
-            buildIntent = {
-                BackgroundNotificationManager.buildChannelSettingsIntent(
-                    packageName = ctx.packageName,
-                    channel = channel,
-                    revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
-                )
-            },
-        )
-    }
-
-    fun openIncomingVoiceCallChannelSettings() {
-        val activeRevision = incomingVoiceCallChannelRevision
-            .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-        val toneUri = incomingVoiceCallRingtoneUri
-        launchChannelSettingsAsync(
-            scope = scope,
-            context = ctx,
-            ensureChannelOnIo = {
-                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
-                if (nm != null) {
-                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
-                        context = ctx,
-                        nm = nm,
-                        incomingRevision = activeRevision,
-                        incomingToneUri = toneUri,
-                    )
-                }
-            },
-            buildIntent = {
-                app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
-                    packageName = ctx.packageName,
-                    revision = host.incomingVoiceCallChannelRevision.value,
-                )
-            },
-        )
-    }
-
-    fun openMissedVoiceCallChannelSettings() {
-        val activeRevision = missedVoiceCallChannelRevision
-            .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-        val toneUri = missedVoiceCallToneUri
-        launchChannelSettingsAsync(
-            scope = scope,
-            context = ctx,
-            ensureChannelOnIo = {
-                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
-                if (nm != null) {
-                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
-                        context = ctx,
-                        nm = nm,
-                        missedRevision = activeRevision,
-                        missedToneUri = toneUri,
-                    )
-                }
-            },
-            buildIntent = {
-                app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
-                    packageName = ctx.packageName,
-                    revision = host.missedVoiceCallChannelRevision.value,
-                )
-            },
-        )
-    }
-
-    fun openAppUpdatesChannelSettings() {
-        val activeRevision = appUpdatesChannelRevision
-            .coerceAtLeast(app.linkpoint.viewer.update.UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-        val toneUri = appUpdatesToneUri
-        launchChannelSettingsAsync(
-            scope = scope,
-            context = ctx,
-            ensureChannelOnIo = {
-                app.linkpoint.viewer.update.UpdateNotifications.ensureChannel(
-                    context = ctx,
-                    revision = activeRevision,
-                    toneUri = toneUri,
-                )
-            },
-            buildIntent = {
-                app.linkpoint.viewer.update.UpdateNotifications.buildChannelSettingsIntent(
-                    packageName = ctx.packageName,
-                    revision = host.appUpdatesChannelRevision.value,
-                )
-            },
-        )
-    }
-
-    val defaultToneLabel = stringResource(R.string.sound_notif_tone_default)
-    val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
-    val categories = listOf(
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.PRIVATE_IM,
-            titleRes = R.string.sound_notif_channel_private_im_title,
-            descRes = R.string.sound_notif_channel_private_im_desc,
-            enabled = notifyPrivateIm,
-            onEnabledChange = host::setNotifyPrivateIm,
-        ),
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.GROUP_CHAT,
-            titleRes = R.string.sound_notif_channel_group_chat_title,
-            descRes = R.string.sound_notif_channel_group_chat_desc,
-            enabled = notifyGroupChat,
-            onEnabledChange = host::setNotifyGroupChat,
-        ),
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.INVENTORY_OFFERS,
-            titleRes = R.string.sound_notif_channel_inventory_offers_title,
-            descRes = R.string.sound_notif_channel_inventory_offers_desc,
-            enabled = notifyInventoryOffers,
-            onEnabledChange = host::setNotifyInventoryOffers,
-        ),
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.WORLD_ALERTS,
-            titleRes = R.string.sound_notif_channel_world_alerts_title,
-            descRes = R.string.sound_notif_channel_world_alerts_desc,
-            enabled = notifyWorldAlerts,
-            onEnabledChange = host::setNotifyWorldAlerts,
-        ),
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.LOCAL_CHAT,
-            titleRes = R.string.sound_notif_channel_local_chat_title,
-            descRes = R.string.sound_notif_channel_local_chat_desc,
-            enabled = notifyLocalChat,
-            onEnabledChange = host::setNotifyLocalChat,
-        ),
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.RADAR_ALERTS,
-            titleRes = R.string.sound_notif_channel_radar_alerts_title,
-            descRes = R.string.sound_notif_channel_radar_alerts_desc,
-            enabled = notifyRadarAlerts,
-            onEnabledChange = host::setNotifyRadarAlerts,
-        ),
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
-            titleRes = R.string.sound_notif_channel_keyword_alerts_title,
-            descRes = R.string.sound_notif_channel_keyword_alerts_desc,
-            enabled = keywordAlertConfig.enabled,
-            onEnabledChange = host::setKeywordAlertsEnabled,
-        ),
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.MCP_APPROVALS,
-            titleRes = R.string.sound_notif_channel_mcp_approvals_title,
-            descRes = R.string.sound_notif_channel_mcp_approvals_desc,
-            enabled = notifyMcpApprovals,
-            onEnabledChange = host::setNotifyMcpApprovals,
-        ),
-        NotificationCategoryRowSpec(
-            channel = BackgroundNotificationChannel.EVENT_REMINDERS,
-            titleRes = R.string.notif_channel_event_reminders_name,
-            descRes = R.string.notif_channel_event_reminders_desc,
-            enabled = notifyEventReminders,
-            onEnabledChange = host::setNotifyEventReminders,
-        ),
-    )
-
-    ThemedToolPanel(
-        title = stringResource(R.string.sound_notif_panel_title),
-        subtitle = stringResource(R.string.sound_notif_panel_subtitle),
-        modifier = Modifier.testTag(SOUND_NOTIFICATIONS_PANEL_KEY),
-    ) {
-        categories.forEachIndexed { index, spec ->
-            if (index > 0) {
-                ThemedHorizontalDivider()
-            }
-            val storedUri = toneUris[spec.channel]
-            NotificationToneChannelRow(
-                channelId = spec.channel.channelId,
-                title = stringResource(spec.titleRes),
-                description = stringResource(spec.descRes),
-                enabled = spec.enabled,
-                toneUri = storedUri,
-                defaultToneLabel = defaultToneLabel,
-                silentToneLabel = silentToneLabel,
-                onEnabledChange = spec.onEnabledChange,
-                onChooseTone = { pickerTitle ->
-                    launchChannelTonePicker(
-                        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-                        defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-                        storedTone = storedUri,
-                        pickerTitle = pickerTitle,
-                        channelName = spec.channel.name,
-                    )
-                },
-                onPreviewTone = { previewTone(spec.channel) },
-                onOpenChannelSettings = { openChannelSettings(spec.channel) },
-            )
-        }
-        ThemedHorizontalDivider()
-        NotificationToneChannelRow(
-            channelId = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
-            title = stringResource(R.string.sound_notif_channel_voice_incoming_call_title),
-            description = stringResource(R.string.sound_notif_channel_voice_incoming_call_desc),
-            enabled = notifyIncomingVoiceCalls,
-            toneUri = incomingVoiceCallRingtoneUri,
-            defaultToneLabel = defaultToneLabel,
-            silentToneLabel = silentToneLabel,
-            onEnabledChange = host::setNotifyIncomingVoiceCalls,
-            onChooseTone = { pickerTitle ->
-                launchChannelTonePicker(
-                    ringtoneType = RingtoneManager.TYPE_RINGTONE,
-                    defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
-                    storedTone = incomingVoiceCallRingtoneUri,
-                    pickerTitle = pickerTitle,
-                    specialKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
-                )
-            },
-            onPreviewTone = ::previewIncomingVoiceCallRingtone,
-            onOpenChannelSettings = ::openIncomingVoiceCallChannelSettings,
-        )
-        ThemedHorizontalDivider()
-        NotificationToneChannelRow(
-            channelId = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-            title = stringResource(R.string.sound_notif_channel_voice_missed_call_title),
-            description = stringResource(R.string.sound_notif_channel_voice_missed_call_desc),
-            enabled = notifyMissedVoiceCalls,
-            toneUri = missedVoiceCallToneUri,
-            defaultToneLabel = defaultToneLabel,
-            silentToneLabel = silentToneLabel,
-            onEnabledChange = host::setNotifyMissedVoiceCalls,
-            onChooseTone = { pickerTitle ->
-                launchChannelTonePicker(
-                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-                    defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-                    storedTone = missedVoiceCallToneUri,
-                    pickerTitle = pickerTitle,
-                    specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                )
-            },
-            onPreviewTone = ::previewMissedVoiceCallTone,
-            onOpenChannelSettings = ::openMissedVoiceCallChannelSettings,
-        )
-        ThemedHorizontalDivider()
-        NotificationToneChannelRow(
-            channelId = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-            title = stringResource(R.string.sound_notif_channel_app_updates_title),
-            description = stringResource(R.string.sound_notif_channel_app_updates_desc),
-            enabled = notifyAppUpdates,
-            toneUri = appUpdatesToneUri,
-            defaultToneLabel = defaultToneLabel,
-            silentToneLabel = silentToneLabel,
-            onEnabledChange = host::setNotifyAppUpdates,
-            onChooseTone = { pickerTitle ->
-                launchChannelTonePicker(
-                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-                    defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-                    storedTone = appUpdatesToneUri,
-                    pickerTitle = pickerTitle,
-                    specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-                )
-            },
-            onPreviewTone = ::previewAppUpdatesTone,
-            onOpenChannelSettings = ::openAppUpdatesChannelSettings,
-        )
-    }
-}
-
-@Composable
-private fun NotificationToneChannelRow(
-    channelId: String,
-    title: String,
-    description: String,
-    enabled: Boolean,
-    toneUri: String?,
-    defaultToneLabel: String,
-    silentToneLabel: String,
-    onEnabledChange: (Boolean) -> Unit,
-    onChooseTone: (pickerTitle: String) -> Unit,
-    onPreviewTone: () -> Unit,
-    onOpenChannelSettings: () -> Unit,
-) {
-    val ctx = LocalContext.current
-    val isSilent = Prefs.isSilentNotificationTone(toneUri)
-    val resolvedToneTitle = rememberResolvedNotificationToneTitle(
-        context = ctx,
-        toneUri = toneUri,
-        defaultLabel = defaultToneLabel,
-        silentLabel = silentToneLabel,
-    )
-    val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
-    val previewCd = stringResource(R.string.sound_notif_preview_cd, title)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ThemedSwitchRow(
-            title = title,
-            summary = stringResource(
-                R.string.sound_notif_channel_summary_with_tone,
-                description,
-                resolvedToneTitle,
-            ),
-            checked = enabled,
-            onCheckedChange = onEnabledChange,
-            modifier = Modifier.testTag("sound_notif_${channelId}_switch"),
-        )
-        NotificationChannelActionRow(
-            channelId = channelId,
-            enabled = enabled,
-            previewEnabled = enabled && !isSilent,
-            previewContentDescription = previewCd,
-            onChooseTone = { onChooseTone(pickerTitle) },
-            onPreview = onPreviewTone,
-            onOpenOsSettings = onOpenChannelSettings,
-        )
-    }
-}
-
-@Composable
-private fun NotificationChannelActionRow(
-    channelId: String,
-    enabled: Boolean,
-    previewEnabled: Boolean,
-    previewContentDescription: String,
-    onChooseTone: () -> Unit,
-    onPreview: () -> Unit,
-    onOpenOsSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ThemedFlowActionRow(modifier = modifier) {
-        ThemedButton(
-            onClick = onChooseTone,
-            enabled = enabled,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            modifier = Modifier.testTag("sound_notif_${channelId}_choose_tone"),
-        ) {
-            Text(text = stringResource(R.string.sound_notif_choose_tone))
-        }
-        ThemedButton(
-            onClick = onPreview,
-            enabled = previewEnabled,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            playInteractionSound = false,
-            modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                contentDescription = previewContentDescription,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(text = stringResource(R.string.sound_notif_preview))
-        }
-        ThemedButton(
-            onClick = onOpenOsSettings,
-            enabled = enabled,
-            variant = ThemedButtonVariant.TEXT,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-            modifier = Modifier.testTag("sound_notif_${channelId}_os_settings"),
-        ) {
-            Text(text = stringResource(R.string.sound_notif_os_settings))
-        }
-    }
-}
-
-internal fun mapPickedNotificationToneUri(
-    pickedUriString: String?,
-    defaultUriString: String?,
-): String? {
-    val cleanPicked = pickedUriString?.trim()?.takeIf { it.isNotEmpty() }
-        ?: return Prefs.NOTIFICATION_TONE_SILENT
-    val cleanDefault = defaultUriString?.trim()?.takeIf { it.isNotEmpty() }
-    if (cleanDefault != null && cleanPicked == cleanDefault) {
-        return null
-    }
-    return Prefs.normalizeNotificationToneUri(cleanPicked)
-}
-
-@Composable
-internal fun rememberResolvedNotificationToneTitle(
-    context: android.content.Context,
-    toneUri: String?,
-    defaultLabel: String,
-    silentLabel: String,
-    ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
-    titleResolver: (android.content.Context, String?, String, String) -> String = ::resolveNotificationToneTitle,
-): String {
-    val fallbackLabel = remember(toneUri, defaultLabel, silentLabel) {
-        if (Prefs.isSilentNotificationTone(toneUri)) silentLabel else defaultLabel
-    }
-    val needsAsyncLookup = remember(toneUri) {
-        !Prefs.isSilentNotificationTone(toneUri) && !toneUri.isNullOrBlank()
-    }
-    val appContext = remember(context) { context.applicationContext ?: context }
-    val resolved by produceState(
-        initialValue = fallbackLabel,
-        keys = arrayOf(appContext, toneUri, defaultLabel, silentLabel),
-    ) {
-        value = fallbackLabel
-        if (needsAsyncLookup) {
-            value = kotlinx.coroutines.withContext(ioDispatcher) {
-                titleResolver(appContext, toneUri, defaultLabel, silentLabel)
-            }
-        }
-    }
-    return if (!needsAsyncLookup) fallbackLabel else resolved
-}
-
-internal fun resolveNotificationToneTitle(
-    context: android.content.Context,
-    toneUri: String?,
-    defaultLabel: String,
-    silentLabel: String,
-): String {
-    if (Prefs.isSilentNotificationTone(toneUri)) return silentLabel
-    val parsed = toneUri?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
-        runCatching { raw.toUri() }.getOrNull()
-    } ?: return defaultLabel
-    return runCatching {
-        RingtoneManager.getRingtone(context, parsed)
-            ?.getTitle(context)
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-    }.getOrNull() ?: defaultLabel
+    else -> message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_sound_stream_status_idle)
 }
 
 internal fun formatSoundExplorerTime(

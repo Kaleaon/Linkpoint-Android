@@ -71,8 +71,15 @@ internal enum class SketchPointerRoute {
 internal class StylusStrokeEngine(
     private val maxHistorySteps: Int = DEFAULT_MAX_HISTORY_STEPS,
 ) {
-    private val undoStack = ArrayList<SketchStrokePath>()
-    private val redoStack = ArrayList<SketchStrokePath>()
+    private sealed interface HistoryCommand {
+        data class AddStroke(val stroke: SketchStrokePath) : HistoryCommand
+
+        data class ClearCanvas(val clearedStrokes: List<SketchStrokePath>) : HistoryCommand
+    }
+
+    private val currentStrokes = ArrayList<SketchStrokePath>()
+    private val undoStack = ArrayList<HistoryCommand>()
+    private val redoStack = ArrayList<HistoryCommand>()
     private var activePoints: MutableList<SketchStrokePoint>? = null
     private var activeColorArgb: Int = 0xFFFFFFFF.toInt()
     private var activeIsEraser: Boolean = false
@@ -89,7 +96,10 @@ internal class StylusStrokeEngine(
     var fingerDrawFallbackEnabled: Boolean = true
 
     val committedStrokes: List<SketchStrokePath>
-        get() = undoStack.toList()
+        get() = currentStrokes.toList()
+
+    val hasCommittedStrokes: Boolean
+        get() = currentStrokes.isNotEmpty()
 
     val activeStroke: SketchStrokePath?
         get() = activePoints?.let { pts ->
@@ -191,10 +201,11 @@ internal class StylusStrokeEngine(
             colorArgb = activeColorArgb,
             isEraser = activeIsEraser,
         )
-        val _ = undoStack.add(path)
-        while (undoStack.size > maxHistorySteps) {
-            val _ = undoStack.removeAt(0)
+        val _ = currentStrokes.add(path)
+        while (currentStrokes.size > maxHistorySteps) {
+            val _ = currentStrokes.removeAt(0)
         }
+        pushUndoCommand(HistoryCommand.AddStroke(path))
         redoStack.clear()
         return path
     }
@@ -205,28 +216,66 @@ internal class StylusStrokeEngine(
         activePoints = null
     }
 
-    /** Undo the most recent committed stroke. Returns true if state changed. */
+    /** Undo the most recent committed stroke or canvas clear. Returns true if state changed. */
     fun undo(): Boolean {
         if (undoStack.isEmpty()) return false
-        val removed = undoStack.removeAt(undoStack.lastIndex)
-        val _ = redoStack.add(removed)
+        val command = undoStack.removeAt(undoStack.lastIndex)
+        when (command) {
+            is HistoryCommand.AddStroke -> {
+                if (currentStrokes.isNotEmpty()) {
+                    val _ = currentStrokes.removeAt(currentStrokes.lastIndex)
+                }
+            }
+
+            is HistoryCommand.ClearCanvas -> {
+                currentStrokes.clear()
+                val _ = currentStrokes.addAll(command.clearedStrokes)
+            }
+        }
+        val _ = redoStack.add(command)
         return true
     }
 
-    /** Redo the most recently undone stroke. Returns true if state changed. */
+    /** Redo the most recently undone stroke or canvas clear. Returns true if state changed. */
     fun redo(): Boolean {
         if (redoStack.isEmpty()) return false
-        val restored = redoStack.removeAt(redoStack.lastIndex)
-        val _ = undoStack.add(restored)
+        val command = redoStack.removeAt(redoStack.lastIndex)
+        when (command) {
+            is HistoryCommand.AddStroke -> {
+                val _ = currentStrokes.add(command.stroke)
+                while (currentStrokes.size > maxHistorySteps) {
+                    val _ = currentStrokes.removeAt(0)
+                }
+            }
+
+            is HistoryCommand.ClearCanvas -> {
+                currentStrokes.clear()
+            }
+        }
+        pushUndoCommand(command)
         return true
     }
 
-    /** Clear all strokes and reset undo/redo stacks. */
-    fun clearAll() {
+    /**
+     * Clear all committed strokes as a reversible undo history step.
+     * Returns true if committed strokes were cleared, or false if the canvas was already empty.
+     */
+    fun clearAll(): Boolean {
         activePoints = null
         stylusDown = false
-        undoStack.clear()
+        if (currentStrokes.isEmpty()) return false
+        val cleared = currentStrokes.toList()
+        currentStrokes.clear()
+        pushUndoCommand(HistoryCommand.ClearCanvas(cleared))
         redoStack.clear()
+        return true
+    }
+
+    private fun pushUndoCommand(command: HistoryCommand) {
+        val _ = undoStack.add(command)
+        while (undoStack.size > maxHistorySteps) {
+            val _ = undoStack.removeAt(0)
+        }
     }
 
     /**
@@ -248,7 +297,7 @@ internal class StylusStrokeEngine(
             strokeJoin = Paint.Join.ROUND
         }
         val clearXfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-        for (stroke in undoStack) {
+        for (stroke in currentStrokes) {
             drawStroke(canvas, stroke, paint, clearXfermode)
         }
         activeStroke?.let { drawStroke(canvas, it, paint, clearXfermode) }
@@ -458,6 +507,11 @@ internal class LocalTextureHotReloadThrottler(
     fun recordFlushed(nowMs: Long = clockMs()) {
         dirty = false
         lastFlushMs = nowMs
+    }
+
+    /** Restore pending dirty state after a failed reload so subsequent retries or Promote flush the latest pixels. */
+    fun recordFlushFailed() {
+        dirty = true
     }
 
     fun reset() {

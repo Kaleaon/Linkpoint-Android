@@ -725,6 +725,9 @@ object MobileMaterialCompiler {
         parsed.postLightingBlending?.let { builder.postLightingBlending(mapBlending(it)) }
         parsed.depthWrite?.let { builder.depthWrite(it) }
         parsed.maskThreshold?.let { builder.maskThreshold(it) }
+        forwardAlphaToCoverage(parsed) { enabled ->
+            val _ = builder.alphaToCoverage(enabled)
+        }
         parsed.specularAntiAliasingVariance?.let { builder.specularAntiAliasingVariance(it) }
         parsed.specularAntiAliasingThreshold?.let { builder.specularAntiAliasingThreshold(it) }
         parsed.specularAmbientOcclusion?.let {
@@ -826,6 +829,13 @@ object MobileMaterialCompiler {
         return mask
     }
 
+    internal fun forwardAlphaToCoverage(
+        parsed: ParsedMatFile,
+        setAlphaToCoverage: (Boolean) -> Unit,
+    ) {
+        setAlphaToCoverage(parsed.alphaToCoverage)
+    }
+
     internal fun mapBlending(raw: String): MaterialBuilder.BlendingMode = when (raw.lowercase()) {
         "transparent" -> MaterialBuilder.BlendingMode.TRANSPARENT
         "add" -> MaterialBuilder.BlendingMode.ADD
@@ -919,6 +929,6 @@ object MobileMaterialCompiler {
 
     private fun sha256Short(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.take(8).joinToString("") { "%02x".format(it) }
+        return digest.toHexString(0, 8)
     }
 }

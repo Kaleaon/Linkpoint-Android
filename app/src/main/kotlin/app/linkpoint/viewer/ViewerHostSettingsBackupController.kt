@@ -219,6 +219,7 @@ internal class ViewerHostSettingsBackupController(
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
         host.audioSettings.value = AudioSettings.load(prefs)
+        host.voiceHardwarePttBinding.value = prefs.voiceHardwarePttBinding
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 
         // Grids & Navigation
@@ -276,6 +277,8 @@ internal class ViewerHostSettingsBackupController(
         host.session.configureLovense(reloadedLovenseConfig)
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
         host.reloadAccountScopedPreferencesFromStore()
+        host.notifyVipFriendIm.value = prefs.notifyVipFriendIm
+        host.setSyncAndroidDndToBusy(prefs.syncAndroidDndToBusy)
         host.session.updatePresenceConfig(
             host.session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
@@ -292,6 +295,7 @@ internal class ViewerHostSettingsBackupController(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
 

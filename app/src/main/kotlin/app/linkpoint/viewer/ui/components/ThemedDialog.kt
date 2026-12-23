@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -608,6 +609,18 @@ internal fun ThemedDialog(
                         }
 
                         if (dismissButton != null || confirmButton != null) {
+                            if (pack.look.head == HeadStyle.EDITORIAL) {
+                                val footerRule = resolveThemedDividerStyle(
+                                    look = resolvedLook,
+                                    style = ThemedDividerStyle.SINGLE,
+                                    surfaceColor = tokens.opaqueSurfaceRef,
+                                )
+                                ThemedHorizontalDivider(
+                                    modifier = Modifier.testTag("themed_dialog_editorial_footer_divider"),
+                                    thickness = footerRule.thickness,
+                                    color = footerRule.color,
+                                )
+                            }
                             val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
                             ThemedFlowActionRow(
                                 modifier = Modifier

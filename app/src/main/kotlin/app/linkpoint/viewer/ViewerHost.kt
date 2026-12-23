@@ -31,6 +31,11 @@ import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.MediaDomainDecision
+import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaFilterSnapshot
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
@@ -700,6 +705,7 @@ class ScreenSubViewRegistry(
         const val SCREEN_WORLD = "WORLD"
         const val SCREEN_CHAT = "CHAT"
         const val SCREEN_PEOPLE = "PEOPLE"
+        const val SCREEN_CONTACTS = "CONTACTS"
         const val SCREEN_RADAR = "RADAR"
         const val SCREEN_MAP = "MAP"
         const val SCREEN_INVENTORY = "INVENTORY"
@@ -753,6 +759,7 @@ class ScreenSubViewRegistry(
         val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
             SCREEN_CHAT,
             SCREEN_PEOPLE,
+            SCREEN_CONTACTS,
             SCREEN_RADAR,
             SCREEN_PROFILE,
             SCREEN_GROUPS,
@@ -828,6 +835,26 @@ class ScreenSubViewRegistry(
                     id = "offline",
                     labelRes = R.string.shell_login_mode_offline,
                     shortLabelRes = R.string.shell_subview_people_offline_short,
+                    code = "03",
+                ),
+            ),
+            SCREEN_CONTACTS to listOf(
+                SubViewEntry(
+                    id = "friends",
+                    labelRes = R.string.social_people_hub_tab_friends,
+                    shortLabelRes = R.string.shell_subview_contacts_friends_short,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "groups",
+                    labelRes = R.string.social_people_hub_tab_groups,
+                    shortLabelRes = R.string.shell_subview_groups_short,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "blocked",
+                    labelRes = R.string.social_people_badge_blocked,
+                    shortLabelRes = R.string.shell_subview_contacts_blocked_short,
                     code = "03",
                 ),
             ),
@@ -2314,6 +2341,7 @@ class ViewerHost(
         audioFocusCoordinator = audioFocusCoordinator,
         isAppInForeground = { appInForeground.value },
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
+        weatherSettings = { weatherSettings.value },
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -2328,6 +2356,12 @@ class ViewerHost(
     val trackJournalStore = TrackJournalStore(
         TrackJournalStore.defaultRootDir(app),
     ).also { trackJournalStoreRef = it }
+
+    /** Per-account media domain filter store for parcel audio and Shared Media privacy gating. */
+    val mediaDomainFilterStore = MediaDomainFilterStore()
+
+    /** Reactive media domain filter snapshot observed by SoundScreen, SharedMediaSheet, and Root. */
+    val mediaDomainFilter: StateFlow<MediaFilterSnapshot> = mediaDomainFilterStore.state
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
@@ -2345,6 +2379,7 @@ class ViewerHost(
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
         onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        mediaDomainFilter = mediaDomainFilterStore,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -2715,6 +2750,8 @@ class ViewerHost(
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
+    private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
+    val desktopCameraHudVisible: StateFlow<Boolean> = _desktopCameraHudVisible.asStateFlow()
     val multiHudState = MultiHudState().apply {
         val initial = hudOverlayLayoutSettings.value
         val _ = setGlobalLayout(
@@ -2940,6 +2977,7 @@ class ViewerHost(
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    val vipFriendIds = MutableStateFlow(prefs.loadVipFriendIds(activeAccountKey()))
     val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
     private val recentPeoplePersistenceLock = Any()
     private var recentPeopleBoundAccountScope: String? = null
@@ -3165,7 +3203,13 @@ class ViewerHost(
      */
     val assetBlacklistStore = AssetBlacklistStore(
         initialPermanent = prefs.loadAssetBlacklist(activeAccountKey(), legacyActiveAccountKey()),
-    ).also { assetBlacklistStoreRef = it }
+    ).also {
+        assetBlacklistStoreRef = it
+        mediaDomainFilterStore.loadPermanent(
+            rules = prefs.loadMediaFilterRules(activeAccountKey(), legacyActiveAccountKey()),
+            clearSession = false,
+        )
+    }
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
@@ -3275,7 +3319,9 @@ class ViewerHost(
 
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
+    val syncAndroidDndToBusy = MutableStateFlow(prefs.syncAndroidDndToBusy)
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
+    val notifyVipFriendIm = MutableStateFlow(prefs.notifyVipFriendIm)
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
@@ -3821,6 +3867,18 @@ class ViewerHost(
         canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
         canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
         beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
+        notifyVipFriendIm = notifyVipFriendIm,
+        isVipFriend = { it in vipFriendIds.value },
+    )
+
+    /** Syncs Android OS Do Not Disturb state to Second Life Busy presence when opted in. */
+    val dndPresenceSyncController = DndPresenceSyncController(
+        scope = scope,
+        osDndActive = systemAudioPolicyGate.isDoNotDisturbActive,
+        syncEnabled = syncAndroidDndToBusy,
+        currentStatus = { session.presenceConfig.value.status },
+        isAutoAwayActive = { session.autoAwayActive.value },
+        onApplyOsDndPresence = { status -> session.setPresenceFromOsDnd(status) },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -4291,12 +4349,17 @@ class ViewerHost(
         val legacyAccount = legacyActiveAccountKey()
         refreshOutfitLookbookState()
         reloadContactSets()
+        reloadVipFriendIds()
         reloadRecentPeople()
         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
         assetBlacklistStore.loadPermanent(
             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
             clearTemporary = false,
             selfAvatarId = session.selfId,
+        )
+        mediaDomainFilterStore.loadPermanent(
+            rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
+            clearSession = false,
         )
         lindenLedger.reloadGuardrails(accountKey)
     }
@@ -4639,6 +4702,9 @@ class ViewerHost(
 
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
+
+    /** Hardware key bound to foreground spatial voice Push-to-Talk (defaults to OFF). */
+    val voiceHardwarePttBinding = MutableStateFlow(prefs.voiceHardwarePttBinding)
 
     /** Anchored 8-slice radial pie menu toggle for in-world object/avatar picks. */
     val radialPieMenuEnabled = MutableStateFlow(prefs.radialPieMenuEnabled)
@@ -5010,9 +5076,10 @@ class ViewerHost(
     private fun syncSystemAudioPolicyObservation(
         uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
+        dndPresenceSyncEnabled: Boolean = syncAndroidDndToBusy.value,
     ) {
         if (resourcesReleased.get()) return
-        if (uiAudioSurfaceActive || spokenReadoutEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -5089,6 +5156,7 @@ class ViewerHost(
         val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
+        val _ = runCatching { dndPresenceSyncController.stop() }
         val _ = runCatching { systemAudioPolicyGate.stopObserving() }
         val _ = runCatching { soundController.release() }
         val _ = runCatching { uiSounds.release() }
@@ -5171,6 +5239,7 @@ class ViewerHost(
         bluetoothAudioMonitor.start()
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
+        dndPresenceSyncController.start()
         val _ = scope.launch(Dispatchers.IO) {
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
@@ -5683,12 +5752,19 @@ class ViewerHost(
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
+                        val loadedVipIds = prefs.loadVipFriendIds(accountKey)
+                        vipFriendIds.value = loadedVipIds
+                        session.setVipFriendIds(loadedVipIds)
                         hydrateRecentPeopleForAccount(accountKey)
                         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                         assetBlacklistStore.loadPermanent(
                             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
                             clearTemporary = true,
                             selfAvatarId = session.selfId,
+                        )
+                        mediaDomainFilterStore.loadPermanent(
+                            rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
+                            clearSession = true,
                         )
                         griefGuard.onSessionOrRegionReset()
                         griefPanicShieldController.reset()
@@ -5912,8 +5988,10 @@ class ViewerHost(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
+        session.setVipFriendIds(vipFriendIds.value)
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
         syncTypingSettingsToSession()
         session.typingAnimationOverrideProvider = {
@@ -7167,6 +7245,18 @@ class ViewerHost(
     fun setVoicePttToggleMode(toggle: Boolean) {
         prefs.voicePttToggleMode = toggle
         session.voice.setPttToggleMode(toggle)
+    }
+
+    fun setVoiceHardwarePttBinding(binding: app.linkpoint.viewer.voice.HardwarePttBinding) {
+        if (voiceHardwarePttBinding.value != binding &&
+            session.voice.pttEnabled.value &&
+            !session.voice.pttToggleMode.value &&
+            session.voice.pttActive.value
+        ) {
+            session.voice.setUserPttState(false)
+        }
+        prefs.voiceHardwarePttBinding = binding
+        voiceHardwarePttBinding.value = binding
     }
 
     fun login(
@@ -9967,6 +10057,7 @@ class ViewerHost(
         prefs.musicVolume = n.musicVolume
         prefs.mediaOn = n.mediaOn
         prefs.mediaVolume = n.mediaVolume
+        prefs.mediaFilterEnabled = n.mediaFilterEnabled
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
         prefs.uiSoundsChatOn = n.chatSoundsOn
@@ -9978,6 +10069,7 @@ class ViewerHost(
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
+        prefs.environmentAcousticsEnabled = n.environmentAcousticsEnabled
         prefs.soundRadarMode = n.soundRadarMode
         prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
         prefs.spokenReadoutVolume = n.spokenReadoutVolume
@@ -10592,6 +10684,60 @@ class ViewerHost(
         return cleared
     }
 
+    /** Record the resident's decision for a pending media domain prompt, persisting permanent choices. */
+    fun respondToMediaFilterPrompt(domain: String, decision: MediaDomainDecision) {
+        val updatedRules = mediaDomainFilterStore.resolvePrompt(domain, decision)
+        if (updatedRules != null) {
+            prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        }
+    }
+
+    /** Add a domain to the active account's persistent media allowlist. */
+    fun addAllowedMediaDomain(rawDomain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.addAllowedDomain(rawDomain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Add a domain to the active account's persistent media blocklist. */
+    fun addBlockedMediaDomain(rawDomain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.addBlockedDomain(rawDomain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Remove a domain from the active account's persistent media allowlist. */
+    fun removeAllowedMediaDomain(domain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.removeAllowedDomain(domain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Remove a domain from the active account's persistent media blocklist. */
+    fun removeBlockedMediaDomain(domain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.removeBlockedDomain(domain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Clear all session-only Allow Once / Deny Once media filter decisions. */
+    fun clearMediaFilterSessionDecisions() {
+        mediaDomainFilterStore.clearSessionDecisions()
+    }
+
+    /** Evaluate [url] against the active account's media domain filter, optionally queueing a prompt. */
+    fun evaluateMediaDomain(
+        url: String,
+        source: MediaFilterSource,
+        promptIfUnknown: Boolean = true,
+    ): MediaDomainEvaluation {
+        val evaluation = mediaDomainFilterStore.evaluateUrl(url, filterEnabled = audioSettings.value.mediaFilterEnabled)
+        if (evaluation == MediaDomainEvaluation.PROMPT_REQUIRED && promptIfUnknown) {
+            val _ = mediaDomainFilterStore.requestPrompt(url, source, parcelKey = null)
+        }
+        return evaluation
+    }
+
     /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
     fun setGriefPanicShieldActive(active: Boolean) {
         griefPanicShieldController.setActive(active)
@@ -10940,6 +11086,10 @@ class ViewerHost(
     fun setNotifyPrivateIm(on: Boolean) {
         prefs.notifyPrivateIm = on
         notifyPrivateIm.value = on
+    }
+    fun setNotifyVipFriendIm(on: Boolean) {
+        prefs.notifyVipFriendIm = on
+        notifyVipFriendIm.value = on
     }
     fun setNotifyGroupChat(on: Boolean) {
         prefs.notifyGroupChat = on
@@ -13656,14 +13806,51 @@ class ViewerHost(
         _hudClusterVisibility.value = next
     }
 
+    fun setDesktopCameraHudVisible(visible: Boolean) {
+        if (_desktopCameraHudVisible.value == visible) return
+        prefs.hudShowDesktopCameraHud = visible
+        _desktopCameraHudVisible.value = visible
+    }
+
+    fun toggleDesktopCameraHudVisible() {
+        setDesktopCameraHudVisible(!_desktopCameraHudVisible.value)
+    }
+
     internal fun reloadHudClusterVisibilityFromPrefs() {
         _hudClusterVisibility.value = prefs.hudClusterVisibilitySettings
+        _desktopCameraHudVisible.value = prefs.hudShowDesktopCameraHud
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
 
     fun setPresenceStatus(status: PresenceStatus) {
+        dndPresenceSyncController.onManualPresenceSelected(status)
         session.setPresence(status)
+    }
+
+    fun setSyncAndroidDndToBusy(enabled: Boolean) {
+        prefs.syncAndroidDndToBusy = enabled
+        syncAndroidDndToBusy.value = enabled
+        syncSystemAudioPolicyObservation(dndPresenceSyncEnabled = enabled)
+    }
+
+    fun reloadVipFriendIds() {
+        val loaded = prefs.loadVipFriendIds(activeAccountKey())
+        vipFriendIds.value = loaded
+        session.setVipFriendIds(loaded)
+    }
+
+    fun setVipFriend(friendId: UUID, isVip: Boolean) {
+        val current = vipFriendIds.value
+        val updated = if (isVip) current + friendId else current - friendId
+        if (updated == current) return
+        vipFriendIds.value = updated
+        prefs.saveVipFriendIds(activeAccountKey(), updated)
+        session.setVipFriendIds(updated)
+    }
+
+    fun toggleVipFriend(friendId: UUID) {
+        setVipFriend(friendId, friendId !in vipFriendIds.value)
     }
 
     fun recordUserActivity() {
@@ -13721,6 +13908,8 @@ class ViewerHost(
         autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
         autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
         busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
+        syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusy,
+        vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReply,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
@@ -13736,6 +13925,8 @@ class ViewerHost(
         prefs.autoResponseNonFriendsMessage = autoResponseNonFriendsMessage
         prefs.autoResponseMutedEnabled = autoResponseMutedEnabled
         prefs.autoResponseMutedMessage = autoResponseMutedMessage
+        prefs.vipFriendsSkipAutoReply = vipFriendsSkipAutoReply
+        setSyncAndroidDndToBusy(syncAndroidDndToBusy)
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
@@ -13752,6 +13943,7 @@ class ViewerHost(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
     }

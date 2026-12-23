@@ -52,6 +52,14 @@ class SystemAudioPolicyGate internal constructor(
     val policyState: StateFlow<PolicyState>
         get() = bridge.policyState
 
+    /**
+     * Reactive stream of Android OS Do Not Disturb state (`true` when the active interruption
+     * filter restricts alerts, i.e., neither [NotificationManager.INTERRUPTION_FILTER_ALL] nor
+     * [NotificationManager.INTERRUPTION_FILTER_UNKNOWN]).
+     */
+    val isDoNotDisturbActive: StateFlow<Boolean>
+        get() = bridge.isDoNotDisturbActive
+
     /** Current Android audio mode, falling back safely to [AudioManager.MODE_NORMAL]. */
     fun audioMode(): Int = runCatching { bridge.getAudioMode() }.getOrDefault(AudioManager.MODE_NORMAL)
 
@@ -69,8 +77,7 @@ class SystemAudioPolicyGate internal constructor(
     fun isInterruptionFilterAllowed(): Boolean {
         val filter = runCatching { bridge.getCurrentInterruptionFilter() }
             .getOrDefault(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
-        return filter == NotificationManager.INTERRUPTION_FILTER_ALL ||
-            filter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        return !isDndInterruptionFilter(filter)
     }
 
     /** True when system touch/UI sound effects are enabled ([Settings.System.SOUND_EFFECTS_ENABLED]). */
@@ -146,6 +153,9 @@ class SystemAudioPolicyGate internal constructor(
     internal interface PolicyBridge {
         val policyState: StateFlow<PolicyState>
             get() = ALWAYS_WARM_POLICY_STATE
+
+        val isDoNotDisturbActive: StateFlow<Boolean>
+            get() = DEFAULT_DND_ACTIVE_STATE
 
         fun getAudioMode(): Int
         fun getRingerMode(): Int
@@ -388,6 +398,8 @@ class SystemAudioPolicyGate internal constructor(
         private val latestObservedAudioMode = AtomicInteger(UNSET_AUDIO_MODE)
         private val _policyState = MutableStateFlow(PolicyState(isCacheWarm = false, revision = 0L))
         override val policyState: StateFlow<PolicyState> = _policyState.asStateFlow()
+        private val _isDoNotDisturbActive = MutableStateFlow(false)
+        override val isDoNotDisturbActive: StateFlow<Boolean> = _isDoNotDisturbActive.asStateFlow()
         private val refreshInFlight = AtomicBoolean(false)
         private val refreshPending = AtomicBoolean(false)
         private val observerLock = Any()
@@ -500,6 +512,7 @@ class SystemAudioPolicyGate internal constructor(
                                     }
                                 }
                                 if (committed != null && cacheGeneration.get() == generation) {
+                                    _isDoNotDisturbActive.value = isDndInterruptionFilter(committed.interruptionFilter)
                                     _policyState.update { current ->
                                         if (cacheGeneration.get() == generation && cachedState.get() != null) {
                                             PolicyState(isCacheWarm = true, revision = current.revision + 1L)
@@ -550,5 +563,13 @@ class SystemAudioPolicyGate internal constructor(
         private val ALWAYS_WARM_POLICY_STATE: StateFlow<PolicyState> = MutableStateFlow(
             PolicyState(isCacheWarm = true, revision = 0L),
         ).asStateFlow()
+        private val DEFAULT_DND_ACTIVE_STATE: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+
+        /**
+         * Returns `true` when [interruptionFilter] represents an active Android Do Not Disturb
+         * restriction (`PRIORITY`, `NONE`, or `ALARMS`), and `false` for `ALL` or `UNKNOWN`.
+         */
+        internal fun isDndInterruptionFilter(interruptionFilter: Int): Boolean = interruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            interruptionFilter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
     }
 }

@@ -136,7 +136,7 @@ class OutfitsAppearanceErrorHandlingTest {
 
     @Test
     fun outfitsScreenRoutesWearOutfitThroughSafeErrorBoundary() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         assertTrue(
             "Wear button must route wearOutfitFolder through executeOutfitWearAction",
             src.contains("executeOutfitWearAction(folder.name, replace = true)"),
@@ -365,7 +365,8 @@ class OutfitsAppearanceErrorHandlingTest {
 
     @Test
     fun bodyShapeAndBomCardEnforceLiveStatusAndInteractiveWearableChips() {
-        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt")
         val dialogSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
 
         assertTrue(
@@ -499,7 +500,7 @@ class OutfitsAppearanceErrorHandlingTest {
         }
 
         // 7. Contract: OutfitsAppearanceScreen routes Save through executeWearableInPlaceSave and BodyShapeStudio handles !syncedOk.
-        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
         assertTrue(
             "OutfitsAppearanceScreen must route in-place wearable save through executeWearableInPlaceSave",

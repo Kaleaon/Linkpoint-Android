@@ -1631,8 +1631,8 @@ private fun TerrainRawXferFailure.toSpec(): LocalizedMessageSpec = when (this) {
     is TerrainRawXferFailure.InvalidFileSize ->
         LocalizedPluralSpec(
             R.plurals.settings_estate_admin_terrain_xfer_invalid_file_size,
-            actualBytes,
-            listOf(expectedBytes, actualBytes),
+            quantity = actualBytes,
+            args = listOf(expectedBytes, actualBytes),
         )
 
     TerrainRawXferFailure.TruncatedHeaderPacket ->
@@ -1643,8 +1643,8 @@ private fun TerrainRawXferFailure.toSpec(): LocalizedMessageSpec = when (this) {
         if (bytes != null) {
             LocalizedPluralSpec(
                 R.plurals.settings_estate_admin_terrain_xfer_download_size_exceeded_bytes,
-                bytes,
-                listOf(bytes),
+                quantity = bytes,
+                args = listOf(bytes),
             )
         } else {
             LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_download_size_exceeded)

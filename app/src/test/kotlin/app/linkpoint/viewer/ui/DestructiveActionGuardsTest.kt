@@ -121,7 +121,8 @@ class DestructiveActionGuardsTest {
             Regex("""ConfirmDestructiveDialog\(""").findAll(worldActionSheet).count(),
         )
 
-        val buildStudio = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildStudio = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSections.kt")
         assertTrue(
             "BuildStudioSheet delete must use ConfirmDestructiveDialog",
             buildStudio.contains("deleteObject") && buildStudio.contains("ConfirmDestructiveDialog("),
@@ -207,7 +208,7 @@ class DestructiveActionGuardsTest {
             controls.contains("showUndoSnackbar") && controls.contains("InputConfig.DEFAULT"),
         )
 
-        val outfits = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfits = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         assertTrue(
             "OutfitsAppearanceScreen shape reset must use showUndoSnackbar",
             outfits.contains("showUndoSnackbar") && outfits.contains("onResetNeutral("),

@@ -29,6 +29,7 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -54,6 +55,8 @@ internal fun FriendDetailSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val vipFriendIds by host.vipFriendIds.collectAsStateWithLifecycle()
+    val isVip = friend.id in vipFriendIds
     val saved = contacts.any { it.id == friend.id.toString() }
     val blocked = friend.id in mutedIds
     val resolvedSetInfo = ContactSets.resolve(contactSetState, friend.id, isBlocked = blocked)
@@ -262,6 +265,22 @@ internal fun FriendDetailSheetContent(
                             host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
                         },
                         modifier = Modifier.testTag("friend_save_contact_${friend.id}"),
+                    )
+                    val vipLabel = stringResource(
+                        if (isVip) R.string.social_people_vip_friend_active else R.string.social_people_vip_friend,
+                    )
+                    ThemedHudChip(
+                        label = vipLabel,
+                        icon = LinkpointIcons.Action.Favorite,
+                        checked = isVip,
+                        enabled = friend.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            vipLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { host.toggleVipFriend(friend.id) },
+                        modifier = Modifier.testTag("friend_vip_${friend.id}"),
                     )
                 }
             }

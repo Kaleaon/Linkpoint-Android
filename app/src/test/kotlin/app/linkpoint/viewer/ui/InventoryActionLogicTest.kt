@@ -1507,7 +1507,7 @@ class InventoryActionLogicTest {
         assertFalse("BomWearablesStatusCard must not contain empty AssistChip onClick = {}", Regex("""AssistChip\s*\([^)]*onClick\s*=\s*\{\s*\}""").containsMatchIn(dialogsSrc))
         assertTrue("Shared AttachmentPointPickerDialog must exist", dialogsSrc.contains("fun AttachmentPointPickerDialog("))
 
-        val outfitsSrc = readUiFile("OutfitsAppearanceScreen.kt")
+        val outfitsSrc = readUiFile("OutfitsAppearanceScreen.kt") + "\n" + readUiFile("AppearanceEditorTab.kt")
         val outfitsComposablesSrc = outfitsSrc.substringAfter("fun OutfitsAppearanceScreen")
         assertFalse(
             "OutfitsAppearanceScreen composables must not hardcode Blocked by RLVa fallback",
@@ -1515,7 +1515,7 @@ class InventoryActionLogicTest {
         )
         assertTrue("OutfitsAppearanceScreen must use wearOutfitFolderResult", outfitsComposablesSrc.contains("wearOutfitFolderResult("))
 
-        val infoSrc = readUiFile("InfoScreens.kt") + readUiFile("InventoryModalsHost.kt") +
+        val infoSrc = readUiFile("InventoryScreen.kt") + readUiFile("InventoryModalsHost.kt") +
             readUiFile("InventorySearchAndStatusSection.kt")
         assertTrue("InfoScreens must use shared AttachmentPointPickerDialog", infoSrc.contains("AttachmentPointPickerDialog("))
         assertTrue("InfoScreens must use wearOutfitFolderResult", infoSrc.contains("wearOutfitFolderResult("))
@@ -1907,7 +1907,7 @@ class InventoryActionLogicTest {
     @Test
     fun inventoryScreenWiresMultiSelectToolbarCheckboxesBulkBarConfirmDialogAndSnackbar() {
         val infoSrc = listOf(
-            "InfoScreens.kt",
+            "InventoryScreen.kt",
             "InventoryModalsHost.kt",
             "InventoryHeaderAndBreadcrumbs.kt",
             "InventoryContentListSection.kt",
@@ -2254,7 +2254,7 @@ class InventoryActionLogicTest {
     @Test
     fun inventoryActionBottomSheetGatesActiveActionsOnCanUseItemActionsAndPreservesCleanupActions() {
         val infoSrc = listOf(
-            "InfoScreens.kt",
+            "InventoryScreen.kt",
             "InventoryActionBottomSheet.kt",
         ).joinToString("\n", transform = ::readUiFile)
         val sheetSrc = infoSrc.substringAfter("private fun InventoryActionBottomSheet(")
@@ -2526,7 +2526,7 @@ class InventoryActionLogicTest {
     @Test
     fun inventoryScreenWiresFolderLinkNavigationAndOutfitActions() {
         val infoSrc = listOf(
-            "InfoScreens.kt",
+            "InventoryScreen.kt",
             "InventoryActionBottomSheet.kt",
             "InventoryActionSheetRows.kt",
         ).joinToString("\n", transform = ::readUiFile)
@@ -2784,7 +2784,7 @@ class InventoryActionLogicTest {
         assertFalse("Current Outfit subfolder must disable canWearFolderOutfit", cofSubContext.canWearFolderOutfit)
 
         val infoSrc = listOf(
-            "InfoScreens.kt",
+            "InventoryScreen.kt",
             "InventoryHeaderAndBreadcrumbs.kt",
             "InventorySearchAndStatusSection.kt",
         ).joinToString("\n", transform = ::readUiFile)
@@ -2950,6 +2950,7 @@ class InventoryActionLogicTest {
         assertFalse(normalCtx.isInTrashSubtree)
         assertFalse(normalCtx.isInCurrentOutfitSubtree)
         assertFalse(normalCtx.canEmptyTrash)
+        assertEquals(0, normalCtx.trashDescendantCount)
         assertTrue(normalCtx.canCreateInFolder)
         assertTrue(normalCtx.canWearFolderOutfit)
         assertEquals(customFolderId, normalCtx.manualRefreshFolderId)
@@ -2962,6 +2963,8 @@ class InventoryActionLogicTest {
         assertTrue(trashCtx.isTrashRoot)
         assertTrue(trashCtx.isInTrashSubtree)
         assertTrue(trashCtx.canEmptyTrash)
+        assertEquals(base.trashDescendantCount(), trashCtx.trashDescendantCount)
+        assertTrue(trashCtx.trashDescendantCount > 0)
         assertFalse(trashCtx.canCreateInFolder)
         assertFalse(trashCtx.canWearFolderOutfit)
 
@@ -2970,6 +2973,7 @@ class InventoryActionLogicTest {
         assertFalse(trashedSubCtx.isTrashRoot)
         assertTrue(trashedSubCtx.isInTrashSubtree)
         assertFalse(trashedSubCtx.canEmptyTrash)
+        assertEquals(0, trashedSubCtx.trashDescendantCount)
         assertFalse(trashedSubCtx.canCreateInFolder)
         assertFalse(trashedSubCtx.canWearFolderOutfit)
         // trashedSubfolderId is loaded; unloadedRefreshFolderId selects the first unloaded folder in state.folders.keys
@@ -2979,8 +2983,47 @@ class InventoryActionLogicTest {
         val searchCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.ALL, trashId, searchVisible)
         assertTrue(searchVisible.isGlobalSearch)
         assertFalse(searchCtx.canEmptyTrash)
+        assertEquals(0, searchCtx.trashDescendantCount)
         assertFalse(searchCtx.canCreateInFolder)
         assertFalse(searchCtx.canWearFolderOutfit)
+    }
+
+    @Test
+    fun resolveTabFolderContextComputesTrashDescendantCountForEmptyNestedAndSystemFolders() {
+        val base = sampleState()
+        val emptyTrashState = base.copy(
+            folders = base.folders - trashedSubfolderId,
+            items = base.items - trashId - trashedSubfolderId,
+        )
+        val emptyVisible = InventoryActionLogic.resolveVisibleEntries(emptyTrashState, trashId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        val emptyCtx = InventoryActionLogic.resolveTabFolderContext(emptyTrashState, InventoryTab.ALL, trashId, emptyVisible)
+        assertTrue(emptyCtx.canEmptyTrash)
+        assertEquals(0, emptyCtx.trashDescendantCount)
+
+        val nestedSubId = UUID.fromString("00000000-0000-4000-8000-000000000097")
+        val sysSubId = UUID.fromString("00000000-0000-4000-8000-000000000098")
+        val nestedItem = InventoryItem(
+            id = UUID.fromString("99999999-0000-4000-8000-000000000097"),
+            parentId = nestedSubId,
+            name = "Nested Junk",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+        )
+        val nestedState = emptyTrashState.copy(
+            folders = emptyTrashState.folders + mapOf(
+                trashedSubfolderId to InventoryFolder(trashedSubfolderId, trashId, "Old Folder", -1, 1),
+                nestedSubId to InventoryFolder(nestedSubId, trashedSubfolderId, "Inner Folder", -1, 1),
+                sysSubId to InventoryFolder(sysSubId, trashId, "System Child", 6, 1),
+            ),
+            items = emptyTrashState.items + (nestedSubId to listOf(nestedItem)),
+        )
+        val nestedVisible = InventoryActionLogic.resolveVisibleEntries(nestedState, trashId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        val nestedCtx = InventoryActionLogic.resolveTabFolderContext(nestedState, InventoryTab.ALL, trashId, nestedVisible)
+        assertTrue(nestedCtx.canEmptyTrash)
+        // 2 non-system subfolders + 1 item = 3 (Trash root and system child folder excluded).
+        assertEquals(3, nestedCtx.trashDescendantCount)
     }
 
     @Test

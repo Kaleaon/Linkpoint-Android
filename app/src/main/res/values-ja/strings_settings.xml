@@ -563,7 +563,9 @@
     <string name="settings_cache_operation_remove_running">%1$s を削除しています…</string>
     <string name="settings_cache_refresh_stats_cd">キャッシュ統計を更新</string>
     <string name="settings_cache_settings_apply">申し込み</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">このセッションで%1$sの古い資産(s)(%2$s)を自動購入しました。</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="other">このセッションで古いアセット %1$d 件（%2$s）を自動削除しました。</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自動ディスク スペースの浄化</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">閾値やキャッシュを下回る無料のストレージが90%に達すると、古いキャッシュされたファイルを自動的に軽減し、最近のアバターglTFとテクスチャを長持ちさせます。</string>
     <string name="settings_cache_settings_cancel">キャンセル</string>
@@ -845,6 +847,8 @@
     <string name="settings_controls_settings_binding_conflict">結合の紛争</string>
     <string name="settings_controls_settings_camera_look_sensitivity">カメラの一見の感受性: %1$s</string>
     <string name="settings_controls_settings_clear_binding">明確な結合</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s はデスクトップショートカット「%2$s」に予約されており、3Dビューポートにフォーカスがある間はそちらが遮断されます。このまま割り当てますか？</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">デスクトップショートカットと競合: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">ゲームコントローラー(Second Lifeツインスティック)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">ハードウェア キーボード(SL標準)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">逆に見る X (Yaw)</string>
@@ -1615,6 +1619,12 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">有効 — おやすみモードがオフのとき、アプリ内では着信音をループ再生し、バックグラウンドでは CallStyle で通知します</string>
     <string name="settings_notify_incoming_voice_calls_title">着信音声通話アラート</string>
     <string name="settings_outfit_bom_adds_alongside">選択した装着箇所の既存アタッチメントと併用して追加します。</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="other">%1$d BoM レイヤー</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="other">BoM 有効クラシックスロット %1$d 件</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">現在着用しているすべての身体部分、ウェアラブル、BOMレイヤー、およびMy Outfitsの新しいフォルダに添付ファイルへのリンク。</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">アウトフィット名</string>
     <string name="settings_outfit_bom_dialogs_rebake">リベーク</string>
@@ -1629,7 +1639,10 @@
     <string name="settings_outfit_bom_dialogs_shape_name">形状の名前</string>
     <string name="settings_outfit_bom_dialogs_take_off">テイクオフ</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">メッシュのウェアラブル&amp;ベーク</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$sウェアラブル(%2$s BoMレイヤー)・%3$sクラシックスロット(s) BoM-active</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s（%2$s）· %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="other">%1$d ウェアラブル</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">選択した装着箇所の既存アタッチメントを置き換えます。</string>
     <string name="settings_outfits_appearance_apply_uuid">UUID を適用します。</string>
     <string name="settings_outfits_appearance_attachment">添付ファイル</string>
@@ -1722,7 +1735,9 @@
     <string name="settings_outfits_appearance_xml_export_failed">シェイプ XML をエクスポートできませんでした: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Firestorm 互換のシェイプ XML をエクスポートしました</string>
     <string name="settings_outfits_appearance_xml_import">XML をインポート</string>
-    <string name="settings_outfits_appearance_xml_import_applied">インポートした %1$d 件のシェイプスライダーを下書きに適用しました</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="other">インポートした %1$d 件のシェイプスライダーを下書きに適用しました</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">下書きに適用 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">キャンセル</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s（%2$d 件変更）</string>
