@@ -1,16 +1,13 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -845,6 +842,8 @@ private fun ClassicInventoryBody(
                     onClearClipboard = onClearClipboard,
                     triggerManualRefresh = triggerManualRefresh,
                     triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
                 )
                 InventoryQuickRecentsHost(
                     host = host,

@@ -865,7 +865,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
     @Test
     fun themedChipSuppressesDecorativeAndRendersHairlineTextTabWhenChipsDisabled() {
-        val paletteKeys = listOf("paper_day", "neon_cyber", "high_contrast")
+        val paletteKeys = listOf("paper", "cyber_ice", "noir")
         var activePaletteKey by mutableStateOf(paletteKeys.first())
         var filterSelected by mutableStateOf(true)
         var filterClicks = 0
@@ -880,7 +880,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey(activePaletteKey),
+                palette = Palettes.requireByKey(activePaletteKey),
                 layout = LayoutPacks.SWISS,
             ) {
                 val look = LocalLinkpointLook.current

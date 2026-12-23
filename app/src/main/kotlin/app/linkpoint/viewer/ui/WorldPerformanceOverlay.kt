@@ -54,13 +54,17 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
+import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 
 /**
@@ -192,6 +196,7 @@ internal fun WorldPerformanceMonitorOverlay(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -201,15 +206,23 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         null
     }
-    val monoFont = look.monoFontFamily
+    val pipBoyColors = if (isPipBoy) {
+        pipBoyTelemetryColors(
+            colorScheme = cs,
+            accentColor = fpsColor,
+            surfaceBackground = look.viewportOverlaySurface,
+        )
+    } else {
+        null
+    }
     val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
-    val headerTextStyle = MaterialTheme.typography.labelMedium.copy(
-        fontFamily = monoFont,
-        fontWeight = FontWeight.Bold,
-    ).scaledForHudOverlay(clampedScale, minMetadataDp)
-    val bodyTextStyle = MaterialTheme.typography.labelSmall.copy(
-        fontFamily = monoFont,
-    ).scaledForHudOverlay(clampedScale, minMetadataDp)
+    val headerTextStyle = MaterialTheme.typography.labelMedium
+        .withTelemetryTabularMono()
+        .copy(fontWeight = FontWeight.Bold)
+        .scaledForHudOverlay(clampedScale, minMetadataDp)
+    val bodyTextStyle = MaterialTheme.typography.labelSmall
+        .withTelemetryTabularMono()
+        .scaledForHudOverlay(clampedScale, minMetadataDp)
     val horizontalPad = (10f * clampedScale).dp
     val verticalPad = (6f * clampedScale).dp
     val rowSpacing = (3f * clampedScale).dp
@@ -251,6 +264,20 @@ internal fun WorldPerformanceMonitorOverlay(
                         .height(4.dp)
                         .testTag("world_perf_overlay_stargate_chevron_accent"),
                 )
+            } else if (isPipBoy) {
+                PipBoySegmentedPhosphorGauge(
+                    filledSegments = resolvePipBoyFpsGaugeSegments(
+                        fps = stats.fps,
+                        targetFps = stats.targetFps,
+                    ),
+                    accentColor = fpsColor,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    segmentTestTagPrefix = "world_perf_overlay_pipboy_fps_segment",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height((4f * clampedScale).dp)
+                        .testTag("world_perf_overlay_pipboy_fps_gauge"),
+                )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -287,7 +314,7 @@ internal fun WorldPerformanceMonitorOverlay(
 
             ThemedHorizontalDivider(
                 style = ThemedDividerStyle.SUBTLE,
-                color = stargateColors?.divider ?: Color.Unspecified,
+                color = stargateColors?.divider ?: pipBoyColors?.border ?: Color.Unspecified,
             )
 
             Text(

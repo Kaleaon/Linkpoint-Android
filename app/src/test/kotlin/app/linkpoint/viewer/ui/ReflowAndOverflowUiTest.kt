@@ -286,7 +286,7 @@ class ReflowAndOverflowUiTest {
         // New maxLines = 1 button labels must specify overflow = TextOverflow.Ellipsis.
         val allowlist: Map<String, Int> = linkedMapOf(
             // Pre-existing single-line button labels outside this migration scope
-            "ChatScreen.kt" to 2,
+            "ChatScreen.kt" to 1,
             "LoginScreen.kt" to 3,
             "PhototoolsDrawer.kt" to 1,
             "PlacesDrawer.kt" to 8,

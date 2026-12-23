@@ -322,14 +322,27 @@ class InventoryClipboardTest {
     }
 
     @Test
-    fun pruneDropsOnlyDeletedEntriesAndKeepsSurvivors() {
-        val state = state()
+    fun pruneDropsDeletedEntriesAndLinksToDeletedTargetsAndKeepsSurvivors() {
+        val otherItem = item("10000000-0000-4000-8000-000000000007", customId, name = "Surviving Item")
+        val linkToOther = item(
+            "10000000-0000-4000-8000-000000000008",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = otherItem.id,
+            name = "Link to Survivor",
+        )
+        val base = state()
+        val state = base.copy(
+            items = base.items + (customId to (base.items[customId].orEmpty() + otherItem + linkToOther)),
+        )
         val clipboard = InventoryClipboardPolicy.captureSelection(
             state,
-            listOf(notecard, noCopy, linkToNotecard),
+            listOf(notecard, noCopy, linkToNotecard, linkToOther),
         )
+        // Deleting notecard prunes both notecard and linkToNotecard, keeping noCopy and linkToOther.
         assertEquals(
-            listOf(noCopy.id, linkToNotecard.id),
+            listOf(noCopy.id, linkToOther.id),
             InventoryClipboardPolicy.pruneOnItemsDeleted(clipboard, listOf(notecard.id))
                 .map { it.itemId },
         )
@@ -337,9 +350,10 @@ class InventoryClipboardTest {
             clipboard,
             InventoryClipboardPolicy.pruneOnItemsDeleted(clipboard, emptyList()),
         )
-        // notecard + noCopy live under nestedId; the link lives in customId.
+        // notecard + noCopy live under nestedId; linkToNotecard targets notecard under nestedId,
+        // while linkToOther targets otherItem in customId and survives.
         assertEquals(
-            listOf(linkToNotecard.id),
+            listOf(linkToOther.id),
             InventoryClipboardPolicy.pruneOnFolderDeleted(state, clipboard, nestedId)
                 .map { it.itemId },
         )
@@ -347,6 +361,113 @@ class InventoryClipboardTest {
             clipboard,
             InventoryClipboardPolicy.pruneOnFolderDeleted(state, clipboard, trashId),
         )
+    }
+
+    @Test
+    fun shouldClearOnItemAndFolderDeletedMatchLinksTargetingDeletedSubtree() {
+        val base = state()
+        val otherItem = item("10000000-0000-4000-8000-000000000017", customId, name = "Other")
+        val linkToLink = item(
+            "10000000-0000-4000-8000-000000000018",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = linkToNotecard.id,
+            name = "Chained Link",
+        )
+        val state = base.copy(
+            items = base.items + (customId to (base.items[customId].orEmpty() + otherItem + linkToLink)),
+        )
+
+        val linkClip = InventoryClipboardItem.from(linkToNotecard)
+        val chainedClip = InventoryClipboardItem.from(linkToLink)
+        val unloadedLinkToNotecard = InventoryClipboardItem(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000019"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "Unloaded Link",
+            description = "",
+            canOwnerCopy = false,
+            assetId = notecard.id,
+        )
+        val unloadedLinkToUnloaded = unloadedLinkToNotecard.copy(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000020"),
+            assetId = UUID.fromString("10000000-0000-4000-8000-000000000021"),
+        )
+        val folderLinkToNested = InventoryClipboardItem(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000022"),
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            name = "Folder Link",
+            description = "",
+            canOwnerCopy = false,
+            assetId = nestedId,
+        )
+
+        assertTrue(InventoryClipboardPolicy.shouldClearOnItemDeleted(linkClip, notecard.id))
+        assertTrue(InventoryClipboardPolicy.shouldClearOnItemDeleted(linkClip, linkToNotecard.id))
+        assertFalse(InventoryClipboardPolicy.shouldClearOnItemDeleted(linkClip, otherItem.id))
+
+        assertTrue(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, linkClip, nestedId))
+        assertTrue(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, chainedClip, nestedId))
+        assertTrue(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, unloadedLinkToNotecard, nestedId))
+        assertTrue(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, folderLinkToNested, nestedId))
+        assertFalse(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, unloadedLinkToUnloaded, nestedId))
+        assertFalse(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, linkClip, trashId))
+    }
+
+    @Test
+    fun pruneOnBulkDeletedExcludesFailedIdsAndPrunesSucceededTargetsAndLinks() {
+        val otherItem = item("10000000-0000-4000-8000-000000000031", customId, name = "Other Note")
+        val linkToOther = item(
+            "10000000-0000-4000-8000-000000000032",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = otherItem.id,
+            name = "Link to Other",
+        )
+        val base = state()
+        val preDeleteState = base.copy(
+            items = base.items + (customId to (base.items[customId].orEmpty() + otherItem + linkToOther)),
+        )
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            preDeleteState,
+            listOf(notecard, noCopy, linkToNotecard, otherItem, linkToOther),
+        )
+
+        // Partial failure: nestedId failed to delete, otherItem succeeded -> only otherItem & linkToOther pruned.
+        val partialPruned = InventoryClipboardPolicy.pruneOnBulkDeleted(
+            preDeleteState = preDeleteState,
+            clipboard = clipboard,
+            deletedItemIds = listOf(otherItem.id),
+            deletedFolderIds = listOf(nestedId),
+            failedIds = setOf(nestedId),
+        )
+        assertEquals(
+            listOf(notecard.id, noCopy.id, linkToNotecard.id),
+            partialPruned.map { it.itemId },
+        )
+
+        // Full failure: all targets failed -> clipboard unchanged.
+        val allFailedPruned = InventoryClipboardPolicy.pruneOnBulkDeleted(
+            preDeleteState = preDeleteState,
+            clipboard = clipboard,
+            deletedItemIds = listOf(otherItem.id),
+            deletedFolderIds = listOf(nestedId),
+            failedIds = setOf(otherItem.id, nestedId),
+        )
+        assertEquals(clipboard, allFailedPruned)
+
+        // Full success: all targets and their links pruned.
+        val allSucceededPruned = InventoryClipboardPolicy.pruneOnBulkDeleted(
+            preDeleteState = preDeleteState,
+            clipboard = clipboard,
+            deletedItemIds = listOf(otherItem.id),
+            deletedFolderIds = listOf(nestedId),
+            failedIds = emptySet(),
+        )
+        assertTrue(allSucceededPruned.isEmpty())
     }
 
     @Test
@@ -999,5 +1120,102 @@ class InventoryClipboardTest {
                 InventoryTarget.Item(notecard),
             ).canCreateLink,
         )
+    }
+
+    @Test
+    fun projectFiltersStaleEntriesSeparatesDestinationStatesAndComputesPerActionCounts() {
+        val state = state()
+        val deletedItem = item("10000000-0000-4000-8000-000000000095", nestedId, name = "Gone")
+        val mixedClipboard = listOf(
+            InventoryClipboardItem.from(notecard),
+            InventoryClipboardItem.from(noCopy),
+            InventoryClipboardItem.from(linkToNotecard),
+            InventoryClipboardItem.from(deletedItem),
+            InventoryClipboardItem.from(trashed),
+        )
+
+        // Writable folder: stale entries filtered, mixed counts accurate.
+        val writable = InventoryClipboardPolicy.project(
+            state = state,
+            clipboard = mixedClipboard,
+            targetFolderId = customId,
+        )
+        assertTrue(writable.isVisible)
+        assertEquals(InventoryClipboardDestinationState.WRITABLE_FOLDER, writable.destinationState)
+        assertTrue(writable.canReceivePaste)
+        assertFalse(writable.showReadOnlyHint)
+        assertEquals(listOf(notecard.id, noCopy.id, linkToNotecard.id), writable.liveEntries.map { it.itemId })
+        assertEquals(3, writable.liveCount)
+        assertTrue(writable.canPaste)
+        assertEquals(1, writable.copyCount)
+        assertEquals(listOf(notecard.id), writable.copyEntries.map { it.itemId })
+        assertTrue(writable.canPasteAsLink)
+        assertEquals(2, writable.linkCount)
+        assertEquals(listOf(notecard.id, noCopy.id), writable.linkPayloads.map { it.targetId })
+
+        // Read-only folders (Trash, COF, Library): visible with read-only hint and zero paste actions.
+        for (readOnlyId in listOf(trashId, cofId, libraryId)) {
+            val readOnly = InventoryClipboardPolicy.project(
+                state = state,
+                clipboard = mixedClipboard,
+                targetFolderId = readOnlyId,
+            )
+            assertTrue(readOnly.isVisible)
+            assertEquals(InventoryClipboardDestinationState.READ_ONLY_FOLDER, readOnly.destinationState)
+            assertFalse(readOnly.canReceivePaste)
+            assertTrue(readOnly.showReadOnlyHint)
+            assertFalse(readOnly.canPaste)
+            assertFalse(readOnly.canPasteAsLink)
+            assertEquals(0, readOnly.copyCount)
+            assertEquals(0, readOnly.linkCount)
+        }
+
+        // No target folder (Global Search / Recent): visible without read-only warning.
+        val noTarget = InventoryClipboardPolicy.project(
+            state = state,
+            clipboard = mixedClipboard,
+            targetFolderId = null,
+        )
+        assertTrue(noTarget.isVisible)
+        assertEquals(InventoryClipboardDestinationState.NO_TARGET_FOLDER, noTarget.destinationState)
+        assertFalse(noTarget.canReceivePaste)
+        assertFalse(noTarget.showReadOnlyHint)
+        assertFalse(noTarget.canPaste)
+        assertFalse(noTarget.canPasteAsLink)
+
+        // All-stale clipboard: hidden completely.
+        val allStale = InventoryClipboardPolicy.project(
+            state = state,
+            clipboard = listOf(
+                InventoryClipboardItem.from(deletedItem),
+                InventoryClipboardItem.from(trashed),
+            ),
+            targetFolderId = customId,
+        )
+        assertFalse(allStale.isVisible)
+        assertTrue(allStale.liveEntries.isEmpty())
+        assertFalse(allStale.canPaste)
+        assertFalse(allStale.canPasteAsLink)
+
+        // Unloaded link with valid assetId stays live and linkable.
+        val unloadedLink = InventoryClipboardItem(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000096"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "Unloaded Link",
+            description = "",
+            canOwnerCopy = false,
+            assetId = UUID.fromString("10000000-0000-4000-8000-000000000097"),
+        )
+        val unloadedProjection = InventoryClipboardPolicy.project(
+            state = state,
+            clipboard = listOf(unloadedLink),
+            targetFolderId = customId,
+        )
+        assertTrue(unloadedProjection.isVisible)
+        assertEquals(1, unloadedProjection.liveCount)
+        assertFalse(unloadedProjection.canPaste)
+        assertTrue(unloadedProjection.canPasteAsLink)
+        assertEquals(1, unloadedProjection.linkCount)
     }
 }
