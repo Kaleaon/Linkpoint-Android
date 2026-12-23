@@ -14767,7 +14767,7 @@ class WorldRenderer(
             tier = tier,
             arCoreSessionActive = arCoreSessionActive,
             hasSceneLayer = arCoreSceneLayer != null,
-            deactivateActiveSession = ::deactivateArCoreSession,
+            deactivateActiveSession = ::teardownArCorePassthroughResources,
             destroySceneLayer = {
                 arCoreSceneLayer?.destroy()
                 arCoreSceneLayer = null
