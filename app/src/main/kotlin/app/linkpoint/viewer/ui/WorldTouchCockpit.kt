@@ -87,6 +87,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -106,6 +107,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -419,6 +421,7 @@ private fun TouchCockpitSeatedStandBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val performHaptic = rememberHapticPerformer()
     val standLockedState = stringResource(R.string.world_rlva_locked_state)
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -442,7 +445,10 @@ private fun TouchCockpitSeatedStandBanner(
                     isConnected = isConnected,
                     rlvaCanUnsit = rlvaCanUnsit,
                 ),
-                onClick = onStandUp,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    onStandUp()
+                },
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer,
@@ -594,6 +600,7 @@ private fun TouchCockpitHeader(
     val displaySubtitle = if (resolution.isNotEmpty()) "$displayName • $resolution" else displayName
     val hudToggleCd = stringResource(R.string.world_touch_cockpit_show_hud_cd)
     val exitCd = stringResource(R.string.world_touch_cockpit_exit_cd)
+    val performHaptic = rememberHapticPerformer()
 
     val density = look.densityTokens
     ThemedSurface(
@@ -701,7 +708,10 @@ private fun TouchCockpitHeader(
                     )
                 }
                 ThemedButton(
-                    onClick = onExitTheaterMode,
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onExitTheaterMode()
+                    },
                     variant = ThemedButtonVariant.OUTLINED,
                     shape = look.chipShape,
                     modifier = Modifier
@@ -733,7 +743,10 @@ private fun TouchCockpitHeader(
                     .audioToggleable(
                         value = presentationState.showWornHudsOnExternalDisplay,
                         role = Role.Switch,
-                        onValueChange = onToggleShowWornHuds,
+                        onValueChange = { next ->
+                            performHaptic(if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF)
+                            onToggleShowWornHuds(next)
+                        },
                     )
                     .semantics { contentDescription = hudToggleCd }
                     .testTag("world_touch_cockpit_hud_toggle"),
@@ -803,6 +816,7 @@ private fun TouchCockpitTabStrip(
                     .audioClickable(
                         role = Role.Tab,
                         sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
+                        hapticEffect = if (selected) null else HapticEffect.SELECTION_TICK,
                         onClick = { onSelectTab(tab) },
                     )
                     .testTag("world_touch_cockpit_tab_${tab.name.lowercase()}"),
@@ -844,6 +858,7 @@ private fun CameraTrackpadPane(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
+    val performHaptic = rememberHapticPerformer()
     val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
     val pipBoyTrackpadAccent = if (isPipBoy) {
         resolvePipBoyTacticalAccentColor(
@@ -1067,7 +1082,10 @@ private fun CameraTrackpadPane(
 
         ThemedFlowActionRow {
             ThemedButton(
-                onClick = orbitLeft,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    orbitLeft()
+                },
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1079,7 +1097,10 @@ private fun CameraTrackpadPane(
                 Text(orbitLeftLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = orbitRight,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    orbitRight()
+                },
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1091,7 +1112,10 @@ private fun CameraTrackpadPane(
                 Text(orbitRightLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = orbitUp,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    orbitUp()
+                },
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1103,7 +1127,10 @@ private fun CameraTrackpadPane(
                 Text(orbitUpLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = orbitDown,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    orbitDown()
+                },
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1115,7 +1142,10 @@ private fun CameraTrackpadPane(
                 Text(orbitDownLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = zoomIn,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    zoomIn()
+                },
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1127,7 +1157,10 @@ private fun CameraTrackpadPane(
                 Text(zoomInLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = zoomOut,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    zoomOut()
+                },
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1139,7 +1172,10 @@ private fun CameraTrackpadPane(
                 Text(zoomOutLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider()) },
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider())
+                },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1149,7 +1185,10 @@ private fun CameraTrackpadPane(
                 Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider()) },
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider())
+                },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1159,7 +1198,10 @@ private fun CameraTrackpadPane(
                 Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider()) },
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider())
+                },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1169,7 +1211,10 @@ private fun CameraTrackpadPane(
                 Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
-                onClick = resetCamera,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    resetCamera()
+                },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1413,6 +1458,7 @@ private fun TouchCockpitPostureRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val performHaptic = rememberHapticPerformer()
     val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
 
     ThemedFlowActionRow(
@@ -1475,7 +1521,10 @@ private fun TouchCockpitPostureRow(
             ThemedChip(
                 selected = driveState.isFlying,
                 enabled = flyEnabled,
-                onClick = driveCallbacks.onToggleFly,
+                onClick = {
+                    performHaptic(if (driveState.isFlying) HapticEffect.TOGGLE_OFF else HapticEffect.TOGGLE_ON)
+                    driveCallbacks.onToggleFly()
+                },
                 shape = look.chipShape,
                 label = { Text(stringResource(R.string.world_world_fly), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier
@@ -1500,7 +1549,10 @@ private fun TouchCockpitPostureRow(
         )
         Box(modifier = Modifier.size(48.dp)) {
             ThemedFilledTonalIconButton(
-                onClick = driveCallbacks.onToggleAlwaysRun,
+                onClick = {
+                    performHaptic(if (driveState.alwaysRun) HapticEffect.TOGGLE_OFF else HapticEffect.TOGGLE_ON)
+                    driveCallbacks.onToggleAlwaysRun()
+                },
                 enabled = runEnabled,
                 shape = look.buttonShape,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -1573,7 +1625,10 @@ private fun TouchCockpitPostureRow(
             ThemedChip(
                 selected = false,
                 enabled = driveState.inputEnabled && sitEnabled,
-                onClick = driveCallbacks.onSitOnGround,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    driveCallbacks.onSitOnGround()
+                },
                 shape = look.chipShape,
                 label = { Text(stringResource(R.string.world_world_sit), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier

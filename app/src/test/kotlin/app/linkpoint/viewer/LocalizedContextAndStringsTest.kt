@@ -985,6 +985,7 @@ class LocalizedContextAndStringsTest {
             "ui/LoginModalDialogs.kt",
             "ui/LoginStartupOverlay.kt",
             "ui/ParcelGridAccessibility.kt",
+            "ui/ParcelObjectsSection.kt",
             "ui/UriGroupInspectorDialog.kt",
             "ui/UriParcelInspectorDialog.kt",
             "ui/ChatScreen.kt",

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,6 +100,7 @@ internal fun AutoReplaceSettingsScreen(
     host: ViewerHost,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInModal: Boolean = false,
 ) {
     BackHandler(onBack = onBack)
 
@@ -212,7 +214,7 @@ internal fun AutoReplaceSettingsScreen(
             .fillMaxSize()
             .testTag("auto_replace_settings_screen"),
         containerColor = cs.surface,
-        contentWindowInsets = safeAreaChromeInsets(),
+        contentWindowInsets = if (embeddedInModal) WindowInsets(0) else safeAreaChromeInsets(),
         topBar = {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
@@ -223,7 +225,7 @@ internal fun AutoReplaceSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .safeTopBarPadding()
+                        .then(if (embeddedInModal) Modifier else Modifier.safeTopBarPadding())
                         .defaultMinSize(minHeight = 64.dp)
                         .padding(horizontal = densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
