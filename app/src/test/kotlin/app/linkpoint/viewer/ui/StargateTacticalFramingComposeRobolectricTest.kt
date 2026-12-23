@@ -147,6 +147,83 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
+    fun stargateChevronStripAndLoginChevronsMeetWcagAaContrastAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val refBg = colorScheme.surfaceContainerLow.copy(alpha = 1f)
+
+            val stripColors = resolveStargateChevronStripColors(
+                colorScheme = colorScheme,
+                surfaceBackground = colorScheme.surfaceContainerLow,
+            )
+            val stripActiveRatio = ColorContrast.contrastRatio(stripColors.active, refBg)
+            val stripEngagedRatio = ColorContrast.contrastRatio(stripColors.engaged, refBg)
+            val stripIdleRatio = ColorContrast.contrastRatio(stripColors.idle, refBg)
+            assertTrue(
+                "Chevron strip active contrast $stripActiveRatio < 3.0 for ${palette.key}",
+                stripActiveRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Chevron strip engaged contrast $stripEngagedRatio < 3.0 for ${palette.key}",
+                stripEngagedRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Chevron strip idle contrast $stripIdleRatio < 3.0 for ${palette.key}",
+                stripIdleRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val loginColors = stargateTacticalColors(
+                colorScheme = colorScheme,
+                surfaceBackground = colorScheme.surfaceContainerLow,
+            )
+            val loginActiveRatio = ColorContrast.contrastRatio(loginColors.chevronActive, refBg)
+            val loginIdleRatio = ColorContrast.contrastRatio(loginColors.chevronIdle, refBg)
+            val loginLabelRatio = ColorContrast.contrastRatio(loginColors.labelColor, refBg)
+            assertTrue(
+                "Login active chevron contrast $loginActiveRatio < 3.0 for ${palette.key}",
+                loginActiveRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Login idle chevron contrast $loginIdleRatio < 3.0 for ${palette.key}",
+                loginIdleRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Login dialing label contrast $loginLabelRatio < 4.5 for ${palette.key}",
+                loginLabelRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun polarRadarStargateTickHalosMeetWcagAaChromeContrastAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+            val tickColors = resolveStargateRadarTickColors(
+                primary = colorScheme.primary,
+                secondary = colorScheme.secondary,
+                reticleHalo = extra.reticleHalo,
+            )
+            val primaryRatio = ColorContrast.contrastRatio(
+                tickColors.primaryTick,
+                tickColors.halo,
+            )
+            val secondaryRatio = ColorContrast.contrastRatio(
+                tickColors.secondaryTick,
+                tickColors.halo,
+            )
+            assertTrue(
+                "Polar radar primary tick contrast $primaryRatio < 3.0 for ${palette.key}",
+                primaryRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Polar radar secondary tick contrast $secondaryRatio < 3.0 for ${palette.key}",
+                secondaryRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
     fun themedHudSurfaceAndToolPanelRenderUnderStargateAndDefaultPacks() {
         var palette by mutableStateOf(stargatePalettes.first())
         var pack by mutableStateOf(LayoutPacks.STARGATE)
