@@ -134,6 +134,7 @@ internal class AvatarRenderer(
         faceCountLookup: ((SimObject) -> Int?)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+        exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -156,6 +157,7 @@ internal class AvatarRenderer(
         faceCountLookup = faceCountLookup,
         maxNonImpostorAvatars = maxNonImpostorAvatars,
         maxActiveWorldAnimesh = maxActiveWorldAnimesh,
+        exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
     )
 
     fun updatePoses(
@@ -181,6 +183,7 @@ internal class AvatarRenderer(
         faceCountLookup: ((SimObject) -> Int?)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+        exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -204,6 +207,7 @@ internal class AvatarRenderer(
         faceCountLookup = faceCountLookup,
         maxNonImpostorAvatars = maxNonImpostorAvatars,
         maxActiveWorldAnimesh = maxActiveWorldAnimesh,
+        exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
     )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)

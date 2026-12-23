@@ -3,11 +3,17 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -15,15 +21,18 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
+import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,6 +40,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 import kotlin.math.abs
 
@@ -1657,5 +1668,296 @@ class OfflineBuildStudioRendererTest {
         assertTrue(queue.pendingTextureIds.isEmpty())
         assertTrue(queue.inFlightTextureIds.isEmpty())
         assertTrue(queue.attemptedTextureIds.isEmpty())
+    }
+
+    @Test
+    fun collectActiveBuildStudioTextureColorSpacesCollectsPbrOverridesBaseMaterialsAndLegacyTextures() {
+        val legacyTex = UUID.randomUUID()
+        val baseColorTex = UUID.randomUUID()
+        val normalTex = UUID.randomUUID()
+        val mrTex = UUID.randomUUID()
+        val emissiveTex = UUID.randomUUID()
+        val occlusionTex = UUID.randomUUID()
+        val sharedColorAndNormalTex = UUID.randomUUID()
+        val baseMatId = UUID.randomUUID()
+
+        val scene = SceneStore()
+        val prim = SimObject(
+            localId = 42L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = legacyTex,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+            materialIds = listOf(baseMatId),
+        )
+        scene.putObject(prim)
+        scene.setLocalFaceOverride(
+            localId = 42L,
+            faceIndex = 0,
+            override = MaterialOverride(
+                textures = listOf(baseColorTex, normalTex, mrTex, emissiveTex),
+            ),
+        )
+        scene.setLocalFaceOverride(
+            localId = 42L,
+            faceIndex = 1,
+            override = MaterialOverride(
+                textures = listOf(sharedColorAndNormalTex, sharedColorAndNormalTex),
+            ),
+        )
+
+        val baseMaterials = mapOf(
+            baseMatId to GltfMaterial(
+                textures = mapOf(TextureSlot.OCCLUSION to occlusionTex),
+            ),
+        )
+
+        val colorSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+        )
+        assertEquals(setOf(TextureColorSpace.SRGB), colorSpaces[legacyTex])
+        assertEquals(setOf(TextureColorSpace.SRGB), colorSpaces[baseColorTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[normalTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[mrTex])
+        assertEquals(setOf(TextureColorSpace.SRGB), colorSpaces[emissiveTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[occlusionTex])
+        assertEquals(setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR), colorSpaces[sharedColorAndNormalTex])
+
+        val activeIds = collectActiveBuildStudioTextureIds(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+        )
+        assertEquals(
+            setOf(legacyTex, baseColorTex, normalTex, mrTex, emissiveTex, occlusionTex, sharedColorAndNormalTex),
+            activeIds,
+        )
+    }
+
+    @Test
+    fun textureBudgetControllerHandlesDualColorSpaceUploadAccountingReselectionAndEviction() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val normalOnlyId = UUID.randomUUID()
+        val dualUseId = UUID.randomUUID()
+
+        fun tex16(): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val formatsByUpload = ArrayList<Texture.InternalFormat>()
+        val firstRequired = mapOf(
+            normalOnlyId to setOf(TextureColorSpace.LINEAR),
+            dualUseId to setOf(TextureColorSpace.SRGB),
+        )
+        val uploadedFirst = controller.commitDecodedTextures(
+            decoded = mapOf(normalOnlyId to tex16(), dualUseId to tex16()),
+            deviceTier = DeviceTier.CONSTRAINED,
+            requiredColorSpaces = firstRequired,
+        ) { _, format ->
+            val _ = formatsByUpload.add(format)
+            "tex-${format.name}"
+        }
+        assertEquals(2, uploadedFirst)
+        assertEquals(listOf(Texture.InternalFormat.RGBA8, Texture.InternalFormat.SRGB8_A8), formatsByUpload)
+        assertNull(controller.colorTexture(normalOnlyId))
+        assertNotNull(controller.linearTexture(normalOnlyId))
+        assertNotNull(controller.colorTexture(dualUseId))
+        assertNull(controller.linearTexture(dualUseId))
+        assertEquals(2, controller.residentCount)
+        assertEquals(2L * 1024L, controller.residentBytes)
+
+        // Reuse dualUseId on a LINEAR slot too: must be re-selected and uploaded as RGBA8.
+        val expandedRequired = mapOf(
+            normalOnlyId to setOf(TextureColorSpace.LINEAR),
+            dualUseId to setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR),
+        )
+        controller.clearAttemptsForMissingColorSpaces(expandedRequired)
+        val missing = controller.selectMissingIdsToLoad(
+            activeTextureIds = listOf(normalOnlyId, dualUseId),
+            deviceTier = DeviceTier.CONSTRAINED,
+            requiredColorSpaces = expandedRequired,
+        )
+        assertEquals(listOf(dualUseId), missing)
+
+        val uploadedSecond = controller.commitDecodedTextures(
+            decoded = mapOf(dualUseId to tex16()),
+            deviceTier = DeviceTier.CONSTRAINED,
+            requiredColorSpaces = expandedRequired,
+        ) { _, format -> "tex2-${format.name}" }
+        assertEquals(1, uploadedSecond)
+        assertNotNull(controller.colorTexture(dualUseId))
+        assertNotNull(controller.linearTexture(dualUseId))
+        assertEquals(3, controller.residentCount)
+        assertEquals(3L * 1024L, controller.residentBytes)
+
+        // Evicting dualUseId must flush once, unbind+destroy BOTH sRGB and linear GPU textures, and reclaim 2x bytes.
+        val events = ArrayList<String>()
+        val evicted = controller.evictUnreferenced(
+            activeTextureIds = setOf(normalOnlyId),
+            flushAndWait = {
+                val _ = events.add("flush")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(1, evicted)
+        assertEquals(1, controller.residentCount)
+        assertEquals(1024L, controller.residentBytes)
+        assertEquals(5, events.size)
+        assertEquals("flush", events[0])
+        assertTrue(events[1].startsWith("unbind:"))
+        assertTrue(events[2].startsWith("destroy:"))
+        assertTrue(events[3].startsWith("unbind:"))
+        assertTrue(events[4].startsWith("destroy:"))
+        assertNull(controller.colorTexture(dualUseId))
+        assertNull(controller.linearTexture(dualUseId))
+    }
+
+    @Test
+    fun resolveBuildStudioFaceDecisionHandlesPbrAlphaModesCutoffAndBaseColorAlpha() {
+        val opaqueFace = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val pbrOpaque = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, pbrOpaque.shader)
+
+        val pbrMask = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.35f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.MASKED_LIT, pbrMask.shader)
+        assertEquals(0.35f, pbrMask.resolvedAlpha.alphaCutoff, 1e-4f)
+
+        val pbrBlend = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.45f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT, pbrBlend.shader)
+        assertEquals(0.45f, pbrBlend.effectiveAlpha, 1e-4f)
+    }
+
+    @Test
+    fun decodeBuildStudioTextureHydratesLocalPngAndWebpWithoutAssetCacheManager() {
+        val tempDir = Files.createTempDirectory("offline-studio-local-tex").toFile()
+        try {
+            val store = StudioLocalAssetStore(
+                projectDir = tempDir,
+                pngCodec = MinimalRgbaPngCodec,
+            )
+            // 16x16 bottom-up RGBA8 where bottom row (y=0 in bottom-up) is red and top row (y=15) is blue.
+            val rgbaBottomUp = ByteArray(16 * 16 * 4)
+            for (y in 0 until 16) {
+                for (x in 0 until 16) {
+                    val idx = (y * 16 + x) * 4
+                    if (y >= 8) {
+                        // Top half in bottom-up -> should become top half (y=0..3) in top-down output.
+                        rgbaBottomUp[idx] = 0
+                        rgbaBottomUp[idx + 1] = 0
+                        rgbaBottomUp[idx + 2] = (-1).toByte()
+                        rgbaBottomUp[idx + 3] = (-1).toByte()
+                    } else {
+                        rgbaBottomUp[idx] = (-1).toByte()
+                        rgbaBottomUp[idx + 1] = 0
+                        rgbaBottomUp[idx + 2] = 0
+                        rgbaBottomUp[idx + 3] = (-1).toByte()
+                    }
+                }
+            }
+            val (entry, _) = store.register(
+                displayName = "Local Brick",
+                width = 16,
+                height = 16,
+                rgbaBottomUp = rgbaBottomUp,
+                hasAlpha = false,
+                pngBytes = ByteArray(0),
+            )
+            assertTrue(LocalTextureRegistry.isLocalTextureId(entry.id))
+
+            val decodedPng = decodeBuildStudioTexture(
+                id = entry.id,
+                targetMax = 8,
+                maxSourcePixels = 1024L * 1024L,
+                localAssetStore = store,
+                assetCacheManager = null,
+            )
+            assertNotNull(decodedPng)
+            assertEquals(8, decodedPng!!.width)
+            assertEquals(8, decodedPng.height)
+            assertTrue(decodedPng.isTopDown)
+            val topPixelR = decodedPng.levels.first()[0].toInt() and 0xFF
+            val topPixelB = decodedPng.levels.first()[2].toInt() and 0xFF
+            assertEquals(0, topPixelR)
+            assertEquals(255, topPixelB)
+
+            // WebP local asset path (synthetic local UUID stored as .webp decoded via injected decoder).
+            val webpLocalId = UUID.fromString("4c504c54-4c54-4000-8000-000000000099")
+            assertTrue(LocalTextureRegistry.isLocalTextureId(webpLocalId))
+            val _ = store.assetsDir.mkdirs()
+            val webpBytes = byteArrayOf(0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50)
+            File(store.assetsDir, "$webpLocalId.webp").writeBytes(webpBytes)
+
+            var decoderSawBytes = false
+            val decodedWebp = decodeBuildStudioTexture(
+                id = webpLocalId,
+                targetMax = 4,
+                maxSourcePixels = 1024L * 1024L,
+                localAssetStore = store,
+                assetCacheManager = null,
+                encodedImageDecoder = { bytes, maxDim ->
+                    decoderSawBytes = bytes.contentEquals(webpBytes) && maxDim == 4
+                    TextureData(
+                        width = 4,
+                        height = 4,
+                        hasAlpha = true,
+                        levels = listOf(ByteArray(4 * 4 * 4) { (-1).toByte() }),
+                        isFullyTransparent = false,
+                        isTopDown = true,
+                    )
+                },
+            )
+            assertTrue(decoderSawBytes)
+            assertNotNull(decodedWebp)
+            assertEquals(4, decodedWebp!!.width)
+            assertTrue(decodedWebp.isTopDown)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }
