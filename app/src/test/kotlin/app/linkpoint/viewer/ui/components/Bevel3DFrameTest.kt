@@ -743,6 +743,79 @@ class Bevel3DFrameTest {
         assertTrue("Compact inactive tab bitmap must be non-empty", compactInactiveBitmap.width > 16 && compactInactiveBitmap.height > 16)
     }
 
+    @Test
+    fun themedHudSurfaceAndToolPanelRenderSinglePass2DpBevelInWin95() {
+        val palette = Palettes.byKey("retro_os")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.WIN95)
+        val expectedBevel = resolveBevel3DColors(
+            isLight = lp.isLight,
+            specularHighlight = lp.specularHighlight,
+            surfaceBright = cs.surfaceBright,
+            scrim = cs.scrim,
+        )
+        var capturedPanelSurface = Color.Unspecified
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.WIN95) {
+                    capturedPanelSurface = LocalLinkpointLook.current.panelSurface
+                    Row {
+                        ThemedHudSurface(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("win95_hud_surface_single_bevel"),
+                        ) {
+                            Box(modifier = Modifier.size(64.dp))
+                        }
+                        ThemedToolPanel(
+                            title = "Panel",
+                            modifier = Modifier
+                                .size(160.dp, 88.dp)
+                                .testTag("win95_tool_panel_single_bevel"),
+                        ) {
+                            Box(modifier = Modifier.size(40.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        val expectedOuterLight = expectedBevel.outerLight.compositeOver(capturedPanelSurface)
+        val expectedOuterDark = expectedBevel.outerDark.compositeOver(capturedPanelSurface)
+        val doubleBlendedDark = expectedBevel.outerDark.compositeOver(expectedOuterDark)
+
+        // ThemedHudSurface: 2dp single-pass raised bevel on outer edges, interior surface at y = 2.
+        val hudBitmap = captureNodeBitmap(rootView, "win95_hud_surface_single_bevel")
+        assertColorClose("ThemedHudSurface top outer edge y=0 is single-pass highlight", expectedOuterLight, hudBitmap.pixelColor(32, 0))
+        assertColorClose("ThemedHudSurface top outer edge y=1 is single-pass highlight", expectedOuterLight, hudBitmap.pixelColor(32, 1))
+        assertColorClose("ThemedHudSurface interior starts cleanly at y=2 (no second inner bevel)", capturedPanelSurface, hudBitmap.pixelColor(32, 2))
+        assertColorClose("ThemedHudSurface bottom outer edge y=62 is single-pass shadow", expectedOuterDark, hudBitmap.pixelColor(32, 62))
+        assertColorClose("ThemedHudSurface bottom outer edge y=63 is single-pass shadow", expectedOuterDark, hudBitmap.pixelColor(32, 63))
+        assertTrue(
+            "ThemedHudSurface bottom edge must not be double-blended",
+            abs(hudBitmap.pixelColor(32, 63).red - doubleBlendedDark.red) > 0.10f,
+        )
+
+        // ThemedToolPanel: bottom 2dp outer bevel is single-pass shadow and y = height - 3 is clean panelSurface.
+        val panelBitmap = captureNodeBitmap(rootView, "win95_tool_panel_single_bevel")
+        val midX = panelBitmap.width / 2
+        val h = panelBitmap.height
+        assertColorClose("ThemedToolPanel bottom outer edge h-1 is single-pass shadow", expectedOuterDark, panelBitmap.pixelColor(midX, h - 1))
+        assertColorClose("ThemedToolPanel bottom outer edge h-2 is single-pass shadow", expectedOuterDark, panelBitmap.pixelColor(midX, h - 2))
+        assertTrue(
+            "ThemedToolPanel bottom edge must not be double-blended",
+            abs(panelBitmap.pixelColor(midX, h - 1).red - doubleBlendedDark.red) > 0.03f,
+        )
+        assertColorClose(
+            "ThemedToolPanel interior above 2dp bottom bevel is clean panelSurface (no second inner bevel)",
+            capturedPanelSurface,
+            panelBitmap.pixelColor(midX, h - 3),
+        )
+    }
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

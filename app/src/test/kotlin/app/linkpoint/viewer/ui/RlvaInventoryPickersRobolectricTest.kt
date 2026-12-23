@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -23,6 +24,7 @@ import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -405,5 +407,73 @@ class RlvaInventoryPickersRobolectricTest {
         assertFalse("Expected emergency clear to unlock picker", locked)
         composeRule.waitUntil(timeoutMillis = 5_000L) { fetchedFolders.contains(rootId) }
         assertEquals(listOf(rootId), fetchedFolders)
+    }
+
+    @Test
+    fun pressPickerSheetsRenderEditorialHeaderAndCloseHandlerWithoutDuplicateChrome() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("press_picker_headers_test")
+        val (inv, _, _) = sampleInventory()
+        setInventory(host, inv)
+        setConnectionState(host, ConnectionState.CONNECTED)
+
+        val recipientId = UUID.randomUUID()
+        var activeSheet by mutableStateOf(0)
+        var dismissedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.PRESS) {
+                when (activeSheet) {
+                    0 -> NotecardAttachmentPickerSheet(
+                        host = host,
+                        onSelectItem = {},
+                        onDismiss = { dismissedCount++ },
+                    )
+
+                    1 -> InventorySharePickerSheet(
+                        host = host,
+                        target = ViewerHost.InventoryShareTarget(recipientId, "Alex"),
+                        onDismiss = { dismissedCount++ },
+                    )
+
+                    2 -> GroupNoticeAttachmentPickerSheet(
+                        host = host,
+                        onSelectItem = {},
+                        onDismiss = { dismissedCount++ },
+                    )
+                }
+            }
+        }
+
+        // 1. NotecardAttachmentPickerSheet renders a single editorial title and ThemedToolPanel close button.
+        val notecardTitle = app.getString(R.string.notecard_attach_picker_title)
+        assertEquals(1, composeRule.onAllNodesWithText(notecardTitle).fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.notecard_close_cd))
+            .performClick()
+        assertEquals(1, dismissedCount)
+
+        // 2. InventorySharePickerSheet renders a single editorial title and ThemedToolPanel close button.
+        composeRule.runOnIdle { activeSheet = 1 }
+        composeRule.waitForIdle()
+        val shareTitle = app.getString(R.string.inventory_share_picker_title, "Alex")
+        assertEquals(1, composeRule.onAllNodesWithText(shareTitle).fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.inventory_share_picker_close_cd))
+            .performClick()
+        assertEquals(2, dismissedCount)
+
+        // 3. GroupNoticeAttachmentPickerSheet renders a single editorial title and ThemedToolPanel close button.
+        composeRule.runOnIdle { activeSheet = 2 }
+        composeRule.waitForIdle()
+        val groupTitle = app.getString(R.string.group_notice_attachment_picker_title)
+        assertEquals(1, composeRule.onAllNodesWithText(groupTitle).fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.group_notice_attachment_picker_close_cd))
+            .performClick()
+        assertEquals(3, dismissedCount)
     }
 }
