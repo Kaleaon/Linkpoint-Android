@@ -2,7 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -18,7 +23,9 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -373,6 +380,78 @@ class RecentPeopleScreenRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").assertIsNotSelected()
+    }
+
+    @Test
+    fun recentPeopleScreenUsesBottomSheetOnCompactHeightAndSplitsOnTallTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val now = System.currentTimeMillis()
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, now - 60_000L),
+                RecentPerson(daxId, "Dax Thorne", RecentInteractionSource.IM, now - 120_000L),
+            ),
+        )
+
+        var widthDp by mutableStateOf(915.dp)
+        var heightDp by mutableStateOf(412.dp)
+        var layoutClass by mutableStateOf(classifyWindowLayout(915f, 412f, WindowPostureState.FLAT))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.requiredSize(widthDp, heightDp)) {
+                        RecentPeopleScreen(app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Landscape phone (915dp x 412dp): compact height must route selection to bottom sheet, not split pane.
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected adaptive_bottom_sheet on 915x412dp landscape phone",
+            composeRule.onAllNodesWithTag("adaptive_bottom_sheet", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("recent_person_detail_sheet").assertIsDisplayed()
+
+        // Short split-screen (412dp x 360dp): still uses bottom sheet, not split pane.
+        composeRule.runOnUiThread {
+            widthDp = 412.dp
+            heightDp = 360.dp
+            layoutClass = classifyWindowLayout(412f, 360f, WindowPostureState.FLAT)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected adaptive_bottom_sheet on 412x360dp short split-screen",
+            composeRule.onAllNodesWithTag("adaptive_bottom_sheet", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
+
+        // Tall tablet (915dp x 700dp): switches to side-by-side split pane with no modal bottom sheet.
+        composeRule.runOnUiThread {
+            widthDp = 915.dp
+            heightDp = 700.dp
+            layoutClass = classifyWindowLayout(915f, 700f, WindowPostureState.FLAT)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected no adaptive_bottom_sheet on 915x700dp tall tablet",
+            composeRule.onAllNodesWithTag("adaptive_bottom_sheet", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        val listBounds = composeRule.onNodeWithTag("recent_people_list").getBoundsInRoot()
+        val detailBounds = composeRule.onNodeWithTag("recent_person_detail_sheet").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected side-by-side detail pane (${detailBounds.left}) beside list (${listBounds.right}) on 915x700dp tablet",
+            detailBounds.left >= listBounds.right - 1.dp,
+        )
     }
 
     private fun collectTestTags(node: SemanticsNode): Set<String> {

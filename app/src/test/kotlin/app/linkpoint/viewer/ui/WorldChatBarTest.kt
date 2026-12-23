@@ -1313,7 +1313,7 @@ class WorldChatBarTest {
                         glassEnabled = glassEnabled,
                     )
                     assertEquals(stargateLook.inputShape, config.shape)
-                    assertEquals(stargateLook.panelSurface.copy(alpha = 0.90f), config.containerColor)
+                    assertEquals(stargateLook.panelSurface, config.containerColor)
                     assertNull(
                         "STARGATE_COMMAND WorldChatBar must suppress ThemedSurface border (focused=$inputFocused, glass=$glassEnabled)",
                         config.border,
@@ -1338,7 +1338,7 @@ class WorldChatBarTest {
             assertNull(
                 "STARGATE_COMMAND nearby chat toast must suppress ThemedSurface border",
                 resolveNearbyChatToastBorder(
-                    navChrome = NavChrome.STARGATE_COMMAND,
+                    pack = LayoutPacks.STARGATE,
                     look = stargateLook,
                     borderAlpha = 0.55f,
                 ),
@@ -1346,7 +1346,7 @@ class WorldChatBarTest {
             assertNotNull(
                 "Non-Stargate nearby chat toast must retain its border",
                 resolveNearbyChatToastBorder(
-                    navChrome = NavChrome.BOTTOM_DOCK,
+                    pack = LayoutPacks.DEFAULT,
                     look = stargateLook,
                     borderAlpha = 0.55f,
                 ),
@@ -1354,7 +1354,7 @@ class WorldChatBarTest {
             assertNotNull(
                 "Skeuomorph nearby chat toast must retain its border",
                 resolveNearbyChatToastBorder(
-                    navChrome = NavChrome.SKEUOMORPH,
+                    pack = LayoutPacks.SKEUOMORPH,
                     look = stargateLook,
                     borderAlpha = 0.55f,
                 ),
@@ -1388,7 +1388,7 @@ class WorldChatBarTest {
                 glassEnabled = false,
             )
             assertEquals(look.inputShape, focusedSurface.shape)
-            assertEquals(look.panelSurface.copy(alpha = 0.90f), focusedSurface.containerColor)
+            assertEquals(look.panelSurface, focusedSurface.containerColor)
             assertEquals(look.borderStroke(color = look.inputFocusedBorder), focusedSurface.border)
             assertEquals(look.borderStroke(color = look.inputUnfocusedBorder), unfocusedSurface.border)
 

@@ -264,6 +264,11 @@
         <item quantity="other">Mover %1$d itens demo para a lixeira? Itens do traje atual, da biblioteca e de pastas do sistema são ignorados. Nada é excluído permanentemente.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Mover para a lixeira</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d item vestido ou pasta contendo um item vestido será ignorado.</item>
+        <item quantity="many">%1$d itens vestidos ou pastas contendo itens vestidos serão ignorados.</item>
+        <item quantity="other">%1$d itens vestidos ou pastas contendo itens vestidos serão ignorados.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Mover demos para a lixeira?</string>
     <string name="inventory_filter_more_types_helper">Selecionar um tipo extra limpa o filtro de categoria.</string>
     <string name="inventory_filter_section_category">Categoria (seleção única)</string>

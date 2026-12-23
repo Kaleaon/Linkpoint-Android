@@ -3,12 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,8 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -114,7 +105,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -1636,7 +1626,11 @@ fun WorldChatBar(
 
     val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
     val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
-    val containerColor = look.panelSurface.copy(alpha = 0.90f)
+    val containerColor = if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
+        look.panelSurface.copy(alpha = 1f)
+    } else {
+        look.panelSurface
+    }
     val border: BorderStroke? = resolveWorldChatBarBorder(
         pack = pack,
         look = look,
@@ -2152,7 +2146,7 @@ fun WorldChatBar(
                                     text = activeChannelLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = rangeOnAccent.copy(alpha = 0.85f),
+                                    color = rangeOnAccent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("world_chat_channel_label"),
@@ -2207,7 +2201,7 @@ fun WorldChatBar(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                            containerColor = resolveWorldChatChannelBadgeContainerColor(cs),
                             contentColor = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("world_chat_channel_label"),
                         ) {
@@ -2631,7 +2625,7 @@ private fun NearbyChatOverlayStrip(
             }
             val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
-                navChrome = pack.navChrome,
+                pack = pack,
                 look = look,
                 borderAlpha = borderAlpha,
             )

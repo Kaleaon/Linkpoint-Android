@@ -1096,7 +1096,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
     PreviewCardChrome.PSP_XMB_FROSTED ->
-        previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
+        previewLook.borderStroke(ColorContrast.resolveXmbFrostedCardBorder(colorScheme), width = 1.dp)
 
     PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
