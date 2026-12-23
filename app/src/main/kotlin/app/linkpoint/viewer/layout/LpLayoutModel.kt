@@ -286,7 +286,7 @@ object LpLayoutModel {
      *  orthogonal to layout, the loader never clobbers it. */
     fun resolvedPaletteKey(paletteKey: String?, currentPaletteKey: String): String {
         val key = paletteKey?.takeIf { it.isNotBlank() } ?: return currentPaletteKey
-        return if (Palettes.ALL.any { it.key == key }) key else currentPaletteKey
+        return if (key == Palettes.MATERIAL_YOU_KEY || Palettes.ALL.any { it.key == key }) key else currentPaletteKey
     }
 
     // ---- Viewport ----

@@ -238,6 +238,7 @@ internal fun ProtectedFoldersSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .heightIn(max = 360.dp)
                     .testTag("protected_folders_list"),
             ) {

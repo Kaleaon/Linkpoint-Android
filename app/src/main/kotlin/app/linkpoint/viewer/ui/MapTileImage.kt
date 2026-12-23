@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import app.linkpoint.viewer.data.MapTileLoader
 
@@ -22,11 +23,11 @@ internal fun MapTileImage(
     fallback: (@Composable () -> Unit)? = null,
 ) {
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = mapTileLoader.peekMemory(tileUrl),
+        initialValue = mapTileLoader.peekMemory(tileUrl)?.asImageBitmap(),
         key1 = tileUrl,
         key2 = mapTileLoader,
     ) {
-        value = mapTileLoader.peekMemory(tileUrl) ?: mapTileLoader.loadBitmap(tileUrl)
+        value = (mapTileLoader.peekMemory(tileUrl) ?: mapTileLoader.loadBitmap(tileUrl))?.asImageBitmap()
     }
     val loaded = bitmap
     if (loaded != null) {

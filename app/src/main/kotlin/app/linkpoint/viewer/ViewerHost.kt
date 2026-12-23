@@ -3289,9 +3289,6 @@ class ViewerHost(
 
     init {
         syncLookAtPrivacyToSession()
-        val _ = scope.launch(Dispatchers.IO) {
-            studioLocalAssetStore.loadFromDisk()
-        }
     }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */

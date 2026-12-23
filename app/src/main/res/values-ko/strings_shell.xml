@@ -1252,6 +1252,8 @@
     <string name="shell_dev_keypad_mode_active_subtitle">컴팩트 하단 탭 탐색 및 SoftKeyBar 강제 적용 중</string>
     <string name="shell_dev_keypad_mode_disabled_summary">비활성화 — 터치스크린, 방향키, 12키 키패드 하드웨어 구성을 자동으로 따릅니다.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">활성화 — 비터치 폴더폰을 시뮬레이션하여 컴팩트 하단 탭과 하단 소프트키 힌트를 강제 표시합니다.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">하드웨어 키패드 감지됨 — 컴팩트 하단 탭 탐색 및 SoftKeyBar 활성</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">하드웨어 키패드 활성 — 미리보기 강제 설정이 꺼져 있어도 컴팩트 하단 탭과 소프트키 힌트가 유지됩니다.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">자동 하드웨어 감지</string>
     <string name="shell_dev_keypad_mode_switch_title">키패드 / 폴더폰 모드 강제</string>
     <string name="shell_dev_keypad_mode_title">키패드 / 폴더폰 미리보기</string>

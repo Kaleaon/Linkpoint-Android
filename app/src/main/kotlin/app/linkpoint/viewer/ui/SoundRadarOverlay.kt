@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.SoundRadarBlip
@@ -253,7 +253,7 @@ internal fun SoundRadarOverlay(
     trailingDrawerClearance: Dp = 0.dp,
 ) {
     if (!visible) return
-    val blips by blipsFlow.collectAsState()
+    val blips by blipsFlow.collectAsStateWithLifecycle()
     SoundRadarOverlayContent(
         blips = blips,
         hudTopClearance = hudTopClearance,

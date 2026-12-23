@@ -4,7 +4,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.StudioBackdropMode
 import com.google.android.filament.SwapChainFlags
 
-/** Camera lens facing for CameraX transparent passthrough preview. */
+/** Camera lens facing for Camera Passthrough preview. */
 enum class CameraPassthroughLens {
     REAR,
     FRONT,
@@ -16,6 +16,41 @@ enum class CameraPassthroughLens {
     }
 }
 
+/** Active runtime camera passthrough backend. */
+enum class CameraPassthroughBackend {
+    NONE,
+    CAMERAX_2D,
+    ARCORE_6DOF,
+}
+
+/** Non-blocking capability state for Google Play Services for AR (ARCore). */
+enum class ArCoreAvailabilityStatus {
+    UNKNOWN,
+    CHECKING,
+    SUPPORTED_INSTALLED,
+    SUPPORTED_NEEDS_INSTALL,
+    UNSUPPORTED,
+}
+
+/** Tracking and surface-anchoring state for an active ARCore 6DoF passthrough session. */
+enum class ArCoreTrackingStatus {
+    INACTIVE,
+    INITIALIZING,
+    SCANNING_SURFACES,
+    SURFACE_READY,
+    ANCHORED,
+    TRACKING_LOST,
+}
+
+/** Reason why ARCore 6DoF tracking fell back to 2D CameraX + 3DoF gyroscope passthrough. */
+enum class ArCoreFallbackReason {
+    NONE,
+    FRONT_CAMERA,
+    ARCORE_UNSUPPORTED,
+    ARCORE_INSTALL_REQUIRED,
+    ARCORE_SESSION_FAILED,
+}
+
 /** Actionable reason why Camera Passthrough is currently unavailable or paused. */
 enum class CameraPassthroughUnavailableReason {
     NONE,
@@ -25,34 +60,70 @@ enum class CameraPassthroughUnavailableReason {
     THERMAL_THROTTLED,
 }
 
-/** Resolved runtime state for CameraX + transparent Filament passthrough preview. */
+/** Resolved runtime state for ARCore 6DoF or CameraX 2D passthrough preview. */
 data class CameraPassthroughState(
     val requested: Boolean = false,
     val active: Boolean = false,
     val lens: CameraPassthroughLens = CameraPassthroughLens.REAR,
     val unavailableReason: CameraPassthroughUnavailableReason = CameraPassthroughUnavailableReason.NONE,
     val shouldRevertBackdrop: Boolean = false,
-)
+    val backend: CameraPassthroughBackend = if (active) CameraPassthroughBackend.CAMERAX_2D else CameraPassthroughBackend.NONE,
+    val arCoreAvailability: ArCoreAvailabilityStatus = ArCoreAvailabilityStatus.UNKNOWN,
+    val arCoreTrackingStatus: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+    val arCoreFallbackReason: ArCoreFallbackReason = ArCoreFallbackReason.NONE,
+    val liveLightMatchEnabled: Boolean = false,
+) {
+    /** True when ARCore 6DoF tracking and in-Filament camera backdrop rendering are active. */
+    val isArCoreActive: Boolean
+        get() = active && backend == CameraPassthroughBackend.ARCORE_6DOF
+
+    /** True when 2D CameraX preview behind a translucent Filament surface is active. */
+    val isCameraXActive: Boolean
+        get() = active && backend == CameraPassthroughBackend.CAMERAX_2D
+
+    /** True when the avatar is currently anchored to a detected ARCore horizontal surface. */
+    val isSurfaceAnchored: Boolean
+        get() = isArCoreActive && arCoreTrackingStatus == ArCoreTrackingStatus.ANCHORED
+}
 
 /**
- * Pure-Kotlin policy and state machine for CameraX + transparent Filament passthrough preview.
+ * Pure-Kotlin policy and state machine for ARCore 6DoF and CameraX 2D passthrough preview.
  *
  * Guarantees:
- * - Transparent Filament `SwapChainFlags.CONFIG_TRANSPARENT` is only selected when both
- *   [transparentPassthrough] and hardware [translucentBlendSupported] are true; otherwise
- *   `SwapChainFlags.CONFIG_DEFAULT` is preserved (protecting Display P3 and software OpenGL ES).
- * - CameraX is unbound whenever the app pauses (`!isWorldResumed`), enters PiP/external-only mode,
- *   or escalates into severe thermal throttling.
+ * - ARCore 6DoF is selected only when rear camera, hardware Filament passthrough support, camera
+ *   permission, `SUPPORTED_INSTALLED` ARCore availability, and healthy session state all hold.
+ * - Unsupported devices, front-camera sessions, and session failures fall back cleanly to 2D
+ *   CameraX + 3DoF gyroscope passthrough with a concise [ArCoreFallbackReason].
+ * - Transparent Filament `SwapChainFlags.CONFIG_TRANSPARENT` is used only for 2D CameraX overlay
+ *   mode; ARCore 6DoF renders the camera background directly inside Filament with an opaque
+ *   `SwapChainFlags.CONFIG_DEFAULT` swapchain so Ultra HDR snapshots and MP4 recording capture the
+ *   unified composite frame.
+ * - Both ARCore and CameraX are suspended immediately whenever the app pauses (`!isWorldResumed`),
+ *   enters PiP/external-only mode, or escalates into severe thermal throttling.
  * - Selecting [StudioBackdropMode.CAMERA_PASSTHROUGH] automatically enables `isolateSelfOnly` when
  *   no specific scene object is already isolated.
  */
 object CameraPassthroughPolicy {
 
-    /** Resolve Filament `Engine.createSwapChain` flags for the main window surface. */
+    /** Resolve Filament `Engine.createSwapChain` flags for legacy transparent passthrough check. */
     fun resolveSwapChainFlags(
         transparentPassthrough: Boolean,
         translucentBlendSupported: Boolean,
     ): Long = if (transparentPassthrough && translucentBlendSupported) {
+        SwapChainFlags.CONFIG_TRANSPARENT
+    } else {
+        SwapChainFlags.CONFIG_DEFAULT
+    }
+
+    /**
+     * Resolve Filament `Engine.createSwapChain` flags for the active [backend].
+     * ARCore renders the camera feed inside Filament on an opaque swapchain; only 2D CameraX
+     * passthrough requires a transparent swapchain.
+     */
+    fun resolveSwapChainFlagsForBackend(
+        backend: CameraPassthroughBackend,
+        translucentBlendSupported: Boolean,
+    ): Long = if (backend == CameraPassthroughBackend.CAMERAX_2D && translucentBlendSupported) {
         SwapChainFlags.CONFIG_TRANSPARENT
     } else {
         SwapChainFlags.CONFIG_DEFAULT
@@ -80,8 +151,9 @@ object CameraPassthroughPolicy {
     }
 
     /**
-     * Evaluate whether CameraX passthrough should be active, paused, or reverted to the standard
-     * opaque backdrop given current hardware, permission, lifecycle, and thermal signals.
+     * Evaluate whether Camera Passthrough should run via ARCore 6DoF, fall back to 2D CameraX,
+     * pause, or revert to the standard opaque backdrop given current hardware, permission,
+     * ARCore availability, lifecycle, and thermal signals.
      */
     fun resolveState(
         backdrop: StudioBackdropMode,
@@ -94,6 +166,10 @@ object CameraPassthroughPolicy {
         isInPip: Boolean,
         externalDisplayOnlyMode: Boolean,
         lens: CameraPassthroughLens,
+        arCoreAvailability: ArCoreAvailabilityStatus = ArCoreAvailabilityStatus.UNSUPPORTED,
+        arCoreTrackingStatus: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+        arCoreSessionFailed: Boolean = false,
+        liveLightMatchRequested: Boolean = true,
     ): CameraPassthroughState {
         if (!backdrop.isTransparentPassthrough) {
             return CameraPassthroughState(
@@ -102,6 +178,11 @@ object CameraPassthroughPolicy {
                 lens = lens,
                 unavailableReason = CameraPassthroughUnavailableReason.NONE,
                 shouldRevertBackdrop = false,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
             )
         }
         if (!rendererSupportsPassthrough) {
@@ -111,6 +192,11 @@ object CameraPassthroughPolicy {
                 lens = lens,
                 unavailableReason = CameraPassthroughUnavailableReason.UNSUPPORTED_BACKEND,
                 shouldRevertBackdrop = true,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
             )
         }
         if (!hasCameraHardware) {
@@ -120,6 +206,11 @@ object CameraPassthroughPolicy {
                 lens = lens,
                 unavailableReason = CameraPassthroughUnavailableReason.NO_CAMERA_HARDWARE,
                 shouldRevertBackdrop = true,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
             )
         }
         if (!hasCameraPermission) {
@@ -133,6 +224,11 @@ object CameraPassthroughPolicy {
                     CameraPassthroughUnavailableReason.NONE
                 },
                 shouldRevertBackdrop = permissionDenied,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
             )
         }
         if (isSevereThermal) {
@@ -142,15 +238,78 @@ object CameraPassthroughPolicy {
                 lens = lens,
                 unavailableReason = CameraPassthroughUnavailableReason.THERMAL_THROTTLED,
                 shouldRevertBackdrop = false,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
             )
         }
         val lifecycleAllowsCamera = isWorldResumed && !isInPip && !externalDisplayOnlyMode
+        if (!lifecycleAllowsCamera) {
+            return CameraPassthroughState(
+                requested = true,
+                active = false,
+                lens = lens,
+                unavailableReason = CameraPassthroughUnavailableReason.NONE,
+                shouldRevertBackdrop = false,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
+            )
+        }
+
+        val canUseArCore =
+            lens == CameraPassthroughLens.REAR &&
+                arCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED &&
+                !arCoreSessionFailed
+
+        if (canUseArCore) {
+            val resolvedTracking = if (arCoreTrackingStatus == ArCoreTrackingStatus.INACTIVE) {
+                ArCoreTrackingStatus.INITIALIZING
+            } else {
+                arCoreTrackingStatus
+            }
+            return CameraPassthroughState(
+                requested = true,
+                active = true,
+                lens = lens,
+                unavailableReason = CameraPassthroughUnavailableReason.NONE,
+                shouldRevertBackdrop = false,
+                backend = CameraPassthroughBackend.ARCORE_6DOF,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = resolvedTracking,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = liveLightMatchRequested,
+            )
+        }
+
+        val fallbackReason = when {
+            lens == CameraPassthroughLens.FRONT -> ArCoreFallbackReason.FRONT_CAMERA
+
+            arCoreSessionFailed -> ArCoreFallbackReason.ARCORE_SESSION_FAILED
+
+            arCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_NEEDS_INSTALL ->
+                ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED
+
+            arCoreAvailability == ArCoreAvailabilityStatus.UNSUPPORTED ->
+                ArCoreFallbackReason.ARCORE_UNSUPPORTED
+
+            else -> ArCoreFallbackReason.NONE
+        }
         return CameraPassthroughState(
             requested = true,
-            active = lifecycleAllowsCamera,
+            active = true,
             lens = lens,
             unavailableReason = CameraPassthroughUnavailableReason.NONE,
             shouldRevertBackdrop = false,
+            backend = CameraPassthroughBackend.CAMERAX_2D,
+            arCoreAvailability = arCoreAvailability,
+            arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+            arCoreFallbackReason = fallbackReason,
+            liveLightMatchEnabled = false,
         )
     }
 }

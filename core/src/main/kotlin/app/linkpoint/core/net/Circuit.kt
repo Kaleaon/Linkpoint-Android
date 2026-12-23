@@ -250,6 +250,7 @@ class Circuit @JvmOverloads constructor(
     private val pending = ConcurrentHashMap<Int, Pending>()
     private val toAck = java.util.Collections.synchronizedList(ArrayList<Int>())
     private var ackDeadlineAt: Long = Long.MAX_VALUE
+
     private val seen = LinkedHashSet<Int>()
     private val sendQueue = Channel<SendItem>(Channel.UNLIMITED)
     private val activeSendBarriers = ConcurrentHashMap.newKeySet<CompletableDeferred<Unit>>()
@@ -445,6 +446,31 @@ class Circuit @JvmOverloads constructor(
     private fun transmit(bytes: ByteArray) {
         if (closed) return
         val _ = sendQueue.trySend(SendItem.Packet(bytes))
+    }
+
+    /**
+     * Suspends until all datagrams queued prior to this call have been processed by [sendLoop],
+     * exiting immediately if the circuit or socket is already closed or [sendLoop] is not active.
+     */
+    internal suspend fun flushPendingSends() {
+        if (closed || isSocketClosed) return
+        val sJob = sendJob ?: return
+        if (!sJob.isActive) return
+        val barrier = CompletableDeferred<Unit>()
+        val _ = activeSendBarriers.add(barrier)
+        val completionHandle = sJob.invokeOnCompletion {
+            val _ = barrier.complete(Unit)
+        }
+        try {
+            if (closed || isSocketClosed || !sJob.isActive || sendQueue.trySend(SendItem.FlushBarrier(barrier)).isFailure) {
+                return
+            }
+            if (closed || isSocketClosed || !sJob.isActive) return
+            barrier.await()
+        } finally {
+            val _ = activeSendBarriers.remove(barrier)
+            completionHandle.dispose()
+        }
     }
 
     /**

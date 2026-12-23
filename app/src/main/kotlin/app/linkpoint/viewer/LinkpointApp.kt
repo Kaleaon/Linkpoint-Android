@@ -125,6 +125,8 @@ open class LinkpointApp : Application() {
     override fun onCreate() {
         super.onCreate()
         app.linkpoint.viewer.world.AppWorldHostBridge.installIfNeeded()
+        app.linkpoint.viewer.data.AppViewerDataHostBridge.installIfNeeded()
+        app.linkpoint.viewer.mediaaudio.AppMediaAudioHostBridge.install()
         CoreTrace.bridge = object : TraceBridge {
             override fun isEnabled(): Boolean = Trace.isEnabled()
 
