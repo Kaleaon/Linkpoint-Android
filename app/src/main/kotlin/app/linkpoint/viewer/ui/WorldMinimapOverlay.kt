@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -922,7 +921,7 @@ fun WorldMinimapOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     MinimapCoordinateHeader(
                         selfPosState = selfPosState,
@@ -1034,7 +1033,7 @@ fun WorldMinimapOverlay(
         showTopStrip = true,
     ) {
         Box {
-            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 MinimapExpandedHeader(
                     stackExpandedHeader = stackExpandedHeader,
                     state = state,
@@ -1756,7 +1755,7 @@ private fun MinimapExpandedHeader(
     if (stackExpandedHeader) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             MinimapCoordinateHeader(
                 selfPosState = selfPosState,
@@ -2077,7 +2076,7 @@ private fun MinimapBottomControls(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         ThemedHudChip(
             label = state.zoom.label,
@@ -2500,12 +2499,12 @@ internal fun MinimapResidentCalloutPill(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -2700,12 +2699,12 @@ fun WaypointAutopilotStrip(
         accentColor = cs.tertiary,
         containerColorOverride = cs.tertiaryContainer,
         contentColorOverride = cs.onTertiaryContainer,
-        borderOverride = BorderStroke(1.dp, cs.tertiary),
+        borderOverride = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(Icons.Filled.Navigation, contentDescription = stringResource(R.string.world_minimap_autopilot_waypoint_cd), modifier = Modifier.size(16.dp))
             Text(

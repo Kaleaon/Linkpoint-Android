@@ -16066,14 +16066,24 @@ class ViewerSession(
         }
     }
 
-    private suspend fun dispatchRlvaSharedAttachLocked(eff: RlvaEffect.AttachSharedFolder) {
-        val c = circuit ?: return
-        hydrateSharedFolderPath(eff.subPath, includeDescendants = eff.recursive)
-        if (!isConnectedForOutfitAction()) return
+    internal data class PreparedRlvaSharedFolder(
+        val inventory: InventoryState,
+        val allowedEntries: List<Pair<String, InventoryItem>>,
+        val wearablesReady: Boolean,
+    )
+
+    internal suspend fun prepareRlvaSharedFolderLocked(
+        subPath: String,
+        recursive: Boolean,
+        isFolderAllowed: (String) -> Boolean,
+    ): PreparedRlvaSharedFolder? {
+        if (!isConnectedForOutfitAction()) return null
+        hydrateSharedFolderPath(subPath, includeDescendants = recursive)
+        if (!isConnectedForOutfitAction()) return null
         ensureCurrentOutfitFolderLoaded()
-        if (!isConnectedForOutfitAction()) return
-        val initialEntries = rlva.collectSharedFolderItems(_inventory.value, eff.subPath, eff.recursive)
-        if (initialEntries.isEmpty()) return
+        if (!isConnectedForOutfitAction()) return null
+        val initialEntries = rlva.collectSharedFolderItems(_inventory.value, subPath, recursive)
+        if (initialEntries.isEmpty()) return null
 
         val linkItems = initialEntries.mapNotNull { (_, item) -> item.takeIf { it.assetType == AT_LINK } }
         if (linkItems.isNotEmpty()) {
@@ -16086,23 +16096,44 @@ class ViewerSession(
             } catch (_: Throwable) {
                 // Best-effort target prefetch; unresolved wearable links fail closed below.
             }
+            if (!isConnectedForOutfitAction()) return null
         }
 
         val inv = _inventory.value
-        val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
-        if (entries.isEmpty()) return
+        val entries = rlva.collectSharedFolderItems(inv, subPath, recursive)
+        if (entries.isEmpty()) return null
 
-        val allowedEntries = entries.filter { (folderPath, _) -> rlva.canAttachSharedFolder(folderPath) }
-        if (allowedEntries.isEmpty()) return
+        val allowedEntries = entries.filter { (folderPath, _) -> isFolderAllowed(folderPath) }
+        if (allowedEntries.isEmpty()) return null
 
         val hasWearableCandidate = allowedEntries.any { (_, rawItem) ->
             resolveWearableSlot(rawItem, inv) != null || inv.isUnresolvedAmbiguousWearableLink(rawItem)
         }
         val wearablesReady = if (hasWearableCandidate) {
-            awaitWearablesSyncedFromServer()
+            val synced = awaitWearablesSyncedFromServer()
+            if (!isConnectedForOutfitAction()) return null
+            synced
         } else {
             wornWearablesStore.isSyncedFromServer
         }
+
+        return PreparedRlvaSharedFolder(
+            inventory = inv,
+            allowedEntries = allowedEntries,
+            wearablesReady = wearablesReady,
+        )
+    }
+
+    private suspend fun dispatchRlvaSharedAttachLocked(eff: RlvaEffect.AttachSharedFolder) {
+        val prepared = prepareRlvaSharedFolderLocked(
+            subPath = eff.subPath,
+            recursive = eff.recursive,
+            isFolderAllowed = rlva::canAttachSharedFolder,
+        ) ?: return
+        val c = circuit ?: return
+        val inv = prepared.inventory
+        val allowedEntries = prepared.allowedEntries
+        val wearablesReady = prepared.wearablesReady
 
         val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
         for ((slot, layers) in wornWearables.value) {
@@ -16426,49 +16457,53 @@ class ViewerSession(
     }
 
     private suspend fun dispatchRlvaSharedDetachLocked(eff: RlvaEffect.DetachSharedFolder) {
+        val prepared = prepareRlvaSharedFolderLocked(
+            subPath = eff.subPath,
+            recursive = eff.recursive,
+            isFolderAllowed = rlva::canDetachSharedFolder,
+        ) ?: return
         val c = circuit ?: return
-        hydrateSharedFolderPath(eff.subPath, includeDescendants = eff.recursive)
-        if (!isConnectedForOutfitAction()) return
-        ensureCurrentOutfitFolderLoaded()
-        if (!isConnectedForOutfitAction()) return
-        val inv = _inventory.value
-        val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
-        if (entries.isEmpty()) return
+        val inv = prepared.inventory
+        val allowedEntries = prepared.allowedEntries
+        val wearablesReady = prepared.wearablesReady
 
         val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
-        for ((slot, layers) in wornWearables.value) {
-            if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
+        if (wearablesReady) {
+            for ((slot, layers) in wornWearables.value) {
+                if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
+            }
         }
         var wearablesChanged = false
         var rlvaReleased = false
         val detachedTargetIds = LinkedHashSet<UUID>()
         val modifiedStackableSlots = LinkedHashSet<WearableType>()
 
-        for ((folderPath, rawItem) in entries) {
-            if (!rlva.canDetachSharedFolder(folderPath)) continue
+        for ((folderPath, rawItem) in allowedEntries) {
             val item = resolveLinkedItem(rawItem, inv)
             val targetId = inv.linkTargetId(item)
-            val matchedSlot = updatedWearables.entries.firstOrNull { (_, layers) ->
-                layers.any { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
-            }
-            if (matchedSlot != null) {
-                val slot = matchedSlot.key
-                if (slot.isBodyPart || !rlva.canRemoveOutfitLayer(slot.rlvaName)) continue
-                val removedLayers = matchedSlot.value.filter { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
-                matchedSlot.value.removeAll { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
-                if (matchedSlot.value.isEmpty()) {
-                    updatedWearables.remove(slot)
-                } else if (slot.allowsMultipleLayers && removedLayers.isNotEmpty()) {
-                    modifiedStackableSlots += slot
+            if (wearablesReady) {
+                val matchedSlot = updatedWearables.entries.firstOrNull { (_, layers) ->
+                    layers.any { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
                 }
-                wearablesChanged = true
-                for (removed in removedLayers) {
-                    detachedTargetIds += removed.itemId
+                if (matchedSlot != null) {
+                    val slot = matchedSlot.key
+                    if (slot.isBodyPart || !rlva.canRemoveOutfitLayer(slot.rlvaName)) continue
+                    val removedLayers = matchedSlot.value.filter { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
+                    matchedSlot.value.removeAll { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
+                    if (matchedSlot.value.isEmpty()) {
+                        updatedWearables.remove(slot)
+                    } else if (slot.allowsMultipleLayers && removedLayers.isNotEmpty()) {
+                        modifiedStackableSlots += slot
+                    }
+                    wearablesChanged = true
+                    for (removed in removedLayers) {
+                        detachedTargetIds += removed.itemId
+                    }
+                    detachedTargetIds += targetId
+                    detachedTargetIds += rawItem.id
+                    detachedTargetIds += item.id
+                    continue
                 }
-                detachedTargetIds += targetId
-                detachedTargetIds += rawItem.id
-                detachedTargetIds += item.id
-                continue
             }
             val effType = inv.effectiveAssetType(item)
             if (effType == 6 || effType == 49) {
@@ -16481,8 +16516,13 @@ class ViewerSession(
                 attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
                 rlvaReleased = true
                 detachedTargetIds += idsToClear
-            } else {
-                val slot = resolveWearableType(item)
+            } else if (wearablesReady) {
+                if (inv.isUnresolvedAmbiguousWearableLink(rawItem)) {
+                    // Fail closed on unresolved zero-flag wearable links that did not match a synced worn slot,
+                    // so mandatory SHAPE body parts are never treated as removable clothing.
+                    continue
+                }
+                val slot = resolveWearableSlot(item, inv)
                 if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfitLayer(slot.rlvaName)) {
                     detachedTargetIds += targetId
                     detachedTargetIds += rawItem.id
