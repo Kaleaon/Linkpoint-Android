@@ -322,7 +322,7 @@ class FrutigerAeroShellGeometryRobolectricTest {
     }
 
     @Test
-    fun tablet1280x800WithSystemInsets_keepsVerticalIconOverLabelTabs() {
+    fun tablet1280x800WithSystemInsets_usesCompactHorizontalRowTabsInPass1() {
         val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
         val host = testHost()
         runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
@@ -350,8 +350,8 @@ class FrutigerAeroShellGeometryRobolectricTest {
                 tabBounds.height >= 47.5.dp,
             )
             assertTrue(
-                "Pass 1 tablet rail tab ${dest.name} must keep vertical icon-over-label layout (iconBottom=${iconBounds.bottom}, labelTop=${labelBounds.top})",
-                iconBounds.bottom <= labelBounds.top + 1.dp,
+                "Pass 1 tablet rail tab ${dest.name} must use compact horizontal row layout (iconRight=${iconBounds.right}, labelLeft=${labelBounds.left})",
+                iconBounds.right <= labelBounds.left + 1.dp,
             )
             assertTrue(
                 "Pass 1 tablet rail tab ${dest.name} icon and label must fit inside tab bounds without clipping (tab=${tabBounds.top}..${tabBounds.bottom}, iconTop=${iconBounds.top}, labelBottom=${labelBounds.bottom})",

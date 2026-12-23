@@ -44,6 +44,7 @@ internal class IndirectLightState<T : Any> {
     private var transitionElapsedSeconds = 0f
     private var transitionDurationSeconds = 0f
     private var transitionSinceLastShRebuildSeconds = 0f
+    private var sinceLastShRebuildSeconds = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
     private var transitionCrossFadeWeight = 1f
     private val lastThrottledSh = FloatArray(DynamicSH.SH_COEFFS)
     private var hasAppliedThrottledSh = false
@@ -153,6 +154,8 @@ internal class IndirectLightState<T : Any> {
         reflections: T?,
         shOverride: FloatArray? = null,
         transitionSeconds: Float = 0f,
+        dtSeconds: Float = 0f,
+        minRebuildIntervalSeconds: Float = 0f,
     ): UpdateDecision<T> {
         if (!hasOutdoorSh || !hasAmbient) return UpdateDecision.NoOp
         val sanitizedOverride = sanitizeShOverride(shOverride)
@@ -166,6 +169,27 @@ internal class IndirectLightState<T : Any> {
         )
         val canBlend = transitionSeconds.isFinite() && transitionSeconds > 0f && hasInstalledLight && hasBlendedSh
         if (!canBlend) {
+            val clampedDt = if (dtSeconds.isFinite() && dtSeconds > 0f) {
+                dtSeconds.coerceAtMost(MAX_TRANSITION_DT_SECONDS)
+            } else {
+                0f
+            }
+            if (clampedDt > 0f) {
+                sinceLastShRebuildSeconds += clampedDt
+            }
+            val cadenceInterval = if (minRebuildIntervalSeconds.isFinite() && minRebuildIntervalSeconds > 0f) {
+                minRebuildIntervalSeconds
+            } else {
+                0f
+            }
+            val reflectionsChanged = reflections !== lastReflections
+            if (cadenceInterval > 0f &&
+                hasInstalledLight &&
+                !reflectionsChanged &&
+                sinceLastShRebuildSeconds < cadenceInterval
+            ) {
+                return UpdateDecision.NoOp
+            }
             localProbeSh = sanitizedOverride
             transitionActive = false
             transitionElapsedSeconds = 0f
@@ -391,6 +415,7 @@ internal class IndirectLightState<T : Any> {
         lastReflections = reflections
         lastAppliedIntensity = intensity
         transitionSinceLastShRebuildSeconds = 0f
+        sinceLastShRebuildSeconds = 0f
     }
 
     fun onIntensityUpdated(intensity: Float) {
@@ -410,6 +435,7 @@ internal class IndirectLightState<T : Any> {
         transitionElapsedSeconds = 0f
         transitionDurationSeconds = 0f
         transitionSinceLastShRebuildSeconds = 0f
+        sinceLastShRebuildSeconds = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
         transitionCrossFadeWeight = 1f
         hasAppliedThrottledSh = false
         throttledShElapsedSeconds = 0f
@@ -556,6 +582,8 @@ class IndirectLightManager(
         reflections: Texture?,
         shOverride: FloatArray? = null,
         transitionSeconds: Float = 0f,
+        dtSeconds: Float = 0f,
+        minRebuildIntervalSeconds: Float = 0f,
     ): Boolean = applyDecision(
         engine = engine,
         scene = scene,
@@ -563,6 +591,8 @@ class IndirectLightManager(
             reflections = reflections,
             shOverride = shOverride,
             transitionSeconds = transitionSeconds,
+            dtSeconds = dtSeconds,
+            minRebuildIntervalSeconds = minRebuildIntervalSeconds,
         ),
     )
 
