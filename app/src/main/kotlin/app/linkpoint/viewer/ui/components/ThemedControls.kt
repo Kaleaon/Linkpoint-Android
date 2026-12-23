@@ -2078,6 +2078,25 @@ internal fun resolveThemedCardRuleStyle(
     )
 }
 
+internal fun Modifier.drawTopHairlineRule(
+    width: Dp,
+    color: Color,
+): Modifier = if (width > 0.dp && color != Color.Transparent && color != Color.Unspecified) {
+    drawWithContent {
+        drawContent()
+        val rulePx = width.toPx()
+        if (rulePx > 0f) {
+            drawRect(
+                color = color,
+                topLeft = Offset.Zero,
+                size = Size(size.width, rulePx),
+            )
+        }
+    }
+} else {
+    this
+}
+
 internal fun resolveThemedCardContentPadding(
     look: ResolvedLook,
     contentPadding: PaddingValues?,

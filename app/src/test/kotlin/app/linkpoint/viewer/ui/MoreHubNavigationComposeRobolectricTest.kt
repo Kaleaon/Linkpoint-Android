@@ -497,4 +497,88 @@ class MoreHubNavigationComposeRobolectricTest {
         assertEquals("Expected tapping MAC_AQUA teleport tile to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
         assertFalse("Expected tapping MAC_AQUA teleport tile not to open PlacesDrawer", host.placesDrawerOpen.value)
     }
+
+    @Test
+    fun swissGridHubChromeResolves1dpTopHairlineRuleAndOmitsRulesForNonRulePacks() {
+        val palette = Palettes.byKey("ink")
+        val swissPack = LayoutPacks.SWISS
+        val swissLook = LookResolver.resolve(
+            swissPack,
+            buildLinkpointColorScheme(palette, swissPack),
+            buildLinkpointExtraColors(palette, swissPack),
+        )
+
+        for (glassEnabled in listOf(true, false)) {
+            val swissConfig = resolveMoreHubChromeConfig(
+                layout = swissPack,
+                look = swissLook,
+                glassEnabled = glassEnabled,
+            )
+            assertNull("Expected SWISS profile/tile border to be null (glass=$glassEnabled)", swissConfig.profileAndTileBorder)
+            assertNull("Expected SWISS section border to be null (glass=$glassEnabled)", swissConfig.sectionCardBorder)
+            assertEquals(1.dp, swissConfig.topRuleWidth)
+            assertEquals(swissLook.headerDividerColor, swissConfig.topRuleColor)
+        }
+        assertEquals(RectangleShape, swissLook.cardShape)
+
+        val nonRulePacks = listOf(
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.PRESS,
+            LayoutPacks.METRO,
+        )
+        nonRulePacks.forEach { pack ->
+            val look = LookResolver.resolve(
+                pack,
+                buildLinkpointColorScheme(palette, pack),
+                buildLinkpointExtraColors(palette, pack),
+            )
+            val config = resolveMoreHubChromeConfig(
+                layout = pack,
+                look = look,
+                glassEnabled = true,
+            )
+            assertEquals("Expected ${pack.key} topRuleWidth to be 0.dp", 0.dp, config.topRuleWidth)
+            assertEquals("Expected ${pack.key} topRuleColor to be Transparent", Color.Transparent, config.topRuleColor)
+        }
+    }
+
+    @Test
+    fun moreHubRendersSwissGridProfileSectionsAndTilesWithTouchTargetsAndWorkingNavigation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.closePlacesDrawer()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_section_grid_world_and_assets").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(64.dp)
+
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
+        val _ = composeRule.onNodeWithTag("more_section_card_system_and_account").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(64.dp)
+
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_my_profile"))
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expected tapping SWISS profile card to open PROFILE", "PROFILE", host.activeMoreSubscreen.value)
+        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("more_item_outfits").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expected tapping SWISS outfits tile to open OUTFITS", "OUTFITS", host.activeMoreSubscreen.value)
+    }
 }
