@@ -105,8 +105,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Expand `//!include <file>` directives from materials/include/ into a temporary .mat file
-# using single-pass POSIX awk (matching MatFileParser.expandIncludes() semantics).
+# Expand `//!include <file>` and conditional `//!define` / `//!ifdef` / `//!ifndef` / `//!endif`
+# directives from materials/include/ into a temporary .mat file using single-pass POSIX awk
+# (matching MatFileParser.expandIncludes() semantics).
 expand_includes() {
     local src_file="$1"
     local dst_file="$2"
@@ -114,40 +115,85 @@ expand_includes() {
         BEGIN {
             include_dir = ENVIRON["INCLUDE_DIR"]
             src_file = ENVIRON["SRC_FILE"]
+            cond_depth = 0
+            active[0] = 1
         }
-        /^[[:space:]]*\/\/!include[[:space:]]+[^[:space:]]+[[:space:]]*$/ {
-            inc_name = $0
-            sub(/^[[:space:]]*\/\/!include[[:space:]]+/, "", inc_name)
-            sub(/[[:space:]]*$/, "", inc_name)
-            while (substr(inc_name, 1, 1) == "\"") {
-                inc_name = substr(inc_name, 2)
+        function handle_line(line, origin_file,    macro, inc_name, inc_path, inc_line, rc) {
+            if (line ~ /^[[:space:]]*\/\/!ifndef[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*$/) {
+                macro = line
+                sub(/^[[:space:]]*\/\/!ifndef[[:space:]]+/, "", macro)
+                sub(/[[:space:]]*$/, "", macro)
+                cond_depth++
+                active[cond_depth] = (active[cond_depth - 1] && !(macro in defines)) ? 1 : 0
+                return
             }
-            while (length(inc_name) > 0 && substr(inc_name, length(inc_name), 1) == "\"") {
-                inc_name = substr(inc_name, 1, length(inc_name) - 1)
+            if (line ~ /^[[:space:]]*\/\/!ifdef[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*$/) {
+                macro = line
+                sub(/^[[:space:]]*\/\/!ifdef[[:space:]]+/, "", macro)
+                sub(/[[:space:]]*$/, "", macro)
+                cond_depth++
+                active[cond_depth] = (active[cond_depth - 1] && (macro in defines)) ? 1 : 0
+                return
             }
-            inc_path = include_dir "/" inc_name
-            rc = (getline inc_line < inc_path)
-            if (rc < 0) {
-                printf "ERROR: Include file '\''%s'\'' referenced by '\''%s'\'' not found.\n", inc_path, src_file > "/dev/stderr"
-                exit 1
-            }
-            if (rc > 0) {
-                print inc_line
-                while ((rc = (getline inc_line < inc_path)) > 0) {
-                    print inc_line
-                }
-                if (rc < 0) {
-                    printf "ERROR: Failed to read include file '\''%s'\'' referenced by '\''%s'\''.\n", inc_path, src_file > "/dev/stderr"
-                    close(inc_path)
+            if (line ~ /^[[:space:]]*\/\/!endif[[:space:]]*$/) {
+                if (cond_depth <= 0) {
+                    printf "ERROR: Unmatched //!endif in '\''%s'\''.\n", origin_file > "/dev/stderr"
                     exit 1
                 }
+                cond_depth--
+                return
             }
-            close(inc_path)
-            printf "\n"
-            next
+            if (!active[cond_depth]) {
+                return
+            }
+            if (line ~ /^[[:space:]]*\/\/!define[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*$/) {
+                macro = line
+                sub(/^[[:space:]]*\/\/!define[[:space:]]+/, "", macro)
+                sub(/[[:space:]]*$/, "", macro)
+                defines[macro] = 1
+                return
+            }
+            if (line ~ /^[[:space:]]*\/\/!include[[:space:]]+[^[:space:]]+[[:space:]]*$/) {
+                inc_name = line
+                sub(/^[[:space:]]*\/\/!include[[:space:]]+/, "", inc_name)
+                sub(/[[:space:]]*$/, "", inc_name)
+                while (substr(inc_name, 1, 1) == "\"") {
+                    inc_name = substr(inc_name, 2)
+                }
+                while (length(inc_name) > 0 && substr(inc_name, length(inc_name), 1) == "\"") {
+                    inc_name = substr(inc_name, 1, length(inc_name) - 1)
+                }
+                inc_path = include_dir "/" inc_name
+                rc = (getline inc_line < inc_path)
+                if (rc < 0) {
+                    printf "ERROR: Include file '\''%s'\'' referenced by '\''%s'\'' not found.\n", inc_path, origin_file > "/dev/stderr"
+                    exit 1
+                }
+                if (rc > 0) {
+                    handle_line(inc_line, inc_path)
+                    while ((rc = (getline inc_line < inc_path)) > 0) {
+                        handle_line(inc_line, inc_path)
+                    }
+                    if (rc < 0) {
+                        printf "ERROR: Failed to read include file '\''%s'\'' referenced by '\''%s'\''.\n", inc_path, origin_file > "/dev/stderr"
+                        close(inc_path)
+                        exit 1
+                    }
+                }
+                close(inc_path)
+                printf "\n"
+                return
+            }
+            print line
         }
         {
-            print
+            handle_line($0, src_file)
+        }
+        END {
+            if (cond_depth != 0) {
+                printf "ERROR: Unclosed //!ifdef or //!ifndef directive in '\''%s'\''.\n", src_file > "/dev/stderr"
+                exit 1
+            }
         }
     ' "${src_file}" > "${dst_file}"
 }
