@@ -2381,6 +2381,7 @@
     <string name="hop_itinerary_new_tour">新建行程</string>
     <string name="hop_itinerary_no_stops_hint">可从收藏夹、地标、历史记录、SLURL 输入或日历提醒中添加站点。</string>
     <string name="hop_itinerary_progress_summary">已访问: %1$d/%2$d · 已延后: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">行程 %1$s 已加入下次登录队列 (站点: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">重命名巡游行程</string>
     <string name="hop_itinerary_share_sheet_title">分享 %1$s</string>
     <string name="hop_itinerary_share_summary_preview">站点预览</string>
@@ -4741,6 +4742,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
+    <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
     <string name="settings_cache_shared_inventory_snapshots_label">离线库存快照</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>
     <string name="settings_cache_shared_notecard_drafts_label">记事卡草稿</string>

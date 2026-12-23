@@ -2381,6 +2381,7 @@
     <string name="hop_itinerary_new_tour">새 투어</string>
     <string name="hop_itinerary_no_stops_hint">즐겨찾기, 랜드마크, 기록, SLURL 입력 또는 캘린더 알림에서 경유지를 추가하세요.</string>
     <string name="hop_itinerary_progress_summary">방문: %1$d/%2$d · 보류: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">투어 %1$s이(가) 다음 로그인을 위해 대기열에 추가됨 (경유지: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">홉 투어 이름 변경</string>
     <string name="hop_itinerary_share_sheet_title">%1$s 공유</string>
     <string name="hop_itinerary_share_summary_preview">경유지 미리보기</string>
@@ -4741,6 +4742,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">빌드 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
+    <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_inventory_snapshots_label">오프라인 인벤토리 스냅샷</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
     <string name="settings_cache_shared_notecard_drafts_label">노트카드 초안</string>

@@ -2381,6 +2381,7 @@
     <string name="hop_itinerary_new_tour">新規ツアー</string>
     <string name="hop_itinerary_no_stops_hint">お気に入り、ランドマーク、履歴、SLURL入力、またはカレンダーのリマインダーから追加してください。</string>
     <string name="hop_itinerary_progress_summary">訪問済み: %1$d/%2$d · 保留: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">ツアー %1$s を次回ログイン時のインポート待機列に追加しました (スポット: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">ホップツアー名を変更</string>
     <string name="hop_itinerary_share_sheet_title">%1$s を共有</string>
     <string name="hop_itinerary_share_summary_preview">スポット一覧</string>
@@ -4741,6 +4742,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">ビルドスタジオプロジェクト</string>
     <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
+    <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>
     <string name="settings_cache_shared_inventory_snapshots_label">オフラインインベントリスナップショット</string>
     <string name="settings_cache_shared_linden_ledger_label">L$取引台帳</string>
     <string name="settings_cache_shared_notecard_drafts_label">ノートカードの下書き</string>

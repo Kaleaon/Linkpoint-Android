@@ -2485,6 +2485,7 @@
     <string name="hop_itinerary_new_tour">Nuovo tour</string>
     <string name="hop_itinerary_no_stops_hint">Aggiungi tappe da Preferiti, Segnalibri, Cronologia, input SLURL o promemoria del Calendario.</string>
     <string name="hop_itinerary_progress_summary">Visitate: %1$d/%2$d · Rinviate: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Tour %1$s in coda per il prossimo accesso (tappe: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Rinomina tour</string>
     <string name="hop_itinerary_share_sheet_title">Condividi %1$s</string>
     <string name="hop_itinerary_share_summary_preview">Anteprima tappe</string>
@@ -5029,6 +5030,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Progetti di Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Trascrizioni chat precedenti</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
+    <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Istantanee inventario offline</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro transazioni L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Bozze di note</string>

@@ -2501,11 +2501,16 @@ private fun ColumnScope.LoginStartLocationSection(
                 }
 
                 is PairingPayload.HopTour -> {
-                    val imported = host.hopItineraryController.importTour(payload.tour)
+                    val result = host.hopItineraryController.importTourWithResult(payload.tour)
+                    val noticeRes = if (result.stagedForNextLogin) {
+                        R.string.hop_itinerary_queued_for_login_status
+                    } else {
+                        R.string.hop_itinerary_imported_status
+                    }
                     qrScanNotice = qrContext.getString(
-                        R.string.hop_itinerary_imported_status,
-                        imported.name,
-                        imported.stops.size,
+                        noticeRes,
+                        result.itinerary.name,
+                        result.itinerary.stops.size,
                     )
                 }
 
