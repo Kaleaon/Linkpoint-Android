@@ -1438,9 +1438,10 @@ class DesktopChromeModelTest {
             Triple(Key.Q, false, DesktopMenuAction.Logout),
             Triple(Key.H, true, DesktopMenuAction.TeleportHome),
             Triple(Key.M, false, DesktopMenuAction.ToggleWorldMap),
+            Triple(Key.K, false, DesktopMenuAction.OpenCommandPalette),
         )
 
-        // All gates clear -> shortcuts resolve normally; Ctrl+K is not a DesktopMenuAction
+        // All gates clear -> shortcuts resolve normally
         for ((key, shift, expected) in expectedByChord) {
             assertEquals(
                 expected,
@@ -1454,16 +1455,6 @@ class DesktopChromeModelTest {
                 ),
             )
         }
-        assertNull(
-            resolveDesktopChromeFallbackShortcutAction(
-                desktopChrome = state,
-                key = Key.K,
-                type = KeyEventType.KeyDown,
-                isCtrlPressed = true,
-                isShiftPressed = false,
-                isAltPressed = false,
-            ),
-        )
 
         // Shell modal active -> suppressed
         shellModalOpen = true
