@@ -14,7 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
@@ -37,7 +36,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import java.util.UUID
 
-private data class BuildStudioEditKindLabels(
+internal data class BuildStudioEditKindLabels(
     val labels: Map<BuildEditKind, String>,
     val undoApplied: Map<BuildEditKind, String>,
     val redoApplied: Map<BuildEditKind, String>,
