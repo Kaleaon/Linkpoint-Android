@@ -2244,6 +2244,23 @@
     <string name="world_live_face_paused_battery">省电模式已开启，已暂停实时面部相机。语音口型同步仍保持启用。</string>
     <string name="world_live_face_paused_privacy">隐私护盾已开启，已暂停实时面部相机。语音口型同步仍保持启用。</string>
     <string name="world_live_face_paused_thermal">设备发热，已暂停实时面部相机。语音口型同步仍保持启用。</string>
+    <string name="world_lsl_preproc_button">预处理器</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">惰性列表</string>
+    <string name="world_lsl_preproc_chip_optimizer">优化器</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="other">已解析 %1$d 个包含文件</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">启用 LSL 预处理器</string>
+    <string name="world_lsl_preproc_menu_hide_bar">隐藏选项栏</string>
+    <string name="world_lsl_preproc_menu_show_bar">显示选项栏</string>
+    <string name="world_lsl_preproc_running">正在预处理脚本…</string>
+    <string name="world_lsl_preproc_status_clean">预处理无错误 · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">预处理器已禁用</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="other">%1$d 个预处理器错误</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">预处理结果</string>
+    <string name="world_lsl_preproc_tab_source">源代码</string>
     <string name="world_lsl_script_editor_close">关闭脚本编辑器</string>
     <string name="world_lsl_script_editor_close_search">关闭查找和替换</string>
     <string name="world_lsl_script_editor_discard_body">您的编辑到\" %1$s\" 尚未被保存和编译。 现在关闭将会丢弃它们 。</string>

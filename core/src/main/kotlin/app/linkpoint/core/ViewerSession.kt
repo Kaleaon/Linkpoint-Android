@@ -54,7 +54,13 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.login.WebProfileCredentials
+import app.linkpoint.core.lsl.InventoryLslIncludeResolver
+import app.linkpoint.core.lsl.LslPreprocessor
+import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.lsl.LslPreprocessorContext
+import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
+import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.BanLineKind
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
@@ -30596,6 +30602,61 @@ class ViewerSession(
     }
 
     /**
+     * Provider for the active Firestorm-compatible LSL preprocessor configuration.
+     * Defaults to disabled until wired by the viewer host.
+     */
+    @Volatile
+    var lslPreprocessorConfigProvider: () -> LslPreprocessorConfig = { LslPreprocessorConfig() }
+
+    /**
+     * Optional platform reader (e.g. Android SAF document tree) for local `#include` files
+     * when a local include folder is configured.
+     */
+    @Volatile
+    var lslLocalIncludeReader: (suspend (String) -> String?)? = null
+
+    /**
+     * Run the Firestorm-compatible LSL preprocessor off the main thread (`Dispatchers.Default`),
+     * resolving `#include` targets from agent inventory (and optional local storage) on `Dispatchers.IO`.
+     */
+    suspend fun preprocessLslScript(
+        source: String,
+        scriptName: String,
+        assetId: UUID? = null,
+        config: LslPreprocessorConfig = lslPreprocessorConfigProvider(),
+    ): LslPreprocessorResult = withContext(Dispatchers.Default) {
+        val localReader = lslLocalIncludeReader
+        val resolver = InventoryLslIncludeResolver(
+            inventoryProvider = { _inventory.value },
+            fetchAssetText = { includeAssetId ->
+                withContext(Dispatchers.IO) {
+                    fetchAssetText(includeAssetId, assetType = 10)
+                }
+            },
+            localIncludeReader = if (config.localIncludeFolderUri.isNullOrBlank() || localReader == null) {
+                null
+            } else {
+                { includeName ->
+                    withContext(Dispatchers.IO) {
+                        localReader(includeName)
+                    }
+                }
+            },
+        )
+        LslPreprocessor.preprocess(
+            source = source,
+            config = config,
+            context = LslPreprocessorContext(
+                scriptName = scriptName,
+                assetId = assetId,
+                agentId = selfId,
+                agentName = selfName,
+            ),
+            includeResolver = resolver,
+        )
+    }
+
+    /**
      * Save and compile a script (LSL Mono, LSL2, or SLua) inside an in-world object via the
      * two-step `UpdateScriptTask` capability.
      */
@@ -30605,6 +30666,9 @@ class ViewerSession(
         source: String,
         target: ScriptTarget = ScriptTarget.MONO,
         running: Boolean = true,
+        scriptName: String? = null,
+        preprocess: Boolean = true,
+        preprocessorConfig: LslPreprocessorConfig? = null,
     ): ScriptCompileResult {
         requireConnected()
         requireCanModifyTaskObject(objectId = taskId)
@@ -30620,6 +30684,27 @@ class ViewerSession(
                 _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForScript))
                 throw IllegalArgumentException(message)
             }
+        }
+        val effectiveConfig = (preprocessorConfig ?: lslPreprocessorConfigProvider()).sanitized()
+        val uploadSource = if (target.language == ScriptLanguage.LSL && preprocess && effectiveConfig.enabled) {
+            val preproc = preprocessLslScript(
+                source = source,
+                scriptName = scriptName ?: loadedItem?.name ?: "script.lsl",
+                assetId = loadedItem?.assetId,
+                config = effectiveConfig,
+            )
+            if (preproc.hasErrors) {
+                return ScriptCompileResult(
+                    success = false,
+                    compiled = false,
+                    running = false,
+                    errors = preproc.errors.map { it.formatForCompilerBanner() },
+                    newAssetId = null,
+                )
+            }
+            preproc.encodedOutput
+        } else {
+            source
         }
         val cap = _capabilities.value["UpdateScriptTask"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
@@ -30643,9 +30728,10 @@ class ViewerSession(
             throw java.io.IOException(err)
         }
         validateUploaderUrl(uploader)
+        val uploadBytes = uploadSource.toByteArray(Charsets.UTF_8)
         val step2 = http.post(
             uploader,
-            source.toByteArray(Charsets.UTF_8),
+            uploadBytes,
             "application/octet-stream",
             mapOf("Accept" to "application/llsd+xml"),
             60_000,
@@ -30675,7 +30761,7 @@ class ViewerSession(
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
                     scriptAssetCacheKey(newAssetId),
-                    source.toByteArray(Charsets.UTF_8),
+                    uploadBytes,
                     expectedDirGeneration = expectedDirGen,
                 )
             }
@@ -30751,11 +30837,36 @@ class ViewerSession(
         itemId: UUID,
         source: String,
         target: ScriptTarget = ScriptTarget.MONO,
+        scriptName: String? = null,
+        preprocess: Boolean = true,
+        preprocessorConfig: LslPreprocessorConfig? = null,
     ): ScriptCompileResult {
         requireConnected()
-        val resolvedItemId = _inventory.value.findItem(itemId)?.let { existing ->
+        val existingItem = _inventory.value.findItem(itemId)
+        val resolvedItemId = existingItem?.let { existing ->
             requireEditableInventoryItem(existing, "script").id
         } ?: itemId
+        val effectiveConfig = (preprocessorConfig ?: lslPreprocessorConfigProvider()).sanitized()
+        val uploadSource = if (target.language == ScriptLanguage.LSL && preprocess && effectiveConfig.enabled) {
+            val preproc = preprocessLslScript(
+                source = source,
+                scriptName = scriptName ?: existingItem?.name ?: "script.lsl",
+                assetId = existingItem?.assetId,
+                config = effectiveConfig,
+            )
+            if (preproc.hasErrors) {
+                return ScriptCompileResult(
+                    success = false,
+                    compiled = false,
+                    running = false,
+                    errors = preproc.errors.map { it.formatForCompilerBanner() },
+                    newAssetId = null,
+                )
+            }
+            preproc.encodedOutput
+        } else {
+            source
+        }
         val cap = _capabilities.value["UpdateScriptAgent"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
         val expectedDirGen = assetDiskCache?.dirGeneration()
@@ -30776,9 +30887,10 @@ class ViewerSession(
             throw java.io.IOException(err)
         }
         validateUploaderUrl(uploader)
+        val uploadBytes = uploadSource.toByteArray(Charsets.UTF_8)
         val step2 = http.post(
             uploader,
-            source.toByteArray(Charsets.UTF_8),
+            uploadBytes,
             "application/octet-stream",
             mapOf("Accept" to "application/llsd+xml"),
             60_000,
@@ -30796,7 +30908,7 @@ class ViewerSession(
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
                     scriptAssetCacheKey(newAssetId),
-                    source.toByteArray(Charsets.UTF_8),
+                    uploadBytes,
                     expectedDirGeneration = expectedDirGen,
                 )
             }

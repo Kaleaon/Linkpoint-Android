@@ -2426,6 +2426,27 @@
     <string name="world_live_face_paused_battery">Cámara de rostro en vivo pausada con el ahorro de batería activo. La sincronización labial por voz sigue activa.</string>
     <string name="world_live_face_paused_privacy">Cámara de rostro en vivo pausada con el escudo de privacidad activo. La sincronización labial por voz sigue activa.</string>
     <string name="world_live_face_paused_thermal">Cámara de rostro en vivo pausada por temperatura del dispositivo. La sincronización labial por voz sigue activa.</string>
+    <string name="world_lsl_preproc_button">Preprocesador</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Listas perezosas</string>
+    <string name="world_lsl_preproc_chip_optimizer">Optimizador</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d inclusión resuelta</item>
+        <item quantity="many">%1$d inclusiones resueltas</item>
+        <item quantity="other">%1$d inclusiones resueltas</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">Activar preprocesador LSL</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Ocultar barra de opciones</string>
+    <string name="world_lsl_preproc_menu_show_bar">Mostrar barra de opciones</string>
+    <string name="world_lsl_preproc_running">Preprocesando script…</string>
+    <string name="world_lsl_preproc_status_clean">Preprocesado sin errores · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Preprocesador desactivado</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d error del preprocesador</item>
+        <item quantity="many">%1$d errores del preprocesador</item>
+        <item quantity="other">%1$d errores del preprocesador</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Preprocesado</string>
+    <string name="world_lsl_preproc_tab_source">Fuente</string>
     <string name="world_lsl_script_editor_close">Editor de scripts</string>
     <string name="world_lsl_script_editor_close_search">Cerrar buscar y reemplazar</string>
     <string name="world_lsl_script_editor_discard_body">Tus ediciones a \"%1$s\" no han sido guardadas y compiladas todavía. Cerrar ahora los descartará.</string>

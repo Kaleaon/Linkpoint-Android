@@ -2699,6 +2699,33 @@
     <string name="world_live_face_paused_battery">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل موفر البطارية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_privacy">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل درع الخصوصية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_thermal">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب حرارة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_lsl_preproc_button">المعالج المسبق</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">القوائم الكسولة</string>
+    <string name="world_lsl_preproc_chip_optimizer">المُحسّن</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="zero">تم حل %1$d تضمين</item>
+        <item quantity="one">تم حل %1$d تضمين</item>
+        <item quantity="two">تم حل تضمينين (%1$d)</item>
+        <item quantity="few">تم حل %1$d تضمينات</item>
+        <item quantity="many">تم حل %1$d تضمينًا</item>
+        <item quantity="other">تم حل %1$d تضمين</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">تفعيل المعالج المسبق لـ LSL</string>
+    <string name="world_lsl_preproc_menu_hide_bar">إخفاء شريط الخيارات</string>
+    <string name="world_lsl_preproc_menu_show_bar">إظهار شريط الخيارات</string>
+    <string name="world_lsl_preproc_running">جارٍت المعالجة المسبقة للسكربت…</string>
+    <string name="world_lsl_preproc_status_clean">تمت المعالجة المسبقة بنجاح · %1$s كيلوبايت / %2$s كيلوبايت</string>
+    <string name="world_lsl_preproc_status_disabled">المعالج المسبق معطّل</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="zero">%1$d خطأ في المعالج المسبق</item>
+        <item quantity="one">%1$d خطأ في المعالج المسبق</item>
+        <item quantity="two">خطآن (%1$d) في المعالج المسبق</item>
+        <item quantity="few">%1$d أخطاء في المعالج المسبق</item>
+        <item quantity="many">%1$d خطأً في المعالج المسبق</item>
+        <item quantity="other">%1$d خطأ في المعالج المسبق</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">بعد المعالجة</string>
+    <string name="world_lsl_preproc_tab_source">المصدر</string>
     <string name="world_lsl_script_editor_close">محرر النصوص المغلقة</string>
     <string name="world_lsl_script_editor_close_search">إغلاق البحث والاستبدال</string>
     <string name="world_lsl_script_editor_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" وترجمتها بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
