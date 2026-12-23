@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
@@ -49,6 +48,7 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.MotionResolver
@@ -330,10 +330,7 @@ fun TeleportModalSheetContent(
             shape = MaterialTheme.shapes.medium,
             containerColor = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (isFailed) errColor else cs.primary.copy(alpha = 0.55f),
-            ),
+            border = LocalLinkpointLook.current.borderStroke(color = if (isFailed) errColor else cs.primary.copy(alpha = 0.55f)),
         ) {
             Column(
                 modifier = Modifier
@@ -343,19 +340,16 @@ fun TeleportModalSheetContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Surface(
+                    ThemedSurface(
                         shape = MaterialTheme.shapes.small,
-                        color = if (isFailed) {
+                        containerColor = if (isFailed) {
                             errColor.copy(alpha = 0.14f)
                         } else {
                             cs.surfaceContainerHighest.copy(alpha = 0.72f)
                         },
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = (if (isFailed) errColor else cs.primary).copy(alpha = 0.28f),
-                        ),
+                        border = LocalLinkpointLook.current.borderStroke(color = (if (isFailed) errColor else cs.primary).copy(alpha = 0.28f)),
                     ) {
                         Box(
                             modifier = Modifier
@@ -470,8 +464,8 @@ fun TeleportModalSheetContent(
                     val milestoneThresholds = TELEPORT_MILESTONES.map { it.minPercent }
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         TELEPORT_MILESTONES.forEachIndexed { index, stage ->
                             val stageLabel = stringResource(stage.labelRes)
@@ -506,7 +500,7 @@ fun TeleportModalSheetContent(
                                         ),
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Icon(
                                     imageVector = stage.icon,

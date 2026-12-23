@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboard
@@ -52,6 +54,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.AssetCacheManager
@@ -72,6 +75,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.security.SensitiveClipboard
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -261,6 +265,10 @@ internal fun applyLocalGridServiceToggle(
     }
 }
 
+internal val OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT: Dp = 300.dp
+
+internal fun shouldStackOfflineGridHeroActions(maxWidth: Dp): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT
+
 /**
  * Dedicated Local Server Hero Card for `OfflineGridScreen`'s `status` sub-view.
  */
@@ -364,53 +372,70 @@ internal fun OfflineGridServerHeroCard(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    applyLocalGridServiceToggle(
-                        context = context,
-                        prefs = prefs,
-                        run = !isRunning,
-                        shareable = shareable,
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackActionsVertically = shouldStackOfflineGridHeroActions(maxWidth)
+            val renderToggleButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                ThemedButton(
+                    onClick = {
+                        applyLocalGridServiceToggle(
+                            context = context,
+                            prefs = prefs,
+                            run = !isRunning,
+                            shareable = shareable,
+                        )
+                    },
+                    variant = if (isRunning) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                    selected = isRunning,
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_grid_hero_toggle_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isRunning) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                },
-                variant = if (isRunning) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
-                selected = isRunning,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_hero_toggle_button"),
-            ) {
-                Icon(
-                    imageVector = if (isRunning) Icons.Filled.Stop else LinkpointIcons.Media.Play,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    stringResource(
-                        if (isRunning) R.string.offline_grid_stop_grid_btn else R.string.offline_grid_start_grid_btn,
-                    ),
-                )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(
+                            if (isRunning) R.string.offline_grid_stop_grid_btn else R.string.offline_grid_start_grid_btn,
+                        ),
+                    )
+                }
             }
-            ThemedButton(
-                onClick = onOpenAccountSetup,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_hero_account_setup_button"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.Profile,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.offline_grid_account_setup_btn))
+            val renderAccountSetupButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                ThemedButton(
+                    onClick = onOpenAccountSetup,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_grid_hero_account_setup_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.Profile,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.offline_grid_account_setup_btn))
+                }
+            }
+            if (stackActionsVertically) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    renderToggleButton(Modifier.fillMaxWidth())
+                    renderAccountSetupButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    renderToggleButton(Modifier.weight(1f))
+                    renderAccountSetupButton(Modifier.weight(1f))
+                }
             }
         }
 
@@ -754,6 +779,8 @@ internal fun OfflineGridOarPreviewCard(
     val density = look.densityTokens
     val outlineColor = cs.outline
     val cornerDp = layout.cornerMedium
+    val isChamfered = layout.look.card == CardStyle.CHAMFER
+    val outlinePath = remember { Path() }
 
     Box(
         modifier = modifier
@@ -763,17 +790,34 @@ internal fun OfflineGridOarPreviewCard(
                 val strokeWidth = 1.5.dp.toPx()
                 val dash = 8.dp.toPx()
                 val gap = 6.dp.toPx()
-                val radiusPx = cornerDp.toPx()
-                drawRoundRect(
-                    color = outlineColor,
-                    topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f),
-                    size = Size(size.width - strokeWidth, size.height - strokeWidth),
-                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                    style = Stroke(
-                        width = strokeWidth,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap), 0f),
-                    ),
+                val dashedStroke = Stroke(
+                    width = strokeWidth,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap), 0f),
                 )
+                if (isChamfered) {
+                    buildChamferedRectPath(
+                        path = outlinePath,
+                        left = strokeWidth / 2f,
+                        top = strokeWidth / 2f,
+                        width = size.width - strokeWidth,
+                        height = size.height - strokeWidth,
+                        cutPx = 8.dp.toPx(),
+                    )
+                    drawPath(
+                        path = outlinePath,
+                        color = outlineColor,
+                        style = dashedStroke,
+                    )
+                } else {
+                    val radiusPx = cornerDp.toPx()
+                    drawRoundRect(
+                        color = outlineColor,
+                        topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f),
+                        size = Size(size.width - strokeWidth, size.height - strokeWidth),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        style = dashedStroke,
+                    )
+                }
             }
             .padding(density.sectionSpacing),
     ) {

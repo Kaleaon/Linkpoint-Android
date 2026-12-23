@@ -53,6 +53,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -394,13 +395,13 @@ internal fun BodyShapeStudioContent(
                 .fillMaxSize()
                 .testTag("shape_studio_list"),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compactHeader) 8.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             item(key = "shape_header") {
                 if (compactHeader) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_outfits_appearance_live_shape_morphs),
@@ -540,7 +541,7 @@ internal fun BodyShapeStudioContent(
             item(key = "shape_category_chips") {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     val categoryEntries = categories.map { category ->
                         val count = allGrouped[category]?.size ?: 0
@@ -774,7 +775,7 @@ private fun BodyShapeActionRow(
     val canPersist = editorState.hydrated && isConnected && !isSyncInProgress
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedFlowActionRow(
             horizontalSpacing = 8.dp,
@@ -845,7 +846,7 @@ private fun BodyShapeActionRow(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
@@ -905,7 +906,7 @@ private fun BodyShapeStatusBanner(
         val hydratingText = stringResource(R.string.settings_outfits_appearance_hydrating_shape)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier
                 .testTag("shape_hydrating_status")
                 .linkpointPoliteStatus(hydratingText, mergeDescendants = true),
@@ -945,7 +946,7 @@ private fun BodyShapeStatusBanner(
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .linkpointPoliteStatus(progressText, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     CrystalLoader(
                         modifier = Modifier.size(16.dp),
@@ -977,7 +978,7 @@ private fun BodyShapeStatusBanner(
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.ErrorOutline,
@@ -1035,7 +1036,7 @@ private fun BodyShapeStatusBanner(
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.ErrorOutline,
@@ -1071,7 +1072,7 @@ private fun BodyShapeStatusBanner(
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .linkpointPoliteStatus(successMessage, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.CloudDone,
@@ -1102,7 +1103,7 @@ private fun BodyShapeStatusBanner(
                     .fillMaxWidth()
                     .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     Icons.Filled.ErrorOutline,

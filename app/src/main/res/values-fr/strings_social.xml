@@ -1648,6 +1648,10 @@
     <string name="social_voice_captions_error_recognizer_busy">La reconnaissance vocale sur l’appareil est occupée.</string>
     <string name="social_voice_captions_error_unavailable">Sous-titres en direct temporairement indisponibles.</string>
     <string name="social_voice_captions_hide_cd">Masquer les sous-titres en direct</string>
+    <string name="social_voice_captions_layout_bar">Barre seule</string>
+    <string name="social_voice_captions_layout_both">Les deux</string>
+    <string name="social_voice_captions_layout_cd">Disposition des sous-titres : %1$s. Touchez deux fois pour changer.</string>
+    <string name="social_voice_captions_layout_spatial">Spatial</string>
     <string name="social_voice_captions_listening">Écoute de la voix entrante…</string>
     <string name="social_voice_captions_model_download_confirm">Télécharger</string>
     <string name="social_voice_captions_model_download_dismiss">Ignorer</string>
@@ -1665,6 +1669,7 @@
     <string name="social_voice_captions_save_cd">Enregistrer la transcription vocale</string>
     <string name="social_voice_captions_save_failed">Impossible d’enregistrer la transcription</string>
     <string name="social_voice_captions_saved">Transcription enregistrée</string>
+    <string name="social_voice_captions_speaker_redacted">Interlocuteur</string>
     <string name="social_voice_captions_spoken_language_auto">Langue de l\'app</string>
     <string name="social_voice_captions_spoken_language_chip">Parlée : %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Langue parlée</string>
