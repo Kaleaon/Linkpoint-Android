@@ -50,7 +50,8 @@ DOC_ONLY_RE = re.compile(r"(\.md$|^docs/)")
 
 SHARED_BUILD_CI_RE = re.compile(
     r"^("
-    r"gradle/"
+    r"build-logic/"
+    r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle"
     r"|settings\.gradle"
@@ -221,6 +222,7 @@ OPENSIM_RE = re.compile(
     r"|tools/ci/report_junit\.py$"
     r"|tools/ci/strict_json\.py$"
     r"|tools/ci/detect_ci_changes\.py$"
+    r"|build-logic/"
     r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle(\.kts)?$"
@@ -232,7 +234,8 @@ OPENSIM_RE = re.compile(
 
 IMPORT_BUILD_RE = re.compile(
     r"^("
-    r"gradle/"
+    r"build-logic/"
+    r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle"
     r"|settings\.gradle"
