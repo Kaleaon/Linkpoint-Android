@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -51,6 +52,7 @@ import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -98,6 +100,21 @@ internal fun DesktopWorkspaceShell(
 }
 
 /**
+ * Resolves the bar border for [DesktopMenuBar] and [DesktopTaskbar].
+ * Omits the flat border under [SurfaceTreatment.BEVEL] so the 3D bevel frame remains unobstructed;
+ * otherwise prefers the contrast-verified [ResolvedLook.panelBorder] and falls back to
+ * [ResolvedLook.borderStroke] when a layout pack defines no panel border.
+ */
+internal fun resolveDesktopBarBorder(
+    look: ResolvedLook,
+    fallbackColor: Color,
+): BorderStroke? = if (look.surfaceTreatment == SurfaceTreatment.BEVEL) {
+    null
+} else {
+    look.panelBorder ?: look.borderStroke(fallbackColor)
+}
+
+/**
  * 32dp desktop menu bar featuring the 6 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
  * `Build`, `Help`), dynamic 20-floater `View` checkmarks, full WAI-ARIA keyboard traversal,
  * and a trailing telemetry strip (L$ balance, region + maturity, FPS, clock, and theme trigger).
@@ -123,7 +140,7 @@ internal fun DesktopMenuBar(
             .testTag("desktop_menu_bar"),
         color = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
+        border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier
@@ -453,7 +470,7 @@ internal fun DesktopTaskbar(
             .testTag("desktop_taskbar"),
         color = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
+        border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
     ) {
         val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
         Row(
