@@ -134,6 +134,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
@@ -141,6 +142,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -163,9 +165,13 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
+import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -1649,18 +1655,26 @@ private fun WorldMapCanvasPanel(
                 selectedTarget = null
             },
         )
+        val mapLook = LocalLinkpointLook.current
+        val isPipBoyMap = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+        val pipBoyMapAccent = if (isPipBoyMap) {
+            resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+        } else {
+            cs.primary
+        }
         val chromeModifier = if (isCompactPortrait) {
-            Modifier
+            Modifier.pipBoyTacticalPanelFrame(enabled = isPipBoyMap, color = pipBoyMapAccent)
         } else {
             Modifier
-                .clip(MaterialTheme.shapes.medium)
-                .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
+                .clip(mapLook.tileShape)
+                .border(1.dp, if (isPipBoyMap) pipBoyMapAccent else cs.outlineVariant, mapLook.tileShape)
+                .pipBoyTacticalPanelFrame(enabled = isPipBoyMap, color = pipBoyMapAccent)
         }
 
         BoxWithConstraints(
             modifier = mod
                 .then(chromeModifier)
-                .background(Color(MapTiles.WATER_COLOR))
+                .background(pipBoyMapBackdropColor(isPipBoy = isPipBoyMap, background = cs.background))
                 .clipToBounds()
                 .onFocusChanged { focusState ->
                     canvasHasKeyboardFocus = focusState.hasFocus
@@ -1756,6 +1770,13 @@ private fun WorldMapCanvasPanel(
                 maxHalfSpan = tierDefaults.worldMapRenderHalfSpan,
             )
 
+            // 1.5. Optional Pip-Boy phosphor terrain scrim (sibling of WorldMapTileLayer to preserve isolation)
+            PipBoyMapTerrainScrimOverlay(
+                isPipBoy = isPipBoyMap,
+                background = cs.background,
+                testTagValue = "world_map_pipboy_scrim",
+            )
+
             // 2. Live avatar radar dots, remote MapItem markers, YOU reticle, tracked friend beacon, and YOU badge
             WorldMapLiveOverlay(
                 viewport = effectiveViewport,
@@ -1787,7 +1808,7 @@ private fun WorldMapCanvasPanel(
                 ) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = mapLook.chipShape,
                         containerColor = cs.tertiaryContainer,
                         contentColor = cs.onTertiaryContainer,
                         borderColor = cs.tertiary,
@@ -1886,7 +1907,7 @@ private fun WorldMapCanvasPanel(
                 ) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = mapLook.chipShape,
                         containerColor = cs.surfaceContainerHigh,
                         borderColor = cs.primary,
                     ) {
@@ -1947,7 +1968,7 @@ private fun WorldMapCanvasPanel(
                 ThemedSurface(
                     modifier = chipModifier.testTag("map_grid_hud"),
                     role = ThemedSurfaceRole.CARD,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = mapLook.cardShape,
                     containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
                     borderColor = cs.outlineVariant,
                 ) {
@@ -2309,6 +2330,7 @@ internal fun WorldMapFloatingSearchBar(
     inputModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
         stringResource(R.string.world_map_destination_invalid)
     } else {
@@ -2316,7 +2338,7 @@ internal fun WorldMapFloatingSearchBar(
     }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
+        shape = look.panelShape,
         containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
         borderColor = cs.outlineVariant,
         modifier = modifier
@@ -2387,11 +2409,12 @@ internal fun WorldMapFloatingSearchResultsOverlay(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     when {
         isSearching -> {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = look.cardShape,
                 containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
                 borderColor = cs.outlineVariant,
                 modifier = modifier
@@ -2419,7 +2442,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
         searchError != null -> {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = look.cardShape,
                 containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
                 borderColor = cs.error,
                 modifier = modifier.fillMaxWidth(),
@@ -2439,7 +2462,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
         searchResults.isNotEmpty() -> {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = look.cardShape,
                 containerColor = cs.surfaceContainer.copy(alpha = 0.97f),
                 borderColor = cs.outlineVariant,
                 modifier = modifier
@@ -2523,7 +2546,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
         lastSearchQuery != null -> {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = look.cardShape,
                 containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
                 borderColor = cs.outlineVariant,
                 modifier = modifier.fillMaxWidth(),
@@ -2601,7 +2624,7 @@ internal fun WorldMapAdaptiveZoomStack(
     ThemedSurface(
         modifier = modifier.testTag("map_zoom_stack"),
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalLinkpointLook.current.panelShape,
         containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
         borderColor = cs.outlineVariant,
     ) {
@@ -2656,7 +2679,7 @@ internal fun WorldMapDirectionalPanBar(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         modifier = modifier.testTag("map_pan_bar"),
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
         borderColor = cs.outlineVariant,
     ) {
@@ -3198,7 +3221,7 @@ internal fun WorldMapTile(
                         .padding(4.dp)
                         .background(
                             mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
-                            MaterialTheme.shapes.extraSmall,
+                            LocalLinkpointLook.current.chipShape,
                         )
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                 )
@@ -3272,6 +3295,8 @@ private fun WorldMapLiveOverlayContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
     val pinPalette = rememberWorldMapPinPalette()
     val reticleHalo = pinPalette.halo
@@ -3285,6 +3310,12 @@ private fun WorldMapLiveOverlayContent(
     ) {
         val cw = size.width
         val ch = size.height
+
+        drawPipBoyMapScopeOverlay(
+            isPipBoy = isPipBoy,
+            primary = cs.primary,
+            reticleStroke = lp.trackOutline,
+        )
 
         // Nearby avatars rendered as green circles on the current region
         if (overlayLayers.showPeople) {
@@ -3501,7 +3532,7 @@ private fun WorldMapLiveOverlayContent(
                 IntOffset((selfScreen.x - 18f).roundToInt(), (selfScreen.y + 18f).roundToInt())
             }
             .testTag("map_center_badge"),
-        shape = MaterialTheme.shapes.extraSmall,
+        shape = look.chipShape,
         containerColor = mapPalette.badgeBackground,
         contentColor = mapPalette.badgeForeground,
         borderColor = mapPalette.badgeForeground,
@@ -3575,6 +3606,13 @@ internal fun MiniMapView(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val pipBoyAccent = if (isPipBoy) {
+        resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+    } else {
+        cs.primary
+    }
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
     val miniTileUrl = remember(region.gridX, region.gridY, mapServerUrl) {
         MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
@@ -3602,9 +3640,10 @@ internal fun MiniMapView(
                 modifier = Modifier
                     .size(miniSize)
                     .align(Alignment.CenterHorizontally)
-                    .clip(MaterialTheme.shapes.medium)
-                    .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
-                    .background(Color(MapTiles.WATER_COLOR))
+                    .clip(look.tileShape)
+                    .border(1.dp, if (isPipBoy) pipBoyAccent else cs.outlineVariant, look.tileShape)
+                    .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
+                    .pipBoyTacticalPanelFrame(enabled = isPipBoy, color = pipBoyAccent)
                     .testTag("map_mini_canvas"),
             ) {
                 when {
@@ -3642,6 +3681,11 @@ internal fun MiniMapView(
                         Box(Modifier.fillMaxSize().background(cs.surfaceContainerHigh))
                     }
                 }
+                PipBoyMapTerrainScrimOverlay(
+                    isPipBoy = isPipBoy,
+                    background = cs.background,
+                    testTagValue = "map_mini_pipboy_scrim",
+                )
                 MiniMapRadarCanvas(
                     agentPositionFlow = agentPositionFlow,
                     nearbyFlow = nearbyFlow,
@@ -3652,7 +3696,7 @@ internal fun MiniMapView(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
-                    shape = MaterialTheme.shapes.extraSmall,
+                    shape = look.chipShape,
                     containerColor = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
                 ) {
                     Text(
@@ -3751,7 +3795,9 @@ internal fun MiniMapRadarCanvas(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val okColor = LocalLinkpoint.current.ok
+    val lp = LocalLinkpoint.current
+    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val okColor = lp.ok
     val reticleHalo = cs.surface
     val reticleInk = cs.primary
     val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
@@ -3759,6 +3805,11 @@ internal fun MiniMapRadarCanvas(
     Canvas(modifier = modifier) {
         val cw = size.width
         val ch = size.height
+        drawPipBoyMapScopeOverlay(
+            isPipBoy = isPipBoy,
+            primary = cs.primary,
+            reticleStroke = lp.trackOutline,
+        )
         for (a in nearbyState.value) {
             val ax = (a.x / 256f).coerceIn(0f, 1f) * cw
             val ay = (1f - (a.y / 256f).coerceIn(0f, 1f)) * ch
@@ -3785,7 +3836,7 @@ internal fun MiniMapNearbyCountBadge(
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             modifier = modifier,
-            shape = MaterialTheme.shapes.extraSmall,
+            shape = LocalLinkpointLook.current.chipShape,
             containerColor = cs.surface.copy(alpha = 0.90f),
             borderColor = cs.outlineVariant,
         ) {
