@@ -71,6 +71,8 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                     measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    isOneHandedActive = isOneHandedActive,
+                    measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
                 val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
                 val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive

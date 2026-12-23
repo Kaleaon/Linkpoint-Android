@@ -2286,6 +2286,7 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
             imeBottomInsetDp = metrics.imeBottomInsetDp,
             resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
+            suspendCustomPositions = metrics.isOneHandedActive,
             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
             onCommitPosition = host::setHud2dClusterPosition,
             onResetClusterPosition = host::clearHud2dClusterPosition,
