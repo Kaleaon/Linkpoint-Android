@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
@@ -206,7 +206,8 @@ internal fun OfflineBuildStudioScreen(
     val snack = hostSnack ?: fallbackSnack
     val scope = rememberCoroutineScope()
 
-    var activeTab by rememberSaveable { mutableStateOf(OfflineBuildStudioTab.OBJECT) }
+    val backend = remember(state) { OfflineSceneBuildBackend(state) }
+    var activeTab by rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
     var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
     var showGridOptionsDialog by rememberSaveable { mutableStateOf(false) }
     var showWeightBreakdown by rememberSaveable { mutableStateOf(false) }
@@ -218,6 +219,9 @@ internal fun OfflineBuildStudioScreen(
     var pendingExportFormat by remember { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
     var pendingExportPolicy by remember { mutableStateOf(PrimToColladaExporter.FaceLimitPolicy.FAIL) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
+    val setStatus: (String, Boolean) -> Unit = { msg, isError ->
+        statusBanner = BuildStudioStatus(message = msg, isError = isError)
+    }
 
     val prims = state.primsSnapshot()
     val advisoryEstimate = state.advisoryLandImpactEstimate()
@@ -351,9 +355,7 @@ internal fun OfflineBuildStudioScreen(
             // Header card with summary and unified scene Undo/Redo actions
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
@@ -827,7 +829,6 @@ internal fun OfflineBuildStudioScreen(
                         text = stringResource(R.string.offline_build_studio_empty_scene),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(density.cardPadding),
                     )
                 }
             } else {
@@ -858,7 +859,7 @@ internal fun OfflineBuildStudioScreen(
                 }
             }
 
-            // Sub-tabs: Object / Texture / Align
+            // Sub-tabs: all 8 BuildStudioTab tabs backed by OfflineSceneBuildBackend
             ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -866,63 +867,152 @@ internal fun OfflineBuildStudioScreen(
                     .testTag("offline_build_subtabs"),
                 horizontalSpacing = 8.dp,
             ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.world_build_studio_tab_object),
-                    selected = activeTab == OfflineBuildStudioTab.OBJECT,
-                    role = Role.Tab,
-                    onClick = { activeTab = OfflineBuildStudioTab.OBJECT },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_tab_object"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.world_build_studio_tab_texture),
-                    selected = activeTab == OfflineBuildStudioTab.TEXTURE,
-                    role = Role.Tab,
-                    onClick = { activeTab = OfflineBuildStudioTab.TEXTURE },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_tab_texture"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.world_build_studio_tab_align),
-                    selected = activeTab == OfflineBuildStudioTab.ALIGN,
-                    role = Role.Tab,
-                    onClick = { activeTab = OfflineBuildStudioTab.ALIGN },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_tab_align"),
-                )
+                for (tab in BuildStudioTab.entries) {
+                    val tabLabel = when (tab) {
+                        BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
+                        BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
+                        BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
+                        BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
+                        BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
+                        BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
+                        BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
+                        BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
+                    }
+                    ThemedHudChip(
+                        label = tabLabel,
+                        selected = activeTab == tab,
+                        role = Role.Tab,
+                        onClick = { activeTab = tab },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_tab_${tab.name.lowercase()}"),
+                    )
+                }
             }
 
             ThemedHorizontalDivider()
 
             when (activeTab) {
-                OfflineBuildStudioTab.OBJECT -> OfflineBuildObjectPanel(
+                BuildStudioTab.CREATE -> BuildStudioCreateTab(
+                    backend = backend,
+                    selectedObject = selectedPrim,
+                    rlvaAllowsRez = true,
+                    multiSelectEnabled = state.selectedLocalIds.size > 1,
+                    canLink = state.selectedLocalIds.size >= 2,
+                    effectiveSelectedIds = state.selectedLocalIds.toList(),
+                    rootLocalId = state.primarySelectedId,
+                    onToggleMultiSelect = {
+                        if (state.selectedLocalIds.size > 1) {
+                            state.primarySelectedId?.let { state.selectPrim(it) }
+                        } else {
+                            state.selectAll()
+                        }
+                    },
+                    onClearMultiSelect = {
+                        state.primarySelectedId?.let { state.selectPrim(it) }
+                    },
+                    onLinkSelected = {
+                        val _ = backend.linkObjects(state.selectedLocalIds.toList()) { setStatus(it, true) }
+                    },
+                    onRequestDelete = {
+                        val _ = state.deleteSelectedPrims()
+                    },
+                    onOpenRezStudioPlan = {},
+                    onStatus = setStatus,
+                )
+
+                BuildStudioTab.OBJECT -> OfflineBuildObjectPanel(
                     state = state,
                     prim = selectedPrim,
                     onOpenGridOptions = { showGridOptionsDialog = true },
                 )
 
-                OfflineBuildStudioTab.TEXTURE -> OfflineBuildTexturePanel(
+                BuildStudioTab.PERMISSIONS -> if (selectedPrim != null) {
+                    BuildStudioPermissionsTab(
+                        backend = backend,
+                        selectedObject = selectedPrim,
+                        inspectInfo = state.inspectInfoFor(selectedPrim.localId),
+                        groups = emptyList(),
+                        knownNames = emptyMap(),
+                        onOpenGroupPicker = {},
+                        onOpenDeedConfirm = {},
+                        onStatus = setStatus,
+                    )
+                }
+
+                BuildStudioTab.SHAPE -> if (selectedPrim != null) {
+                    var offlineShapeParams by remember(selectedPrim.localId, state.revision) {
+                        mutableStateOf(selectedPrim.params)
+                    }
+                    BuildStudioShapeTab(
+                        backend = backend,
+                        selectedObject = selectedPrim,
+                        shapeParams = offlineShapeParams,
+                        onShapeParamsChange = { offlineShapeParams = it },
+                        onRecordShapeEdit = {},
+                        onStatus = setStatus,
+                    )
+                }
+
+                BuildStudioTab.TEXTURE -> OfflineBuildTexturePanel(
                     state = state,
+                    backend = backend,
                     prim = selectedPrim,
+                    onStatus = setStatus,
                 )
 
-                OfflineBuildStudioTab.ALIGN -> BuildStudioAlignTab(
+                BuildStudioTab.CONTENTS -> if (selectedPrim != null) {
+                    val offlineItems = state.taskInventoryFor(selectedPrim.localId)
+                    BuildStudioContentsTab(
+                        backend = backend,
+                        selectedObject = selectedPrim,
+                        inspectInfo = state.inspectInfoFor(selectedPrim.localId),
+                        items = offlineItems,
+                        loadState = TaskInventoryLoadState.Loaded(offlineItems),
+                        scriptStatusMap = emptyMap(),
+                        onRequestDeleteItem = { item ->
+                            val objId = selectedPrim.fullId ?: return@BuildStudioContentsTab
+                            if (backend.removeTaskInventoryItem(selectedPrim.localId, objId, item.itemId) {
+                                    setStatus(it, true)
+                                }
+                            ) {
+                                setStatus(
+                                    resources.getString(R.string.world_build_studio_status_removed_item, item.name),
+                                    false,
+                                )
+                            }
+                        },
+                        onStatus = setStatus,
+                    )
+                }
+
+                BuildStudioTab.FEATURES -> if (selectedPrim != null) {
+                    BuildStudioFeaturesTab(
+                        backend = backend,
+                        selectedObject = selectedPrim,
+                        inspectInfo = state.inspectInfoFor(selectedPrim.localId),
+                        assetDisplayNames = emptyMap(),
+                        capabilities = emptyMap(),
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onStatus = setStatus,
+                    )
+                }
+
+                BuildStudioTab.ALIGN -> BuildStudioAlignTab(
                     promotedRoots = promotedRoots,
                     anchorRootId = anchorRootId,
-                    isConnected = true,
+                    isConnected = backend.canMutate,
                     onExecuteAlign = { mode, axis, edge, anchorToRoot ->
                         val descriptor = formatAlignAxisDescriptor(resources, mode, axis, edge)
-                        val result = state.executeAlign(
+                        val outcome = backend.applyAlign(
+                            selectedLocalIds = state.selectedLocalIds.toList(),
                             mode = mode,
                             axis = axis,
                             edge = edge,
-                            anchorToRoot = anchorToRoot,
-                            label = descriptor,
+                            anchorToLastRoot = anchorToRoot,
+                            onError = { setStatus(it, true) },
                         )
-                        statusBanner = if (result.moves.isEmpty()) {
+                        statusBanner = if (outcome.moves.isEmpty()) {
                             BuildStudioStatus(
                                 message = resources.getString(R.string.world_build_align_already_aligned),
                                 isError = false,
@@ -932,8 +1022,8 @@ internal fun OfflineBuildStudioScreen(
                                 message = formatAlignResultMessage(
                                     resources = resources,
                                     mode = mode,
-                                    movedCount = result.moves.size,
-                                    skippedCount = result.skippedLockedCount,
+                                    movedCount = outcome.moves.size,
+                                    skippedCount = outcome.skippedLockedCount,
                                     axisDescriptor = descriptor,
                                 ),
                                 isError = false,
@@ -1205,9 +1295,7 @@ private fun OfflineBuildObjectPanel(
         // Basic shape parameters section
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_tab_shape))
@@ -1298,10 +1386,8 @@ private fun OfflineVec3TransformSection(
 
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSectionTitle(title)
             Row(
@@ -1400,7 +1486,9 @@ private fun OfflineVec3TransformSection(
 @Composable
 private fun OfflineBuildTexturePanel(
     state: OfflineBuildStudioState,
+    backend: BuildMutationBackend,
     prim: SimObject?,
+    onStatus: (String, Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     if (prim == null) {
@@ -1409,6 +1497,14 @@ private fun OfflineBuildTexturePanel(
     val faceCount = prim.resolvedFaceCount()
     val face = state.inspectFaceAppearance(prim)
     val rotDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(face.rotation)
+    var textureMode by remember(prim.localId) { mutableStateOf(TextureEditMode.LEGACY) }
+    val offlineExtendedFields = remember(prim.localId, state.revision) {
+        createBuildStudioExtendedFields(
+            restoredSnapshot = null,
+            baselineObject = prim,
+            inspectInfo = state.inspectInfoFor(prim.localId),
+        )
+    }
 
     var repeatUText by remember(prim.localId, state.selectedFaceIndex, state.revision) {
         mutableStateOf(LocaleFormatters.formatTrimmedDecimal(face.repeatU.toDouble(), 3))
@@ -1458,12 +1554,48 @@ private fun OfflineBuildTexturePanel(
             }
         }
 
+        TextureModeToggle(
+            mode = textureMode,
+            onModeChange = { textureMode = it },
+        )
+
+        if (textureMode == TextureEditMode.PBR) {
+            BuildStudioPbrSection(
+                backend = backend,
+                liveObject = prim,
+                faceIdx = state.selectedFaceIndex,
+                faceCount = faceCount,
+                sceneVersion = backend.sceneVersion,
+                capabilities = emptyMap(),
+                assetDisplayNames = emptyMap(),
+                onOpenAssetPicker = { _, _, _ -> },
+                onStatus = onStatus,
+                onSceneVersionRefresh = {},
+            )
+            return
+        }
+
+        if (textureMode == TextureEditMode.MEDIA) {
+            BuildStudioMediaSection(
+                backend = backend,
+                liveObject = prim,
+                faceIdx = state.selectedFaceIndex,
+                faceCount = faceCount,
+                textureEntry = offlineExtendedFields.textureSnapshot.toTextureEntry(),
+                capabilities = emptyMap(),
+                canModifyObject = true,
+                readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
+                onTextureEntryUpdated = { _, _ -> },
+                onStatus = onStatus,
+                onSceneVersionRefresh = {},
+            )
+            return
+        }
+
         // Tint RGBA + Glow + Fullbright
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedLabeledSlider(
@@ -1538,9 +1670,7 @@ private fun OfflineBuildTexturePanel(
         // Repeat U/V, Offset U/V, Rotation
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
@@ -1628,9 +1758,7 @@ private fun OfflineBuildTexturePanel(
         // Mapping, Shininess, Bumpiness (reusing BuildStudioTextureLogic enums)
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
@@ -1657,6 +1785,23 @@ private fun OfflineBuildTexturePanel(
                         )
                     }
                 }
+
+                BuildStudioPlanarAlignButton(
+                    backend = backend,
+                    liveObject = prim,
+                    effectiveSelectedIds = state.selectedLocalIds.toList(),
+                    faceIdx = state.selectedFaceIndex,
+                    texGen = face.texGen,
+                    extendedFields = offlineExtendedFields,
+                    onRecordTextureEdit = { _, _ -> },
+                    onApplyAlignedFace = { updatedFace ->
+                        repeatUText = LocaleFormatters.formatTrimmedDecimal(updatedFace.repeatU.toDouble(), 3)
+                        repeatVText = LocaleFormatters.formatTrimmedDecimal(updatedFace.repeatV.toDouble(), 3)
+                        offsetUText = LocaleFormatters.formatTrimmedDecimal(updatedFace.offsetU.toDouble(), 3)
+                        offsetVText = LocaleFormatters.formatTrimmedDecimal(updatedFace.offsetV.toDouble(), 3)
+                    },
+                    onStatus = onStatus,
+                )
 
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
                 val activeShininess = LegacyShininessOption.fromWireValue(face.shininess)

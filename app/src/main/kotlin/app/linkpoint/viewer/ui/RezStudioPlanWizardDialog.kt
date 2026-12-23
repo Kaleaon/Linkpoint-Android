@@ -391,9 +391,7 @@ private fun RezStudioPlanPickerSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_plan))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (plan == null) {
@@ -464,9 +462,7 @@ private fun RezStudioPlanPreflightSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_preflight))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val parcelDisplay = preflight.parcelName ?: stringResource(R.string.world_build_rez_studio_plan_unknown_value)
@@ -619,9 +615,7 @@ private fun RezStudioPlanTexturesSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_textures))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -736,9 +730,7 @@ private fun RezStudioPlanProgressSection(
             .testTag("rez_studio_plan_progress_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
