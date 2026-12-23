@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">مصفوفة خطية</string>
-    <string name="offline_array_hint">كرّر المجموعات المرتبطة بالكامل بإزاحة ثابتة على محاور العالم.</string>
-    <string name="offline_array_count">نسخ إضافية (1–64)</string>
-    <string name="offline_array_step">خطوة %1$s (م)</string>
     <string name="offline_array_add">إضافة أجزاء (%1$d)</string>
+    <string name="offline_array_count">نسخ إضافية (1–64)</string>
+    <string name="offline_array_hint">كرّر المجموعات المرتبطة بالكامل بإزاحة ثابتة على محاور العالم.</string>
     <string name="offline_array_invalid">تحقق من العدد وحدود المنطقة والخطوة (1 مم على الأقل). الحد 512 جزءًا جديدًا حسب المساحة المتاحة في المشروع.</string>
+    <string name="offline_array_step">خطوة %1$s (م)</string>
+    <string name="offline_array_title">مصفوفة خطية</string>
 </resources>
