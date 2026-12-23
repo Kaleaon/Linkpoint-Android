@@ -1923,15 +1923,14 @@ internal fun PanelLeadingDecoration(
             Spacer(Modifier.width(10.dp))
         }
 
-        PanelLeadingBadge.PSP_DOT -> {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(accentColor),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
+        PanelLeadingBadge.PSP_DOT -> Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(accentColor)
+                .testTag("panel_leading_psp_dot")
+                .clearAndSetSemantics {},
+        )
 
         PanelLeadingBadge.CYBERPUNK_BRACKET -> Row(
             modifier = Modifier.clearAndSetSemantics {},
@@ -2860,6 +2859,12 @@ internal fun hudChipUsesShaderBackdrop(
 
 internal fun hudChipFrostedGlassAlpha(enabled: Boolean): Float = if (enabled) 0.74f else 0.74f * 0.38f
 
+internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.chips || pack.look.card == CardStyle.FROSTED) {
+    999.dp
+} else {
+    pack.cornerSmall.coerceAtLeast(6.dp)
+}
+
 internal fun hudChipBackgroundColor(
     pack: LayoutPack,
     isActive: Boolean,
@@ -3075,7 +3080,7 @@ fun ThemedHudChip(
     )
     val skinSurfaceModifier = when {
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> Modifier.themedLiquidGlass(
-            cornerRadius = 999.dp,
+            cornerRadius = hudChipFrostedCornerRadius(pack),
             alpha = hudChipFrostedGlassAlpha(enabled),
             refractionStrength = 0.8f,
             borderColor = chipBorderPolicy.rimBorderColor,

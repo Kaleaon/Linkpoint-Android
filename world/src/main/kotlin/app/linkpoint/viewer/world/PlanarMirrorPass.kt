@@ -46,6 +46,7 @@ class PlanarMirrorPass(
     private val projMatrixBuf = DoubleArray(16)
     private val viewMatrixBuf = DoubleArray(16)
     private val mirrorMatrixBuf = FloatArray(16)
+    private var shadowingEnabled: Boolean = false
 
     /** Sampleable offscreen linear mirror reflection texture, or `null` before first [render]. */
     val texture: Texture? get() = target.texture
@@ -61,6 +62,9 @@ class PlanarMirrorPass(
 
     /** True when [texture] has a hardware-generated mipmap chain (`mipLevels > 1`). */
     val isMipmapped: Boolean get() = target.isMipmapped
+
+    /** True when PCF directional shadowing is currently enabled on the offscreen mirror [View]. */
+    val isShadowingEnabled: Boolean get() = shadowingEnabled
 
     init {
         view.scene = scene
@@ -81,10 +85,25 @@ class PlanarMirrorPass(
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
         view.isPostProcessingEnabled = false
+        view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = false
         view.isScreenSpaceRefractionEnabled = false
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
+    }
+
+    /**
+     * Enable or disable PCF directional shadowing on the offscreen planar mirror [View].
+     * Always pins [View.ShadowType.PCF] so secondary passes never pay VSM or PCSS blur overhead.
+     * Returns `true` when the shadowing state changed so callers can mark the cached mirror target
+     * dirty for redraw on the next visible frame.
+     */
+    fun setShadowingEnabled(enabled: Boolean): Boolean {
+        if (shadowingEnabled == enabled) return false
+        shadowingEnabled = enabled
+        view.shadowType = View.ShadowType.PCF
+        view.isShadowingEnabled = enabled
+        return true
     }
 
     /**
