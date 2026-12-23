@@ -9809,10 +9809,7 @@ class ViewerHost(
     val uriRouter: ViewerUriRouter = ViewerUriRouter(
         object : ViewerUriRouteTarget {
             override val isConnected: Boolean
-                get() = when (session.state.value) {
-                    ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> false
-                    ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> true
-                }
+                get() = isViewerUriRouterConnected(session.state.value)
 
             override val customGrids: List<Grid>
                 get() = this@ViewerHost.customGrids.value
@@ -9976,14 +9973,14 @@ class ViewerHost(
             }
 
             override fun onOpenPaymentRequest(payload: app.linkpoint.core.tools.PairingPayload.PaymentRequest) {
-                val label = payload.recipientName?.takeIf { it.isNotBlank() }
-                    ?: session.knownName(payload.recipientId).orEmpty()
+                val label = session.knownName(payload.recipientId).orEmpty()
                 openPaymentModal(
                     PaymentTarget.Resident(
                         id = payload.recipientId,
                         name = label,
                         prefilledAmountLinden = payload.amountLinden,
                         prefilledMemo = payload.memo,
+                        requiresResolvedName = true,
                     ),
                 )
             }
@@ -17830,3 +17827,10 @@ data class HudTapMacroExecutionResult(
     val message: String,
     val isRlvaBlocked: Boolean = false,
 )
+
+/**
+ * Only treat the URI router as connected once the session reaches [ConnectionState.CONNECTED] so
+ * group passes, resident passes, and payment requests queue during `CONNECTING` / `RECONNECTING`
+ * instead of invoking session requests that require an active connection.
+ */
+internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED
