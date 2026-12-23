@@ -40,6 +40,8 @@ apply(from = rootProject.file("gradle/signing.gradle.kts"))
 val hasLocalTestSuites =
     rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
 val isImportBuild =
