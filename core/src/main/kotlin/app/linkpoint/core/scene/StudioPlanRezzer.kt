@@ -6,6 +6,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelGroupPowers
 import app.linkpoint.core.model.ParcelInfo
@@ -731,6 +732,7 @@ interface StudioPlanRezSession {
     val rlvaAllowsRez: Boolean
     val localTextures: LocalTextureRegistry
     val scene: SceneStore
+    val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>>
 
     suspend fun requestTextureUploadQuote(
         name: String,
@@ -744,7 +746,9 @@ interface StudioPlanRezSession {
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult
 
-    fun rezPrim(preset: PrimPreset): Boolean
+    fun rezPrim(preset: PrimPreset, addFlags: Long = 0L): Vec3?
+    fun inspectObject(localId: Long)
+    fun deselectObject(localId: Long)
     fun updateObjectShape(localId: Long, params: PrimParams)
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null)
     fun renameObject(localId: Long, name: String, description: String)
@@ -775,6 +779,7 @@ class ViewerSessionStudioPlanAdapter(
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
     override val localTextures: LocalTextureRegistry get() = session.localTextures
     override val scene: SceneStore get() = session.scene
+    override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
 
     override suspend fun requestTextureUploadQuote(
         name: String,
@@ -793,7 +798,11 @@ class ViewerSessionStudioPlanAdapter(
         quote = quote,
     )
 
-    override fun rezPrim(preset: PrimPreset): Boolean = session.rezPrim(preset)
+    override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? = session.rezPrim(preset, addFlags)
+
+    override fun inspectObject(localId: Long) = session.inspectObject(localId)
+
+    override fun deselectObject(localId: Long) = session.deselectObject(localId)
 
     override fun updateObjectShape(localId: Long, params: PrimParams) = session.updateObjectShape(localId, params)
 
@@ -990,32 +999,36 @@ class StudioPlanRezCoordinator(
                     ),
                 )
 
-                val sent = session.rezPrim(prim.preset)
-                if (!sent) {
-                    return StudioPlanRezOutcome.Failed(
+                val rezTarget = session.rezPrim(
+                    preset = prim.preset,
+                    addFlags = SimObject.FLAGS_CREATE_SELECTED,
+                ) ?: return StudioPlanRezOutcome.Failed(
+                    rezzedCount = rezzedLocalIds.size,
+                    localIds = rezzedLocalIds.toList(),
+                    failureReason = StudioPlanRezFailureReason.RezBlockedBySession(primName = prim.name),
+                )
+
+                val matched = awaitNextRezzedPrim(
+                    knownLocalIds = knownLocalIds,
+                    rezTarget = rezTarget,
+                    preset = prim.preset,
+                ) ?: return if (session.state.value != ConnectionState.CONNECTED) {
+                    StudioPlanRezOutcome.Interrupted(
                         rezzedCount = rezzedLocalIds.size,
                         localIds = rezzedLocalIds.toList(),
-                        failureReason = StudioPlanRezFailureReason.RezBlockedBySession(primName = prim.name),
+                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedAwaitingObjectUpdate(
+                            primName = prim.name,
+                        ),
+                    )
+                } else {
+                    StudioPlanRezOutcome.Failed(
+                        rezzedCount = rezzedLocalIds.size,
+                        localIds = rezzedLocalIds.toList(),
+                        failureReason = StudioPlanRezFailureReason.ObjectUpdateTimedOut(primName = prim.name),
                     )
                 }
 
-                val assignedLocalId = awaitNextRezzedPrimLocalId(knownLocalIds)
-                    ?: return if (session.state.value != ConnectionState.CONNECTED) {
-                        StudioPlanRezOutcome.Interrupted(
-                            rezzedCount = rezzedLocalIds.size,
-                            localIds = rezzedLocalIds.toList(),
-                            interruptionReason = StudioPlanRezInterruptionReason.DisconnectedAwaitingObjectUpdate(
-                                primName = prim.name,
-                            ),
-                        )
-                    } else {
-                        StudioPlanRezOutcome.Failed(
-                            rezzedCount = rezzedLocalIds.size,
-                            localIds = rezzedLocalIds.toList(),
-                            failureReason = StudioPlanRezFailureReason.ObjectUpdateTimedOut(primName = prim.name),
-                        )
-                    }
-
+                val assignedLocalId = matched.localId
                 knownLocalIds += assignedLocalId
                 rezzedLocalIds += assignedLocalId
 
@@ -1068,6 +1081,9 @@ class StudioPlanRezCoordinator(
                     val resolvedTe = applyPromotedTextures(rawTe, promotedTextureMap)
                     val sanitizedTe = session.localTextures.sanitizeForSimulator(assignedLocalId, resolvedTe)
                     session.updateObjectTextureEntry(assignedLocalId, sanitizedTe)
+                }
+                if (matched.needsDeselect) {
+                    session.deselectObject(assignedLocalId)
                 }
 
                 completedSteps += 1
@@ -1148,36 +1164,175 @@ class StudioPlanRezCoordinator(
         )
     }
 
-    private suspend fun awaitNextRezzedPrimLocalId(knownLocalIds: Set<Long>): Long? {
-        findNewPrimLocalId(knownLocalIds)?.let { return it }
+    private data class MatchedRezzedPrim(
+        val localId: Long,
+        val needsDeselect: Boolean,
+    )
+
+    private suspend fun awaitNextRezzedPrim(
+        knownLocalIds: Set<Long>,
+        rezTarget: Vec3,
+        preset: PrimPreset,
+    ): MatchedRezzedPrim? {
+        val inspectedLocalIds = HashSet<Long>()
+        findMatchingRezzedPrim(
+            knownLocalIds = knownLocalIds,
+            rezTarget = rezTarget,
+            preset = preset,
+            objectProperties = session.objectProperties.value,
+            inspectedLocalIds = inspectedLocalIds,
+        )?.let { return it }
         return try {
             withTimeout(rezObjectTimeoutMs) {
-                var matchedId: Long? = null
-                val _ = combine(session.state, session.scene.structuralRevision) { connState, _ ->
-                    connState
-                }.first { connState ->
+                var matched: MatchedRezzedPrim? = null
+                val _ = combine(
+                    session.state,
+                    session.scene.structuralRevision,
+                    session.objectProperties,
+                ) { connState, _, props ->
+                    connState to props
+                }.first { (connState, props) ->
                     if (connState != ConnectionState.CONNECTED) {
                         true
                     } else {
-                        matchedId = findNewPrimLocalId(knownLocalIds)
-                        matchedId != null
+                        matched = findMatchingRezzedPrim(
+                            knownLocalIds = knownLocalIds,
+                            rezTarget = rezTarget,
+                            preset = preset,
+                            objectProperties = props,
+                            inspectedLocalIds = inspectedLocalIds,
+                        )
+                        matched != null
                     }
                 }
-                matchedId
+                matched
             }
         } catch (_: TimeoutCancellationException) {
             null
         }
     }
 
-    private fun findNewPrimLocalId(knownLocalIds: Set<Long>): Long? {
-        var found: Long? = null
+    private fun findMatchingRezzedPrim(
+        knownLocalIds: Set<Long>,
+        rezTarget: Vec3,
+        preset: PrimPreset,
+        objectProperties: Map<UUID, ObjectPropertiesInfo>,
+        inspectedLocalIds: MutableSet<Long>,
+    ): MatchedRezzedPrim? {
+        val selfId = session.selfId
+        val maxDistSq = REZ_MATCH_RADIUS_METERS * REZ_MATCH_RADIUS_METERS
+
+        var bestCreateSelected: SimObject? = null
+        var bestCreateSelectedDistSq = Float.POSITIVE_INFINITY
+        val nearbyUnknownOwner = ArrayList<SimObject>()
+        var bestFallback: SimObject? = null
+        var bestFallbackDistSq = Float.POSITIVE_INFINITY
+
         session.scene.forEachObject { obj ->
-            if (found == null && obj.pcode == PCode.PRIM && obj.localId !in knownLocalIds) {
-                found = obj.localId
+            if (
+                obj.pcode != PCode.PRIM ||
+                obj.parentId != 0L ||
+                obj.attachmentPoint != 0 ||
+                obj.localId in knownLocalIds
+            ) {
+                return@forEachObject
+            }
+            val distSq = distanceSquared(obj.position, rezTarget)
+            if (distSq > maxDistSq) return@forEachObject
+
+            val knownOwner = resolveKnownOwner(obj, objectProperties)
+            if (knownOwner != null && knownOwner != selfId) return@forEachObject
+
+            if ((obj.updateFlags and SimObject.FLAGS_CREATE_SELECTED) != 0L) {
+                if (distSq < bestCreateSelectedDistSq) {
+                    bestCreateSelected = obj
+                    bestCreateSelectedDistSq = distSq
+                }
+                return@forEachObject
+            }
+
+            if (knownOwner == null) {
+                nearbyUnknownOwner += obj
+            } else if (selfId != null && knownOwner == selfId && matchesPresetShapeCurve(obj.params, preset)) {
+                if (distSq < bestFallbackDistSq) {
+                    bestFallback = obj
+                    bestFallbackDistSq = distSq
+                }
             }
         }
-        return found
+
+        bestCreateSelected?.let { matched ->
+            return MatchedRezzedPrim(localId = matched.localId, needsDeselect = true)
+        }
+        bestFallback?.let { matched ->
+            return MatchedRezzedPrim(
+                localId = matched.localId,
+                needsDeselect = matched.localId in inspectedLocalIds,
+            )
+        }
+
+        if (selfId != null && nearbyUnknownOwner.isNotEmpty()) {
+            var inspectedAny = false
+            for (candidate in nearbyUnknownOwner) {
+                if (inspectedLocalIds.add(candidate.localId)) {
+                    session.inspectObject(candidate.localId)
+                    inspectedAny = true
+                }
+            }
+            if (inspectedAny) {
+                val updatedProps = session.objectProperties.value
+                var bestAfterInspect: SimObject? = null
+                var bestAfterInspectDistSq = Float.POSITIVE_INFINITY
+                for (candidate in nearbyUnknownOwner) {
+                    val refreshed = session.scene.get(candidate.localId) ?: candidate
+                    if (
+                        refreshed.pcode != PCode.PRIM ||
+                        refreshed.parentId != 0L ||
+                        refreshed.attachmentPoint != 0 ||
+                        refreshed.localId in knownLocalIds
+                    ) {
+                        continue
+                    }
+                    val distSq = distanceSquared(refreshed.position, rezTarget)
+                    if (distSq > maxDistSq) continue
+                    val knownOwner = resolveKnownOwner(refreshed, updatedProps)
+                    if (knownOwner == selfId && matchesPresetShapeCurve(refreshed.params, preset)) {
+                        if (distSq < bestAfterInspectDistSq) {
+                            bestAfterInspect = refreshed
+                            bestAfterInspectDistSq = distSq
+                        }
+                    }
+                }
+                bestAfterInspect?.let { matched ->
+                    return MatchedRezzedPrim(
+                        localId = matched.localId,
+                        needsDeselect = matched.localId in inspectedLocalIds,
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    private fun resolveKnownOwner(
+        obj: SimObject,
+        objectProperties: Map<UUID, ObjectPropertiesInfo>,
+    ): UUID? {
+        val propsOwner = obj.fullId?.let { objectProperties[it]?.ownerId }
+            ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+        val sceneOwner = obj.ownerId
+            ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+        return propsOwner ?: sceneOwner
+    }
+
+    private fun matchesPresetShapeCurve(params: PrimParams, preset: PrimPreset): Boolean = params.pathCurve == preset.pathCurve &&
+        (params.profileCurve and 0x0F) == (preset.profileCurve and 0x0F)
+
+    private fun distanceSquared(a: Vec3, b: Vec3): Float {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dz = a.z - b.z
+        return dx * dx + dy * dy + dz * dz
     }
 
     private fun applyPromotedTextures(
@@ -1216,6 +1371,7 @@ class StudioPlanRezCoordinator(
 
     companion object {
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = 10_000L
+        const val REZ_MATCH_RADIUS_METERS: Float = 6.0f
 
         /** Reorder [localIds] so the prim at [rootIndex] is placed first for `ObjectLink`. */
         fun buildRootFirstLinkOrder(localIds: List<Long>, rootIndex: Int): List<Long> {
