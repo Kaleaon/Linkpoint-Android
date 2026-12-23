@@ -124,6 +124,50 @@ class ResponsiveModifierOrderContractTest {
             AdaptiveSheetPresentation.CENTERED_MODAL,
             resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO, 480.dp).presentation,
         )
+
+        // Press reading measure (520.dp) clamps desktop CONTENT_READER from 560.dp to 520.dp
+        // without changing tablet 480.dp, WORLD_HUD_DRAWER, CREATIVE_STUDIO, or foldable clamping.
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        assertEquals(520.dp, pressMeasure)
+        val pressDesktopReader = resolveAdaptiveSheetSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            lookMeasure = pressMeasure,
+        )
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, pressDesktopReader.presentation)
+        assertEquals(520.dp, pressDesktopReader.maxWidth)
+        assertFalse(pressDesktopReader.twoColumn)
+
+        val pressTabletReader = resolveAdaptiveSheetSpec(
+            windowWidthDp = 720.dp,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            lookMeasure = pressMeasure,
+        )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, pressTabletReader.presentation)
+        assertEquals(480.dp, pressTabletReader.maxWidth)
+
+        val pressDesktopStudio = resolveAdaptiveSheetSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            lookMeasure = pressMeasure,
+        )
+        assertEquals(860.dp, pressDesktopStudio.maxWidth)
+        assertTrue(pressDesktopStudio.twoColumn)
+
+        val pressDesktopWorldHud = resolveAdaptiveSheetSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            lookMeasure = pressMeasure,
+        )
+        assertEquals(360.dp, pressDesktopWorldHud.maxWidth)
+
+        val pressFoldableReader = resolveAdaptiveSheetSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            safePaneWidthDp = 380.dp,
+            lookMeasure = pressMeasure,
+        )
+        assertEquals(380.dp, pressFoldableReader.maxWidth)
     }
 
     @Test
@@ -152,8 +196,19 @@ class ResponsiveModifierOrderContractTest {
             )
             val isSharp = pack.look.card == CardStyle.FLAT ||
                 ((pack.look.card == CardStyle.BOX || pack.look.card == CardStyle.CRT) && pack.cornerSmall == 0.dp) ||
+                ((pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET) && pack.cornerMedium == 0.dp) ||
                 (pack.look.card == CardStyle.BEVEL && LookResolver.isSharpBevel(pack)) ||
-                (pack.look.card != CardStyle.CAP && pack.look.card != CardStyle.CHAMFER && pack.isSharpCorners)
+                (
+                    pack.look.card !in setOf(
+                        CardStyle.CAP,
+                        CardStyle.CHAMFER,
+                        CardStyle.BOX,
+                        CardStyle.CRT,
+                        CardStyle.RULE,
+                        CardStyle.QUIET,
+                        CardStyle.BEVEL,
+                    ) && pack.isSharpCorners
+                    )
 
             if (isSharp) {
                 assertEquals(
@@ -197,6 +252,17 @@ class ResponsiveModifierOrderContractTest {
                 }
             }
         }
+        // Press resolves 3.dp micro-radii for both top and leading-edge sheet shapes.
+        val pressTop = sheetTopShapeFor(LayoutPacks.PRESS) as RoundedCornerShape
+        assertEquals(3f, pressTop.topStart.toPx(probeSize, density), 0.01f)
+        assertEquals(3f, pressTop.topEnd.toPx(probeSize, density), 0.01f)
+        assertEquals(0f, pressTop.bottomStart.toPx(probeSize, density), 0.01f)
+        assertEquals(0f, pressTop.bottomEnd.toPx(probeSize, density), 0.01f)
+        val pressLeading = sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) as RoundedCornerShape
+        assertEquals(3f, pressLeading.topStart.toPx(probeSize, density), 0.01f)
+        assertEquals(0f, pressLeading.topEnd.toPx(probeSize, density), 0.01f)
+        assertEquals(3f, pressLeading.bottomStart.toPx(probeSize, density), 0.01f)
+        assertEquals(0f, pressLeading.bottomEnd.toPx(probeSize, density), 0.01f)
     }
 
     @Test
