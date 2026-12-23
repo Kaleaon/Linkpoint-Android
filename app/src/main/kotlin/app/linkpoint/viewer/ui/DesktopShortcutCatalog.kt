@@ -1,19 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.KeyboardShortcutInfo
+import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 
 /**
  * Categorized groups for Android's system Keyboard Shortcuts sheet (`Meta + /`).
  */
-internal enum class DesktopShortcutSheetGroup(val label: String) {
-    DESKTOP_MENU("Desktop Menu"),
-    BUILD_MODE("Build Mode"),
-    FLOATERS_AND_WINDOWS("Floaters & Windows"),
+internal enum class DesktopShortcutSheetGroup(@StringRes val labelRes: Int) {
+    DESKTOP_MENU(R.string.shell_desktop_shortcut_group_desktop_menu),
+    BUILD_MODE(R.string.shell_desktop_shortcut_group_build_mode),
+    FLOATERS_AND_WINDOWS(R.string.shell_desktop_shortcut_group_floaters_windows),
 }
 
 /**
@@ -329,7 +332,7 @@ internal object DesktopShortcutCatalog {
     /**
      * Builds categorized Android keyboard shortcut groups (`Meta + /`) directly from [ALL].
      */
-    fun buildKeyboardShortcutGroups(): List<KeyboardShortcutGroup> = DesktopShortcutSheetGroup.entries.mapNotNull { group ->
+    fun buildKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> = DesktopShortcutSheetGroup.entries.mapNotNull { group ->
         val items = ALL.mapNotNull { entry ->
             val chord = entry.chord
             if (entry.sheetGroup == group && chord != null) {
@@ -338,7 +341,7 @@ internal object DesktopShortcutCatalog {
                 null
             }
         }
-        if (items.isEmpty()) null else KeyboardShortcutGroup(group.label, items)
+        if (items.isEmpty()) null else KeyboardShortcutGroup(context.getString(group.labelRes), items)
     }
 
     private data class ComposeShortcutKey(
