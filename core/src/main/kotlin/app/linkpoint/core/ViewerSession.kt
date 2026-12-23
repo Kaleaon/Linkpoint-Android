@@ -39759,6 +39759,28 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Completes a pending background pause immediately when woken by an external
+     * `AlarmManager` fallback after CPU sleep may have stalled [launchBackgroundPauseTimer].
+     * Cancels any active [pauseTimerJob], marks [_agentPaused] as `true`, and sends
+     * `AgentPause` once when still backgrounded, connected, and unpaused. No-op otherwise.
+     */
+    fun completePendingBackgroundPause() {
+        val shouldSendPause = synchronized(pauseLock) {
+            if (tearingDown || _inForeground.value || _agentPaused.value || _state.value != ConnectionState.CONNECTED) {
+                false
+            } else {
+                pauseTimerJob?.cancel()
+                pauseTimerJob = null
+                updateAgentPaused(true)
+                true
+            }
+        }
+        if (shouldSendPause && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            sendAgentPauseToActiveCircuit()
+        }
+    }
+
     private fun sendAgentPauseToActiveCircuit() {
         val identity = snapshotSessionIdentity() ?: return
         val root = circuit ?: return
