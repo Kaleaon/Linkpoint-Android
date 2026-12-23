@@ -455,6 +455,8 @@
     <string name="hud_visibility_action_cluster_title">アクションクラスター</string>
     <string name="hud_visibility_bottom_chat_bar_summary">ローカルチャット入力とクイック履歴</string>
     <string name="hud_visibility_bottom_chat_bar_title">下部チャットバー</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">カメラプリセットとグラフィック表示のクイックバー</string>
+    <string name="hud_visibility_inline_cam_gfx_title">インラインカメラ・グラフィックバー</string>
     <string name="hud_visibility_minimap_summary">フローティング 3D リージョンミニマップ</string>
     <string name="hud_visibility_minimap_title">ミニマップ</string>
     <string name="hud_visibility_movement_pad_summary">画面上のジョイスティックまたは方向ボタン</string>
@@ -1957,6 +1959,7 @@
     <string name="world_cam_state_following">%1$sを追従中</string>
     <string name="world_cam_state_orbit">フリー軌道が有効</string>
     <string name="world_cam_state_pan">カメラパンが有効</string>
+    <string name="world_cam_toggle_inline_strip_action">インラインカメラ・グラフィックバーを切り替え</string>
     <string name="world_chat_channel_label">チャンネル %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">ゼロによる除算</string>
     <string name="world_chat_error_calc_expected_number">数値が必要です</string>

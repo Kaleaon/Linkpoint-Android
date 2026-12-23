@@ -455,6 +455,8 @@
     <string name="hud_visibility_action_cluster_title">동작 클러스터</string>
     <string name="hud_visibility_bottom_chat_bar_summary">로컬 채팅 입력기 및 빠른 기록</string>
     <string name="hud_visibility_bottom_chat_bar_title">하단 채팅 표시줄</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">카메라 프리셋 및 그래픽 상태 빠른 바</string>
+    <string name="hud_visibility_inline_cam_gfx_title">인라인 카메라/그래픽 바</string>
     <string name="hud_visibility_minimap_summary">플로팅 3D 지역 미니맵 오버레이</string>
     <string name="hud_visibility_minimap_title">미니맵</string>
     <string name="hud_visibility_movement_pad_summary">화면 조이스틱 또는 방향 버튼</string>
@@ -1957,6 +1959,7 @@
     <string name="world_cam_state_following">%1$s 추적 중</string>
     <string name="world_cam_state_orbit">자유 궤도 활성</string>
     <string name="world_cam_state_pan">카메라 이동 활성</string>
+    <string name="world_cam_toggle_inline_strip_action">인라인 카메라/그래픽 바 전환</string>
     <string name="world_chat_channel_label">채널 %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">0으로 나누기</string>
     <string name="world_chat_error_calc_expected_number">숫자가 필요합니다</string>

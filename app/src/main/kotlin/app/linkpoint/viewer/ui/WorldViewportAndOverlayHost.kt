@@ -409,11 +409,14 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
                     val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
                     if (
-                        !zenMode &&
-                        !anyOverlayOpen &&
-                        !hudLoupeActive &&
-                        hudMacroStripVisible &&
-                        (hudTapMacros.isNotEmpty() || hudMacroRecordModeEnabled)
+                        isHudMacroStripActive(
+                            zenMode = zenMode,
+                            anyOverlayOpen = anyOverlayOpen,
+                            hudLoupeActive = hudLoupeActive,
+                            hudMacroStripVisible = hudMacroStripVisible,
+                            hasMacros = hudTapMacros.isNotEmpty(),
+                            recordModeEnabled = hudMacroRecordModeEnabled,
+                        )
                     ) {
                         HudMacroStripOverlay(
                             macros = hudTapMacros,

@@ -2484,6 +2484,7 @@ private fun SettingsHudOverlayLayoutPanel(
             onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
             onMiniMapVisibleChange = host::setMiniMapVisible,
             onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+            onInlineCamGfxOverlayVisibleChange = host::setHudInlineCamGfxOverlayVisible,
             onShowAllClusters = host::showAllHudClusters,
         )
     }
