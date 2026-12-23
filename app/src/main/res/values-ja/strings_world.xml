@@ -13,7 +13,9 @@
     <string name="automation_custom_chip">カスタム</string>
     <string name="automation_custom_cooldown_label">カスタム待機時間（%1$d–%2$d秒）</string>
     <string name="automation_custom_debounce_label">カスタム遅延（%1$d–%2$d秒）</string>
-    <string name="automation_custom_range_error">%1$d〜%2$d秒の整数を入力してください。</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="other">%1$d〜%2$d秒の整数を入力してください。</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">カスタムルーチン</string>
     <string name="automation_custom_routines_heading">カスタムルーチン</string>
     <string name="automation_custom_seconds_chip">カスタム: %1$d秒</string>

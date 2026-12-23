@@ -1629,9 +1629,10 @@ private fun TerrainRawXferFailure.toSpec(): LocalizedMessageSpec = when (this) {
         LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_upload_timeout)
 
     is TerrainRawXferFailure.InvalidFileSize ->
-        LocalizedStringSpec(
-            R.string.settings_estate_admin_terrain_xfer_invalid_file_size,
-            listOf(expectedBytes, actualBytes),
+        LocalizedPluralSpec(
+            R.plurals.settings_estate_admin_terrain_xfer_invalid_file_size,
+            quantity = actualBytes,
+            args = listOf(expectedBytes, actualBytes),
         )
 
     TerrainRawXferFailure.TruncatedHeaderPacket ->
@@ -1640,9 +1641,10 @@ private fun TerrainRawXferFailure.toSpec(): LocalizedMessageSpec = when (this) {
     is TerrainRawXferFailure.DownloadSizeExceeded -> {
         val bytes = declaredBytes
         if (bytes != null) {
-            LocalizedStringSpec(
-                R.string.settings_estate_admin_terrain_xfer_download_size_exceeded_bytes,
-                listOf(bytes),
+            LocalizedPluralSpec(
+                R.plurals.settings_estate_admin_terrain_xfer_download_size_exceeded_bytes,
+                quantity = bytes,
+                args = listOf(bytes),
             )
         } else {
             LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_download_size_exceeded)

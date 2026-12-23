@@ -3360,8 +3360,6 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_download_init_timeout",
                 "settings_estate_admin_terrain_xfer_download_packet_timeout",
                 "settings_estate_admin_terrain_xfer_download_size_exceeded",
-                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
-                "settings_estate_admin_terrain_xfer_invalid_file_size",
                 "settings_estate_admin_terrain_xfer_session_disconnected",
                 "settings_estate_admin_terrain_xfer_simulator_aborted_download",
                 "settings_estate_admin_terrain_xfer_simulator_aborted_upload",
@@ -3369,17 +3367,28 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_upload_packet_stalled",
                 "settings_estate_admin_terrain_xfer_upload_timeout",
             )
+            val requiredSettingsPlurals = setOf(
+                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
+                "settings_estate_admin_terrain_xfer_invalid_file_size",
+            )
             val settingsFile = File(File(resDir, dirName), "strings_settings.xml")
             assertTrue("Missing catalog ${settingsFile.path}", settingsFile.isFile)
             val settingsDoc = factory.newDocumentBuilder().parse(settingsFile)
             val settingsStringKeys = mutableSetOf<String>()
+            val settingsPluralKeys = mutableSetOf<String>()
             val settingsChildren = settingsDoc.documentElement.childNodes
             for (i in 0 until settingsChildren.length) {
                 val node = settingsChildren.item(i) as? Element ?: continue
-                if (node.tagName == "string") settingsStringKeys += node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> settingsStringKeys += node.getAttribute("name")
+                    "plurals" -> settingsPluralKeys += node.getAttribute("name")
+                }
             }
             for (key in requiredSettingsStrings - settingsStringKeys) {
                 missing += "$dirName/strings_settings.xml missing <string name=\"$key\">"
+            }
+            for (key in requiredSettingsPlurals - settingsPluralKeys) {
+                missing += "$dirName/strings_settings.xml missing <plurals name=\"$key\">"
             }
 
             val requiredWorldStrings = setOf(
@@ -4057,5 +4066,53 @@ class UiLocalizationCoverageTest {
             "데모" in koWinampDeck!!,
         )
         assertEquals("WINAMP // LINKPOINT 데크", koWinampDeck)
+    }
+
+    @Test
+    fun baseStringCatalogsAvoidPluralSuffixAndCountablePluralsCandidateSuppressions() {
+        val valuesDir = resolveAppFile("src/main/res/values")
+        val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+
+        // Matches plural suffix "(s)" attached directly to a word (e.g. "asset(s)", "face(s)"),
+        // while keeping standalone unit symbols like "Ease-In (s)" exempt.
+        val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
+        val countableNounRegex = Regex(
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|layers?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val knownMultiCountExemptions = setOf(
+            "settings_outfits_appearance_xml_import_counts",
+        )
+
+        val violations = mutableListOf<String>()
+        for (fileName in allXmlFiles) {
+            val xmlFile = File(valuesDir, fileName)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName != "string") continue
+                val name = node.getAttribute("name")
+                val text = node.textContent ?: ""
+                if (pluralSuffixRegex.find(text) != null) {
+                    violations += "$fileName/$name embeds literal plural suffix '(s)': \"$text\""
+                }
+                val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
+                    .split(',')
+                    .map { it.trim() }
+                if (ignoredChecks.any { it == "PluralsCandidate" } &&
+                    name !in knownMultiCountExemptions &&
+                    countableNounRegex.find(text) != null
+                ) {
+                    violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                }
+            }
+        }
+        assertTrue(
+            "Found variable-count <string> resources that should use <plurals>:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
     }
 }

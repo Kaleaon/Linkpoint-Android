@@ -13,7 +13,14 @@
     <string name="automation_custom_chip">مخصص</string>
     <string name="automation_custom_cooldown_label">فترة تهدئة مخصصة (%1$d–%2$d ثانية)</string>
     <string name="automation_custom_debounce_label">تأخير مخصص (%1$d–%2$d ثانية)</string>
-    <string name="automation_custom_range_error">أدخل عدداً صحيحاً بين %1$d و%2$d ثانية.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="zero">أدخل عدداً صحيحاً بين %1$d و%2$d ثانية.</item>
+        <item quantity="one">أدخل عدداً صحيحاً بين %1$d وثانية واحدة (%2$d).</item>
+        <item quantity="two">أدخل عدداً صحيحاً بين %1$d وثانيتين (%2$d).</item>
+        <item quantity="few">أدخل عدداً صحيحاً بين %1$d و%2$d ثوانٍ.</item>
+        <item quantity="many">أدخل عدداً صحيحاً بين %1$d و%2$d ثانية.</item>
+        <item quantity="other">أدخل عدداً صحيحاً بين %1$d و%2$d ثانية.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">روتين مخصص</string>
     <string name="automation_custom_routines_heading">الروتين المخصص</string>
     <string name="automation_custom_seconds_chip">مخصص: %1$d ث</string>

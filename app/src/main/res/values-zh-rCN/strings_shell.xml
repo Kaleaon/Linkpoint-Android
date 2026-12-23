@@ -333,7 +333,9 @@
     <string name="offline_build_studio_delete">删除</string>
     <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
     <string name="offline_build_studio_position_section">位置 (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d 个图元 · 已选 %2$d 个</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="other">%1$d 个图元 · 已选 %2$d 个</item>
+    </plurals>
     <string name="offline_build_studio_select_all">全选</string>
     <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
     <string name="offline_build_studio_title">离线建造工作室</string>
@@ -822,7 +824,9 @@
     <string name="shell_bug_report_inverted_repeat_faces">反转的 TextureEntry 重复面：%1$s</string>
     <string name="shell_bug_report_last_upload_error">上次上传错误: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint 在您上一个会话中崩溃了。 密码、 授权令牌、 会话ID、 能力 URL 和 公共 IP 自动被编辑 。</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s → LOD → %2$s → %3$s相貌 → %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="other">%1$s · LOD %2$s · %3$d 个面 · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">将修剪长堆栈跟踪以适应 GitHub URL 限制; 完整已消毒的报告也将自动复制到剪贴板上 。</string>
     <string name="shell_bug_report_manual_general">通用</string>
     <string name="shell_bug_report_manual_notes_title">手动错误报告（%1$s）</string>
@@ -1558,10 +1562,16 @@
     <string name="shell_update_checking">正在检查更新…</string>
     <string name="shell_update_dismiss">开除</string>
     <string name="shell_update_download_detail_checksum">下载未通过 SHA-256 校验和检查</string>
-    <string name="shell_update_download_detail_exceeded">下载超过了最大允许大小 %1$d 字节</string>
-    <string name="shell_update_download_detail_exceeds">下载超过最大允许大小 %1$d 字节</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="other">下载超过了最大允许大小 %1$d 字节</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="other">下载超过最大允许大小 %1$d 字节</item>
+    </plurals>
     <string name="shell_update_download_detail_http">下载失败 (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">下载不完整：已获取 %2$d 字节中的 %1$d 字节</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="other">下载不完整：已获取 %2$d 字节中的 %1$d 字节</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
