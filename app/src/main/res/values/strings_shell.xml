@@ -776,6 +776,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
     <string name="parcel_shared_media_title">Shared Media</string>
+    <string name="persistent_map_mini_footer">North-up · draw %1$dm</string>
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
     <string name="privacy_shield_redacted_notification_title">Private notification</string>
@@ -2005,6 +2006,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Distance</string>
     <string name="split_detail_label_flags">Flags</string>
     <string name="split_detail_label_folders">Folders</string>
+    <string name="split_detail_label_heading">Heading</string>
     <string name="split_detail_label_items">Items</string>
     <string name="split_detail_label_nearby_objects">Nearby Objects</string>
     <string name="split_detail_label_position">Position</string>

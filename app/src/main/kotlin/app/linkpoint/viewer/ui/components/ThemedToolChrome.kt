@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -2736,74 +2737,123 @@ internal fun PanelChromeHeader(
         style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
         else -> Modifier
     }
-    Row(
+    val headerRowArrangement = if (style.headerSpacing > 0.dp) {
+        Arrangement.spacedBy(style.headerSpacing)
+    } else {
+        Arrangement.Start
+    }
+    val showSubtitleInHeader = !subtitle.isNullOrBlank() && (
+        style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
+            (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
+        )
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .then(headerBgModifier)
-            .then(interactiveHeaderModifier)
-            .padding(style.headerPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (style.headerSpacing > 0.dp) {
-            Arrangement.spacedBy(style.headerSpacing)
-        } else {
-            Arrangement.Start
-        },
+            .then(headerBgModifier),
     ) {
-        if (leadingHeaderContent != null) {
-            leadingHeaderContent()
-        } else {
-            PanelLeadingDecoration(
-                badge = style.leadingBadge,
-                accentColor = accentColor,
-            )
-        }
-        val showSubtitleInHeader = !subtitle.isNullOrBlank() && (
-            style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
-                (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
-            )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = style.formatTitle(title),
-                style = style.titleStyle,
-                color = style.titleColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = titleModifier,
-            )
-            if (showSubtitleInHeader) {
+        val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
+            maxWidth = maxWidth,
+            hasHeaderActions = headerActions != null,
+        )
+        val headerPrimaryContent: @Composable RowScope.(Boolean) -> Unit = { includeInlineActions ->
+            if (leadingHeaderContent != null) {
+                leadingHeaderContent()
+            } else {
+                PanelLeadingDecoration(
+                    badge = style.leadingBadge,
+                    accentColor = accentColor,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = style.formatSubtitle(subtitle.orEmpty()),
-                    style = style.subtitleStyle,
-                    color = style.headerSubtitleColor,
-                    maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
-                    overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    text = style.formatTitle(title),
+                    style = style.titleStyle,
+                    color = style.titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = titleModifier,
+                )
+                if (showSubtitleInHeader) {
+                    Text(
+                        text = style.formatSubtitle(subtitle.orEmpty()),
+                        style = style.subtitleStyle,
+                        color = style.headerSubtitleColor,
+                        maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
+                        overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    )
+                }
+            }
+            if (includeInlineActions && headerActions != null) {
+                CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
+                    headerActions()
+                }
+            }
+            if (isCollapsible) {
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else LinkpointIcons.Nav.ChevronRight,
+                    contentDescription = null,
+                    tint = style.closeIconTint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (onClose != null) {
+                ToolPanelCloseButton(
+                    onClose = onClose,
+                    contentDescription = closeContentDescription,
+                    closeStyle = style.closeStyle,
+                    tint = style.closeIconTint,
+                    iconSize = style.closeIconSize,
+                    closeTestTag = closeTestTag,
+                    playInteractionSound = playCloseSound,
+                    closeEnabled = closeEnabled,
                 )
             }
         }
-        if (headerActions != null) {
-            CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
-                headerActions()
+        if (useCompactTwoRowHeader && headerActions != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(style.headerPadding),
+                verticalArrangement = if (style.headerSpacing > 0.dp) {
+                    Arrangement.spacedBy(style.headerSpacing)
+                } else {
+                    Arrangement.Top
+                },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(interactiveHeaderModifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = headerRowArrangement,
+                ) {
+                    headerPrimaryContent(false)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (style.headerSpacing > 0.dp) {
+                        Arrangement.spacedBy(style.headerSpacing, Alignment.End)
+                    } else {
+                        Arrangement.End
+                    },
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
+                        headerActions()
+                    }
+                }
             }
-        }
-        if (isCollapsible) {
-            Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandLess else LinkpointIcons.Nav.ChevronRight,
-                contentDescription = null,
-                tint = style.closeIconTint,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        if (onClose != null) {
-            ToolPanelCloseButton(
-                onClose = onClose,
-                contentDescription = closeContentDescription,
-                closeStyle = style.closeStyle,
-                tint = style.closeIconTint,
-                iconSize = style.closeIconSize,
-                closeTestTag = closeTestTag,
-                playInteractionSound = playCloseSound,
-                closeEnabled = closeEnabled,
-            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(interactiveHeaderModifier)
+                    .padding(style.headerPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = headerRowArrangement,
+            ) {
+                headerPrimaryContent(true)
+            }
         }
     }
     if (showDividerAndBelowSubtitle) {
@@ -2818,6 +2868,13 @@ internal fun PanelChromeHeader(
         }
     }
 }
+
+internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 330.dp
+
+internal fun shouldUseCompactTwoRowPanelHeader(
+    maxWidth: Dp,
+    hasHeaderActions: Boolean,
+): Boolean = hasHeaderActions && maxWidth < PANEL_HEADER_COMPACT_BREAKPOINT
 
 @Composable
 fun ThemedToolPanelCollapseButton(
