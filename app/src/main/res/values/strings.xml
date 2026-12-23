@@ -891,6 +891,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Please confirm quoted L$ upload fee</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Quick Amounts</string>
     <string name="commerce_linden_payment_modal_recipient">Recipient</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">Recipient UUID</string>
     <string name="commerce_linden_payment_modal_refresh">Refresh</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Resident Transfer</string>
     <string name="commerce_linden_payment_modal_review_amount">Review %1$s</string>
@@ -901,6 +902,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">Transaction History</string>
     <string name="commerce_linden_payment_modal_upload_fee">Upload Fee</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Vendor Amounts</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">Verifying recipient…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">Waiting for simulator name verification before payment can continue.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Could not verify recipient name yet. You can retry or cancel.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_collada" translatable="false">Collada .dae</string>
     <string name="commerce_mesh_pipeline_step_gltf_glb" translatable="false">glTF 2.0 .glb</string>
@@ -2667,6 +2671,8 @@
     <string name="hud_visibility_action_cluster_title">Action Cluster</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Local chat composer and quick history</string>
     <string name="hud_visibility_bottom_chat_bar_title">Bottom Chat Bar</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Quick camera preset and graphics readout strip</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Inline CAM / GFX Strip</string>
     <string name="hud_visibility_minimap_summary">Floating 3D region mini-map overlay</string>
     <string name="hud_visibility_minimap_title">Mini-Map</string>
     <string name="hud_visibility_movement_pad_summary">On-screen joystick or directional buttons</string>
@@ -2847,6 +2853,7 @@
     <string name="inventory_bulk_verb_sharing">Sharing</string>
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
+    <string name="inventory_clear_filters">Clear filters</string>
     <string name="inventory_clipboard_bar_item">Clipboard: %1$s</string>
     <string name="inventory_clipboard_clear">Clear</string>
     <string name="inventory_clipboard_clear_cd">Clear inventory clipboard</string>
@@ -11667,6 +11674,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_cam_state_following">Following %1$s</string>
     <string name="world_cam_state_orbit">Free orbit active</string>
     <string name="world_cam_state_pan">Camera pan active</string>
+    <string name="world_cam_toggle_inline_strip_action">Toggle inline CAM / GFX strip</string>
     <string name="world_chat_channel_label">Ch %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Division by zero</string>
     <string name="world_chat_error_calc_expected_number">Expected a number</string>
@@ -12797,6 +12805,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_backup_deny_not_creator">Created by another resident</string>
     <string name="world_oxp_backup_deny_not_owner">Not owned by you</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Export stopped: %1$s exceeds this device\'s %2$d MB per-asset limit.</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
     <string name="world_oxp_backup_failed_downloads_detail">Missing %1$d assets and %2$d content items that failed to download.</string>
     <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
@@ -12805,6 +12814,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_backup_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during export (%1$d of %2$d assets downloaded).</string>
     <string name="world_oxp_backup_inventory_load_warning">Could not load task inventory for: %1$s. Some contents may be missing.</string>
     <string name="world_oxp_backup_item_permitted">Permitted</string>
+    <string name="world_oxp_backup_limit_exceeded_summary" tools:ignore="PluralsCandidate">Export stopped: archive exceeded this device\'s %1$d MB limit (%2$d of %3$d assets downloaded).</string>
     <string name="world_oxp_backup_open_output_error">Could not open destination file for writing.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecting prims: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Downloading %1$d/%2$d: %3$s</string>
@@ -12862,6 +12872,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_import_error_missing_manifest">Archive is missing an LLSD manifest.</string>
     <string name="world_oxp_import_error_open_file">Could not open selected archive.</string>
     <string name="world_oxp_import_error_safety_limit">Archive exceeds decompression safety limits.</string>
+    <string name="world_oxp_import_error_too_large">Archive exceeds this device\'s %1$d MB limit.</string>
     <string name="world_oxp_import_error_unsupported_version">Unsupported .oxp format version %1$d (max %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Estimated upload fee:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Not quoted</string>
@@ -12875,6 +12886,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_import_legacy_coords_summary">Composes child prim positions and rotations relative to the root prim before rezzing.</string>
     <string name="world_oxp_import_legacy_coords_toggle">Recover legacy parent-local coordinates</string>
     <string name="world_oxp_import_load_error">Could not load .oxp archive: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">Loaded archive was cleared to free memory. Select the .oxp file again to continue.</string>
     <string name="world_oxp_import_parcel_label">Parcel: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Object creation: Allowed</string>
     <string name="world_oxp_import_permission_denied">Object creation: Denied</string>
