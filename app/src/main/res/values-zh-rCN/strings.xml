@@ -1610,8 +1610,10 @@
     <string name="outfits_collapse_contents_cd">隐藏服装内容</string>
     <string name="outfits_detach_all">全部卸下</string>
     <string name="outfits_detach_all_confirm_body">一步卸下所有已穿戴的身体附件。HUD 和 RLVa 锁定的附件将保持穿戴。</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">一步卸下所有已穿戴的身体附件和 HUD。RLVa 锁定的附件将保持穿戴。</string>
     <string name="outfits_detach_all_confirm_title">卸下所有附件？</string>
     <string name="outfits_detach_all_fallback_success">已卸下附件</string>
+    <string name="outfits_detach_all_include_huds_label">同时卸下已穿戴的 HUD</string>
     <string name="outfits_diagnostics_collapse_cd">折叠外观诊断</string>
     <string name="outfits_diagnostics_expand_cd">展开外观诊断</string>
     <string name="outfits_diagnostics_section_subtitle">BoM 纹理重新烘焙与化身状态工具</string>

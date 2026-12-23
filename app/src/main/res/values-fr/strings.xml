@@ -1732,8 +1732,10 @@
     <string name="outfits_collapse_contents_cd">Masquer le contenu de la tenue</string>
     <string name="outfits_detach_all">Tout détacher</string>
     <string name="outfits_detach_all_confirm_body">Détache tous les attachements corporels portés en une étape. Les HUD et les attachements verrouillés par RLVa restent portés.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Détache tous les attachements corporels et les HUD portés en une étape. Les attachements verrouillés par RLVa restent portés.</string>
     <string name="outfits_detach_all_confirm_title">Détacher tous les attachements ?</string>
     <string name="outfits_detach_all_fallback_success">Attachements détachés</string>
+    <string name="outfits_detach_all_include_huds_label">Détacher aussi les HUD portés</string>
     <string name="outfits_diagnostics_collapse_cd">Réduire les diagnostics d\'apparence</string>
     <string name="outfits_diagnostics_expand_cd">Développer les diagnostics d\'apparence</string>
     <string name="outfits_diagnostics_section_subtitle">Recuisson des textures BoM et outils d\'état de l\'avatar</string>

@@ -1732,8 +1732,10 @@
     <string name="outfits_collapse_contents_cd">Ocultar contenido del atuendo</string>
     <string name="outfits_detach_all">Desacoplar todo</string>
     <string name="outfits_detach_all_confirm_body">Desacopla todos los anexos corporales puestos en un paso. Los HUD y los anexos bloqueados por RLVa permanecen puestos.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Desacopla todos los anexos corporales y los HUD puestos en un paso. Los anexos bloqueados por RLVa permanecen puestos.</string>
     <string name="outfits_detach_all_confirm_title">¿Desacoplar todos los anexos?</string>
     <string name="outfits_detach_all_fallback_success">Anexos desacoplados</string>
+    <string name="outfits_detach_all_include_huds_label">Desacoplar también los HUD puestos</string>
     <string name="outfits_diagnostics_collapse_cd">Contraer diagnóstico de apariencia</string>
     <string name="outfits_diagnostics_expand_cd">Expandir diagnóstico de apariencia</string>
     <string name="outfits_diagnostics_section_subtitle">Rehorneado de texturas BoM y herramientas de estado del avatar</string>
