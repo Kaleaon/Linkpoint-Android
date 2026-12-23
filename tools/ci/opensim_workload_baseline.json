@@ -14,11 +14,20 @@
     "minSamples": 5
   },
   "commit": {
-    "sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1",
+    "sha": "1ccbe86f4921812fcd1f87025dcd0976e0882f74",
     "ref": "main",
-    "timestampUtc": "2026-12-21T18:06:54Z"
+    "timestampUtc": "2026-12-22T23:54:00Z"
   },
   "benchmarks": {
+    "crowded-avatars::bomBakeDurationMs": {
+      "suite": "crowded-avatars",
+      "metric": "bomBakeDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 36.0,
+      "p95": 92.4
+    },
     "crowded-avatars::heapDeltaMb": {
       "suite": "crowded-avatars",
       "metric": "heapDeltaMb",
@@ -70,8 +79,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 5,
-      "median": 1001.0,
-      "p95": 1001.0
+      "median": 0.0,
+      "p95": 0.0,
+      "minDeltaAbs": 250.0
     },
     "crowded-avatars::teleportAvgDurationMs": {
       "suite": "crowded-avatars",
@@ -91,6 +101,16 @@
       "sampleCount": 5,
       "median": 1762.0,
       "p95": 2046.4
+    },
+    "dense-pbr::bomBakeDurationMs": {
+      "suite": "dense-pbr",
+      "metric": "bomBakeDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0,
+      "minDeltaAbs": 250.0
     },
     "dense-pbr::heapDeltaMb": {
       "suite": "dense-pbr",
@@ -143,8 +163,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 5,
-      "median": 1000.0,
-      "p95": 1000.0
+      "median": 1003.0,
+      "p95": 1083.2
     },
     "dense-pbr::teleportAvgDurationMs": {
       "suite": "dense-pbr",
@@ -164,6 +184,16 @@
       "sampleCount": 5,
       "median": 2375.0,
       "p95": 3420.8
+    },
+    "sparse-baseline::bomBakeDurationMs": {
+      "suite": "sparse-baseline",
+      "metric": "bomBakeDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0,
+      "minDeltaAbs": 250.0
     },
     "sparse-baseline::heapDeltaMb": {
       "suite": "sparse-baseline",
@@ -217,8 +247,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 5,
-      "median": 1000.0,
-      "p95": 1000.9
+      "median": 402.0,
+      "p95": 502.0
     },
     "sparse-baseline::teleportAvgDurationMs": {
       "suite": "sparse-baseline",
@@ -238,6 +268,16 @@
       "sampleCount": 5,
       "median": 1358.0,
       "p95": 1790.6
+    },
+    "teleport-churn::bomBakeDurationMs": {
+      "suite": "teleport-churn",
+      "metric": "bomBakeDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0,
+      "minDeltaAbs": 250.0
     },
     "teleport-churn::heapDeltaMb": {
       "suite": "teleport-churn",
@@ -290,8 +330,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 5,
-      "median": 1000.0,
-      "p95": 1000.9
+      "median": 501.0,
+      "p95": 582.0
     },
     "teleport-churn::teleportAvgDurationMs": {
       "suite": "teleport-churn",

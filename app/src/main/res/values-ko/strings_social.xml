@@ -305,6 +305,13 @@
     <string name="inventory_preview_stop">정지</string>
     <string name="inventory_sheet_edit_script">스크립트 편집</string>
     <string name="inventory_sheet_view_script">스크립트 보기</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="other">휴지통의 항목 %1$d개를 영구적으로 삭제하시겠습니까? 이 작업은 취소할 수 없습니다.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">휴지통이 비어 있습니다</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="other">휴지통에 항목 %1$d개</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">취소</string>
     <string name="mic_permission_recovery_dictation_body">마이크 권한이 꺼져 있습니다. 채팅 메시지를 받아쓰려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
     <string name="mic_permission_recovery_dictation_title">받아쓰기용 마이크 접근</string>
@@ -681,10 +688,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">세트 텔레포트</string>
     <string name="social_contact_sets_title">연락처 세트</string>
+    <string name="social_contacts_add_contact">연락처 추가</string>
+    <string name="social_contacts_add_dialog_hint">저장되지 않은 친구나 최근 주민을 선택하거나 주민 이름과 UUID를 입력하세요.</string>
+    <string name="social_contacts_add_dialog_title">연락처 추가</string>
+    <string name="social_contacts_add_error_empty_name">주민 이름을 입력하세요.</string>
+    <string name="social_contacts_add_error_invalid_uuid">유효한 주민 UUID를 입력하세요.</string>
+    <string name="social_contacts_add_manual_section">또는 주민 정보 입력</string>
+    <string name="social_contacts_add_name_label">주민 이름</string>
+    <string name="social_contacts_add_note_label">메모 (선택 사항)</string>
+    <string name="social_contacts_add_pick_section">친구 및 최근 주민</string>
+    <string name="social_contacts_add_uuid_label">주민 UUID</string>
+    <string name="social_contacts_blocked_empty">차단된 주민, 오브젝트 또는 그룹이 없습니다.</string>
+    <string name="social_contacts_blocked_filter_empty">“%1$s”와 일치하는 차단 항목이 없습니다.</string>
+    <string name="social_contacts_clear_search">검색 지우기</string>
     <string name="social_contacts_delete_cd">연락처 %1$s 삭제</string>
-    <string name="social_contacts_empty_hint">사람 탭에서 친구를 저장해 여기에 보관하세요.</string>
+    <string name="social_contacts_edit_cd">연락처 %1$s 편집</string>
+    <string name="social_contacts_empty_hint">여기에 주민 메모와 외부 링크를 저장하세요. 연락처 추가를 눌러 첫 연락처를 저장하세요.</string>
+    <string name="social_contacts_filter_empty">“%1$s”와 일치하는 연락처가 없습니다.</string>
+    <string name="social_contacts_groups_empty">아직 가입한 그룹이 없습니다.</string>
+    <string name="social_contacts_groups_filter_empty">“%1$s”와 일치하는 그룹이 없습니다.</string>
     <string name="social_contacts_no_note_or_links">메모 또는 링크 없음</string>
     <string name="social_contacts_open_profile_cd">%1$s 프로필 열기</string>
+    <string name="social_contacts_search_label">디렉터리 검색</string>
+    <string name="social_contacts_search_placeholder">연락처, 메모 또는 링크 검색</string>
     <string name="social_contacts_send_im_cd">%1$s에게 IM 보내기</string>
     <string name="social_display_name_format_display_and_username">표시 이름 (username)</string>
     <string name="social_display_name_format_display_only">표시 이름 만</string>

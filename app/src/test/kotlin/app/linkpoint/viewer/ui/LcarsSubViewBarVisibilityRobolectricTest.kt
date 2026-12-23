@@ -108,6 +108,8 @@ class LcarsSubViewBarVisibilityRobolectricTest {
 
         ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_$entryId"
 
+        ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_$entryId"
+
         ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_$entryId"
 
         ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_$entryId"
@@ -135,7 +137,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactLcarsRendersSubViewBarForAll19LiveShellScreensWithAccessibleTouchTargets() {
         val host = testHost()
-        assertEquals(19, ScreenSubViewRegistry.LIVE_SHELL_SCREENS.size)
+        assertEquals(20, ScreenSubViewRegistry.LIVE_SHELL_SCREENS.size)
 
         var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.LIVE_SHELL_SCREENS.first())
 

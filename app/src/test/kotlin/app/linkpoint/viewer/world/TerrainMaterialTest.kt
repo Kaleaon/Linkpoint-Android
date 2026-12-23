@@ -272,12 +272,12 @@ class TerrainMaterialTest {
         assertTrue("terrain.mat must declare uProjShadow", src.contains("{ type : float,  name : uProjShadow }"))
         assertTrue("terrain.mat must declare uUseProjShadowMap", src.contains("{ type : float,  name : uUseProjShadowMap }"))
         assertTrue(
-            "terrain.mat must declare uProjLightSpaceMatrix",
-            src.contains("{ type : mat4,   name : uProjLightSpaceMatrix }"),
+            "terrain.mat must declare uProjLightSpaceMatrix with precision : high",
+            src.contains("{ type : mat4,   name : uProjLightSpaceMatrix, precision : high }"),
         )
         assertTrue(
-            "terrain.mat must declare uProjShadowMap",
-            src.contains("{ type : sampler2d, name : uProjShadowMap }"),
+            "terrain.mat must declare uProjShadowMap with precision : high",
+            src.contains("{ type : sampler2d, name : uProjShadowMap, precision : high }"),
         )
         assertTrue(
             "terrain.mat must gate shadow-map sampling on uUseProjShadowMap",

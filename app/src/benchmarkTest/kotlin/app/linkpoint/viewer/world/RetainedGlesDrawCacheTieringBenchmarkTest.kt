@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
@@ -117,6 +118,9 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
             val transCountBefore = tieredCache.transparentResortCount
             val opaqueCountBeforeTrans = tieredCache.opaqueResortCount
 
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
+
             val transparentStepNs = LongArray(sampleSteps)
             var lastTransparentBuckets =
                 tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) {
@@ -132,6 +136,7 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                         tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false) {
                             error("Tiered cache must not rebuild on transparent-only step $transStepIndex")
                         }
+                    blackhole.consume(lastTransparentBuckets.transparent.size)
                 }
                 transparentStepNs[sample] = (System.nanoTime() - sampleStart) / transparentStepsPerSample
             }
@@ -163,9 +168,13 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                     tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false) {
                         error("Tiered cache must not rebuild on full-resort step $step")
                     }
+                blackhole.consume(lastFullBuckets.transparent.size)
                 fullResortStepNs[step] = System.nanoTime() - stepStart
             }
             val fullResortElapsedNs = System.nanoTime() - fullResortStartNs
+            val flushedBlackhole = blackhole.flush()
+            assertTrue("Expected blackhole to consume draw cache buckets", blackhole.consumedCount > 0L)
+            assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
             assertEquals(0L, tieredCache.rebuildCount - fullRebuildsBefore)
             assertEquals(sampleSteps.toLong(), tieredCache.transparentResortCount - fullTransBefore)
             assertEquals(sampleSteps.toLong(), tieredCache.opaqueResortCount - fullOpaqueBefore)

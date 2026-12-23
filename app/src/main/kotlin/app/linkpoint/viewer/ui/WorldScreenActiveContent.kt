@@ -170,11 +170,9 @@ internal fun WorldScreenActiveContent(
     state.onOpenDockedPane = onOpenDockedPane
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
     state.desktopCameraHudVisible = desktopCameraHudVisible
-    state.onToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
-        state.desktopCameraHudVisible = !state.desktopCameraHudVisible
-    }
+    state.onToggleDesktopCameraHud = onToggleDesktopCameraHud ?: host::toggleDesktopCameraHudVisible
     state.onDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
-        state.desktopCameraHudVisible = false
+        host.setDesktopCameraHudVisible(false)
     }
     state.audioSettings = audioSettings
     state.renderEngineBackend = renderEngineBackend
