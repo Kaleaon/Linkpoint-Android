@@ -989,6 +989,7 @@ internal class WorldScreenState(
         stepUp = 0
         touchFirePressed = false
         touchJoystickState = TouchJoystickState.NEUTRAL
+        renderer.cancelActiveTouchGestures()
         host.worldInput.clearHeld()
         host.session.haltMovement()
     }

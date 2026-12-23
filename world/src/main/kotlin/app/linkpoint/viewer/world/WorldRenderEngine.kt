@@ -410,6 +410,13 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun attach(sv: WorldSurfaceView)
 
+    /**
+     * Cancel any in-flight viewport touch, stylus, mouse, gizmo grab, HUD grab, or deferred
+     * single-tap gesture on the main thread (for example when a modal overlay opens or world
+     * inputs halt).
+     */
+    fun cancelActiveTouchGestures() = Unit
+
     /** True when this renderer supports presenting onto a secondary Android `Presentation` display. */
     val supportsExternalPresentationDisplay: Boolean
         get() = false
