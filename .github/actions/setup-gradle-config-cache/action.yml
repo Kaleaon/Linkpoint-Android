@@ -1,0 +1,105 @@
+name: Set up Gradle configuration cache
+description: >-
+  Computes a centralized Gradle configuration-cache key covering all Gradle
+  build scripts, build-logic sources, version catalog, wrapper, signing config,
+  and cache retention init script, restores the cache via actions/cache/restore,
+  and exposes cache-hit and cache-key outputs for downstream save steps.
+
+inputs:
+  scope:
+    description: 'Unique workflow/job scope segment for the Gradle configuration cache key'
+    required: true
+  key-version:
+    description: 'Configuration cache key schema version (v2 or v3)'
+    required: false
+    default: 'v2'
+  path:
+    description: 'Path to the Gradle configuration cache directory to restore'
+    required: false
+    default: '.gradle/configuration-cache'
+  include-import-build-scripts:
+    description: 'Whether to include tools/ci/export_sync_branches.py and tools/ci/import_build_manifest.py in the cache key digest'
+    required: false
+    default: 'false'
+  key-suffix:
+    description: 'Optional dynamic suffix appended to the primary key (enables prefix restore-keys)'
+    required: false
+    default: ''
+  extra-restore-keys:
+    description: 'Optional newline-separated extra fallback restore-keys appended after the primary prefix'
+    required: false
+    default: ''
+
+outputs:
+  cache-hit:
+    description: 'Whether an exact Gradle configuration cache key hit occurred during restore'
+    value: ${{ steps.restore-config-cache.outputs.cache-hit }}
+  cache-key:
+    description: 'Computed Gradle configuration cache key to reuse in the job save step'
+    value: ${{ steps.compute-key.outputs.cache-key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compute Gradle configuration cache key
+      id: compute-key
+      shell: bash
+      env:
+        RUNNER_OS_VALUE: ${{ runner.os }}
+        INPUT_SCOPE: ${{ inputs.scope }}
+        INPUT_KEY_VERSION: ${{ inputs.key-version }}
+        INPUT_KEY_SUFFIX: ${{ inputs.key-suffix }}
+        INPUT_EXTRA_RESTORE_KEYS: ${{ inputs.extra-restore-keys }}
+        INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS: ${{ inputs.include-import-build-scripts }}
+        BASE_CONFIG_HASH: ${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/gradle-cache-retention.init.gradle.kts') }}
+        IMPORT_BUILD_SCRIPTS_HASH: ${{ inputs.include-import-build-scripts == 'true' && hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') || '' }}
+      run: |
+        set -euo pipefail
+        if [ -z "${INPUT_SCOPE}" ]; then
+          echo "::error::setup-gradle-config-cache requires a non-empty 'scope' input." >&2
+          exit 1
+        fi
+        case "${INPUT_KEY_VERSION}" in
+          v2|v3) ;;
+          *)
+            echo "::error::Unsupported key-version '${INPUT_KEY_VERSION}' (expected 'v2' or 'v3')." >&2
+            exit 1
+            ;;
+        esac
+        if [ -z "${BASE_CONFIG_HASH}" ]; then
+          echo "::error::setup-gradle-config-cache computed an empty base config hash." >&2
+          exit 1
+        fi
+        CONFIG_HASH="${BASE_CONFIG_HASH}"
+        if [ "${INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS}" = "true" ]; then
+          CONFIG_HASH="$(printf '%s\n%s\n' "${BASE_CONFIG_HASH}" "${IMPORT_BUILD_SCRIPTS_HASH}" | sha256sum | awk '{print $1}')"
+        fi
+        KEY_PREFIX="gradle-config-cache-${INPUT_KEY_VERSION}-${RUNNER_OS_VALUE}-${INPUT_SCOPE}-${CONFIG_HASH}"
+        if [ -n "${INPUT_KEY_SUFFIX}" ]; then
+          CACHE_KEY="${KEY_PREFIX}-${INPUT_KEY_SUFFIX}"
+          RESTORE_KEYS="${KEY_PREFIX}-"
+        else
+          CACHE_KEY="${KEY_PREFIX}"
+          RESTORE_KEYS=""
+        fi
+        echo "cache-key=${CACHE_KEY}" >> "$GITHUB_OUTPUT"
+        if [ -n "${INPUT_EXTRA_RESTORE_KEYS}" ]; then
+          {
+            echo "restore-keys<<__SETUP_GRADLE_CONFIG_CACHE_EOF__"
+            if [ -n "${RESTORE_KEYS}" ]; then
+              printf '%s\n' "${RESTORE_KEYS}"
+            fi
+            printf '%s\n' "${INPUT_EXTRA_RESTORE_KEYS}"
+            echo "__SETUP_GRADLE_CONFIG_CACHE_EOF__"
+          } >> "$GITHUB_OUTPUT"
+        else
+          echo "restore-keys=${RESTORE_KEYS}" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Restore Gradle configuration cache
+      id: restore-config-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ steps.compute-key.outputs.cache-key }}
+        restore-keys: ${{ steps.compute-key.outputs.restore-keys }}

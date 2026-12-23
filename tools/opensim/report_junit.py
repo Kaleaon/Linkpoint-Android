@@ -35,6 +35,10 @@ escape_annotation_property = _shared.escape_annotation_property
 parse_junit_reports = _shared.parse_junit_reports
 parse_latency_reports = _shared.parse_latency_reports
 load_latency_baseline = _shared.load_latency_baseline
+resolve_latency_noise_floor = _shared.resolve_latency_noise_floor
+validate_latency_baseline_document = _shared.validate_latency_baseline_document
+build_latency_baseline_document = _shared.build_latency_baseline_document
+validate_latency_baseline_workflow_alignment = _shared.validate_latency_baseline_workflow_alignment
 compare_latency_against_baseline = _shared.compare_latency_against_baseline
 read_log_tail = _shared.read_log_tail
 emit_annotations = _shared.emit_annotations
@@ -62,6 +66,7 @@ def main(argv=None):
     ap.add_argument("--latency-dir", default="core/build/reports/live-latency")
     ap.add_argument("--latency-baseline", default="")
     ap.add_argument("--fail-on-latency-regression", action="store_true")
+    ap.add_argument("--fail-on-new", action="store_true")
     ap.add_argument("--opensim-log", default="/tmp/linkpoint-opensim/opensim.log")
     ap.add_argument("--step-outcome", default="")
     ap.add_argument("--summary-file", default=os.environ.get("GITHUB_STEP_SUMMARY", ""))
@@ -81,6 +86,8 @@ def main(argv=None):
         shared_argv.extend(["--latency-baseline", args.latency_baseline])
     if args.fail_on_latency_regression:
         shared_argv.append("--fail-on-latency-regression")
+    if args.fail_on_new:
+        shared_argv.append("--fail-on-new")
     return _shared.main(shared_argv)
 
 
