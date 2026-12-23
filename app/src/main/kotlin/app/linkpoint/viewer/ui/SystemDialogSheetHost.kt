@@ -599,7 +599,8 @@ private fun SystemDialogSheetContainer(
                 safePane.postureKind == DevicePostureKind.TABLETOP &&
                 safePane.paneHeightDp > 0.dp
             ) {
-                val tabletopBodyCap = (safePane.paneHeightDp - bottomSafeInsetDp - dragHandleHeightDp)
+                val effectiveBottomInsetDp = if (safePane.isRelocatedAboveHinge) 0.dp else bottomSafeInsetDp
+                val tabletopBodyCap = (safePane.paneHeightDp - effectiveBottomInsetDp - dragHandleHeightDp)
                     .coerceAtLeast(0.dp)
                 maxSheetHeight.coerceAtMost(tabletopBodyCap)
             } else {
