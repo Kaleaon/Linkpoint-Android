@@ -704,4 +704,92 @@ class GlesDiagnosticsTelemetryTest {
         waterPrims.resetAfterContextLoss()
         assertEquals(0L, waterPrims.estimatedGeometryBytes)
     }
+
+    @Test
+    fun postBloomTargetBytesAccountsForSsaoAndSsrAcrossFormatsAndRelease() {
+        val fullW = 1920
+        val fullH = 1080
+        val fullPixels = fullW.toLong() * fullH.toLong()
+        val halfPixels = (fullW / 2).toLong() * (fullH / 2).toLong()
+        val baseSceneBytes = fullPixels * (8L + 3L)
+
+        // 2 half-res RGBA8 SSAO targets (4 Bpp each) + 1 half-res RGBA16F SSR target (8 Bpp)
+        val expectedWithRgba16fSsr = baseSceneBytes + halfPixels * 4L * 2L + halfPixels * 8L
+        assertEquals(
+            expectedWithRgba16fSsr,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 2,
+                hasSsrTarget = true,
+                ssrBytesPerPixel = GlesOffscreenFormatPolicy.SPEC_RGBA16F.bytesPerPixel,
+            ),
+        )
+
+        // Fallback SSR target on RGBA8 (4 Bpp) instead of RGBA16F (8 Bpp)
+        val expectedWithRgba8Ssr = baseSceneBytes + halfPixels * 4L * 2L + halfPixels * 4L
+        assertEquals(
+            expectedWithRgba8Ssr,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 2,
+                hasSsrTarget = true,
+                ssrBytesPerPixel = GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel,
+            ),
+        )
+
+        // Shedding SSAO & SSR drops their target bytes back to baseSceneBytes
+        assertEquals(
+            baseSceneBytes,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 0,
+                hasSsrTarget = false,
+                ssrBytesPerPixel = 0,
+            ),
+        )
+
+        // Verify live GlesPostBloomPass.allocatedTargetBytes tracks ssaoTexA/B, ssrTex, and ssrBytesPerPixel
+        val pass = GlesPostBloomPass(isEs3 = true)
+        fun setField(name: String, value: Any) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+        setField("fboWidth", fullW)
+        setField("fboHeight", fullH)
+        setField("sceneColorTex", 11)
+        setField("sceneDepthTex", 12)
+        setField("sceneDepthBytesPerPixel", 3)
+        setField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
+        setField("ssaoTexA", 21)
+        setField("ssaoTexB", 22)
+        setField("ssrTex", 31)
+        setField("ssrBytesPerPixel", GlesOffscreenFormatPolicy.SPEC_RGBA16F.bytesPerPixel)
+        assertEquals(expectedWithRgba16fSsr, pass.allocatedTargetBytes)
+
+        setField("ssrBytesPerPixel", GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel)
+        assertEquals(expectedWithRgba8Ssr, pass.allocatedTargetBytes)
+
+        setField("ssaoTexA", 0)
+        setField("ssaoTexB", 0)
+        setField("ssrTex", 0)
+        setField("ssrBytesPerPixel", 0)
+        assertEquals(baseSceneBytes, pass.allocatedTargetBytes)
+    }
 }
