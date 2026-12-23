@@ -2098,6 +2098,7 @@ internal fun resolveGlesOcclusionTextureId(
     hasOwnerAvatar: Boolean = false,
     ownerAppearance: AvatarAppearanceState? = null,
     ownerAvatarTextures: TextureEntry? = null,
+    localBomOverride: ((Int) -> UUID?)? = null,
 ): UUID? {
     if (!isEs3 || isJelly || pbr == null) return null
     val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaTextureId)
@@ -2106,6 +2107,7 @@ internal fun resolveGlesOcclusionTextureId(
         hasOwnerAvatar = hasOwnerAvatar,
         state = ownerAppearance,
         avatarObjectTextures = ownerAvatarTextures,
+        localBomOverride = localBomOverride,
     )
 }
 
@@ -2125,6 +2127,7 @@ internal fun resolveGlesSpecularTextureId(
     hasOwnerAvatar: Boolean = false,
     ownerAppearance: AvatarAppearanceState? = null,
     ownerAvatarTextures: TextureEntry? = null,
+    localBomOverride: ((Int) -> UUID?)? = null,
 ): UUID? {
     if (!isEs3 || isJelly || pbr == null) return null
     val rawSpecularId = effectiveSlotTexture(pbr, TextureSlot.SPECULAR, mediaTextureId)
@@ -2133,6 +2136,7 @@ internal fun resolveGlesSpecularTextureId(
         hasOwnerAvatar = hasOwnerAvatar,
         state = ownerAppearance,
         avatarObjectTextures = ownerAvatarTextures,
+        localBomOverride = localBomOverride,
     )
 }
 

@@ -5876,6 +5876,7 @@ class GlesWorldRenderer(
                         hasOwnerAvatar = ownerAv != null,
                         ownerAppearance = ownerAppState,
                         ownerAvatarTextures = ownerAv?.textures,
+                        localBomOverride = ownerBomOverride,
                     )
                 mrId =
                     resolveGlesMrOrSpecTextureId(
@@ -5887,6 +5888,7 @@ class GlesWorldRenderer(
                         hasOwnerAvatar = ownerAv != null,
                         ownerAppearance = ownerAppState,
                         ownerAvatarTextures = ownerAv?.textures,
+                        localBomOverride = ownerBomOverride,
                     )
                 occlusionId =
                     resolveGlesOcclusionTextureId(
@@ -5897,6 +5899,7 @@ class GlesWorldRenderer(
                         hasOwnerAvatar = ownerAv != null,
                         ownerAppearance = ownerAppState,
                         ownerAvatarTextures = ownerAv?.textures,
+                        localBomOverride = ownerBomOverride,
                     )
                 specularId =
                     resolveGlesSpecularTextureId(
@@ -5907,6 +5910,7 @@ class GlesWorldRenderer(
                         hasOwnerAvatar = ownerAv != null,
                         ownerAppearance = ownerAppState,
                         ownerAvatarTextures = ownerAv?.textures,
+                        localBomOverride = ownerBomOverride,
                     )
                 if (pbr != null) {
                     val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
@@ -5916,6 +5920,7 @@ class GlesWorldRenderer(
                             hasOwnerAvatar = ownerAv != null,
                             state = ownerAppState,
                             avatarObjectTextures = ownerAv?.textures,
+                            localBomOverride = ownerBomOverride,
                         )
                 }
                 touchIfUnbound(tex, d.appliedNormalIds[i], normalId)
@@ -8399,6 +8404,7 @@ fun resolveGlesNormalTextureId(
     hasOwnerAvatar: Boolean = false,
     ownerAppearance: AvatarAppearanceState? = null,
     ownerAvatarTextures: TextureEntry? = null,
+    localBomOverride: ((Int) -> UUID?)? = null,
 ): UUID? {
     if (!isEs3 || isJelly) return null
     val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMaterial, mediaTextureId)
@@ -8407,6 +8413,7 @@ fun resolveGlesNormalTextureId(
         hasOwnerAvatar = hasOwnerAvatar,
         state = ownerAppearance,
         avatarObjectTextures = ownerAvatarTextures,
+        localBomOverride = localBomOverride,
     )
 }
 
@@ -8428,6 +8435,7 @@ internal fun resolveGlesMrOrSpecTextureId(
     hasOwnerAvatar: Boolean = false,
     ownerAppearance: AvatarAppearanceState? = null,
     ownerAvatarTextures: TextureEntry? = null,
+    localBomOverride: ((Int) -> UUID?)? = null,
 ): UUID? {
     if (!isEs3 || isJelly) return null
     val rawMrOrSpecId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMaterial, mediaTextureId, hud = false)
@@ -8436,5 +8444,6 @@ internal fun resolveGlesMrOrSpecTextureId(
         hasOwnerAvatar = hasOwnerAvatar,
         state = ownerAppearance,
         avatarObjectTextures = ownerAvatarTextures,
+        localBomOverride = localBomOverride,
     )
 }

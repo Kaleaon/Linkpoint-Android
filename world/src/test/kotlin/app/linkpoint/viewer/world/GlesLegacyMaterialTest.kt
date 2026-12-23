@@ -723,4 +723,306 @@ class GlesLegacyMaterialTest {
             assertFalse("${id.name} ES2 FS must not declare uKhrSpecularRot", es2Fs.contains("uKhrSpecularRot"))
         }
     }
+
+    @Test
+    fun resolveGlesSecondaryTextureHelpersForwardLocalBomOverrideAndFallbackWhenNull() {
+        val white = floatArrayOf(1f, 1f, 1f, 1f)
+        val avatarId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+        val bakedUpper = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+        val overrideUpper = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc")
+        val ownerAppearance =
+            AvatarAppearanceState(
+                avatarId = avatarId,
+                textures =
+                TextureEntry(
+                    default = FaceAppearance(FaceAppearance.NULL_ID, white, 1f, 1f, 0f),
+                    faces = mapOf(AvatarTextureSlots.UPPER_BAKED to FaceAppearance(bakedUpper, white, 1f, 1f, 0f)),
+                ),
+                authoritativeTexturesReceived = true,
+            )
+        val overrideForUpper: (Int) -> UUID? = { slot ->
+            if (slot == AvatarTextureSlots.UPPER_BAKED) overrideUpper else null
+        }
+        val nullReturningOverride: (Int) -> UUID? = { null }
+
+        val pbrBomNormal =
+            ResolvedPbr.resolve(null, null).copy(
+                textures = mapOf(TextureSlot.NORMAL to AvatarTextureSlots.BOM_UPPER),
+            )
+        val pbrBomMr =
+            ResolvedPbr.resolve(null, null).copy(
+                textures = mapOf(TextureSlot.METALLIC_ROUGHNESS to AvatarTextureSlots.BOM_UPPER),
+            )
+        val pbrBomOcclusion =
+            ResolvedPbr.resolve(null, null).copy(
+                textures = mapOf(TextureSlot.OCCLUSION to AvatarTextureSlots.BOM_UPPER),
+            )
+        val pbrBomSpecular =
+            ResolvedPbr.resolve(null, null).copy(
+                textures = mapOf(TextureSlot.SPECULAR to AvatarTextureSlots.BOM_UPPER),
+            )
+        val legacyBomMaps =
+            LegacyMaterial(
+                normMap = AvatarTextureSlots.BOM_UPPER,
+                specMap = AvatarTextureSlots.BOM_UPPER,
+            )
+
+        // Local BoM override takes precedence over server-baked textures across all secondary helpers.
+        assertEquals(
+            overrideUpper,
+            resolveGlesNormalTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomNormal,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = overrideForUpper,
+            ),
+        )
+        assertEquals(
+            overrideUpper,
+            resolveGlesNormalTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = null,
+                legacyMaterial = legacyBomMaps,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = overrideForUpper,
+            ),
+        )
+        assertEquals(
+            overrideUpper,
+            resolveGlesMrOrSpecTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomMr,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = overrideForUpper,
+            ),
+        )
+        assertEquals(
+            overrideUpper,
+            resolveGlesMrOrSpecTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = null,
+                legacyMaterial = legacyBomMaps,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = overrideForUpper,
+            ),
+        )
+        assertEquals(
+            overrideUpper,
+            resolveGlesOcclusionTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomOcclusion,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = overrideForUpper,
+            ),
+        )
+        assertEquals(
+            overrideUpper,
+            resolveGlesSpecularTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomSpecular,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = overrideForUpper,
+            ),
+        )
+
+        // Null localBomOverride or a callback returning null falls back to the server-baked texture.
+        assertEquals(
+            bakedUpper,
+            resolveGlesNormalTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomNormal,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = null,
+            ),
+        )
+        assertEquals(
+            bakedUpper,
+            resolveGlesNormalTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomNormal,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = nullReturningOverride,
+            ),
+        )
+        assertEquals(
+            bakedUpper,
+            resolveGlesMrOrSpecTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomMr,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = null,
+            ),
+        )
+        assertEquals(
+            bakedUpper,
+            resolveGlesMrOrSpecTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = null,
+                legacyMaterial = legacyBomMaps,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = nullReturningOverride,
+            ),
+        )
+        assertEquals(
+            bakedUpper,
+            resolveGlesOcclusionTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomOcclusion,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = null,
+            ),
+        )
+        assertEquals(
+            bakedUpper,
+            resolveGlesOcclusionTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomOcclusion,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = nullReturningOverride,
+            ),
+        )
+        assertEquals(
+            bakedUpper,
+            resolveGlesSpecularTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomSpecular,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = null,
+            ),
+        )
+        assertEquals(
+            bakedUpper,
+            resolveGlesSpecularTextureId(
+                isEs3 = true,
+                isJelly = false,
+                pbr = pbrBomSpecular,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = nullReturningOverride,
+            ),
+        )
+
+        // ES 2.0 and ARC JellyDoll guards return null before invoking localBomOverride.
+        var overrideInvocations = 0
+        val countingOverride: (Int) -> UUID? = {
+            overrideInvocations++
+            overrideUpper
+        }
+        assertNull(
+            resolveGlesNormalTextureId(
+                isEs3 = false,
+                isJelly = false,
+                pbr = pbrBomNormal,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = countingOverride,
+            ),
+        )
+        assertNull(
+            resolveGlesNormalTextureId(
+                isEs3 = true,
+                isJelly = true,
+                pbr = pbrBomNormal,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = countingOverride,
+            ),
+        )
+        assertNull(
+            resolveGlesMrOrSpecTextureId(
+                isEs3 = false,
+                isJelly = false,
+                pbr = pbrBomMr,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = countingOverride,
+            ),
+        )
+        assertNull(
+            resolveGlesMrOrSpecTextureId(
+                isEs3 = true,
+                isJelly = true,
+                pbr = pbrBomMr,
+                legacyMaterial = null,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = countingOverride,
+            ),
+        )
+        assertNull(
+            resolveGlesOcclusionTextureId(
+                isEs3 = false,
+                isJelly = false,
+                pbr = pbrBomOcclusion,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = countingOverride,
+            ),
+        )
+        assertNull(
+            resolveGlesOcclusionTextureId(
+                isEs3 = true,
+                isJelly = true,
+                pbr = pbrBomOcclusion,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = countingOverride,
+            ),
+        )
+        assertNull(
+            resolveGlesSpecularTextureId(
+                isEs3 = false,
+                isJelly = false,
+                pbr = pbrBomSpecular,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = countingOverride,
+            ),
+        )
+        assertNull(
+            resolveGlesSpecularTextureId(
+                isEs3 = true,
+                isJelly = true,
+                pbr = pbrBomSpecular,
+                hasOwnerAvatar = true,
+                ownerAppearance = ownerAppearance,
+                localBomOverride = countingOverride,
+            ),
+        )
+        assertEquals(0, overrideInvocations)
+    }
 }

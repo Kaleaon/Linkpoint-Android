@@ -523,6 +523,32 @@ internal fun ThemedSheetDragHandle(
 }
 
 /**
+ * Pure, JVM-testable resolver for four-corner shader radii on [ThemedDockedSheetSurface] and
+ * chrome surfaces. Resolves all four corners directly from [CornerBasedShape] so asymmetric
+ * trailing side sheets (`topStart`/`bottomStart` rounded, `topEnd`/`bottomEnd` flat `0.dp`)
+ * and bottom sheets (`topStart`/`topEnd` rounded, `bottomStart`/`bottomEnd` flat `0.dp`) match
+ * their clipped surface shape without exposing corner notches.
+ */
+internal fun resolveSheetShaderCornerRadii(
+    pack: LayoutPack,
+    shape: Shape = sheetTopShapeFor(pack),
+): SurfaceCornerRadii {
+    if (shape == RectangleShape) return SurfaceCornerRadii.Zero
+    if (shape is CornerBasedShape) {
+        val probeDensity = Density(1f)
+        val probeSize = Size(1000f, 1000f)
+        return SurfaceCornerRadii(
+            topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+        )
+    }
+    val fallback = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+    return SurfaceCornerRadii.all(fallback)
+}
+
+/**
  * Pure, JVM-testable resolver for bottom-corner shader radius on [ThemedDockedSheetSurface].
  * Returns `0.dp` whenever [shape] has flat bottom edges (including [sheetTopShapeFor] on all
  * docked and modal bottom sheets) so `FROSTED` and `GLOSS` shaders never round off bottom corners.
@@ -578,6 +604,7 @@ fun ThemedDockedSheetSurface(
         glassEnabled = glassEnabled,
     )
     val sheetShape = shape ?: sheetTopShapeFor(pack)
+    val shaderCornerRadii = resolveSheetShaderCornerRadii(pack = pack, shape = sheetShape)
     val shaderBottomCornerRadius = resolveSheetShaderBottomCornerRadius(pack = pack, shape = sheetShape)
     val dragHandleStyle = sheetDragHandleStyleFor(pack)
 
@@ -618,6 +645,7 @@ fun ThemedDockedSheetSurface(
                     bottomCornerRadius = shaderBottomCornerRadius,
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
+                    cornerRadii = shaderCornerRadii,
                 )
                 .then(
                     insetsModifier
