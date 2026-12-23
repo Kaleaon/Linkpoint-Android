@@ -22,6 +22,7 @@ data class DressingRoomRenderProfile(
     val capTo30Fps: Boolean,
     val antiAliasingEnabled: Boolean,
     val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
+    val anisotropyLevel: Float = 0f,
 )
 
 fun resolveDressingRoomRenderProfile(
@@ -45,11 +46,26 @@ fun resolveDressingRoomRenderProfile(
         dynamicResolutionSupported = postProcessingSupported,
     )
     val reducedQuality = isConstrained || effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED
+    val anisotropyLevel = if (!postProcessingSupported || reducedQuality) {
+        WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
+    } else {
+        val tierAnisotropy = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
+            DeviceTier.STANDARD -> 4f
+            DeviceTier.HIGH_END -> WorldRenderOptimization.MAX_ANISOTROPY_LEVEL
+        }
+        if (thermalTier == ThermalHeadroomTier.PRE_THROTTLE) {
+            minOf(tierAnisotropy, WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
+        } else {
+            tierAnisotropy
+        }
+    }
     return DressingRoomRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,
         antiAliasingEnabled = postProcessingSupported && !reducedQuality,
         resolutionProfile = resolutionProfile,
+        anisotropyLevel = anisotropyLevel,
     )
 }
 

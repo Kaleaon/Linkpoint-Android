@@ -934,7 +934,9 @@ object RenderBackendProbe {
                 vulkanCapability = vulkanCapability,
             )
         }
-        if (requested == RenderEngineBackend.FILAMENT && glesMajor in 1 until FILAMENT_MIN_GLES_MAJOR) {
+        // Unknown version (glesMajor <= 0, probe failure) is below-floor too:
+        // never attempt Filament on an unverified GLES version.
+        if (requested == RenderEngineBackend.FILAMENT && glesMajor < FILAMENT_MIN_GLES_MAJOR) {
             return RenderBackendStatus(
                 requestedBackend = requested,
                 activeBackend = RenderEngineBackend.OPENGL_ES,

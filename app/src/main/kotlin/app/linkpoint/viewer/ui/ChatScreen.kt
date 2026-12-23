@@ -1,77 +1,50 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.OutboundChatTarget
-import app.linkpoint.core.QueuedChatMessage
-import app.linkpoint.core.QueuedChatStatus
-import app.linkpoint.core.chat.TranslationExclusionPolicy
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -88,10 +61,6 @@ import app.linkpoint.core.model.isLocalGroupModerator
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSets
-import app.linkpoint.core.tools.LandmarkAssetParser
-import app.linkpoint.core.tools.MapTiles
-import app.linkpoint.core.tools.ResolvedContactSetInfo
-import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ChatConversationKey
@@ -105,29 +74,21 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
-import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.GroupChatSilenceState
-import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
-import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
-import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ImInboxEmptyFilterState
 import app.linkpoint.viewer.ui.components.ImInboxFilterBar
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
@@ -139,8 +100,6 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
-import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
-import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -159,41 +118,30 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
-import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.TranscriptSearchState
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.formatBadgeCount
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
 import app.linkpoint.viewer.ui.components.matchesConferenceInviteInboxQuery
 import app.linkpoint.viewer.ui.components.matchesImInboxQuery
-import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
-import app.linkpoint.viewer.voice.DictationState
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -4457,677 +4405,4 @@ internal fun GroupRosterStateCollector(
         )
     }
     content(rosterParticipants)
-}
-
-internal data class TranscriptMessage(
-    val id: Long,
-    val timestampMs: Long,
-    val outgoing: Boolean,
-    val senderHeader: String,
-    val bodyText: String,
-    val senderId: UUID?,
-    val actionSenderName: String,
-    val isObject: Boolean,
-    val isHistorical: Boolean,
-    val isSystem: Boolean = false,
-    val namesHidden: Boolean = false,
-)
-
-internal fun ChatEntry.toTranscriptMessage(
-    hideNames: Boolean = false,
-    localizedFallback: String = "Resident",
-    selfId: UUID? = null,
-    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-): TranscriptMessage {
-    val sanitizedSenderId =
-        if (kind == ChatKind.SYSTEM) {
-            null
-        } else {
-            fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
-        }
-    val isObject = kind == ChatKind.OBJECT_IM
-    val displaySender = NearbyChatNamePolicy.displaySender(
-        name = fromName,
-        senderId = sanitizedSenderId,
-        selfId = selfId,
-        isObject = isObject,
-        canShowNames = !hideNames || kind == ChatKind.SYSTEM,
-        localizedFallback = localizedFallback,
-    )
-    val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
-        fromName = displaySender,
-        outgoing = outgoing,
-        labels = labels,
-    )
-    return TranscriptMessage(
-        id = id,
-        timestampMs = timestampMs,
-        outgoing = outgoing,
-        senderHeader = senderHeader,
-        bodyText = AccessibleControlsDefaults.formatChatBodyText(this, labels),
-        senderId = sanitizedSenderId,
-        actionSenderName = displaySender,
-        isObject = isObject,
-        isHistorical = isHistorical,
-        isSystem = kind == ChatKind.SYSTEM,
-        namesHidden = hideNames && kind != ChatKind.SYSTEM && !isObject &&
-            sanitizedSenderId != selfId,
-    )
-}
-
-internal fun GroupChatEntry.toTranscriptMessage(
-    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-    residentFallback: String = "Resident",
-): TranscriptMessage {
-    val trimmedSender = fromName.trim()
-    return TranscriptMessage(
-        id = id,
-        timestampMs = timestampMs,
-        outgoing = outgoing,
-        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
-            fromName = fromName,
-            outgoing = outgoing,
-            labels = labels,
-        ),
-        bodyText = text,
-        senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
-        actionSenderName = trimmedSender.ifBlank {
-            if (outgoing) labels.youSender else residentFallback
-        },
-        isObject = false,
-        isHistorical = isHistorical,
-    )
-}
-
-internal fun ConferenceChatEntry.toTranscriptMessage(
-    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-    residentFallback: String = "Resident",
-): TranscriptMessage {
-    val trimmedSender = fromName.trim()
-    return TranscriptMessage(
-        id = id,
-        timestampMs = timestampMs,
-        outgoing = outgoing,
-        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
-            fromName = fromName,
-            outgoing = outgoing,
-            labels = labels,
-        ),
-        bodyText = text,
-        senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
-        actionSenderName = trimmedSender.ifBlank {
-            if (outgoing) labels.youSender else residentFallback
-        },
-        isObject = false,
-        isHistorical = false,
-    )
-}
-
-internal fun canSendImForMessage(
-    readOnly: Boolean,
-    hasSendImHandler: Boolean,
-    msg: TranscriptMessage,
-    selfId: UUID?,
-): Boolean = !readOnly &&
-    hasSendImHandler &&
-    !msg.outgoing &&
-    !msg.isObject &&
-    !msg.isSystem &&
-    msg.senderId != null &&
-    msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
-    msg.senderId != selfId
-
-private fun openDirectImThread(
-    host: ViewerHost,
-    id: UUID,
-    name: String,
-) {
-    host.imTarget.value = id to name.ifBlank { "Resident" }
-    host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
-}
-
-@Composable
-private fun rememberTranscriptSearchMatchesForMessages(
-    messages: List<TranscriptMessage>,
-    translationStates: Map<Long, MessageTranslationState>,
-    mutedIds: Set<UUID>,
-    resolveContactSet: ((id: UUID, isBlocked: Boolean) -> ResolvedContactSetInfo)?,
-    searchState: TranscriptSearchState,
-    listState: LazyListState,
-): List<TranscriptSearchMatch> {
-    val reducedMotion = rememberReducedMotionEnabled()
-    val searchableItems = remember(messages, translationStates, mutedIds, resolveContactSet) {
-        messages.mapIndexed { idx, msg ->
-            val senderId = msg.senderId
-            val isMuted = senderId != null && senderId in mutedIds
-            val senderSetInfo = if (!msg.outgoing && !msg.isObject && !msg.isSystem && senderId != null) {
-                resolveContactSet?.invoke(senderId, isMuted)
-            } else {
-                null
-            }
-            val effectiveSenderHeader = if (msg.namesHidden) {
-                msg.senderHeader
-            } else {
-                senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
-            }
-            val translatedEntry = translationStates[msg.id] as? MessageTranslationState.Translated
-            val displayBody = if (translatedEntry != null && !translatedEntry.showingOriginal) {
-                translatedEntry.translatedText
-            } else {
-                msg.bodyText
-            }
-            SearchableTranscriptItem(
-                messageIndex = idx,
-                messageId = msg.id,
-                senderHeader = effectiveSenderHeader,
-                displayBody = displayBody,
-            )
-        }
-    }
-    val matches = remember(searchableItems, searchState.query, searchState.isOpen) {
-        if (searchState.isOpen) {
-            computeTranscriptSearchMatches(searchableItems, searchState.query)
-        } else {
-            emptyList()
-        }
-    }
-    LaunchedEffect(searchState.isOpen, searchState.query, matches) {
-        searchState.syncMatches(matches)
-    }
-    val activeMatch = matches.getOrNull(searchState.activeMatchIndex)
-    LaunchedEffect(searchState.isOpen, searchState.navigationRevision, activeMatch?.messageIndex) {
-        val targetIndex = activeMatch?.messageIndex ?: return@LaunchedEffect
-        if (searchState.isOpen && targetIndex in messages.indices) {
-            if (reducedMotion) {
-                listState.scrollToItem(targetIndex)
-            } else {
-                listState.animateScrollToItem(targetIndex)
-            }
-        }
-    }
-    return matches
-}
-
-internal const val IM_THREAD_SWITCHER_MAX_INLINE = 6
-
-/**
- * Whether the IM/conference switcher strip renders: on the list it
- * follows the chips look; inside an open thread it is navigation and
- * shows whenever another entry exists to switch to.
- */
-internal fun imSwitcherStripVisible(
-    totalEntries: Int,
-    inThread: Boolean,
-    chipsLook: Boolean,
-): Boolean = totalEntries > 0 && if (inThread) totalEntries > 1 else chipsLook
-
-/**
- * Index of the open entry in the switcher strip's combined
- * conferences-then-threads ordering, or null on the list / when the
- * open entry is no longer present.
- */
-internal fun imSwitcherActiveIndex(
-    conferenceIds: List<UUID>,
-    threadPeerIds: List<UUID>,
-    openConferenceId: UUID?,
-    openPeerId: UUID?,
-): Int? {
-    if (openConferenceId != null) {
-        return conferenceIds.indexOf(openConferenceId).takeIf { it >= 0 }
-    }
-    if (openPeerId != null) {
-        return threadPeerIds.indexOf(openPeerId).takeIf { it >= 0 }
-            ?.plus(conferenceIds.size)
-    }
-    return null
-}
-
-internal data class PartitionedSwitcherIndices(
-    val inline: List<Int>,
-    val overflow: List<Int>,
-)
-
-/**
- * Splits dynamic conversation switcher indices into inline wrapping chips (capped at [maxInline]
- * so the strip stays compact) and overflow entries for [ThemedOverflowActionMenu], always keeping
- * [activeIndex] visible inline when present.
- */
-internal fun partitionImSwitcherIndices(
-    totalCount: Int,
-    activeIndex: Int?,
-    maxInline: Int = IM_THREAD_SWITCHER_MAX_INLINE,
-): PartitionedSwitcherIndices {
-    if (totalCount <= 0) {
-        return PartitionedSwitcherIndices(inline = emptyList(), overflow = emptyList())
-    }
-    val allIndices = (0 until totalCount).toList()
-    if (maxInline <= 0 || totalCount <= maxInline) {
-        return PartitionedSwitcherIndices(inline = allIndices, overflow = emptyList())
-    }
-    val inline = allIndices.take(maxInline).toMutableList()
-    if (activeIndex != null && activeIndex in maxInline until totalCount) {
-        inline[maxInline - 1] = activeIndex
-    }
-    val inlineSet = inline.toSet()
-    val overflow = allIndices.filterNot { it in inlineSet }
-    return PartitionedSwitcherIndices(inline = inline, overflow = overflow)
-}
-
-private class ChatDragDropState {
-    var openImRecipient by mutableStateOf<Pair<UUID, String>?>(null)
-    var openConferenceId by mutableStateOf<UUID?>(null)
-    var openGroupId by mutableStateOf<UUID?>(null)
-    var activeChatDropPreview by mutableStateOf<ChatDropAction?>(null)
-    var pendingShareConfirm by mutableStateOf<ChatDropAction.ShareItemWithImRecipient?>(null)
-
-    fun activeChatDraftKey(activeSubView: String): ChatDraftKey = CockpitDropRouter.resolveActiveChatDraftKey(
-        activeSubView = activeSubView,
-        openImRecipient = openImRecipient,
-        openConferenceId = openConferenceId,
-        openGroupId = openGroupId,
-    )
-
-    fun evaluateChatDrop(
-        payload: InventoryDragPayload,
-        host: ViewerHost,
-        isConnected: Boolean,
-        activeSubView: String,
-        chatContext: Context,
-    ): ChatDropAction {
-        val activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
-            activeSubView = activeSubView,
-            openImRecipient = openImRecipient,
-            openConferenceId = openConferenceId,
-        )
-        return CockpitDropRouter.resolveChatDropAction(
-            payload = payload,
-            inv = host.session.inventory.value,
-            isConnected = isConnected,
-            activeImRecipient = activeImRecipient,
-            selfId = host.session.selfId,
-            rlvaEnabled = host.rlvaEnabled.value,
-            rlvaAllowsShare = host.session.rlva.canShare(activeImRecipient?.first),
-        )
-    }
-
-    fun showChatDropFeedback(
-        message: String,
-        chatSnackbarHost: SnackbarHostState?,
-        scope: CoroutineScope,
-    ) {
-        if (chatSnackbarHost != null) {
-            scope.launch {
-                val _ = chatSnackbarHost.showSnackbar(message)
-            }
-        }
-    }
-
-    fun executeChatDrop(
-        payload: InventoryDragPayload,
-        host: ViewerHost,
-        isConnected: Boolean,
-        activeSubView: String,
-        chatContext: Context,
-        chatSnackbarHost: SnackbarHostState?,
-        scope: CoroutineScope,
-    ) {
-        when (val action = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)) {
-            is ChatDropAction.InsertLandmarkSlurl -> {
-                val draftKey = activeChatDraftKey(activeSubView)
-                val item = action.item
-                scope.launch {
-                    val hint = LandmarkAssetParser.parseLocationHint(item.name, item.description)
-                    val slurl = if (hint != null) {
-                        MapTiles.formatSlurl(
-                            hint.regionName,
-                            hint.localX.toInt(),
-                            hint.localY.toInt(),
-                            hint.localZ.toInt(),
-                        )
-                    } else {
-                        val assetId = host.session.resolveLandmarkAssetId(item)
-                        val resolved = if (assetId != null) {
-                            try {
-                                val parsed = host.session.fetchLandmarkAsset(assetId)
-                                val gx = parsed?.gridX
-                                val gy = parsed?.gridY
-                                if (parsed != null && gx != null && gy != null) {
-                                    val regionName = host.session.resolveRegionNameByGridCoords(
-                                        gx,
-                                        gy,
-                                    )?.trim()
-                                    if (!regionName.isNullOrEmpty()) {
-                                        MapTiles.formatSlurl(
-                                            regionName,
-                                            parsed.localX.toInt(),
-                                            parsed.localY.toInt(),
-                                            parsed.localZ.toInt(),
-                                        )
-                                    } else {
-                                        null
-                                    }
-                                } else {
-                                    null
-                                }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                null
-                            }
-                        } else {
-                            null
-                        }
-                        resolved ?: item.name
-                    }
-                    val currentDraft = host.chatDrafts.drafts.value[draftKey].orEmpty()
-                    host.chatDrafts.setDraft(draftKey, CockpitDropRouter.appendSlurlToDraft(currentDraft, slurl))
-                    showChatDropFeedback(action.label.asString(chatContext), chatSnackbarHost, scope)
-                }
-            }
-
-            is ChatDropAction.ShareItemWithImRecipient -> {
-                pendingShareConfirm = action
-            }
-
-            is ChatDropAction.Rejected -> {
-                showChatDropFeedback(action.reason.asString(chatContext), chatSnackbarHost, scope)
-            }
-        }
-    }
-
-    fun createDropTarget(
-        host: ViewerHost,
-        isConnected: Boolean,
-        activeSubView: String,
-        chatContext: Context,
-        chatSnackbarHost: SnackbarHostState?,
-        scope: CoroutineScope,
-    ): DragAndDropTarget = object : DragAndDropTarget {
-        override fun onEntered(event: DragAndDropEvent) {
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
-            activeChatDropPreview = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)
-        }
-
-        override fun onMoved(event: DragAndDropEvent) {
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
-            activeChatDropPreview = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)
-        }
-
-        override fun onExited(event: DragAndDropEvent) {
-            activeChatDropPreview = null
-        }
-
-        override fun onEnded(event: DragAndDropEvent) {
-            activeChatDropPreview = null
-        }
-
-        override fun onDrop(event: DragAndDropEvent): Boolean {
-            activeChatDropPreview = null
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
-            executeChatDrop(payload, host, isConnected, activeSubView, chatContext, chatSnackbarHost, scope)
-            return true
-        }
-    }
-}
-
-@Composable
-private fun ImHeaderOverflowMenuItems(
-    host: ViewerHost,
-    imAiThreadKey: String,
-    onDismiss: () -> Unit,
-    imAutoTranslate: Boolean,
-    detectedSourceLang: String?,
-    targetLang: String,
-    onToggleAutoTranslate: () -> Unit,
-    onOpenFullLog: (() -> Unit)?,
-    openName: String,
-    onCloseThread: () -> Unit,
-    showBlockAction: Boolean,
-    isConnected: Boolean,
-    blocked: Boolean,
-    onToggleBlock: () -> Unit,
-) {
-    val autoTranslateLabel = if (imAutoTranslate && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
-        stringResource(
-            R.string.social_chat_auto_translate_pair,
-            detectedSourceLang.uppercase(Locale.ROOT),
-            targetLang.uppercase(Locale.ROOT),
-        )
-    } else if (imAutoTranslate) {
-        stringResource(
-            R.string.social_chat_auto_translate_target,
-            targetLang.uppercase(Locale.ROOT),
-        )
-    } else {
-        stringResource(R.string.social_chat_auto_translate_chip)
-    }
-    ThemedDropdownMenuItem(
-        text = { Text(autoTranslateLabel) },
-        leadingIcon = { Icon(imageVector = Icons.Filled.Translate, contentDescription = null) },
-        trailingIcon = if (imAutoTranslate) {
-            {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        } else {
-            null
-        },
-        selected = imAutoTranslate,
-        onClick = {
-            onDismiss()
-            onToggleAutoTranslate()
-        },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("im_auto_translate_chip"),
-    )
-    if (onOpenFullLog != null) {
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
-            leadingIcon = { Icon(imageVector = Icons.Filled.History, contentDescription = null) },
-            onClick = {
-                onDismiss()
-                onOpenFullLog()
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("im_overflow_logs_item"),
-        )
-    }
-    ThemedDropdownMenuItem(
-        text = { Text(stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(openName))) },
-        leadingIcon = { Icon(imageVector = Icons.Filled.Close, contentDescription = null) },
-        onClick = {
-            onDismiss()
-            onCloseThread()
-        },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("im_header_close_button"),
-    )
-    ChatAiOptOutMenuItem(host, imAiThreadKey, onDismiss, "im_overflow_ai_optout_item")
-    if (showBlockAction) {
-        ThemedDropdownMenuItem(
-            enabled = isConnected,
-            text = {
-                Text(
-                    text = if (blocked) stringResource(R.string.chat_action_unblock) else stringResource(R.string.chat_action_block),
-                    color = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                )
-            },
-            onClick = {
-                onDismiss()
-                onToggleBlock()
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("im_overflow_block_item"),
-        )
-    }
-}
-
-@Composable
-private fun GroupMuteOptionsMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    hasActiveRule: Boolean,
-    onUnmute: () -> Unit,
-    onSilence: (GroupSilenceDuration) -> Unit,
-) {
-    ThemedDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("group_mute_options_menu"),
-    ) {
-        if (hasActiveRule) {
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_unmute)) },
-                onClick = {
-                    onDismiss()
-                    onUnmute()
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_unmute"),
-            )
-        }
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.group_mute_option_15m)) },
-            onClick = {
-                onDismiss()
-                onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("group_mute_option_15m"),
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.group_mute_option_1h)) },
-            onClick = {
-                onDismiss()
-                onSilence(GroupSilenceDuration.ONE_HOUR)
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("group_mute_option_1h"),
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
-            onClick = {
-                onDismiss()
-                onSilence(GroupSilenceDuration.UNTIL_RELOG)
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("group_mute_option_until_relog"),
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
-            onClick = {
-                onDismiss()
-                onSilence(GroupSilenceDuration.INDEFINITE)
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("group_mute_option_indefinite"),
-        )
-    }
-}
-
-private class ChatVoiceCallController(
-    val isBusy: Boolean,
-    val feedback: AsyncActionFeedback,
-    val requestAndStart: () -> Unit,
-    val retry: () -> Unit,
-    val dismiss: () -> Unit,
-)
-
-@Composable
-private fun rememberChatVoiceCallController(
-    host: ViewerHost,
-    scopeKey: String,
-    sessionId: UUID?,
-    label: String,
-    isGroupCall: Boolean,
-    targetAgentId: UUID? = null,
-): ChatVoiceCallController {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
-    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
-    val callFailedMsg = stringResource(R.string.voice_call_start_failed)
-    val micPermRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.VOICE,
-    )
-    fun launchCall() {
-        val targetSessionId = sessionId ?: return
-        val _ = host.voiceActionCoordinator.tryLaunch(
-            scope = scope,
-            group = VoiceActionGroup.CALL_SIGNALING,
-            runningLabel = busyCallingLabel,
-            scopeKey = scopeKey,
-            formatFailure = { formatVoiceFailure(ctx, it, callFailedMsg, isCallAction = true) },
-        ) {
-            host.session.startVoiceCallResult(
-                sessionId = targetSessionId,
-                label = label,
-                isGroupCall = isGroupCall,
-                targetAgentId = targetAgentId,
-            )
-        }
-    }
-    return ChatVoiceCallController(
-        isBusy = callActionState.isBusy,
-        feedback = callActionState.feedbackForScope(scopeKey),
-        requestAndStart = {
-            micPermRequester.request(
-                onGranted = { launchCall() },
-                onDenied = {
-                    host.session.voice.setMicrophoneMuted(true)
-                    launchCall()
-                },
-            )
-        },
-        retry = { launchCall() },
-        dismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, scopeKey) },
-    )
-}
-
-@Composable
-private fun ChatVoiceCallIconButton(
-    controller: ChatVoiceCallController,
-    label: String,
-    testTag: String,
-) {
-    ThemedIconButton(
-        onClick = controller.requestAndStart,
-        enabled = !controller.isBusy,
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .testTag(testTag),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Call,
-            contentDescription = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(label)),
-        )
-    }
-}
-
-@Composable
-private fun ChatVoiceCallFeedbackBanner(
-    controller: ChatVoiceCallController,
-    canRetry: Boolean,
-    testTag: String,
-) {
-    LinkpointInlineStatusBanner(
-        feedback = controller.feedback,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        onDismiss = controller.dismiss,
-        onRetry = if (canRetry && !controller.isBusy) controller.retry else null,
-        testTag = testTag,
-    )
 }
