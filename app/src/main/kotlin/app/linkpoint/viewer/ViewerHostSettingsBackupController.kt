@@ -80,7 +80,12 @@ internal class ViewerHostSettingsBackupController(
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
         val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
         host.appLanguageTag.value = restoredLanguageTag
-        AppLocaleController.applyAppLocaleAndRefresh(host.app, restoredLanguageTag)
+        AppLocaleController.applyAppLocaleAndRefresh(
+            context = host.app,
+            languageTag = restoredLanguageTag,
+            onRefresh = (host.app as? LinkpointApp)?.let { it::enqueueLocaleRefresh }
+                ?: LocaleRefreshCoordinator::refresh,
+        )
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)

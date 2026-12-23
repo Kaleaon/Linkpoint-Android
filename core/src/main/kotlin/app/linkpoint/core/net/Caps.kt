@@ -8,6 +8,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -254,6 +255,7 @@ class EventQueue(
         const val DEFAULT_MIN_HELD_POLL_MS: Long = 5_000L
         const val MAX_BACKOFF_MS: Long = 30_000L
         const val MAX_ERROR_BODY_SNIPPET_CHARS: Int = 200
+        const val DEFAULT_BACKOFF_WAKE_AWAIT_TIMEOUT_MS: Long = 3_500L
 
         /**
          * Bounded, sanitized snippet of a non-2xx event-queue response body, for
@@ -281,7 +283,14 @@ class EventQueue(
     private val pollMaxMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private val idleTimeoutCounter = java.util.concurrent.atomic.AtomicLong(0L)
     private val errorPollCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private data class BackoffState(
+        val active: Boolean = false,
+        val inBackoff: Boolean = false,
+        val pollAttemptCount: Long = 0L,
+    )
+
     private val backoffWakeGen = MutableStateFlow(0L)
+    private val backoffState = MutableStateFlow(BackoffState())
 
     /**
      * Interrupts any in-flight transient retry backoff delay immediately (for example after
@@ -291,10 +300,48 @@ class EventQueue(
         backoffWakeGen.update { it + 1L }
     }
 
+    /**
+     * Interrupts any in-flight retry backoff and, if a backoff wait was active while online,
+     * suspends up to [timeoutMs] until [run] leaves backoff and begins its next HTTP poll attempt
+     * (or exits / goes offline). Does not wait for the long-poll HTTP response to return.
+     */
+    suspend fun wakeBackoffAndAwaitRetryStart(
+        timeoutMs: Long = DEFAULT_BACKOFF_WAKE_AWAIT_TIMEOUT_MS,
+    ): Boolean {
+        val before = backoffState.value
+        wakeBackoff()
+        if (!before.active || !before.inBackoff || timeoutMs <= 0L) {
+            return false
+        }
+        val onlineFlow = isOnline
+        if (onlineFlow != null && !onlineFlow.value) {
+            return false
+        }
+        val targetAttempt = before.pollAttemptCount + 1L
+        val awaited = withTimeoutOrNull(timeoutMs) {
+            if (onlineFlow != null) {
+                combine(backoffState, onlineFlow) { state, online ->
+                    state.pollAttemptCount >= targetAttempt || !state.active || !online
+                }.first { it }
+            } else {
+                val _ = backoffState.first { state ->
+                    state.pollAttemptCount >= targetAttempt || !state.active
+                }
+                true
+            }
+        }
+        return awaited != null && backoffState.value.pollAttemptCount >= targetAttempt
+    }
+
     private suspend fun awaitBackoffOrWake(backoffMs: Long, startWakeGen: Long) {
         if (backoffMs <= 0L) return
-        val _ = withTimeoutOrNull(backoffMs) {
-            backoffWakeGen.first { it > startWakeGen }
+        backoffState.update { it.copy(inBackoff = true) }
+        try {
+            val _ = withTimeoutOrNull(backoffMs) {
+                backoffWakeGen.first { it > startWakeGen }
+            }
+        } finally {
+            backoffState.update { it.copy(inBackoff = false) }
         }
     }
 
@@ -355,116 +402,122 @@ class EventQueue(
     ): EventQueueExit {
         var ack: Int? = initialAck
         var failures = 0
-        while (scope.isActive) {
-            if (isOnline != null && !isOnline.value) {
-                isOnline.first { it }
-                if (!scope.isActive) return EventQueueExit.CANCELLED
-                failures = 0
-            }
-            try {
-                val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
-                val pollStartedAt = clock()
-                val r = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.EventQueuePoll") {
-                    http.post(
-                        url,
-                        req.toByteArray(),
-                        "application/llsd+xml",
-                        mapOf("Accept" to "application/llsd+xml"),
-                        pollTimeoutMs,
-                        maxResponseBytes = maxResponseBytes,
-                    )
+        backoffState.update { it.copy(active = true, inBackoff = false) }
+        try {
+            while (scope.isActive) {
+                if (isOnline != null && !isOnline.value) {
+                    isOnline.first { it }
+                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    failures = 0
                 }
-                val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
-                onStatus(r.status)
-                when {
-                    r.status == 404 || r.status == 410 -> {
-                        onError("The event queue is gone (HTTP ${r.status})")
-                        return EventQueueExit.GONE_404
-                    }
-
-                    (r.status == 499 || r.status == 502) && elapsedMs >= minHeldPollMs -> {
-                        // Held-poll timed out with no events; keep ack and continue without
-                        // skewing poll latency averages with normal 20-30s idle waits.
-                        val _ = idleTimeoutCounter.incrementAndGet()
-                        onIdleTimeout(elapsedMs, r.status)
-                        failures = 0
-                        onPollSuccess()
-                        continue
-                    }
-
-                    !r.ok -> {
-                        val _ = errorPollCounter.incrementAndGet()
-                        onErrorPoll(elapsedMs, r.status)
-                        throw HttpStatusException(
-                            r.status,
-                            "Event queue answered HTTP ${r.status} after ${elapsedMs}ms" +
-                                sanitizedErrorBodySuffix(r.body),
+                try {
+                    val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
+                    val pollStartedAt = clock()
+                    backoffState.update { it.copy(inBackoff = false, pollAttemptCount = it.pollAttemptCount + 1L) }
+                    val r = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.EventQueuePoll") {
+                        http.post(
+                            url,
+                            req.toByteArray(),
+                            "application/llsd+xml",
+                            mapOf("Accept" to "application/llsd+xml"),
+                            pollTimeoutMs,
+                            maxResponseBytes = maxResponseBytes,
                         )
                     }
-                }
-                recordPollElapsed(elapsedMs)
-                onPollElapsed(elapsedMs, r.status)
-                failures = 0
-                onPollSuccess()
-                val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
-                (root["id"] as? Number)?.toInt()?.let {
-                    ack = it
-                    onAckUpdated(it)
-                    onAck(it)
-                }
-                for (e in root["events"].asLlsdList().orEmpty()) {
-                    val m = e.asLlsdMap() ?: continue
-                    val name = m["message"] as? String ?: continue
-                    try {
-                        onEvent(SimEvent(name, m["body"].asLlsdMap() ?: emptyMap()))
-                    } catch (ce: kotlinx.coroutines.CancellationException) {
-                        throw ce
-                    } catch (err: Exception) {
-                        onEventError(name, err)
+                    val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
+                    onStatus(r.status)
+                    when {
+                        r.status == 404 || r.status == 410 -> {
+                            onError("The event queue is gone (HTTP ${r.status})")
+                            return EventQueueExit.GONE_404
+                        }
+
+                        (r.status == 499 || r.status == 502) && elapsedMs >= minHeldPollMs -> {
+                            // Held-poll timed out with no events; keep ack and continue without
+                            // skewing poll latency averages with normal 20-30s idle waits.
+                            val _ = idleTimeoutCounter.incrementAndGet()
+                            onIdleTimeout(elapsedMs, r.status)
+                            failures = 0
+                            onPollSuccess()
+                            continue
+                        }
+
+                        !r.ok -> {
+                            val _ = errorPollCounter.incrementAndGet()
+                            onErrorPoll(elapsedMs, r.status)
+                            throw HttpStatusException(
+                                r.status,
+                                "Event queue answered HTTP ${r.status} after ${elapsedMs}ms" +
+                                    sanitizedErrorBodySuffix(r.body),
+                            )
+                        }
                     }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Treat all transport errors—including both connect and read SocketTimeoutExceptions—
-                // as transient failures. Healthy idle long-polls return held HTTP 499/502 responses
-                // above; a silent read timeout indicates a half-open or blackholed socket and must
-                // not refresh liveness or reset the failure counter.
-                if (isOnline != null && !isOnline.value) {
-                    isOnline.first { it }
-                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    recordPollElapsed(elapsedMs)
+                    onPollElapsed(elapsedMs, r.status)
                     failures = 0
-                    continue
+                    onPollSuccess()
+                    val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
+                    (root["id"] as? Number)?.toInt()?.let {
+                        ack = it
+                        onAckUpdated(it)
+                        onAck(it)
+                    }
+                    for (e in root["events"].asLlsdList().orEmpty()) {
+                        val m = e.asLlsdMap() ?: continue
+                        val name = m["message"] as? String ?: continue
+                        try {
+                            onEvent(SimEvent(name, m["body"].asLlsdMap() ?: emptyMap()))
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (err: Exception) {
+                            onEventError(name, err)
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Treat all transport errors—including both connect and read SocketTimeoutExceptions—
+                    // as transient failures. Healthy idle long-polls return held HTTP 499/502 responses
+                    // above; a silent read timeout indicates a half-open or blackholed socket and must
+                    // not refresh liveness or reset the failure counter.
+                    if (isOnline != null && !isOnline.value) {
+                        isOnline.first { it }
+                        if (!scope.isActive) return EventQueueExit.CANCELLED
+                        failures = 0
+                        continue
+                    }
+                    failures++
+                    val wakeGenBeforeBackoff = backoffWakeGen.value
+                    onTransientFailure(failures, e.message)
+                    if (failures >= maxTransientFailures) {
+                        onError("The event queue keeps failing: ${e.message}")
+                        return EventQueueExit.MAX_FAILURES
+                    }
+                    val backoff = transientBackoffMs(failures)
+                    awaitBackoffOrWake(backoff, wakeGenBeforeBackoff)
+                } catch (e: StackOverflowError) {
+                    if (isOnline != null && !isOnline.value) {
+                        isOnline.first { it }
+                        if (!scope.isActive) return EventQueueExit.CANCELLED
+                        failures = 0
+                        continue
+                    }
+                    failures++
+                    val wakeGenBeforeBackoff = backoffWakeGen.value
+                    val detail = e.message ?: e::class.simpleName
+                    onTransientFailure(failures, detail)
+                    if (failures >= maxTransientFailures) {
+                        onError("The event queue keeps failing: $detail")
+                        return EventQueueExit.MAX_FAILURES
+                    }
+                    val backoff = transientBackoffMs(failures)
+                    awaitBackoffOrWake(backoff, wakeGenBeforeBackoff)
                 }
-                failures++
-                val wakeGenBeforeBackoff = backoffWakeGen.value
-                onTransientFailure(failures, e.message)
-                if (failures >= maxTransientFailures) {
-                    onError("The event queue keeps failing: ${e.message}")
-                    return EventQueueExit.MAX_FAILURES
-                }
-                val backoff = transientBackoffMs(failures)
-                awaitBackoffOrWake(backoff, wakeGenBeforeBackoff)
-            } catch (e: StackOverflowError) {
-                if (isOnline != null && !isOnline.value) {
-                    isOnline.first { it }
-                    if (!scope.isActive) return EventQueueExit.CANCELLED
-                    failures = 0
-                    continue
-                }
-                failures++
-                val wakeGenBeforeBackoff = backoffWakeGen.value
-                val detail = e.message ?: e::class.simpleName
-                onTransientFailure(failures, detail)
-                if (failures >= maxTransientFailures) {
-                    onError("The event queue keeps failing: $detail")
-                    return EventQueueExit.MAX_FAILURES
-                }
-                val backoff = transientBackoffMs(failures)
-                awaitBackoffOrWake(backoff, wakeGenBeforeBackoff)
             }
+            return EventQueueExit.CANCELLED
+        } finally {
+            backoffState.update { it.copy(active = false, inBackoff = false) }
         }
-        return EventQueueExit.CANCELLED
     }
 }
 

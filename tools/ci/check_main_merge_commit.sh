@@ -716,26 +716,6 @@ ensure_baseline_commit_present() {
     fi
 }
 
-# Trim whitespace on BASELINE_SHA; auto-load checked-in baseline file only when
-# BEFORE_SHA is unset/zero, --checkpoint-workflow is active, or an explicit
-# CHECK_MAIN_MERGE_BASELINE_FILE override is provided.
-BASELINE_SHA="$(printf '%s' "$BASELINE_SHA" | tr -d '[:space:]')"
-if [ -z "$BASELINE_SHA" ]; then
-    if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "$ZERO_SHA" ] || [ -n "$CHECKPOINT_WORKFLOW" ] || [ -n "$BASELINE_FILE" ]; then
-        load_baseline_from_file
-    fi
-fi
-
-if [ -n "$BASELINE_SHA" ]; then
-    ensure_baseline_commit_present "$BASELINE_SHA" "$TARGET_SHA"
-    BASELINE_SHA="$(git rev-parse --verify "${BASELINE_SHA}^{commit}")"
-    if [ -n "$BASELINE_REASON" ]; then
-        echo "[check_main_merge_commit] Loaded audited baseline SHA ${BASELINE_SHA} (${BASELINE_SOURCE}; reason: ${BASELINE_REASON})."
-    else
-        echo "[check_main_merge_commit] Loaded audited baseline SHA ${BASELINE_SHA} (${BASELINE_SOURCE})."
-    fi
-fi
-
 CHECKPOINT_API_FAILED=false
 if [ -n "$CHECKPOINT_WORKFLOW" ]; then
     if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
@@ -784,13 +764,64 @@ if [ -n "$CHECKPOINT_WORKFLOW" ]; then
     fi
 fi
 
+BEFORE_VALIDATED=false
+BEFORE_PRESENT_RC=-1
+if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "$ZERO_SHA" ]; then
+    BEFORE_PRESENT_RC=0
+    try_ensure_commit_present "$BEFORE_SHA" "$TARGET_SHA" || BEFORE_PRESENT_RC=$?
+    if [ "$BEFORE_PRESENT_RC" -eq 0 ]; then
+        BEFORE_VALIDATED=true
+    fi
+fi
+
+# Trim whitespace on BASELINE_SHA; auto-load checked-in baseline file only when
+# BEFORE_SHA is unset/zero, --checkpoint-workflow is active, or an explicit
+# CHECK_MAIN_MERGE_BASELINE_FILE override is provided.
+BASELINE_SHA="$(printf '%s' "$BASELINE_SHA" | tr -d '[:space:]')"
+EXPLICIT_BASELINE=false
+if [ -n "$BASELINE_SHA" ] || [ -n "$BASELINE_FILE" ]; then
+    EXPLICIT_BASELINE=true
+fi
+
+if [ -z "$BASELINE_SHA" ]; then
+    if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "$ZERO_SHA" ] || [ -n "$CHECKPOINT_WORKFLOW" ] || [ -n "$BASELINE_FILE" ]; then
+        load_baseline_from_file
+    fi
+fi
+
+if [ -n "$BASELINE_SHA" ]; then
+    if [ "$EXPLICIT_BASELINE" = false ] && [ "$BEFORE_VALIDATED" = true ] && ! git cat-file -e "${BASELINE_SHA}^{commit}" 2>/dev/null; then
+        is_shallow="$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)"
+        if [ "$is_shallow" = "true" ]; then
+            echo "[check_main_merge_commit] Skipping auto-loaded baseline SHA ${BASELINE_SHA} (${BASELINE_SOURCE}) absent from shallow history; keeping validated base ${BEFORE_SHA}."
+            BASELINE_SHA=""
+        fi
+    fi
+fi
+
+if [ -n "$BASELINE_SHA" ]; then
+    ensure_baseline_commit_present "$BASELINE_SHA" "$TARGET_SHA"
+    BASELINE_SHA="$(git rev-parse --verify "${BASELINE_SHA}^{commit}")"
+    if [ -n "$BASELINE_REASON" ]; then
+        echo "[check_main_merge_commit] Loaded audited baseline SHA ${BASELINE_SHA} (${BASELINE_SOURCE}; reason: ${BASELINE_REASON})."
+    else
+        echo "[check_main_merge_commit] Loaded audited baseline SHA ${BASELINE_SHA} (${BASELINE_SOURCE})."
+    fi
+fi
+
 if [ -n "$BASELINE_SHA" ]; then
     if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "$ZERO_SHA" ]; then
         echo "[check_main_merge_commit] Using audited baseline SHA as verification base: ${BASELINE_SHA}."
         BEFORE_SHA="$BASELINE_SHA"
     else
         before_rc=0
-        try_ensure_commit_present "$BEFORE_SHA" "$TARGET_SHA" || before_rc=$?
+        if [ "$BEFORE_VALIDATED" = true ]; then
+            before_rc=0
+        elif [ "$BEFORE_PRESENT_RC" -ge 0 ]; then
+            before_rc="$BEFORE_PRESENT_RC"
+        else
+            try_ensure_commit_present "$BEFORE_SHA" "$TARGET_SHA" || before_rc=$?
+        fi
         if [ "$before_rc" -eq 0 ]; then
             RESOLVED_BEFORE_SHA="$(git rev-parse --verify "${BEFORE_SHA}^{commit}")"
             if [ "$RESOLVED_BEFORE_SHA" = "$BASELINE_SHA" ]; then

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -119,6 +118,29 @@ import java.util.Locale
 import java.util.UUID
 
 internal val PIPBOY_TERMINAL_WIDE_MIN_WIDTH = 600.dp
+internal const val PIPBOY_COMPACT_INSPECTOR_MAX_FIELDS_DP = 180f
+internal const val PIPBOY_COMPACT_INSPECTOR_CHROME_ESTIMATE_DP = 112f
+internal const val PIPBOY_COMPACT_INSPECTOR_MIN_FIELDS_DP = 44f
+
+internal data class PipBoyCompactInspectorBudget(
+    val canExpand: Boolean,
+    val maxDockHeight: Dp,
+    val maxFieldsHeight: Dp,
+)
+
+internal fun computePipBoyCompactInspectorBudget(availableHeight: Dp): PipBoyCompactInspectorBudget {
+    val maxDockHeight = (availableHeight - DEFAULT_MIN_PANE_SIZE_DP.dp).coerceAtLeast(0.dp)
+    val remainingForFields = maxDockHeight - PIPBOY_COMPACT_INSPECTOR_CHROME_ESTIMATE_DP.dp
+    val canExpand = remainingForFields >= PIPBOY_COMPACT_INSPECTOR_MIN_FIELDS_DP.dp
+    val maxFieldsHeight = remainingForFields
+        .coerceAtLeast(0.dp)
+        .coerceAtMost(PIPBOY_COMPACT_INSPECTOR_MAX_FIELDS_DP.dp)
+    return PipBoyCompactInspectorBudget(
+        canExpand = canExpand,
+        maxDockHeight = maxDockHeight,
+        maxFieldsHeight = maxFieldsHeight,
+    )
+}
 internal val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 480.dp
 internal const val PIPBOY_COMMAND_BAR_LARGE_FONT_SCALE = 1.35f
 
@@ -158,6 +180,8 @@ internal fun PipBoyInventoryCommandBar(
     tabContext: InventoryTabFolderContext,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    wornAttachmentIds: Set<UUID>,
     totalCount: Int,
     indexedCount: Int,
     isLoaded: Boolean,
@@ -495,13 +519,20 @@ internal fun PipBoyInventoryCommandBar(
                             .testTag("inventory_demo_filter_chip"),
                     )
                 }
-                if (filterState.demosOnly && filterState.tab != InventoryTab.LIBRARY && isConnected) {
-                    val demoTrashPlan = remember(inv, visible.folders, visible.items) {
+                if (InventoryActionLogic.shouldShowBulkDemoTrashAction(filterState, isConnected)) {
+                    val demoTrashPlan = remember(inv, visible.folders, visible.items, wornWearables, wornAttachmentIds) {
                         val visibleTargets = buildList<InventoryTarget>(visible.folders.size + visible.items.size) {
                             visible.folders.forEach { add(InventoryTarget.Folder(it)) }
                             visible.items.forEach { add(InventoryTarget.Item(it)) }
                         }
-                        InventoryActionLogic.planBulkDemoTrash(inv, visibleTargets)
+                        InventoryActionLogic.planBulkDemoTrash(
+                            state = inv,
+                            targets = visibleTargets,
+                            activeWornItemIds = inv.activeWornItemIds(
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
+                            ),
+                        )
                     }
                     if (!demoTrashPlan.isEmpty) {
                         ThemedChip(
@@ -904,6 +935,7 @@ internal fun PipBoyInventoryInspectorPane(
     onOutfitNotice: (String) -> Unit,
     onOutfitError: (String) -> Unit,
     modifier: Modifier = Modifier,
+    compactMaxFieldsHeight: Dp = PIPBOY_COMPACT_INSPECTOR_MAX_FIELDS_DP.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1088,8 +1120,9 @@ internal fun PipBoyInventoryInspectorPane(
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 } else {
                     Modifier
+                        .weight(1f, fill = false)
                         .fillMaxWidth()
-                        .heightIn(max = 180.dp)
+                        .heightIn(max = compactMaxFieldsHeight)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 }
@@ -1915,6 +1948,8 @@ internal fun PipBoyInventoryTerminalBody(
                             tabContext = tabContext,
                             folders = folders,
                             items = items,
+                            wornWearables = wornWearables,
+                            wornAttachmentIds = wornAttachmentIds,
                             totalCount = totalCount,
                             indexedCount = indexedCount,
                             isLoaded = isLoaded,
@@ -2119,65 +2154,77 @@ internal fun PipBoyInventoryTerminalBody(
                             )
                         }
                     } else {
-                        Column(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
                         ) {
-                            InventoryContentListSection(
-                                host = host,
-                                uiState = uiState,
-                                enableCrossPaneDrag = enableCrossPaneDrag,
-                                inv = inv,
-                                wornWearables = wornWearables,
-                                wornAttachmentIds = wornAttachmentIds,
-                                isOutfitMutationBusy = isOutfitMutationBusy,
-                                listState = listState,
-                                gridState = gridState,
-                                path = path,
-                                libraryPath = libraryPath,
-                                onPathChange = onPathChange,
-                                onLibraryPathChange = onLibraryPathChange,
-                                filterQuery = filterQuery,
-                                onFilterQueryChange = onFilterQueryChange,
-                                nowEpochSec = nowEpochSec,
-                                isLibraryTab = isLibraryTab,
-                                filterState = filterState,
-                                libraryRoot = libraryRoot,
-                                clearActiveSelection = clearActiveSelection,
-                                clearSearchAndFilters = clearSearchAndFilters,
-                                selectedTargets = selectedTargets,
-                                bulkCaps = bulkCaps,
-                                runBulkOperation = runBulkOperation,
-                                visible = visible,
-                                folders = folders,
-                                items = items,
-                                handlePrimaryItemTap = onPipBoyItemFocus,
-                                focusedEntryId = focusedEntryId,
-                            )
-                            PipBoyInventoryInspectorPane(
-                                target = liveFocusedTarget,
-                                inv = inv,
-                                host = host,
-                                wornWearables = wornWearables,
-                                wornAttachmentIds = wornAttachmentIds,
-                                isConnected = isConnected,
-                                isOutfitSwapBusy = isOutfitSwapBusy,
-                                mutationBusy = mutationBusy,
-                                isWidePane = false,
-                                expanded = pipBoyInspectorExpanded && !imeOpen,
-                                onToggleExpanded = { pipBoyInspectorExpanded = !pipBoyInspectorExpanded },
-                                onOpenFolder = ::openFolderFromTerminal,
-                                onOpenItem = handlePrimaryItemTap,
-                                onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
-                                onAttachPicker = { item -> attachPickerItem = item },
-                                onWearFolderOutfit = ::wearFolderOutfitFromInspector,
-                                onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
-                                onOpenMoreSheet = { target -> activeSheetTarget = target },
-                                onOutfitNotice = showOutfitNotice,
-                                onOutfitError = showOutfitError,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            val inspectorBudget = computePipBoyCompactInspectorBudget(maxHeight)
+                            val effectiveInspectorExpanded =
+                                pipBoyInspectorExpanded && !imeOpen && inspectorBudget.canExpand
+                            Column(Modifier.fillMaxSize()) {
+                                InventoryContentListSection(
+                                    host = host,
+                                    uiState = uiState,
+                                    enableCrossPaneDrag = enableCrossPaneDrag,
+                                    inv = inv,
+                                    wornWearables = wornWearables,
+                                    wornAttachmentIds = wornAttachmentIds,
+                                    isOutfitMutationBusy = isOutfitMutationBusy,
+                                    listState = listState,
+                                    gridState = gridState,
+                                    path = path,
+                                    libraryPath = libraryPath,
+                                    onPathChange = onPathChange,
+                                    onLibraryPathChange = onLibraryPathChange,
+                                    filterQuery = filterQuery,
+                                    onFilterQueryChange = onFilterQueryChange,
+                                    nowEpochSec = nowEpochSec,
+                                    isLibraryTab = isLibraryTab,
+                                    filterState = filterState,
+                                    libraryRoot = libraryRoot,
+                                    clearActiveSelection = clearActiveSelection,
+                                    clearSearchAndFilters = clearSearchAndFilters,
+                                    selectedTargets = selectedTargets,
+                                    bulkCaps = bulkCaps,
+                                    runBulkOperation = runBulkOperation,
+                                    visible = visible,
+                                    folders = folders,
+                                    items = items,
+                                    handlePrimaryItemTap = onPipBoyItemFocus,
+                                    focusedEntryId = focusedEntryId,
+                                )
+                                PipBoyInventoryInspectorPane(
+                                    target = liveFocusedTarget,
+                                    inv = inv,
+                                    host = host,
+                                    wornWearables = wornWearables,
+                                    wornAttachmentIds = wornAttachmentIds,
+                                    isConnected = isConnected,
+                                    isOutfitSwapBusy = isOutfitSwapBusy,
+                                    mutationBusy = mutationBusy,
+                                    isWidePane = false,
+                                    expanded = effectiveInspectorExpanded,
+                                    onToggleExpanded = { pipBoyInspectorExpanded = !pipBoyInspectorExpanded },
+                                    onOpenFolder = ::openFolderFromTerminal,
+                                    onOpenItem = handlePrimaryItemTap,
+                                    onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
+                                    onAttachPicker = { item -> attachPickerItem = item },
+                                    onWearFolderOutfit = ::wearFolderOutfitFromInspector,
+                                    onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
+                                    onOpenMoreSheet = { target -> activeSheetTarget = target },
+                                    onOutfitNotice = showOutfitNotice,
+                                    onOutfitError = showOutfitError,
+                                    modifier = if (effectiveInspectorExpanded) {
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = inspectorBudget.maxDockHeight)
+                                    } else {
+                                        Modifier.fillMaxWidth()
+                                    },
+                                    compactMaxFieldsHeight = inspectorBudget.maxFieldsHeight,
+                                )
+                            }
                         }
                     }
                 }
@@ -2208,6 +2255,8 @@ internal fun InventorySearchInputAndUtilityRow(
     clearActiveSelection: () -> Unit,
     clearSearchAndFilters: () -> Unit,
     visible: InventoryVisibleEntries,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    wornAttachmentIds: Set<UUID>,
 ) {
     with(uiState) {
         ThemedTextField(
@@ -2351,13 +2400,20 @@ internal fun InventorySearchInputAndUtilityRow(
                         .testTag("inventory_demo_filter_chip"),
                 )
             }
-            if (filterState.demosOnly && filterState.tab != InventoryTab.LIBRARY && isConnected) {
-                val demoTrashPlan = remember(inv, visible.folders, visible.items) {
+            if (InventoryActionLogic.shouldShowBulkDemoTrashAction(filterState, isConnected)) {
+                val demoTrashPlan = remember(inv, visible.folders, visible.items, wornWearables, wornAttachmentIds) {
                     val visibleTargets = buildList<InventoryTarget>(visible.folders.size + visible.items.size) {
                         visible.folders.forEach { add(InventoryTarget.Folder(it)) }
                         visible.items.forEach { add(InventoryTarget.Item(it)) }
                     }
-                    InventoryActionLogic.planBulkDemoTrash(inv, visibleTargets)
+                    InventoryActionLogic.planBulkDemoTrash(
+                        state = inv,
+                        targets = visibleTargets,
+                        activeWornItemIds = inv.activeWornItemIds(
+                            wornWearables = wornWearables,
+                            wornAttachmentIds = wornAttachmentIds,
+                        ),
+                    )
                 }
                 if (!demoTrashPlan.isEmpty) {
                     ThemedChip(
@@ -2455,7 +2511,7 @@ internal fun PipBoyFolderRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
-    val secondaryColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.88f) else cs.onSurfaceVariant
+    val secondaryColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurfaceVariant
     SafeListItem(
         headlineContent = {
             Text(
@@ -2541,7 +2597,7 @@ internal fun PipBoyItemRow(
     val cs = MaterialTheme.colorScheme
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
     val secondaryColor = when {
-        isPipBoyInverted -> cs.onPrimary.copy(alpha = 0.88f)
+        isPipBoyInverted -> cs.onPrimary
         isWorn -> cs.primary
         else -> cs.onSurfaceVariant
     }

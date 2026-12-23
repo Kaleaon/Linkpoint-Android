@@ -750,6 +750,8 @@
     <string name="privacy_shield_topbar_turn_off_action">Desativar Escudo de privacidade</string>
     <string name="qr_action_close">Fechar painel de QR</string>
     <string name="qr_action_scan">Escanear QR</string>
+    <string name="qr_action_scan_pass">Escanear passe</string>
+    <string name="qr_action_share_pass">Compartilhar passe</string>
     <string name="qr_action_show">Mostrar QR</string>
     <string name="qr_action_write_nfc">Gravar em tag NFC</string>
     <string name="qr_code_content_description">Código QR para %1$s</string>
@@ -778,6 +780,19 @@
     <string name="qr_nfc_waiting_body">Aproxime uma tag NFC gravável da parte traseira do dispositivo.</string>
     <string name="qr_nfc_waiting_title">Pronto para gravar tag NFC</string>
     <string name="qr_nfc_write_success">Gravado na tag NFC.</string>
+    <string name="qr_pass_copy_link">Copiar link</string>
+    <string name="qr_pass_mode_request_linden">Solicitar L$</string>
+    <string name="qr_pass_mode_resident">Passe de residente</string>
+    <string name="qr_pass_summary_amount">Valor</string>
+    <string name="qr_pass_summary_group">Grupo</string>
+    <string name="qr_pass_summary_link">Link de convite</string>
+    <string name="qr_pass_summary_memo">Nota</string>
+    <string name="qr_pass_summary_resident">Residente</string>
+    <string name="qr_pass_summary_slurl">SLurl do perfil</string>
+    <string name="qr_pay_amount_custom">Outro</string>
+    <string name="qr_pay_custom_amount_label">Valor personalizado em L$</string>
+    <string name="qr_pay_guardrail_notice">Pagamentos escaneados abrem revisão e confirmação biométrica.</string>
+    <string name="qr_pay_memo_placeholder">Adicionar uma nota…</string>
     <string name="qr_places_share_current_cd">Mostrar código QR do local atual</string>
     <string name="qr_scan_confirm_apply">Preencher detalhes</string>
     <string name="qr_scan_confirm_local_region_body">Revise a URL de login LAN e o código de convite de 8 dígitos antes de preenchê-los. Conecte-se apenas em redes Wi-Fi confiáveis.</string>
@@ -786,8 +801,10 @@
     <string name="qr_scan_error_non_lan">Código QR de região local rejeitado: somente endereços privados de Wi-Fi/LAN são permitidos.</string>
     <string name="qr_scan_error_unrecognized">Nenhuma SLurl ou código de pareamento Linkpoint compatível foi encontrado nesse código QR.</string>
     <string name="qr_screen_capture_blocked">Captura de tela bloqueada enquanto segredos são exibidos</string>
+    <string name="qr_sheet_title_group_pass">Compartilhar passe do grupo</string>
     <string name="qr_sheet_title_local_region">Compartilhar região local</string>
     <string name="qr_sheet_title_mcp">Parear cliente MCP</string>
+    <string name="qr_sheet_title_resident_pass">Compartilhar passe de residente</string>
     <string name="qr_sheet_title_slurl">Compartilhar destino</string>
     <string name="qr_summary_destination">Destino</string>
     <string name="qr_summary_endpoint">Endpoint</string>
@@ -1517,7 +1534,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_optional">Senha (opcional)</string>
     <string name="shell_login_password_saved_disclosure">Senhas salvas e hashes MFA são criptografados em repouso no Android Keystore e enviados somente à grade selecionada.</string>
     <string name="shell_login_qr_destination_set">Destino definido: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Entre para abrir o convite de grupo escaneado.</string>
     <string name="shell_login_qr_mcp_hint">Os códigos QR MCP são escaneados pelo seu cliente de IA externo.</string>
+    <string name="shell_login_qr_pass_signin_hint">Entre para abrir o passe de residente escaneado.</string>
+    <string name="shell_login_qr_pay_signin_hint">Entre para revisar a solicitação de pagamento escaneada de L$ %1$d.</string>
     <string name="shell_login_qr_routine_hint">Faça login primeiro para executar tags de gatilho de rotina.</string>
     <string name="shell_login_read_the_terms_of_service">Leia os Termos de Serviço %1$s.</string>
     <string name="shell_login_region_region_x_y_z">Região, Região/x/y/z, ou SLurl</string>
@@ -1687,6 +1707,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d não lidos</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Link da web</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, intensidade do sinal %3$d de %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">Indisponível</string>
     <string name="shell_reconnecting_action_unavailable">Por favor, aguarde até que se conecte.</string>
     <string name="shell_reconnecting_simulator_notice">Ações simuladoras pausam até se conectarem.</string>
     <string name="shell_redo_action">Refazer</string>
@@ -1978,6 +2001,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_experience_permission_announcement">Solicitação de permissão de experiência para %1$s, proprietário %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Permitir esta experiência deixa seus scripts animarem seu avatar, anexarem objetos temporários, controlarem sua câmera e teleportarem você sem perguntar novamente.</string>
     <string name="tab_chat">Bate-papo</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amigos</string>
     <string name="tab_inventory">Inventário</string>
     <string name="tab_inventory_rail">Inv.</string>
@@ -1989,6 +2013,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Roupas</string>
     <string name="tab_parcel">Terreno</string>
     <string name="tab_people">Pessoas</string>
+    <string name="tab_people_compact">Gente</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transações</string>
     <string name="tab_world">Mundo</string>

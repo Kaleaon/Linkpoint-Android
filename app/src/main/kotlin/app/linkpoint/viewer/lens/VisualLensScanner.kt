@@ -108,6 +108,9 @@ object VisualLensLinkExtractor {
                 is PairingPayload.McpClient,
                 is PairingPayload.RoutineTrigger,
                 is PairingPayload.HopTour,
+                is PairingPayload.ResidentPass,
+                is PairingPayload.GroupInvite,
+                is PairingPayload.PaymentRequest,
                 -> {
                     actions += VisualLensActionItem.Pairing(
                         rawUri = trimmed,
