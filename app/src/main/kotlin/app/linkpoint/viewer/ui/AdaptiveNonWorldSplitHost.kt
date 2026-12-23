@@ -120,11 +120,20 @@ internal fun resolveEffectiveSplitDestination(
 
 /**
  * Resolves the active split mode for non-world destinations from the centralized
- * [LinkpointWindowClass].
+ * [LinkpointWindowClass] and the post-rail [containerWidthDp].
  */
 internal fun resolveNonWorldSplitMode(
     windowClass: LinkpointWindowClass,
-): SplitCockpitMode = if (windowClass.allowNonWorldSplit) windowClass.splitMode else SplitCockpitMode.NONE
+    containerWidthDp: Float = windowClass.widthDp,
+): SplitCockpitMode = if (windowClass.allowNonWorldSplit) {
+    resolveSplitCockpitMode(
+        windowClass = windowClass,
+        desktopFloatersEnabled = false,
+        containerWidthDp = containerWidthDp,
+    )
+} else {
+    SplitCockpitMode.NONE
+}
 
 /**
  * Returns `true` when [PersistentRadarMapPane] in [PersistentSidePaneMode.BOTH] has enough
@@ -183,8 +192,9 @@ internal fun isSwitchableSecondaryPaneVisible(
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
- * (including `600..839.dp`), portrait tablets (`>= 768.dp x >= 900.dp`), and wide landscape/square
- * flat viewports (`>= 840.dp` wide and `>= 480.dp` tall) activate the horizontal split.
+ * (including `600..839.dp`) and wide landscape/square flat viewports (`>= 840.dp` wide and
+ * `>= 480.dp` tall) activate a horizontal split; flat portrait tablets (`>= 768.dp x >= 900.dp`)
+ * below `840.dp` activate [SplitCockpitMode.PORTRAIT_STACKED].
  * Compact-height landscape phones (`< 480.dp` tall) and narrow phone layouts (`< 600.dp`) remain
  * single-pane.
  */
@@ -253,6 +263,7 @@ internal fun NonWorldSplitHost(
     )
     val isBookMode = splitMode == SplitCockpitMode.BOOK
     val isTabletopMode = splitMode == SplitCockpitMode.TABLETOP
+    val isPortraitStackedMode = splitMode == SplitCockpitMode.PORTRAIT_STACKED
     val useCompactSplitChrome = isBookMode || isTabletopMode
     val headerCollapseAction: (() -> Unit)? =
         if (useCompactSplitChrome && sidePaneVisible) onToggleSidePaneVisible else null
@@ -479,8 +490,8 @@ internal fun NonWorldSplitHost(
         verticalDividerColor = verticalBorderColor,
         hingeSpacerModifier = hingeSpacerModifier,
         tabletopHingeCenterContent = tabletopHingeCenter,
-        trailingHorizontalRail = if (isBookMode && sidePaneVisible) null else sidePaneToggleRail,
-        trailingTabletopBar = if (sidePaneVisible) null else sidePaneToggleBar,
+        trailingHorizontalRail = if ((isBookMode && sidePaneVisible) || isPortraitStackedMode) null else sidePaneToggleRail,
+        trailingTabletopBar = if (sidePaneVisible && !isPortraitStackedMode) null else sidePaneToggleBar,
         primaryContent = { paneModifier ->
             Box(
                 modifier = paneModifier.testTag("non_world_split_primary_pane"),
