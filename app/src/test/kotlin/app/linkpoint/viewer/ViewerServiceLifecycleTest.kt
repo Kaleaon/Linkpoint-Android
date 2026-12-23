@@ -14,6 +14,7 @@ import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2514,6 +2515,176 @@ class ViewerServiceLifecycleTest {
         assertFalse(released)
         assertFalse(locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON))
         assertEquals(2, releaseCount)
+    }
+
+    @Test
+    fun `syncReconnectWakeLockForState clears expired reconnect reason on state or connectivity changes and preserves subsequent withWakeLock release`() = runBlocking {
+        var held = false
+        var acquireCount = 0
+        var releaseCount = 0
+        val locks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = {
+                object : WakeLockHandle {
+                    override val isHeld: Boolean
+                        get() = held
+
+                    override fun acquire(timeoutMs: Long) {
+                        acquireCount++
+                        held = true
+                    }
+
+                    override fun release() {
+                        releaseCount++
+                        held = false
+                    }
+                }
+            },
+        )
+
+        // Acquire during online RECONNECTING, then simulate 60s OS timeout expiry (held = false).
+        assertTrue(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.RECONNECTING,
+                isOnline = true,
+                currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = locks,
+            ),
+        )
+        assertEquals(1, acquireCount)
+        held = false
+        assertFalse(locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON))
+
+        // Leaving RECONNECTING after OS timeout must clear the stale reason without calling native release.
+        assertFalse(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.CONNECTED,
+                isOnline = true,
+                currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = locks,
+            ),
+        )
+        assertTrue(locks.activeWakeLockReasons.isEmpty())
+        assertEquals(0, releaseCount)
+
+        // Subsequent withWakeLock burst must release the native lock early when its work finishes.
+        locks.withWakeLock("background_keepalive", timeoutMs = 5_000L) {
+            assertTrue(locks.isWakeLockHeld)
+        }
+        assertFalse(locks.isWakeLockHeld)
+        assertTrue(locks.activeWakeLockReasons.isEmpty())
+        assertEquals(1, releaseCount)
+
+        // Repeat timeout expiry followed by going offline while still RECONNECTING.
+        assertTrue(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.RECONNECTING,
+                isOnline = true,
+                currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = locks,
+            ),
+        )
+        held = false
+        assertFalse(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.RECONNECTING,
+                isOnline = false,
+                currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = locks,
+            ),
+        )
+        assertTrue(locks.activeWakeLockReasons.isEmpty())
+
+        // Repeat timeout expiry followed by re-entering online RECONNECTING: must not double-count.
+        assertTrue(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.RECONNECTING,
+                isOnline = true,
+                currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = locks,
+            ),
+        )
+        held = false
+        assertTrue(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.RECONNECTING,
+                isOnline = true,
+                currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = locks,
+            ),
+        )
+        assertEquals(setOf(SESSION_RECONNECTING_WAKE_LOCK_REASON), locks.activeWakeLockReasons)
+        assertFalse(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.CONNECTED,
+                isOnline = true,
+                currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = locks,
+            ),
+        )
+        assertFalse(locks.isWakeLockHeld)
+        assertTrue(locks.activeWakeLockReasons.isEmpty())
+    }
+
+    @Test
+    fun `PowerAndWifiLockManager does not leak wake reasons when factory is null or acquire throws`() = runBlocking {
+        val nullFactoryLocks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { null },
+        )
+        assertFalse(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.RECONNECTING,
+                isOnline = true,
+                currentlyHeld = nullFactoryLocks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = nullFactoryLocks,
+            ),
+        )
+        assertTrue(nullFactoryLocks.activeWakeLockReasons.isEmpty())
+
+        var shouldThrowOnAcquire = true
+        var held = false
+        var releaseCount = 0
+        val flakyLocks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = {
+                object : WakeLockHandle {
+                    override val isHeld: Boolean
+                        get() = held
+
+                    override fun acquire(timeoutMs: Long) {
+                        if (shouldThrowOnAcquire) {
+                            throw SecurityException("simulated acquire failure")
+                        }
+                        held = true
+                    }
+
+                    override fun release() {
+                        releaseCount++
+                        held = false
+                    }
+                }
+            },
+        )
+
+        assertFalse(
+            syncReconnectWakeLockForState(
+                state = ConnectionState.RECONNECTING,
+                isOnline = true,
+                currentlyHeld = flakyLocks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+                locks = flakyLocks,
+            ),
+        )
+        assertTrue(flakyLocks.activeWakeLockReasons.isEmpty())
+
+        // Once acquire succeeds again, a subsequent withWakeLock burst releases the native lock cleanly.
+        shouldThrowOnAcquire = false
+        flakyLocks.withWakeLock("background_keepalive", timeoutMs = 5_000L) {
+            assertTrue(flakyLocks.isWakeLockHeld)
+        }
+        assertFalse(flakyLocks.isWakeLockHeld)
+        assertTrue(flakyLocks.activeWakeLockReasons.isEmpty())
+        assertEquals(1, releaseCount)
     }
 
     private fun resolveAppFile(relativePath: String): File {

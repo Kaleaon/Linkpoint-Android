@@ -942,6 +942,7 @@
         <item quantity="many">%1$d elementos</item>
         <item quantity="other">%1$d elementos</item>
     </plurals>
+    <string name="inventory_clipboard_open_folder_hint">Abre una carpeta para pegar</string>
     <string name="inventory_clipboard_paste_as_link_failed">No se pudo pegar como enlace</string>
     <string name="inventory_clipboard_paste_cd">Pegar %1$s en %2$s</string>
     <string name="inventory_clipboard_paste_failed">No se pudo pegar</string>
