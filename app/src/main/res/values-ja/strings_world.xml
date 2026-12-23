@@ -520,6 +520,7 @@
     <string name="my_land_parcels_heading">所有区画</string>
     <string name="my_land_parcels_loading">所有区画を読み込み中…</string>
     <string name="my_land_parcels_search_placeholder">区画名またはリージョンで検索…</string>
+    <string name="my_land_parcels_timeout_error">シミュレーターからの所有土地データの待機がタイムアウトしました。</string>
     <string name="my_land_refresh_cd">所有土地を更新</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">区画へテレポートできませんでした</string>
@@ -1266,6 +1267,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">この区画ではオブジェクトを作成できません。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">スタジオプランをRezする前にリージョンへ再接続してください。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">このスタジオプランにはRezするプリムが含まれていません。</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">リンクセットのプリム数（%1$d）が許容上限（%2$d）を超えています。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">現在RLVaによってオブジェクトのRezが制限されています。</string>
     <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
@@ -2384,6 +2386,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 影</string>
     <string name="world_hud_status_drop_requested">%1$s のドロップをリクエストしました。</string>
+    <string name="world_hud_targets_chip">ターゲット</string>
+    <string name="world_hud_targets_chip_cd">ターゲット選択を開く</string>
     <string name="world_hud_toggle_cd">%1$sの表示を切り替え</string>
     <string name="world_inline_cam_front">正面</string>
     <string name="world_inline_cam_front_cd">カメラを正面ビューに切り替え</string>
@@ -2497,6 +2501,7 @@
     <string name="world_live_face_camera_denied">ライブ表情トラッキングにはカメラ権限が必要です。音声リップシンクは継続します。</string>
     <string name="world_live_face_camera_error">カメラエラーによりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_battery">バッテリーセーバー有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
+    <string name="world_live_face_paused_low_memory">端末のメモリ不足によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_privacy">プライバシー保護の有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_thermal">端末の温度上昇によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_lsl_preproc_button">プリプロセッサ</string>
@@ -2527,6 +2532,23 @@
     <string name="world_lsl_script_editor_discard_keep">編集を続けます</string>
     <string name="world_lsl_script_editor_discard_title">未保存の変更を捨てる?</string>
     <string name="world_lsl_script_editor_download_failed">ダウンロードが失敗しました: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">ファイルから読み込み…</string>
+    <string name="world_lsl_script_editor_file_load_binary">ファイルにバイナリデータが含まれているため、スクリプトとして読み込めません。</string>
+    <string name="world_lsl_script_editor_file_load_failed">ファイルの読み込みに失敗しました: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">ファイルは有効な UTF-8 テキストではないため、スクリプトとして読み込めません。</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">選択したファイルを開けませんでした。</string>
+    <string name="world_lsl_script_editor_file_load_too_large">ファイルが大きすぎて読み込めません（最大 %1$d KiB）。</string>
+    <string name="world_lsl_script_editor_file_loaded">%1$s を読み込みました</string>
+    <string name="world_lsl_script_editor_file_menu">ファイル操作</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">「%1$s」への編集はまだ保存されていません。ファイルを読み込むと現在のエディタ内容が置き換えられます（元に戻すことはできます）。</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">キャンセル</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">置き換え</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">未保存のスクリプトを置き換えますか？</string>
+    <string name="world_lsl_script_editor_file_save">ファイルに保存…</string>
+    <string name="world_lsl_script_editor_file_save_failed">ファイルの保存に失敗しました: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">保存先ファイルを書き込み用に開けませんでした。</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">プリプロセス済み LSL を保存…</string>
+    <string name="world_lsl_script_editor_file_saved">%1$s を保存しました</string>
     <string name="world_lsl_script_editor_find_next">次の候補</string>
     <string name="world_lsl_script_editor_find_placeholder">検索…</string>
     <string name="world_lsl_script_editor_find_prev">前の候補</string>
@@ -2543,6 +2565,23 @@
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="other">%1$d件の問題</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">閉じ記号 \'%1$s\' が一致しません（%4$d 行目の \'%3$s\' には \'%2$s\' が必要です）</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">文末に \';\' がありません</string>
+    <string name="world_lsl_script_editor_lint_severity_error">エラー</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">警告</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">%1$d 行目の \'repeat\' ブロックは \'end\' ではなく \'until\' で閉じる必要があります</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">\'%1$s\' ブロックが閉じられていません（\'%2$s\' がありません）</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">対応するブロック開始のない予期しない \'end\' です</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">対応する \'repeat\' のない予期しない \'until\' です</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' が閉じられていません（\'%2$s\' がありません）</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">対応する \'%2$s\' のない予期しない閉じ記号 \'%1$s\' です</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">不明な LSL 関数 \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">不明な SLua 関数 \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">ブロックコメント \'/*\' が閉じられていません</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">複数行文字列リテラルが閉じられていません</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">SLua ブロックコメントが閉じられていません</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">文字列リテラルが閉じられていません</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' は引数を %2$d 個受け取りますが、%3$d 個指定されました: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. サーバー上のライブスクリプトは変更されません。</string>
     <string name="world_lsl_script_editor_load_error_fallback">シミュレータ資産のダウンロードが失敗しました</string>
     <string name="world_lsl_script_editor_load_error_title">スクリプトのソースをロードできませんでした</string>
@@ -3017,6 +3056,9 @@
         <item quantity="other">%1$d プリム後にインポート失敗: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">%1$d プリム、%2$d アップロード、%3$d 項目後に切断されました。</string>
+    <string name="world_oxp_import_legacy_coords_banner">旧バージョンのLinkpointアーカイブを検出しました。子プリムが親ローカル座標を使用しているようです。ルートプリム基準で変換を合成するには復元を有効にしてください。</string>
+    <string name="world_oxp_import_legacy_coords_summary">レズ前に子プリムの位置と回転をルートプリム基準で合成します。</string>
+    <string name="world_oxp_import_legacy_coords_toggle">旧親ローカル座標を復元</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
     <string name="world_oxp_import_parcel_label">区画: %1$s</string>
     <string name="world_oxp_import_permission_allowed">オブジェクト作成: 許可</string>
@@ -3052,9 +3094,9 @@
     <string name="world_parcel_section_allowed_banned">許可・禁止された住人</string>
     <string name="world_parcel_section_rights_flags">区画の権限とフラグ</string>
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>
-    <string name="world_perf_overlay_asset_cache">キャッシュ: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s 実行中)</string>
+    <string name="world_perf_overlay_asset_cache">キャッシュ: RAM %1$s · Disk %2$s · Miss %3$s · 統合 %4$s · Err %5$s (%6$s 実行中)</string>
     <string name="world_perf_overlay_asset_decode">デコード: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: テクスチャ %1$s · メッシュ %2$s · マテリアル %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: テクスチャ %1$s · メッシュ %2$s · マテリアル %3$s · スカルプト %4$s</string>
     <string name="world_perf_overlay_asset_streamer">ストリーム: %1$s 待機 · %2$s 実行 · %3$s GPU (%4$sMB) · %5$s 失敗</string>
     <string name="world_perf_overlay_hide_cd">パフォーマンスモニターオーバーレイを非表示</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (平均 %3$s, 最大 %4$s)</string>
@@ -3068,8 +3110,10 @@
     <string name="world_perf_overlay_thermal">熱制御: %1$s · %2$s (余裕 %3$s) · GM %4$s · GPU過負荷 %5$s</string>
     <string name="world_phototools_aperture_label">絞り (f値)</string>
     <string name="world_phototools_arcore_exit_cd">カメラパススルーを終了</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">端末のパフォーマンス維持のため2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_fallback_front_camera">前面カメラでは2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_fallback_install_required">6DoFトラッキングにはGoogle Play開発者サービス(AR)が必要です。2Dパススルーを使用します。</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">フレーム負荷軽減のため2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCoreトラッキングを利用できません。2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_fallback_unsupported">この端末はARCore非対応のため2Dパススルーを使用します。</string>
     <string name="world_phototools_arcore_hint">平面をタップして配置、ドラッグで回転、ピンチで拡大縮小。</string>
@@ -3312,6 +3356,7 @@
     <string name="world_poser_capture_mode_face">フェイス</string>
     <string name="world_poser_capture_no_face">表情が検出されませんでした。明るい場所でカメラを正面から見てください。</string>
     <string name="world_poser_capture_no_pose">明確な体のポーズが検出されませんでした。照明を明るくするか、被写体がより広く映るようにしてください。</string>
+    <string name="world_poser_capture_paused_low_memory">端末のメモリ不足によりライブカメラ撮影を一時停止しました。</string>
     <string name="world_poser_capture_pick_photo">写真を選択</string>
     <string name="world_poser_capture_pose_action">ポーズを取得</string>
     <string name="world_poser_capture_processing">3Dポーズのランドマークを検出中…</string>
@@ -3362,8 +3407,17 @@
     <string name="world_poser_publish_dialog_title">ポーズアニメーションを公開</string>
     <string name="world_poser_publish_ease_in_label">イーズイン (秒)</string>
     <string name="world_poser_publish_ease_out_label">イーズアウト (秒)</string>
+    <string name="world_poser_publish_emote_anger">怒り</string>
+    <string name="world_poser_publish_emote_frown">しかめ面</string>
+    <string name="world_poser_publish_emote_kiss">キス</string>
     <string name="world_poser_publish_emote_label">クラシック表情フォールバック（任意）</string>
+    <string name="world_poser_publish_emote_laugh">笑い</string>
     <string name="world_poser_publish_emote_none">なし</string>
+    <string name="world_poser_publish_emote_sad">悲しみ</string>
+    <string name="world_poser_publish_emote_smile">笑顔</string>
+    <string name="world_poser_publish_emote_surprise">驚き</string>
+    <string name="world_poser_publish_emote_tooth_smile">歯を見せた笑顔</string>
+    <string name="world_poser_publish_emote_wink">ウインク</string>
     <string name="world_poser_publish_error_compile">.anim ペイロードのコンパイルに失敗しました。</string>
     <string name="world_poser_publish_error_quote">グリッドからアップロード料金の見積もりを取得できませんでした。</string>
     <string name="world_poser_publish_error_upload">アニメーションのアップロードに失敗しました。</string>
@@ -3747,6 +3801,17 @@
     <string name="world_sound_world_master_note">3Dサウンド、区画音楽、区画メディアをミュートします。UIチャイムは独立しています。</string>
     <string name="world_sound_world_master_percent">ワールドマスター %1$d%%</string>
     <string name="world_sound_world_master_volume">ワールドマスター音量</string>
+    <string name="world_target_picker_close_cd">ターゲット選択を閉じる</string>
+    <string name="world_target_picker_empty_all">%1$s以内に近くのアバターやオブジェクトはありません。</string>
+    <string name="world_target_picker_empty_avatars">%1$s以内に近くのアバターはいません。</string>
+    <string name="world_target_picker_empty_objects">%1$s以内に近くのオブジェクトはありません。</string>
+    <string name="world_target_picker_meta_friend">フレンド</string>
+    <string name="world_target_picker_meta_scripted">スクリプト付き</string>
+    <string name="world_target_picker_open_area_search">エリア検索をすべて開く</string>
+    <string name="world_target_picker_subtitle">選択した対象にタッチ、座る、またはIMを送信</string>
+    <string name="world_target_picker_title">ターゲットを選択</string>
+    <string name="world_target_picker_type_avatar">アバター</string>
+    <string name="world_target_picker_type_object">オブジェクト</string>
     <string name="world_teleport_destination_fallback">目的地</string>
     <string name="world_teleport_failed_destination">テレポート失敗 · %1$s</string>
     <string name="world_teleport_history_collapse_cd">最近のテレポート先ドロップダウンを閉じる</string>
@@ -3972,7 +4037,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">タップ:ウォーク・ホールド:TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s・%5$sPS%6$s・%7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">アバター:%1$s・アット:%2$s・GPU-Skin:%3$s・ゼリー:%4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s・GPU: %2$s・HUD UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s・GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">描画: %1$s コール・%2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s)・PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s・Jank: %4$s</string>

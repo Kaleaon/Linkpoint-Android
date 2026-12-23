@@ -21,11 +21,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MyLocation
@@ -71,6 +68,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -79,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -121,6 +120,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
@@ -194,6 +194,7 @@ private fun OutfitsAndWornTab(
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var confirmStripAction by remember { mutableStateOf<QuickStripAction?>(null) }
+    var detachAllIncludeHuds by remember { mutableStateOf(false) }
     var editTagsTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var renameTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var deleteTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
@@ -324,7 +325,10 @@ private fun OutfitsAndWornTab(
                     showSaveOutfit = true
                 }
             },
-            onDetachAll = { confirmStripAction = QuickStripAction.DETACH_ALL_ATTACHMENTS },
+            onDetachAll = { defaultIncludeHuds ->
+                detachAllIncludeHuds = defaultIncludeHuds
+                confirmStripAction = QuickStripAction.DETACH_ALL_ATTACHMENTS
+            },
             onResetSkeleton = {
                 host.requestAvatarSkeletonReset()
                 status = OutfitStatusMessage(
@@ -457,7 +461,7 @@ private fun OutfitsAndWornTab(
                             if (isClothes) {
                                 host.session.removeAllClothesResult()
                             } else {
-                                host.session.detachAllAttachmentsResult(includeHuds = false)
+                                host.session.detachAllAttachmentsResult(includeHuds = detachAllIncludeHuds)
                             }
                         val fallback = if (isClothes) removeAllClothesFallbackMsg else detachAllFallbackMsg
                         status =
@@ -485,15 +489,31 @@ private fun OutfitsAndWornTab(
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         ) {
-            Text(
-                stringResource(
-                    if (isClothes) {
-                        R.string.outfits_remove_all_clothes_confirm_body
-                    } else {
-                        R.string.outfits_detach_all_confirm_body
-                    },
-                ),
-            )
+            if (isClothes) {
+                Text(stringResource(R.string.outfits_remove_all_clothes_confirm_body))
+            } else {
+                val densityTokens = LocalLinkpointLook.current.densityTokens
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    Text(
+                        stringResource(
+                            if (detachAllIncludeHuds) {
+                                R.string.outfits_detach_all_confirm_body_with_huds
+                            } else {
+                                R.string.outfits_detach_all_confirm_body
+                            },
+                        ),
+                    )
+                    ThemedCheckboxRow(
+                        title = stringResource(R.string.outfits_detach_all_include_huds_label),
+                        checked = detachAllIncludeHuds,
+                        onCheckedChange = { detachAllIncludeHuds = it },
+                        modifier = Modifier.testTag("outfits_detach_all_include_huds_checkbox"),
+                    )
+                }
+            }
         }
     }
 }
@@ -511,7 +531,7 @@ private fun OutfitsHeroHeaderSection(
     status: OutfitStatusMessage?,
     onRefresh: () -> Unit,
     onSaveAs: () -> Unit,
-    onDetachAll: () -> Unit,
+    onDetachAll: (defaultIncludeHuds: Boolean) -> Unit,
     onResetSkeleton: () -> Unit,
     onSaveInPlace: () -> Unit,
     onOpenDockedSwitcher: () -> Unit,
@@ -584,7 +604,7 @@ private fun OutfitsHeroHeaderSection(
                 ownerLocalId = meObj?.localId,
             )
         }
-    val hasDetachableAttachments =
+    val hasDetachableBody =
         remember(wornAttachments, wornAttachmentIds, selfAttachmentRevision) {
             hasDetachableBodyAttachments(
                 wornAttachments = wornAttachments,
@@ -592,6 +612,7 @@ private fun OutfitsHeroHeaderSection(
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
             )
         }
+    val hasDetachableAttachments = hasDetachableBody || wornHudCount > 0
     ActiveOutfitHeroCard(
         host = host,
         activeOutfitTitle = activeOutfitTitle,
@@ -608,7 +629,7 @@ private fun OutfitsHeroHeaderSection(
         syncState = syncState,
         onRefresh = onRefresh,
         onSaveAs = onSaveAs,
-        onDetachAll = onDetachAll,
+        onDetachAll = { onDetachAll(!hasDetachableBody && wornHudCount > 0) },
         onResetSkeleton = onResetSkeleton,
         onSaveInPlace = onSaveInPlace,
         onOpenDockedSwitcher = onOpenDockedSwitcher,
@@ -859,7 +880,11 @@ private fun OutfitsSavedSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        respectLookMeasure = false,
+    )
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -871,7 +896,7 @@ private fun OutfitsSavedSubView(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .testTag("outfits_content_grid"),
-            contentPadding = densityTokens.screenContentPadding,
+            contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
@@ -904,7 +929,7 @@ private fun OutfitsSavedSubView(
                         label = stringResource(
                             if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                         ),
-                        icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                        icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
                         accessibilityLabel = stringResource(R.string.outfits_view_mode_toggle_cd),
                         onClick = { gridViewMode = !gridViewMode },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_view_mode_toggle"),
@@ -1276,7 +1301,11 @@ private fun OutfitsWornSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        respectLookMeasure = false,
+    )
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -1288,7 +1317,7 @@ private fun OutfitsWornSubView(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .testTag("outfits_content_grid"),
-            contentPadding = densityTokens.screenContentPadding,
+            contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
@@ -1827,7 +1856,7 @@ private fun CurrentlyWornHeaderSection(
             )
             ThemedHudChip(
                 label = stringResource(R.string.outfits_remove_all_clothes),
-                icon = Icons.Filled.Checkroom,
+                icon = LinkpointIcons.Avatar.Outfit,
                 enabled = canRemoveAllClothes,
                 onClick = onRemoveAllClothes,
                 modifier = Modifier
@@ -1934,7 +1963,7 @@ private fun CurrentlyWornWearableRow(
             },
             actions = {
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.Edit,
+                    icon = LinkpointIcons.Action.Edit,
                     actionLabel = editActionLabel,
                     entityName = label,
                     tint = cs.primary,

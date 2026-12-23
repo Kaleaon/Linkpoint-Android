@@ -2119,4 +2119,86 @@ class SceneDiagnosticsTest {
         assertTrue(pipelineJson["postProcessingEnabled"] is kotlinx.serialization.json.JsonNull)
         assertTrue(pipelineJson["bloomEnabled"] is kotlinx.serialization.json.JsonNull)
     }
+
+    @Test
+    fun `json export includes aggregate asset pipeline totals and streamer worker pool sizing`() {
+        val snap = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "ParitySim",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(128f, 132f, 25f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 10,
+            inSightTotalCount = 10,
+            regionObjectCount = 10,
+            avatarsCount = 1,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            assetTelemetry = AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(
+                    ramHits = 10L,
+                    diskHits = 4L,
+                    misses = 3L,
+                    coalescedJoins = 5L,
+                    httpErrors = 1L,
+                ),
+                meshes = AssetFetcherTelemetry(
+                    ramHits = 6L,
+                    diskHits = 2L,
+                    misses = 1L,
+                    coalescedJoins = 2L,
+                    httpErrors = 0L,
+                ),
+                materials = AssetFetcherTelemetry(
+                    ramHits = 3L,
+                    diskHits = 1L,
+                    misses = 0L,
+                    coalescedJoins = 1L,
+                    httpErrors = 2L,
+                ),
+                sculpts = AssetFetcherTelemetry(
+                    ramHits = 1L,
+                    diskHits = 0L,
+                    misses = 2L,
+                    coalescedJoins = 4L,
+                    httpErrors = 1L,
+                ),
+            ),
+            streamerStats = TextureStreamerTelemetry(
+                queuedCount = 3,
+                activeCount = 2,
+                readyForGpuCount = 5,
+                readyForGpuBytes = 1_048_576L,
+                asyncStreamsCompleted = 12L,
+                asyncPrefetchesCompleted = 4L,
+                failedStreams = 1L,
+                workerPoolCoreSize = 2,
+                workerPoolMaxSize = 4,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+        val assetJson = root["assetTelemetry"]!!.jsonObject
+        assertEquals(20L, assetJson["totalRamHits"]!!.jsonPrimitive.content.toLong())
+        assertEquals(7L, assetJson["totalDiskHits"]!!.jsonPrimitive.content.toLong())
+        assertEquals(6L, assetJson["totalMisses"]!!.jsonPrimitive.content.toLong())
+        assertEquals(12L, assetJson["totalCoalescedJoins"]!!.jsonPrimitive.content.toLong())
+        assertEquals(4L, assetJson["totalHttpErrors"]!!.jsonPrimitive.content.toLong())
+
+        val streamerJson = root["streamerStats"]!!.jsonObject
+        assertEquals(2, streamerJson["workerPoolCoreSize"]!!.jsonPrimitive.int)
+        assertEquals(4, streamerJson["workerPoolMaxSize"]!!.jsonPrimitive.int)
+    }
 }

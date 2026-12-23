@@ -71,6 +71,7 @@ data class AudioSettings(
 
     val effectiveSpokenReadoutOn: Boolean get() = spokenReadoutEnabled
     val effectiveSpokenReadoutVolume: Float get() = if (effectiveSpokenReadoutOn) spokenReadoutVolume.coerceIn(0f, 1f) else 0f
+    val effectiveExplicitBriefingVolume: Float get() = spokenReadoutVolume.coerceIn(0f, 1f)
     val effectiveSpokenReadoutRate: Float
         get() = spokenReadoutRate.coerceIn(MIN_SPOKEN_READOUT_RATE, MAX_SPOKEN_READOUT_RATE)
 

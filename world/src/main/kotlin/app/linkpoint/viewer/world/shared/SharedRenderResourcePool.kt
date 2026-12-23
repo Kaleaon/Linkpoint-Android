@@ -227,6 +227,8 @@ data class SharedRenderPoolStats(
     val asyncStreamsCompleted: Long = 0L,
     val asyncPrefetchesCompleted: Long = 0L,
     val failedStreams: Long = 0L,
+    val workerPoolCoreSize: Int = 0,
+    val workerPoolMaxSize: Int = 0,
 )
 
 /**
@@ -253,6 +255,9 @@ class SharedRenderResourcePool(
     private val geometryLock = Any()
     private val backendSwapPinDepth = AtomicInteger(0)
     private val textureEpoch = AtomicLong(0L)
+
+    /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_specular` textures. */
+    val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache()
 
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
@@ -820,6 +825,7 @@ class SharedRenderResourcePool(
             textureLru.clear()
             _texturePoolBytes = 0L
         }
+        splitSpecularPackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -831,6 +837,7 @@ class SharedRenderResourcePool(
 
     /** Shut down background streaming worker threads cleanly. */
     fun shutdown() {
+        splitSpecularPackCache.close()
         textureStreamer.shutdown()
         clear()
     }
@@ -878,6 +885,8 @@ class SharedRenderResourcePool(
             asyncStreamsCompleted = streamStats.asyncStreamsCompleted,
             asyncPrefetchesCompleted = streamStats.asyncPrefetchesCompleted,
             failedStreams = streamStats.failedStreams,
+            workerPoolCoreSize = streamStats.workerPoolCoreSize,
+            workerPoolMaxSize = streamStats.workerPoolMaxSize,
         )
     }
 
@@ -932,13 +941,13 @@ class SharedRenderResourcePool(
 
     companion object {
         const val MIN_POOL_BYTES = 1024L
-        const val DEFAULT_MAX_TEXTURE_POOL_BYTES = 128L * 1024L * 1024L
-        const val DEFAULT_MAX_GEOMETRY_POOL_BYTES = 96L * 1024L * 1024L
-        const val DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES = 24L * 1024L * 1024L
-        const val DEFAULT_TEXTURE_STAGING_POOL_BYTES = 12L * 1024L * 1024L
-        const val DEFAULT_TEXTURE_STAGING_SLAB_BYTES = 4 * 1024 * 1024
-        const val DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES = 8L * 1024L * 1024L
-        const val DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES = 2 * 1024 * 1024
+        const val DEFAULT_MAX_TEXTURE_POOL_BYTES = RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES
+        const val DEFAULT_MAX_GEOMETRY_POOL_BYTES = RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES
+        const val DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES = RenderMemoryBudget.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES
+        const val DEFAULT_TEXTURE_STAGING_POOL_BYTES = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_POOL_BYTES
+        const val DEFAULT_TEXTURE_STAGING_SLAB_BYTES = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_SLAB_BYTES
+        const val DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES
+        const val DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES
         internal const val TEXTURE_OBJECT_OVERHEAD_BYTES = 128L
 
         fun estimateTextureBytes(data: TextureData): Long {

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -339,9 +340,14 @@ class ArtDecoChromeTest {
                 expected,
                 resolved.statusDotShape,
             )
+            val expectedHudShape = when {
+                LookResolver.usesWireframeHudChrome(pack) || pack.look.card == CardStyle.CHAMFER -> resolved.badgeShape
+                pack.look.card == CardStyle.RULE -> resolved.statusDotShape
+                else -> CircleShape
+            }
             assertEquals(
-                "Pack ${pack.key} hudStatusIndicatorShape must stay unified with statusDotShape",
-                resolved.statusDotShape,
+                "Pack ${pack.key} hudStatusIndicatorShape must match wireframe/chamfer badgeShape, rule statusDotShape, or CircleShape",
+                expectedHudShape,
                 resolved.hudStatusIndicatorShape,
             )
         }
