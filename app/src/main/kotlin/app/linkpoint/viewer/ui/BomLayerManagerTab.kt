@@ -16,14 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,6 +52,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -301,7 +296,7 @@ fun BomLayerManagerTab(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_back_to_outfits_button"),
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                LinkpointIcons.Nav.Back,
                                 contentDescription = stringResource(R.string.bom_layer_back_to_outfits_cd),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -333,7 +328,7 @@ fun BomLayerManagerTab(
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_refresh_button"),
                     ) {
                         Icon(
-                            Icons.Filled.Refresh,
+                            LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.bom_layer_refresh_cd),
                             modifier = Modifier.size(18.dp),
                         )
@@ -349,7 +344,7 @@ fun BomLayerManagerTab(
                         onClick = { openPicker(slot = null, category = categoryFilter) },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bom_open_wardrobe_button"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(stringResource(R.string.bom_layer_add_layer), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -471,7 +466,7 @@ fun BomLayerManagerTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.primary)
+                            Icon(LinkpointIcons.Layout.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.primary)
                             Column {
                                 Text(stringResource(R.string.bom_layer_channels_title), style = MaterialTheme.typography.titleSmall)
                                 Text(
@@ -484,7 +479,7 @@ fun BomLayerManagerTab(
                         if (selectedBakeSlot != null) {
                             ThemedHudChip(
                                 label = stringResource(R.string.bom_layer_clear_filter),
-                                icon = Icons.Filled.Close,
+                                icon = LinkpointIcons.Action.Close,
                                 onClick = { selectedBakeSlot = null },
                                 modifier = Modifier.testTag("bom_clear_channel_filter"),
                             )
@@ -507,7 +502,7 @@ fun BomLayerManagerTab(
                                 label = layerCountLabel,
                                 icon = when {
                                     diag.hasLocalPreview -> Icons.Filled.Brush
-                                    diag.isHiddenClassic -> Icons.Filled.VisibilityOff
+                                    diag.isHiddenClassic -> LinkpointIcons.Action.VisibilityOff
                                     else -> null
                                 },
                                 selected = selected,
@@ -641,7 +636,7 @@ fun BomLayerManagerTab(
                             for (slot in quickEmptySlots) {
                                 ThemedHudChip(
                                     label = stringResource(slot.labelRes()),
-                                    icon = Icons.Filled.Add,
+                                    icon = LinkpointIcons.Action.Add,
                                     enabled = canMutateOutfit,
                                     onClick = { openPicker(slot = slot) },
                                     modifier = Modifier.testTag("bom_quick_slot_${slot.rlvaName}"),
@@ -666,7 +661,7 @@ fun BomLayerManagerTab(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.bom_layer_attach_mesh),
-                        icon = Icons.Filled.Add,
+                        icon = LinkpointIcons.Action.Add,
                         enabled = canMutateOutfit,
                         onClick = { openPicker(slot = null, category = LayerManagerCategory.ATTACHMENTS) },
                         modifier = Modifier.testTag("bom_add_attachment_button"),
