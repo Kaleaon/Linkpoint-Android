@@ -298,6 +298,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Disconnesso</string>
     <string name="mcp_bridge_relay_status_off">Spento</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Riconnessione (%1$s)… · nuovo tentativo tra %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · in attesa della rete</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Il token di registrazione del relay deve essere separato dal token Bearer MCP locale.</string>
     <string name="mcp_bridge_relay_token_too_short">Il token di registrazione del relay deve contenere almeno 16 caratteri.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host link-local o di metadati cloud bloccato.</string>

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
@@ -50,6 +51,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -2835,6 +2837,121 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
+    fun m3ExpressiveShellTopBarTonalShiftsOnScrollAndResetsOnTabSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var unscrolledColor = Color.Unspecified
+        var expectedScrolledColor = Color.Unspecified
+        var fallbackScrolledColor = Color.Unspecified
+        var expectedFallbackColor = Color.Unspecified
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = if (selectedDestination == NavDestination.CHAT) "Chat" else "World",
+                subtitle = "Connected",
+                balance = "L$ 0",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selectedDestination,
+                onSelectDestination = { selectedDestination = it },
+                layout = m3Layout,
+            )
+            LinkpointTheme(palette = Palettes.byKey("bauhaus"), layout = m3Layout) {
+                val cs = MaterialTheme.colorScheme
+                unscrolledColor = cs.surfaceContainerLow
+                expectedScrolledColor = resolveM3ExpressiveScrolledTopBarColor(cs)
+                fallbackScrolledColor = resolveM3ExpressiveScrolledTopBarColor(
+                    cs.copy(surfaceContainer = cs.surfaceContainerLow),
+                )
+                expectedFallbackColor = cs.surfaceContainerHigh
+                M3ExpressiveShell(state = state) {
+                    if (selectedDestination == NavDestination.CHAT) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("m3_scroll_list"),
+                        ) {
+                            items(40) { index ->
+                                Text(
+                                    text = "Message row $index",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(56.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        Text("World Surface", modifier = Modifier.testTag("m3_world_surface"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected distinct scrolled top bar color (unscrolled=$unscrolledColor, scrolled=$expectedScrolledColor)",
+            expectedScrolledColor != unscrolledColor,
+        )
+        assertEquals(
+            "Expected fallback to surfaceContainerHigh when surfaceContainer == surfaceContainerLow",
+            expectedFallbackColor,
+            fallbackScrolledColor,
+        )
+
+        val initialTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected unscrolled top bar to use surfaceContainerLow ($unscrolledColor), got $initialTopBarColors",
+            initialTopBarColors.contains(unscrolledColor),
+        )
+
+        val _ = composeRule.onNodeWithTag("m3_scroll_list").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+
+        val scrolledTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected scrolled top bar to shift to $expectedScrolledColor, got $scrolledTopBarColors",
+            scrolledTopBarColors.contains(expectedScrolledColor),
+        )
+
+        composeRule.runOnUiThread { selectedDestination = NavDestination.WORLD }
+        composeRule.waitForIdle()
+
+        val resetTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected tab switch to reset top bar color to $unscrolledColor, got $resetTopBarColors",
+            resetTopBarColors.contains(unscrolledColor),
+        )
+    }
+
+    @Test
     fun m3ExpressiveShellCompactAndScrollableNavContrastPassesForBauhausAndMetroMagenta() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val m3Layout = LayoutPacks.byKey("m3_expressive")
@@ -4283,6 +4400,22 @@ class ResponsiveLayoutsComposeRobolectricTest {
             ?.let { field ->
                 field.isAccessible = true
                 field.get(modifier) as? Shape
+            }
+    }
+
+    private fun extractModifierBackgroundColors(modifiers: List<Modifier>): List<Color> = modifiers.mapNotNull { modifier ->
+        if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field -> field.name == "color" }
+            ?.let { field ->
+                field.isAccessible = true
+                when (val raw = field.get(modifier)) {
+                    is Color -> raw
+                    is Long -> Color(raw.toULong())
+                    is ULong -> Color(raw)
+                    else -> null
+                }
             }
     }
 }

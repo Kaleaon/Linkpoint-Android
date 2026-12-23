@@ -113,7 +113,10 @@ internal class ArCoreFilamentSceneLayer(
         }
         return runCatching {
             val bgMat = loadPrecompiledMaterial("materials/ar_camera_bg.filamat") ?: return false
-            val shadowMat = loadPrecompiledMaterial("materials/ar_shadow_catcher.filamat") ?: return false
+            val shadowMat = loadPrecompiledMaterial("materials/ar_shadow_catcher.filamat") ?: run {
+                engine.destroyMaterial(bgMat)
+                return false
+            }
 
             cameraBgMaterial = bgMat
             shadowCatcherMaterial = shadowMat

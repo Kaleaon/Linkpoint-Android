@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">切断されました</string>
     <string name="mcp_bridge_relay_status_off">オフ</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">再接続中 (%1$s)… · %2$d秒後に再試行</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">オフライン · ネットワーク待機中</string>
     <string name="mcp_bridge_relay_token_matches_bearer">リレー登録トークンはローカル MCP Bearer トークンとは別にしてください。</string>
     <string name="mcp_bridge_relay_token_too_short">リレー登録トークンは16文字以上必要です。</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">リンクローカルまたはクラウドメタデータのホストをブロックしました。</string>

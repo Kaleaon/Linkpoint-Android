@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">연결 끊김</string>
     <string name="mcp_bridge_relay_status_off">꺼짐</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">다시 연결 중 (%1$s)… · %2$d초 후 재시도</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">오프라인 · 네트워크 대기 중</string>
     <string name="mcp_bridge_relay_token_matches_bearer">릴레이 등록 토큰은 로컬 MCP Bearer 토큰과 별개여야 합니다.</string>
     <string name="mcp_bridge_relay_token_too_short">릴레이 등록 토큰은 최소 16자여야 합니다.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">링크 로컬 또는 클라우드 메타데이터 호스트가 차단되었습니다.</string>
