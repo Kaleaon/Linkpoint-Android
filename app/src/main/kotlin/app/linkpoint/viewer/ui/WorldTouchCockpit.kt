@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -780,11 +781,12 @@ private fun CameraTrackpadPane(
     val zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) }
     val resetCamera = { cameraRig.resetToDefault(bodyYawRadiansProvider()) }
 
-    DisposableEffect(driveCallbacks) {
+    val latestDriveCallbacks by rememberUpdatedState(driveCallbacks)
+    DisposableEffect(Unit) {
         onDispose {
-            driveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
-            driveCallbacks.onCancelVerticalStep()
-            driveCallbacks.onTouchFirePressedChange(false)
+            latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
+            latestDriveCallbacks.onCancelVerticalStep()
+            latestDriveCallbacks.onTouchFirePressedChange(false)
         }
     }
 

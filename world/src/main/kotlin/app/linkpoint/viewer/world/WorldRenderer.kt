@@ -1294,12 +1294,12 @@ internal object PostFrameGovernorReconciliation {
 /**
  * Bounded, zero-allocation callback-driven GPU completion timing ring for Filament.
  *
- * Pairs `renderer.endFrame()` submission timestamps (recorded on the render thread) with
- * `SwapChain.setFrameCompletedCallback` completion timestamps (recorded directly on Filament's
- * backend thread via an inline [java.util.concurrent.Executor]). Pending submissions are capped at
- * [maxSlots] (default 4) so dropped or uncompleted callbacks cannot leak or desynchronize timing,
- * and stale samples older than [maxSampleAgeNanos] are evicted so frame pacing never reuses
- * outdated GPU durations.
+ * Pairs pre-`renderer.endFrame()` submission timestamps (recorded on the render thread
+ * immediately before `renderer.endFrame()`) with `SwapChain.setFrameCompletedCallback` completion
+ * timestamps (recorded directly on Filament's backend thread via an inline
+ * [java.util.concurrent.Executor]). Pending submissions are capped at [maxSlots] (default 4) so
+ * dropped or uncompleted callbacks cannot leak or desynchronize timing, and stale samples older
+ * than [maxSampleAgeNanos] are evicted so frame pacing never reuses outdated GPU durations.
  */
 internal class FilamentGpuCompletionTracker(
     maxSlots: Int = DEFAULT_MAX_SLOTS,
@@ -1321,9 +1321,10 @@ internal class FilamentGpuCompletionTracker(
         get() = synchronized(lock) { pendingCount }
 
     /**
-     * Records a frame submission timestamp at [submittedAtNanos] immediately after
-     * `renderer.endFrame()`. When all [slotCount] slots are occupied, evicts the oldest pending
-     * submission first. Performs zero heap allocations.
+     * Records a frame submission timestamp at [submittedAtNanos] immediately before
+     * `renderer.endFrame()` so inline backend completion callbacks cannot fire before the
+     * matching FIFO slot exists. When all [slotCount] slots are occupied, evicts the oldest
+     * pending submission first. Performs zero heap allocations.
      */
     fun recordSubmission(submittedAtNanos: Long): Boolean {
         if (submittedAtNanos <= 0L) return false
@@ -1338,6 +1339,19 @@ internal class FilamentGpuCompletionTracker(
             pendingCount++
         }
         return true
+    }
+
+    /**
+     * Discards the most recently recorded pending submission when `renderer.endFrame()` throws
+     * before submitting the frame to Filament's backend, preventing an orphaned FIFO slot from
+     * shifting subsequent frame pairings. Performs zero heap allocations.
+     */
+    fun discardLatestSubmission(): Boolean = synchronized(lock) {
+        if (pendingCount <= 0) return false
+        pendingCount--
+        val tail = (head + pendingCount) % slotCount
+        pendingSubmittedNanos[tail] = 0L
+        true
     }
 
     /**
@@ -2686,10 +2700,17 @@ class WorldRenderer(
         sharedPool.applyBudgetProfile(profile)
     }
 
-    /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
-    override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) {
+    /** Configure max avatar complexity (ARC), per-avatar JellyDoll overrides, and friend exemption. */
+    override fun setAvatarComplexitySettings(
+        maxArc: Int,
+        overrides: Map<UUID, AvatarRenderOverride>,
+        alwaysShowFriends: Boolean,
+        friendIds: Set<UUID>,
+    ) {
         avatarRenderer.maxAvatarComplexity = maxArc
         avatarRenderer.avatarOverrides = overrides
+        avatarRenderer.alwaysShowFriends = alwaysShowFriends
+        avatarRenderer.friendAvatarIds = friendIds
         lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
         forceSync = true
     }
@@ -3257,6 +3278,23 @@ class WorldRenderer(
         set(value) {
             hudControls.hudEditLayoutMode = value
         }
+
+    @Volatile
+    override var hudLoupeModeEnabled: Boolean = false
+
+    @Volatile
+    override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
+
+    @Volatile
+    override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
+
+    @Volatile
+    override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
+
+    @Volatile
+    override var onHudLoupeCancel: (() -> Unit)? = null
+
+    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(null, viewportWidth, viewportHeight, xPx, yPx)
 
     /** The active HUD's scale factor (1 = default fit). */
     override val hudScaleFactor: Float get() = hudControls.hudScaleFactor
@@ -4397,8 +4435,16 @@ class WorldRenderer(
                     }
                 } finally {
                     val swapStartNs = System.nanoTime()
+                    val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
                     WorldFrameTrace.swapAndSubmit {
-                        renderer.endFrame()
+                        try {
+                            renderer.endFrame()
+                        } catch (t: Throwable) {
+                            if (recordedSubmission) {
+                                val _ = gpuCompletionTracker.discardLatestSubmission()
+                            }
+                            throw t
+                        }
                     }
                     val submitEndNs = System.nanoTime()
                     frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
@@ -4406,9 +4452,7 @@ class WorldRenderer(
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val externalMeasuredGpuNanos = if (useNativeCompletionCallback) {
-                val externalSubmitEndNs = System.nanoTime()
-                val _ = gpuCompletionTracker.recordSubmission(externalSubmitEndNs)
-                gpuCompletionTracker.consumeLatestGpuExecutionNanos(externalSubmitEndNs)
+                gpuCompletionTracker.consumeLatestGpuExecutionNanos(System.nanoTime())
             } else {
                 SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
@@ -5708,17 +5752,23 @@ class WorldRenderer(
                     }
                 } finally {
                     val swapStartNs = System.nanoTime()
+                    val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
                     WorldFrameTrace.swapAndSubmit {
-                        renderer.endFrame()
+                        try {
+                            renderer.endFrame()
+                        } catch (t: Throwable) {
+                            if (recordedSubmission) {
+                                val _ = gpuCompletionTracker.discardLatestSubmission()
+                            }
+                            throw t
+                        }
                     }
                     frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
                 }
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val measuredGpuDurationNanos = if (useNativeCompletionCallback) {
-                val submitEndNs = System.nanoTime()
-                val _ = gpuCompletionTracker.recordSubmission(submitEndNs)
-                gpuCompletionTracker.consumeLatestGpuExecutionNanos(submitEndNs)
+                gpuCompletionTracker.consumeLatestGpuExecutionNanos(System.nanoTime())
             } else {
                 SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
@@ -14262,6 +14312,14 @@ class WorldRenderer(
                 cameraRig.recenterPassthroughFraming()
                 onCameraPassthroughRecenter?.invoke()
             },
+            isHudLoupeModeEnabled = { hudLoupeModeEnabled },
+            canStartHudLoupeAt = { view, x, y ->
+                onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
+            },
+            onHudLoupeStart = { _, x, y -> onHudLoupeStart?.invoke(x, y) == true },
+            onHudLoupeMove = { _, x, y -> onHudLoupeMove?.invoke(x, y) },
+            onHudLoupeCommit = { _, x, y -> onHudLoupeCommit?.invoke(x, y) },
+            onHudLoupeCancel = { onHudLoupeCancel?.invoke() },
         )
     }
 
