@@ -2230,31 +2230,19 @@ class WorldPresentationAndCockpitTest {
     }
 
     @Test
-    fun `CameraTrackpadPane isolates single-finger orbit from two-finger pinch with centroid drift and staggered lift`() {
+    fun `CameraTrackpadPane separates single-finger orbit from two-finger pinch zoom and staggered lift`() {
         val cameraRig = CameraRig()
-        val state = ExternalPresentationState(
-            availableDisplays = listOf(
-                ExternalPresentationDisplay(
-                    displayId = 3,
-                    name = "AR Glasses",
-                    widthPx = 1920,
-                    heightPx = 1080,
-                    refreshRateHz = 60f,
-                ),
-            ),
+        val presentationState = ExternalPresentationState(
             theaterModeEnabled = true,
             activeDisplayId = 3,
             activeDisplayName = "AR Glasses",
-            activeDisplayWidthPx = 1920,
-            activeDisplayHeightPx = 1080,
-            showWornHudsOnExternalDisplay = false,
             externalSurfaceReady = true,
         )
 
         composeRule.setContent {
             MaterialTheme {
                 WorldTouchCockpit(
-                    presentationState = state,
+                    presentationState = presentationState,
                     cameraRig = cameraRig,
                     bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
@@ -2269,13 +2257,13 @@ class WorldPresentationAndCockpitTest {
 
         val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
 
-        // 1. Single-finger drag orbits both yaw and pitch without changing distance.
+        // 1. Single-finger drag orbits both yaw and pitch.
         val yawBeforeDrag = cameraRig.yaw
         val pitchBeforeDrag = cameraRig.pitch
         val distanceBeforeDrag = cameraRig.distance
         val _ = trackpad.performTouchInput {
             swipe(
-                start = Offset(centerX - 50f, centerY + 30f),
+                start = Offset(centerX - 40f, centerY + 30f),
                 end = Offset(centerX + 50f, centerY - 30f),
                 durationMillis = 120L,
             )
@@ -2283,71 +2271,122 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertNotEquals("Single-finger drag should orbit yaw", yawBeforeDrag, cameraRig.yaw, 0.0001f)
         assertNotEquals("Single-finger drag should orbit pitch", pitchBeforeDrag, cameraRig.pitch, 0.0001f)
-        assertEquals("Single-finger drag should not zoom distance", distanceBeforeDrag, cameraRig.distance, 0.0001f)
 
-        // 2. Two-finger pinch with significant centroid drift zooms cleanly without orbiting yaw or pitch.
+        assertEquals("Single-finger orbit must not zoom", distanceBeforeDrag, cameraRig.distance, 0.0001f)
+
+        // 2. A pinch with large centroid drift must zoom without entering FREE_PAN.
         val yawBeforePinch = cameraRig.yaw
         val pitchBeforePinch = cameraRig.pitch
         val distanceBeforePinch = cameraRig.distance
         val _ = trackpad.performTouchInput {
-            pinch(
-                start0 = Offset(centerX - 60f, centerY - 10f),
-                end0 = Offset(centerX + 20f, centerY + 35f),
-                start1 = Offset(centerX + 60f, centerY - 10f),
-                end1 = Offset(centerX + 60f, centerY + 35f),
-                durationMillis = 120L,
-            )
+            down(pointerId = 0, position = Offset(centerX - 30f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 30f, centerY))
+            advanceEventTime(16L)
+            // Spread while drifting centroid by (+20, -15) px, beyond the 12px pan deadzone.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 40f, centerY - 15f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 80f, centerY - 15f))
+            move()
+            advanceEventTime(16L)
+            // Hold separation fixed while the centroid drifts again; pinch classification must stay latched.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 25f, centerY + 10f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 95f, centerY + 10f))
+            move()
+            advanceEventTime(16L)
+            up(pointerId = 0)
+            up(pointerId = 1)
         }
         composeRule.waitForIdle()
         assertTrue(
-            "Two-finger pinch-in should zoom out (increase camera distance)",
-            cameraRig.distance > distanceBeforePinch,
+            "Two-finger pinch-out should decrease camera distance",
+            cameraRig.distance < distanceBeforePinch,
         )
-        assertEquals("Two-finger pinch with centroid drift must not orbit yaw", yawBeforePinch, cameraRig.yaw, 0.0001f)
-        assertEquals("Two-finger pinch with centroid drift must not orbit pitch", pitchBeforePinch, cameraRig.pitch, 0.0001f)
-        assertEquals("Two-finger pinch must keep CameraMode.ORBIT", CameraMode.ORBIT, cameraRig.mode)
+        assertEquals("Two-finger pinch with centroid drift must not change yaw", yawBeforePinch, cameraRig.yaw, 0.0001f)
+        assertEquals(
+            "Two-finger pinch with centroid drift must not change pitch",
+            pitchBeforePinch,
+            cameraRig.pitch,
+            0.0001f,
+        )
+        assertEquals(
+            "Large centroid drift during pinch should remain in ORBIT mode",
+            CameraMode.ORBIT,
+            cameraRig.mode,
+        )
 
-        // 3. Staggered finger lift at the end of a pinch must not cause a stray single-finger orbit jump.
+        // 3. Staggered finger lift after a two-finger pinch must not trigger a stray single-finger orbit jump.
         val yawBeforeStaggered = cameraRig.yaw
         val pitchBeforeStaggered = cameraRig.pitch
         val distanceBeforeStaggered = cameraRig.distance
         val _ = trackpad.performTouchInput {
-            down(0, Offset(centerX - 25f, centerY))
-            down(1, Offset(centerX + 25f, centerY))
+            down(pointerId = 0, position = Offset(centerX - 60f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 60f, centerY))
             advanceEventTime(16L)
-            updatePointerTo(0, Offset(centerX - 65f, centerY + 15f))
-            updatePointerTo(1, Offset(centerX + 75f, centerY + 15f))
+            // Pinch fingers together (zoom out) simultaneously with slight centroid drift.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 25f, centerY + 3f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 35f, centerY + 3f))
             move()
             advanceEventTime(16L)
-            // Lift second finger first while first finger drags significantly before lifting.
-            up(1)
+            // Lift finger 1 first, then move remaining finger 0 significantly before releasing.
+            up(pointerId = 1)
             advanceEventTime(16L)
-            moveTo(0, Offset(centerX + 40f, centerY - 40f))
+            moveTo(pointerId = 0, position = Offset(centerX + 55f, centerY - 45f))
             advanceEventTime(16L)
-            moveTo(0, Offset(centerX + 90f, centerY - 70f))
-            advanceEventTime(16L)
-            up(0)
+            up(pointerId = 0)
         }
         composeRule.waitForIdle()
         assertTrue(
-            "Two-finger spread should zoom in (decrease camera distance)",
-            cameraRig.distance < distanceBeforeStaggered,
+            "Two-finger pinch-in should increase camera distance",
+            cameraRig.distance > distanceBeforeStaggered,
         )
-        assertEquals("Staggered finger lift after pinch must not orbit yaw", yawBeforeStaggered, cameraRig.yaw, 0.0001f)
-        assertEquals("Staggered finger lift after pinch must not orbit pitch", pitchBeforeStaggered, cameraRig.pitch, 0.0001f)
+        assertEquals(
+            "Staggered finger lift must not orbit yaw",
+            yawBeforeStaggered,
+            cameraRig.yaw,
+            0.0001f,
+        )
+        assertEquals(
+            "Staggered finger lift must not orbit pitch",
+            pitchBeforeStaggered,
+            cameraRig.pitch,
+            0.0001f,
+        )
 
-        // 4. After all fingers release, a new single-finger drag orbits normally again.
-        val yawAfterRelease = cameraRig.yaw
-        val pitchAfterRelease = cameraRig.pitch
+        // 4. Once all pointers release, a subsequent single-finger drag orbits normally again.
         val _ = trackpad.performTouchInput {
             swipe(
-                start = Offset(centerX - 40f, centerY),
-                end = Offset(centerX + 40f, centerY + 35f),
+                start = Offset(centerX, centerY),
+                end = Offset(centerX - 60f, centerY + 40f),
                 durationMillis = 100L,
             )
         }
         composeRule.waitForIdle()
-        assertNotEquals("Single-finger drag after pinch release should orbit yaw", yawAfterRelease, cameraRig.yaw, 0.0001f)
-        assertNotEquals("Single-finger drag after pinch release should orbit pitch", pitchAfterRelease, cameraRig.pitch, 0.0001f)
+        assertNotEquals(
+            "Single-finger drag after all pointers lift should orbit yaw again",
+            yawBeforeStaggered,
+            cameraRig.yaw,
+            0.0001f,
+        )
+        assertNotEquals(
+            "Single-finger drag after all pointers lift should orbit pitch again",
+            pitchBeforeStaggered,
+            cameraRig.pitch,
+            0.0001f,
+        )
+
+        // 5. A new parallel two-finger drag is still an intentional pan, not a pinch.
+        val distanceBeforePan = cameraRig.distance
+        val _ = trackpad.performTouchInput {
+            down(pointerId = 0, position = Offset(centerX - 30f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 30f, centerY))
+            advanceEventTime(16L)
+            updatePointerTo(pointerId = 0, position = Offset(centerX, centerY + 20f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 60f, centerY + 20f))
+            move()
+            up(pointerId = 0)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Parallel two-finger drag must enter FREE_PAN", CameraMode.FREE_PAN, cameraRig.mode)
+        assertEquals("Parallel two-finger drag must not zoom", distanceBeforePan, cameraRig.distance, 0.0001f)
     }
 }

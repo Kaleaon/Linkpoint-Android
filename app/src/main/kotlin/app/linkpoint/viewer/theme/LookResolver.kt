@@ -245,6 +245,7 @@ enum class SurfaceCornerFrame {
     PIP_BOY_BRACKETS,
     STARGATE_TACTICAL_FRAME,
     CYBERPUNK_CORNER_TICKS,
+    ART_DECO_STEPPED_FRAME,
 }
 
 /**
@@ -2040,7 +2041,7 @@ object LookResolver {
         NavChrome.LEFT_RAIL -> ToolPanelChromeTokens(
             leadingBadge = ToolPanelLeadingBadge.ART_DECO_DIAMOND,
             topStripHeight = 0.dp,
-            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+            surfaceCornerFrame = SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
         )
 
         NavChrome.TOP_PIVOT,
@@ -2476,6 +2477,7 @@ object LookResolver {
         val cornerStyle = if (isEditorialPress) DesktopCornerStyle.QUIET else wc.cornerStyle
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
+        val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val isSweepDesk = !isEditorialPress &&
             (
@@ -2516,7 +2518,7 @@ object LookResolver {
             !isTitlebarChrome &&
             !isGeometricStepped &&
             !isMacAquaChrome &&
-            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
+            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
@@ -2534,7 +2536,7 @@ object LookResolver {
                 },
             )
 
-            isGlossTreatment && isGlassChrome -> {
+            (isGlossTreatment || layout.navChrome == NavChrome.LIQUID_GLASS) && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
                 if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
             }
@@ -2716,7 +2718,34 @@ object LookResolver {
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             )
             val glossedComposited = ColorContrast.aeroGlossCompositedSurface(opaqueTitleBarBackground, glossHighlight)
-            if (ColorContrast.contrastRatio(candidate, opaqueTint) >= ColorContrast.WCAG_AA_TEXT &&
+            if (isFrostedTreatment) {
+                val isLight = ColorContrast.relativeLuminance(colorScheme.surface) >= 0.45
+                val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = opaqueTint,
+                    alpha = titleBarBackground.alpha,
+                    highlight = glossHighlight,
+                    isLight = isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                )
+                val envelope = buildList {
+                    add(opaqueTint)
+                    add(opaqueTitleBarBackground)
+                    add(glossedComposited)
+                    addAll(
+                        ColorContrast.liquidGlassCompositeEnvelope(
+                            tint = frostedTint,
+                            highlight = glossHighlight,
+                            isLight = isLight,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                        ),
+                    )
+                }
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = candidate,
+                    backgrounds = envelope,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            } else if (ColorContrast.contrastRatio(candidate, opaqueTint) >= ColorContrast.WCAG_AA_TEXT &&
                 ColorContrast.contrastRatio(candidate, glossedComposited) >= ColorContrast.WCAG_AA_TEXT
             ) {
                 candidate
