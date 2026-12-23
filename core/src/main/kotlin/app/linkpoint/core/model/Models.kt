@@ -233,6 +233,10 @@ data class RegionInfo(
     /** Hard simulator limits from `RegionInfo2`. */
     val hardMaxAgents: Int = 0,
     val hardMaxObjects: Int = 0,
+    /** Region X dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    val regionSizeX: Float = DEFAULT_REGION_SIZE_METERS,
+    /** Region Y dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    val regionSizeY: Float = DEFAULT_REGION_SIZE_METERS,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
@@ -252,6 +256,11 @@ data class RegionInfo(
     val disableScripts: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_SCRIPTS) != 0L
     val disableCollisions: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_COLLISIONS) != 0L
     val disablePhysics: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_PHYSICS) != 0L
+
+    companion object {
+        /** Standard Second Life / OpenSim region edge length in metres. */
+        const val DEFAULT_REGION_SIZE_METERS: Float = 256f
+    }
 }
 
 /** Reactive estate access lists populated from incoming `EstateOwnerMessage` replies. */
