@@ -659,6 +659,7 @@
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
     <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
+    <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -674,7 +675,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Build Studio Local Textures</string>
     <string name="settings_cache_shared_track_journal_label">Track Journal</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI Sound Cache</string>
     <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
+    <string name="settings_cache_shared_update_apks_label">App Update Packages</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
