@@ -801,7 +801,7 @@ internal fun LandWatchdogTopBanner(
     )
 }
 
-private fun ViewerHost.openGroupLandAndMoney(groupId: UUID) {
+internal fun ViewerHost.openGroupLandAndMoney(groupId: UUID) {
     val stamp = requestAppNavigation(tab = "MORE", moreScreen = "GROUPS")
     pendingGroupLandNavigation.value = stamp to groupId
 }
