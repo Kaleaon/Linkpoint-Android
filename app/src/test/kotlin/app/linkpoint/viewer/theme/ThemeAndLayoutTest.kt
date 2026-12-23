@@ -679,12 +679,17 @@ class ThemeAndLayoutTest {
                     )
                     val expectedCueThickness = when (layout.navChrome) {
                         NavChrome.TOP_PIVOT -> 3.dp
-                        NavChrome.BRUTALIST -> 1.dp
+                        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> 1.dp
                         else -> 2.dp
                     }
                     assertEquals(
                         "$tag active ThemedHudChip cue thickness",
                         expectedCueThickness,
+                        hudChipActiveCueThickness(layout.navChrome),
+                    )
+                    assertEquals(
+                        "$tag active ThemedHudChip cue thickness matches LookResolver",
+                        LookResolver.hudChipActiveCueThicknessFor(layout.navChrome),
                         hudChipActiveCueThickness(layout.navChrome),
                     )
                     val (inactiveChipFg, inactiveChipBg) = hudChipColors(
