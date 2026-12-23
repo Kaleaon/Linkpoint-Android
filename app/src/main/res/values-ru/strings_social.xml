@@ -464,6 +464,9 @@
     <string name="radar_action_freeze">Заморозить</string>
     <string name="radar_action_moderation">Модерация</string>
     <string name="radar_action_mute_owner">Заглушить владельца</string>
+    <string name="radar_always_render_toggle_enable">Всегда отрисовывать</string>
+    <string name="radar_always_render_toggle_enable_cd">Всегда отрисовывать %1$s полностью</string>
+    <string name="radar_always_render_toggle_restore_cd">Восстановить автоматическую отрисовку для %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -630,6 +633,11 @@
     <string name="social_chat_block_resident">Заблокировать жителя</string>
     <string name="social_chat_copy_message">Копировать сообщение</string>
     <string name="social_chat_decline">Отклонить</string>
+    <string name="social_chat_group_moderation_capability_unavailable">Модерация группы недоступна в этом регионе.</string>
+    <string name="social_chat_group_moderation_invalid_target">Недопустимая группа или участник.</string>
+    <string name="social_chat_group_moderation_not_connected">Нет подключения к гриду.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Вы не можете заглушить самого себя в группе.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">Симулятор отклонил обновление заглушения в группе.</string>
     <string name="social_chat_group_roster">Участники группы</string>
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
     <string name="social_chat_group_roster_block_personally_cd">Заблокировать %1$s лично</string>

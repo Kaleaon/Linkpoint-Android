@@ -401,6 +401,9 @@
     <string name="radar_action_freeze">冻结</string>
     <string name="radar_action_moderation">管理</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
+    <string name="radar_always_render_toggle_enable">始终渲染</string>
+    <string name="radar_always_render_toggle_enable_cd">始终以完整细节渲染 %1$s</string>
+    <string name="radar_always_render_toggle_restore_cd">恢复 %1$s 的自动渲染</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -534,6 +537,11 @@
     <string name="social_chat_block_resident">区块居民</string>
     <string name="social_chat_copy_message">复制信件</string>
     <string name="social_chat_decline">递减</string>
+    <string name="social_chat_group_moderation_capability_unavailable">当前区域不支持群组管理。</string>
+    <string name="social_chat_group_moderation_invalid_target">群组或成员无效。</string>
+    <string name="social_chat_group_moderation_not_connected">未连接到网格。</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">无法在群组中将自己静音。</string>
+    <string name="social_chat_group_moderation_simulator_rejected">模拟器拒绝了群组静音更新。</string>
     <string name="social_chat_group_roster">组 类 名册</string>
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
     <string name="social_chat_group_roster_block_personally_cd">个人屏蔽 %1$s</string>

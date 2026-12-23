@@ -401,6 +401,9 @@
     <string name="radar_action_freeze">フリーズ</string>
     <string name="radar_action_moderation">モデレーション</string>
     <string name="radar_action_mute_owner">所有者をミュート</string>
+    <string name="radar_always_render_toggle_enable">常時描画</string>
+    <string name="radar_always_render_toggle_enable_cd">%1$s を常に詳細表示する</string>
+    <string name="radar_always_render_toggle_restore_cd">%1$s の自動描画に戻す</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -534,6 +537,11 @@
     <string name="social_chat_block_resident">ブロック住民</string>
     <string name="social_chat_copy_message">コピーメッセージ</string>
     <string name="social_chat_decline">スケジュール</string>
+    <string name="social_chat_group_moderation_capability_unavailable">このリージョンではグループモデレーションを利用できません。</string>
+    <string name="social_chat_group_moderation_invalid_target">グループまたは参加者が無効です。</string>
+    <string name="social_chat_group_moderation_not_connected">グリッドに接続されていません。</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">自分自身をグループミュートすることはできません。</string>
+    <string name="social_chat_group_moderation_simulator_rejected">シミュレーターがグループミュートの更新を拒否しました。</string>
     <string name="social_chat_group_roster">グループ・ロスター</string>
     <string name="social_chat_group_roster_block_personally">個人的にブロック</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$sを個人的にブロック</string>
