@@ -391,14 +391,7 @@ object PrimforgeProjectCodec {
         }
     }
 
-    internal fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        val sb = StringBuilder(digest.size * 2)
-        for (b in digest) {
-            sb.append(String.format(Locale.ROOT, "%02x", b.toInt() and 0xFF))
-        }
-        return sb.toString()
-    }
+    internal fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
 
     private fun readBoundedZipEntries(
         input: InputStream,

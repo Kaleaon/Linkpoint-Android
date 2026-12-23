@@ -37,7 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import java.util.UUID
 
-private data class BuildStudioEditKindLabels(
+internal data class BuildStudioEditKindLabels(
     val labels: Map<BuildEditKind, String>,
     val undoApplied: Map<BuildEditKind, String>,
     val redoApplied: Map<BuildEditKind, String>,
