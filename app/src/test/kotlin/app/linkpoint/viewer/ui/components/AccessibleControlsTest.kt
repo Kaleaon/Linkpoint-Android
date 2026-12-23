@@ -1125,6 +1125,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/FavoritesBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesHomeActionsBar.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesLandmarkCardHeader.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
