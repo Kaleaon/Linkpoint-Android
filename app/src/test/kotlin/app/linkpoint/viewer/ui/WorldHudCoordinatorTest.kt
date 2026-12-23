@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -1335,6 +1337,153 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun solve2dClusterLayoutClearsFixedObstacleDefaultClusterWhenCustomClusterTargetsSameCorner() {
+        val viewportW = 390f
+        val viewportH = 844f
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportW, viewportH)
+        val topEndBounds = HudRect(
+            left = viewportW - 8f - 56f,
+            top = 8f,
+            right = viewportW - 8f,
+            bottom = 8f + 48f,
+        )
+        val defaultObstacles = listOf(
+            WorldHudSlotLayout.resolveClusterBounds(
+                position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.TOP_ESSENTIALS),
+                clusterWidthDp = 210f,
+                clusterHeightDp = 56f,
+                safeArea = safeArea,
+                protectedTopEndBounds = topEndBounds,
+            ),
+            WorldHudSlotLayout.resolveClusterBounds(
+                position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.MOVEMENT_PAD),
+                clusterWidthDp = 128f,
+                clusterHeightDp = 144f,
+                safeArea = safeArea,
+                protectedTopEndBounds = topEndBounds,
+            ),
+            WorldHudSlotLayout.resolveClusterBounds(
+                position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.ACTION_CLUSTER),
+                clusterWidthDp = 148f,
+                clusterHeightDp = 110f,
+                safeArea = safeArea,
+                protectedTopEndBounds = topEndBounds,
+            ),
+            WorldHudSlotLayout.resolveClusterBounds(
+                position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.CHAT_BAR),
+                clusterWidthDp = 320f,
+                clusterHeightDp = 52f,
+                safeArea = safeArea,
+                protectedTopEndBounds = topEndBounds,
+            ),
+        )
+
+        // Custom MINIMAP targets the exact same Top-Start corner (0f, 0f) as uncustomized TOP_ESSENTIALS.
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    widthDp = 168f,
+                    heightDp = 120f,
+                    customPosition = Hud2dClusterPosition(0f, 0f),
+                ),
+            ),
+            protectedTopEndBounds = topEndBounds,
+            fixedObstacles = defaultObstacles,
+        )
+
+        val minimapRect = resolved.getValue(Hud2dClusterId.MINIMAP).bounds
+        assertTrue("MINIMAP left (${minimapRect.left}) must stay inside safeArea", minimapRect.left >= safeArea.left - 0.5f)
+        assertTrue("MINIMAP top (${minimapRect.top}) must stay inside safeArea", minimapRect.top >= safeArea.top - 0.5f)
+        assertTrue("MINIMAP right (${minimapRect.right}) must stay inside safeArea", minimapRect.right <= safeArea.right + 0.5f)
+        assertTrue("MINIMAP bottom (${minimapRect.bottom}) must stay inside safeArea", minimapRect.bottom <= safeArea.bottom + 0.5f)
+        assertFalse("MINIMAP must clear protected Top-End controls", minimapRect.overlaps(topEndBounds))
+        for ((index, obstacle) in defaultObstacles.withIndex()) {
+            assertFalse(
+                "Custom MINIMAP ($minimapRect) must not overlap default obstacle #$index ($obstacle)",
+                minimapRect.overlaps(obstacle),
+            )
+        }
+    }
+
+    @Test
+    fun solve2dClusterLayoutPreventsOverlapAfterPortraitToLandscapeRotationWithPartialCustomization() {
+        val viewports = listOf(
+            390f to 844f, // Portrait phone
+            844f to 390f, // Landscape phone after rotation
+        )
+        val uncustomizedSizes = mapOf(
+            Hud2dClusterId.TOP_ESSENTIALS to (210f to 48f),
+            Hud2dClusterId.MOVEMENT_PAD to (128f to 144f),
+            Hud2dClusterId.ACTION_CLUSTER to (148f to 110f),
+            Hud2dClusterId.CHAT_BAR to (320f to 52f),
+        )
+        val customClusters = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                clusterId = Hud2dClusterId.MINIMAP,
+                widthDp = 168f,
+                heightDp = 120f,
+                customPosition = Hud2dClusterPosition(0f, 1f),
+            ),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                clusterId = Hud2dClusterId.PERF_LAG,
+                widthDp = 160f,
+                heightDp = 72f,
+                customPosition = Hud2dClusterPosition(0.5f, 1f),
+            ),
+        )
+
+        for ((w, h) in viewports) {
+            val safeArea = WorldHudSlotLayout.compute2dSafeArea(w, h)
+            val topEndBounds = HudRect(
+                left = w - 8f - 56f,
+                top = 8f,
+                right = w - 8f,
+                bottom = 8f + 48f,
+            )
+            val fixedObstacles = uncustomizedSizes.map { (clusterId, size) ->
+                WorldHudSlotLayout.resolveClusterBounds(
+                    position = WorldHudSlotLayout.defaultClusterPosition(clusterId),
+                    clusterWidthDp = size.first,
+                    clusterHeightDp = size.second,
+                    safeArea = safeArea,
+                    protectedTopEndBounds = topEndBounds,
+                )
+            }
+
+            val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusters = customClusters,
+                protectedTopEndBounds = topEndBounds,
+                fixedObstacles = fixedObstacles,
+            )
+            assertEquals("Both custom clusters must resolve on ${w}x$h", 2, resolved.size)
+            val customRects = resolved.values.map { it.bounds }
+            for ((clusterId, placement) in resolved) {
+                val rect = placement.bounds
+                assertTrue("$clusterId left must stay in safeArea on ${w}x$h", rect.left >= safeArea.left - 0.5f)
+                assertTrue("$clusterId top must stay in safeArea on ${w}x$h", rect.top >= safeArea.top - 0.5f)
+                assertTrue("$clusterId right must stay in safeArea on ${w}x$h", rect.right <= safeArea.right + 0.5f)
+                assertTrue("$clusterId bottom must stay in safeArea on ${w}x$h", rect.bottom <= safeArea.bottom + 0.5f)
+                assertFalse("$clusterId must clear Top-End bounds on ${w}x$h", rect.overlaps(topEndBounds))
+                for ((idx, obstacle) in fixedObstacles.withIndex()) {
+                    assertFalse(
+                        "$clusterId ($rect) must not overlap fixed obstacle #$idx ($obstacle) on ${w}x$h",
+                        rect.overlaps(obstacle),
+                    )
+                }
+            }
+            assertFalse(
+                "Custom clusters (${customRects[0]} and ${customRects[1]}) must not overlap each other on ${w}x$h",
+                customRects[0].overlaps(customRects[1]),
+            )
+        }
+    }
+
+    @Test
     fun editModeExitPreservesExactVerticalPositionWhenContentHeightIsInvariant() {
         val safeArea = WorldHudSlotLayout.compute2dSafeArea(
             viewportWidthDp = 411f,
@@ -2071,5 +2220,36 @@ class WorldHudCoordinatorTest {
                 viewportHeight = viewportHeight,
             ),
         )
+    }
+
+    @Test
+    fun scaledForHudOverlayClampsToMinMetadataDpFloorAndPreservesUnclampedPacks() {
+        val base12 = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+
+        // Terminal pack floor (minMetadataDp = 12): 0.75x scale must not shrink below 12.sp / 16.sp.
+        val terminalScaledDown = base12.scaledForHudOverlay(scale = 0.75f, minMetadataDp = 12)
+        assertEquals(12f, terminalScaledDown.fontSize.value, 1e-3f)
+        assertEquals(16f, terminalScaledDown.lineHeight.value, 1e-3f)
+
+        // Default pack (minMetadataDp = 0): 0.75x scale preserves 9.sp / 12.sp.
+        val defaultScaledDown = base12.scaledForHudOverlay(scale = 0.75f, minMetadataDp = 0)
+        assertEquals(9f, defaultScaledDown.fontSize.value, 1e-3f)
+        assertEquals(12f, defaultScaledDown.lineHeight.value, 1e-3f)
+
+        // Default argument (minMetadataDp omitted) matches minMetadataDp = 0.
+        val omittedFloor = base12.scaledForHudOverlay(scale = 0.75f)
+        assertEquals(9f, omittedFloor.fontSize.value, 1e-3f)
+        assertEquals(12f, omittedFloor.lineHeight.value, 1e-3f)
+
+        // At 1.0x scale with minMetadataDp > 0, styles smaller than the floor must still clamp up.
+        val subFloor = TextStyle(fontSize = 10.sp, lineHeight = 14.sp)
+        val clampedAtOneX = subFloor.scaledForHudOverlay(scale = 1.0f, minMetadataDp = 12)
+        assertEquals(12f, clampedAtOneX.fontSize.value, 1e-3f)
+        assertEquals(16.8f, clampedAtOneX.lineHeight.value, 1e-3f)
+
+        // Scaling above 1.0x still enlarges past the floor.
+        val terminalScaledUp = base12.scaledForHudOverlay(scale = 1.25f, minMetadataDp = 12)
+        assertEquals(15f, terminalScaledUp.fontSize.value, 1e-3f)
+        assertEquals(20f, terminalScaledUp.lineHeight.value, 1e-3f)
     }
 }

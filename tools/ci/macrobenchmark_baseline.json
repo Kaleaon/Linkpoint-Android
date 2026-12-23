@@ -9,7 +9,8 @@
     "p95HardThresholdPct": 120.0,
     "minDeltaAbs": 10.0,
     "minDeltaRelCap": 0.15,
-    "minSamples": 5
+    "minSamples": 5,
+    "maxP95ToMedianRatio": 4.0
   },
   "commit": {
     "sha": "b5e0d8dfe0954efdf86927f5c814647b5880c334",
@@ -121,6 +122,7 @@
       "sampleCount": 120,
       "median": 2.0,
       "p95": 28.0,
+      "allowBimodalSpread": true,
       "tier": "pr"
     },
     "FrameTimingBenchmark::loginScreenFrameTiming.frameOverrunMs.P95": {
@@ -183,6 +185,7 @@
       "sampleCount": 120,
       "median": 8.0,
       "p95": 42.0,
+      "allowBimodalSpread": true,
       "tier": "full"
     },
     "FrameTimingBenchmark::loginScreenFrameTimingUncompiled.frameOverrunMs.P95": {
@@ -736,6 +739,7 @@
       "median": 75.0,
       "p95": 416.0,
       "minDeltaAbs": 15.0,
+      "allowBimodalSpread": true,
       "tier": "full"
     },
     "FrameTimingBenchmark::viewportFilamentTeleportChurnFrameTiming.frameDurationCpuMs.P95": {
@@ -769,6 +773,7 @@
       "median": 60.0,
       "p95": 400.0,
       "minDeltaAbs": 15.0,
+      "allowBimodalSpread": true,
       "tier": "full"
     },
     "FrameTimingBenchmark::viewportFilamentTeleportChurnFrameTiming.frameOverrunMs.P95": {

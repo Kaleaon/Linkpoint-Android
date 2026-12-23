@@ -452,4 +452,15 @@ object ExtendedMeshFlags {
             ((bytes[3].toLong() and 0xFF) shl 24)
         return (flags and FLAG_ANIMESH) != 0L
     }
+
+    /** Encode the 4-byte little-endian `PARAMS_EXTENDED_MESH` (0x70) bitfield. */
+    fun encode(isAnimesh: Boolean): ByteArray {
+        val flags = if (isAnimesh) FLAG_ANIMESH else 0L
+        return byteArrayOf(
+            (flags and 0xFFL).toByte(),
+            ((flags ushr 8) and 0xFFL).toByte(),
+            ((flags ushr 16) and 0xFFL).toByte(),
+            ((flags ushr 24) and 0xFFL).toByte(),
+        )
+    }
 }

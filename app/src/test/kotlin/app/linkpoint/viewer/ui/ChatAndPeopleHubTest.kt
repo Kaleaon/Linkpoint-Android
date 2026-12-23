@@ -420,6 +420,7 @@ class ChatAndPeopleHubTest {
     fun chatHubAdoptsActionSheetThreadSwitchersRichCardsAndGroupRoster() {
         val chatSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }

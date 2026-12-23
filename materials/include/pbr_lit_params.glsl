@@ -89,10 +89,10 @@
         // holds (1/atlasWidth, 1/atlasHeight, atlasWidth, atlasHeight).
         { type : float,  name : uProjShadow },
         { type : float,  name : uUseProjShadowMap },
-        { type : float4, name : uProjShadowTexelSize },
-        { type : mat4,   name : uProjLightSpaceMatrix },
-        { type : mat4,   name : uProjLightSpaceMatrix1 },
-        { type : sampler2d, name : uProjShadowMap },
+        { type : float4, name : uProjShadowTexelSize, precision : high },
+        { type : mat4,   name : uProjLightSpaceMatrix, precision : high },
+        { type : mat4,   name : uProjLightSpaceMatrix1, precision : high },
+        { type : sampler2d, name : uProjShadowMap, precision : high },
         { type : sampler2d, name : uProjMap },
         // Second bound textured spotlight projector (slot 1 in uProjShadowMap;
         // shares uProjMap when both slots use the same gobo, or uses smooth
@@ -134,4 +134,11 @@
         { type : float3, name : uLocalProbeAxisZ },
         { type : float3, name : uLocalProbeHalfExtents },
         { type : float4, name : uLocalProbeParams },
-        { type : samplerCubemap, name : uLocalProbeMap }
+        { type : samplerCubemap, name : uLocalProbeMap },
+        // 2-band diffuse spherical harmonics irradiance (L00, L1-1, L10, L11) pre-multiplied
+        // by active IndirectLight intensity * PI for restoring dielectric diffuse IBL when
+        // material.ambientOcclusion suppresses Filament's infinite-distance IBL.
+        { type : float3, name : uIblDiffuseSh0 },
+        { type : float3, name : uIblDiffuseSh1 },
+        { type : float3, name : uIblDiffuseSh2 },
+        { type : float3, name : uIblDiffuseSh3 }

@@ -198,7 +198,7 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun buildStudioSheetGatesSimulatorControlsAndShowsReconnectingBanner() {
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
+        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
             readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
             readAppSource("app/linkpoint/viewer/ui/BuildStudioPbrSection.kt")
 
@@ -391,6 +391,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun chatScreenGatesActionsShowsBannerAndPreservesDraftsWhenDisconnected() {
         val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt") +
+            "\n" + readAppSource("app/linkpoint/viewer/ui/GroupsChat.kt") +
             "\n" + readAppSource("app/linkpoint/viewer/ui/GroupChatPanels.kt")
 
         assertTrue(
@@ -726,7 +727,7 @@ class ReconnectingSimulatorGateTest {
         val candidates = filterAddToTaskInventoryCandidates(state, "")
         assertEquals(listOf(normalItem.id), candidates.map { it.id })
 
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
+        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
             readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
             readAppSource("app/linkpoint/viewer/ui/BuildStudioObjectTab.kt")
         assertTrue(
