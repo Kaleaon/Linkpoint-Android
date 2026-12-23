@@ -9,6 +9,10 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.components.WinampEqMath
 import app.linkpoint.viewer.world.AndroidGameMode
@@ -579,6 +583,170 @@ class UiEffectsPolicyTest {
         assertEquals(14, WinampEqMath.clampBandCount(14))
         assertEquals(16, WinampEqMath.clampBandCount(16))
         assertEquals(16, WinampEqMath.clampBandCount(24))
+    }
+
+    @Test
+    fun winampEqLiveTelemetrySettlesToUnlitWhenOfflineIdleOrMuted() {
+        val playingMusic = ParcelAudioState(music = StreamStatus.PLAYING)
+        val unmuted = AudioSettings(masterMuted = false, masterVolume = 1f, musicOn = true, musicVolume = 0.8f)
+
+        listOf(
+            ConnectionState.DISCONNECTED,
+            ConnectionState.LOGGING_OUT,
+            ConnectionState.CONNECTING,
+            ConnectionState.RECONNECTING,
+        ).forEach { state ->
+            val telemetry = WinampEqMath.fromLiveTelemetry(
+                parcelAudio = playingMusic,
+                audioSettings = unmuted,
+                connectionState = state,
+                fps = 60,
+                bars = 8,
+            )
+            assertFalse("Expected inactive EQ when connectionState=$state", telemetry.active)
+            assertEquals(8, telemetry.levels.size)
+            assertTrue("Expected all-zero levels when connectionState=$state", telemetry.levels.all { it == 0f })
+        }
+
+        // Connected but idle, paused, or errored stream -> inactive and all zeros
+        listOf(StreamStatus.IDLE, StreamStatus.PAUSED, StreamStatus.ERROR).forEach { status ->
+            val idleTelemetry = WinampEqMath.fromLiveTelemetry(
+                parcelAudio = ParcelAudioState(music = status, mediaStatus = status),
+                audioSettings = unmuted,
+                connectionState = ConnectionState.CONNECTED,
+                fps = 60,
+                bars = 8,
+            )
+            assertFalse("Expected inactive EQ when stream status=$status", idleTelemetry.active)
+            assertTrue("Expected all-zero levels when stream status=$status", idleTelemetry.levels.all { it == 0f })
+        }
+
+        // Connected with active stream but muted -> inactive and all zeros
+        val mutedMaster = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = playingMusic,
+            audioSettings = unmuted.copy(masterMuted = true),
+            connectionState = ConnectionState.CONNECTED,
+            fps = 60,
+            bars = 8,
+        )
+        assertFalse(mutedMaster.active)
+        assertTrue(mutedMaster.levels.all { it == 0f })
+
+        val mutedMusicChannel = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = playingMusic,
+            audioSettings = unmuted.copy(musicOn = false),
+            connectionState = ConnectionState.CONNECTED,
+            fps = 60,
+            bars = 8,
+        )
+        assertFalse(mutedMusicChannel.active)
+        assertTrue(mutedMusicChannel.levels.all { it == 0f })
+    }
+
+    @Test
+    fun winampEqLiveTelemetryScalesWithStreamStateMediaFpsAndClampsBandCount() {
+        val settings = AudioSettings(
+            masterMuted = false,
+            masterVolume = 1f,
+            musicOn = true,
+            musicVolume = 0.7f,
+            mediaOn = true,
+            mediaVolume = 0.75f,
+        )
+
+        val preparing = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = ParcelAudioState(music = StreamStatus.PREPARING),
+            audioSettings = settings,
+            connectionState = ConnectionState.CONNECTED,
+            fps = 60,
+            bars = 8,
+        )
+        val playing = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = ParcelAudioState(music = StreamStatus.PLAYING),
+            audioSettings = settings,
+            connectionState = ConnectionState.CONNECTED,
+            fps = 60,
+            bars = 8,
+        )
+        assertTrue(preparing.active)
+        assertTrue(playing.active)
+        assertTrue(preparing.levels.all { it in 0f..1f && it > 0f })
+        assertTrue(playing.levels.all { it in 0f..1f && it > 0f })
+        for (i in playing.levels.indices) {
+            assertTrue(
+                "Expected PLAYING level > PREPARING level on band $i",
+                playing.levels[i] > preparing.levels[i],
+            )
+        }
+
+        // Media-only playback activates EQ even when music is idle
+        val mediaPlaying = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = ParcelAudioState(music = StreamStatus.IDLE, mediaStatus = StreamStatus.PLAYING),
+            audioSettings = settings,
+            connectionState = ConnectionState.CONNECTED,
+            fps = 60,
+            bars = 8,
+        )
+        assertTrue(mediaPlaying.active)
+        assertTrue(mediaPlaying.levels.all { it in 0f..1f && it > 0f })
+
+        // FPS scaling: higher FPS produces higher band levels, capped at 60 FPS; null FPS stays active
+        val lowFps = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = ParcelAudioState(music = StreamStatus.PLAYING),
+            audioSettings = settings,
+            connectionState = ConnectionState.CONNECTED,
+            fps = 15,
+            bars = 8,
+        )
+        val highFps = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = ParcelAudioState(music = StreamStatus.PLAYING),
+            audioSettings = settings,
+            connectionState = ConnectionState.CONNECTED,
+            fps = 60,
+            bars = 8,
+        )
+        val uncappedFps = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = ParcelAudioState(music = StreamStatus.PLAYING),
+            audioSettings = settings,
+            connectionState = ConnectionState.CONNECTED,
+            fps = 120,
+            bars = 8,
+        )
+        val nullFps = WinampEqMath.fromLiveTelemetry(
+            parcelAudio = ParcelAudioState(music = StreamStatus.PLAYING),
+            audioSettings = settings,
+            connectionState = ConnectionState.CONNECTED,
+            fps = null,
+            bars = 8,
+        )
+        assertTrue(lowFps.active && highFps.active && uncappedFps.active && nullFps.active)
+        for (i in highFps.levels.indices) {
+            assertTrue("Expected 60fps > 15fps on band $i", highFps.levels[i] > lowFps.levels[i])
+            assertEquals(highFps.levels[i], uncappedFps.levels[i], 1e-6f)
+            assertTrue("Expected null fps to produce positive bounded level on band $i", nullFps.levels[i] in 0f..1f && nullFps.levels[i] > 0f)
+        }
+
+        // Band-count clamping
+        assertEquals(
+            WinampEqMath.MIN_BANDS,
+            WinampEqMath.fromLiveTelemetry(
+                parcelAudio = ParcelAudioState(music = StreamStatus.PLAYING),
+                audioSettings = settings,
+                connectionState = ConnectionState.CONNECTED,
+                fps = 60,
+                bars = 1,
+            ).levels.size,
+        )
+        assertEquals(
+            WinampEqMath.MAX_BANDS,
+            WinampEqMath.fromLiveTelemetry(
+                parcelAudio = ParcelAudioState(music = StreamStatus.PLAYING),
+                audioSettings = settings,
+                connectionState = ConnectionState.CONNECTED,
+                fps = 60,
+                bars = 32,
+            ).levels.size,
+        )
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

@@ -22,10 +22,13 @@ Prunes superseded caches so active repository cache usage stays well below the
 4. ``opensim-dist-*`` duplicates on ``refs/pull/*/merge``: delete PR-scoped
    copies whenever a ``refs/heads/main`` baseline exists for the same key (and
    keep only the newest ``refs/heads/main`` copy if duplicates exist).
-5. ``app-build`` self-repairing configuration caches on ``refs/heads/main``:
-   retain only the newest ``gradle-config-cache-v3-Linux-app-build-`` entry and
-   delete older ``v3`` entries plus legacy ``gradle-config-cache-v2-Linux-app-build-``
-   entries.
+5. Gradle configuration caches on ``refs/heads/main``:
+   - ``app-build`` self-repairing caches: retain only the newest
+     ``gradle-config-cache-v3-Linux-app-build-`` entry and delete older ``v3``
+     entries plus legacy ``gradle-config-cache-v2-Linux-app-build-`` entries.
+   - All other ``gradle-config-cache-v2-Linux-<scope>-<hash>`` scopes: group by
+     ``<scope>``, retain only the newest entry per scope, and delete older
+     hashes.
 """
 
 from __future__ import annotations
@@ -61,6 +64,7 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
 )
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
+CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
 APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
 APP_BUILD_CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-app-build-"
 DEFAULT_SAVE_WINDOW_MINUTES = 60
@@ -159,6 +163,16 @@ def _is_setup_gradle_subcache_key(key: str) -> bool:
     return any(key.startswith(prefix) for prefix in SETUP_GRADLE_SUBCACHE_PREFIXES)
 
 
+def _extract_v2_config_cache_scope(key: str) -> str | None:
+    if not key.startswith(CONFIG_CACHE_V2_PREFIX):
+        return None
+    suffix = key[len(CONFIG_CACHE_V2_PREFIX) :]
+    scope, sep, config_hash = suffix.rpartition("-")
+    if not sep or not scope or not config_hash:
+        return None
+    return scope
+
+
 def select_caches_to_delete(
     raw_caches: Iterable[dict],
     *,
@@ -241,18 +255,30 @@ def select_caches_to_delete(
             if entry.key in main_opensim_by_key and PR_MERGE_REF_RE.match(entry.ref):
                 mark(entry, "pr-duplicate-opensim-dist")
 
-    # 5. app-build self-repairing configuration cache on main: keep newest v3, prune older v3 & legacy v2.
+    # 5. Configuration caches on main:
+    #    - app-build: keep newest v3, prune older v3 & legacy v2.
+    #    - all other v2 scopes: group by scope, keep newest entry per scope, prune older hashes.
     app_build_v3_configs: list[CacheEntry] = []
+    v2_configs_by_scope: dict[str, list[CacheEntry]] = {}
     for entry in main_entries:
         if entry.key.startswith(APP_BUILD_CONFIG_CACHE_V2_PREFIX):
             mark(entry, "legacy-app-build-config-cache-v2")
         elif entry.key.startswith(APP_BUILD_CONFIG_CACHE_V3_PREFIX):
             app_build_v3_configs.append(entry)
+        else:
+            scope = _extract_v2_config_cache_scope(entry.key)
+            if scope is not None:
+                v2_configs_by_scope.setdefault(scope, []).append(entry)
 
     if app_build_v3_configs:
         ordered_configs = sorted(app_build_v3_configs, key=lambda e: (e.created_at, e.cache_id))
         for entry in ordered_configs[:-1]:
             mark(entry, "superseded-app-build-config-cache-v3")
+
+    for scope, scoped_entries in v2_configs_by_scope.items():
+        ordered_v2 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_v2[:-1]:
+            mark(entry, f"superseded-gradle-config-cache-v2:{scope}")
 
     return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
 
