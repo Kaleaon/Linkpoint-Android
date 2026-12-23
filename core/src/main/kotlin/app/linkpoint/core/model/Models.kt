@@ -4057,6 +4057,55 @@ data class BulkInventoryResult(
     val hasFailures: Boolean get() = failed > 0
 }
 
+/** Input item for a batched inventory copy into a single target folder. */
+data class InventoryCopyBatchRequest(
+    val itemId: UUID,
+    val newName: String = "",
+)
+
+/** Per-item outcome of a batched inventory copy operation. */
+data class InventoryCopyBatchOutcome(
+    val sourceItemId: UUID,
+    val copiedItemId: UUID? = null,
+    val error: Exception? = null,
+) {
+    val succeeded: Boolean get() = copiedItemId != null && error == null
+}
+
+/** Aggregated result of a batched inventory copy operation. */
+data class InventoryCopyBatchResult(
+    val outcomes: List<InventoryCopyBatchOutcome>,
+) {
+    val succeededCount: Int get() = outcomes.count { it.succeeded }
+    val failedCount: Int get() = outcomes.count { !it.succeeded }
+}
+
+/** Input item for a batched inventory link creation into a single target folder. */
+data class InventoryLinkBatchRequest(
+    val targetId: UUID,
+    val invType: Int,
+    val name: String,
+    val description: String = "",
+    val assetType: Int = 24,
+)
+
+/** Per-item outcome of a batched inventory link creation operation. */
+data class InventoryLinkBatchOutcome(
+    val request: InventoryLinkBatchRequest,
+    val linkId: UUID? = null,
+    val error: Exception? = null,
+) {
+    val succeeded: Boolean get() = linkId != null && error == null
+}
+
+/** Aggregated result of a batched inventory link creation operation. */
+data class InventoryLinkBatchResult(
+    val outcomes: List<InventoryLinkBatchOutcome>,
+) {
+    val succeededCount: Int get() = outcomes.count { it.succeeded }
+    val failedCount: Int get() = outcomes.count { !it.succeeded }
+}
+
 /** Official Second Life group power bitmasks (`roles_constants.h`). */
 object GroupPowers {
     const val NONE: Long = 0L
