@@ -11,7 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,7 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -130,6 +129,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -140,6 +140,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -187,6 +188,8 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -545,16 +548,16 @@ internal fun PeopleSubScreenFilterStrip(
         else -> cs.surfaceContainerLow
     }
     val trackBorder = when {
-        isPipBoy -> BorderStroke(
-            width = pipBoyRuleWidth,
+        isPipBoy -> look.borderStroke(
             color = cs.primary.copy(alpha = 0.55f),
+            width = pipBoyRuleWidth,
         )
 
         isPivot -> null
 
-        else -> BorderStroke(
-            width = look.controlBorderWidth,
+        else -> look.borderStroke(
             color = cs.outlineVariant.copy(alpha = 0.45f),
+            width = look.controlBorderWidth,
         )
     }
     val selectedBg = if (isPipBoy) {
@@ -641,7 +644,7 @@ internal fun PeopleSubScreenFilterStrip(
             }
             Row(
                 modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 entries.forEach { entry ->
@@ -682,7 +685,13 @@ internal fun PeopleSubScreenFilterStrip(
                         } else {
                             Modifier
                                 .background(selectedBg, segmentShape)
-                                .border(BorderStroke(if (isPipBoy) pipBoyRuleWidth else 1.dp, selectedBorderColor), segmentShape)
+                                .themedBorder(
+                                    border = look.borderStroke(
+                                        color = selectedBorderColor,
+                                        width = if (isPipBoy) pipBoyRuleWidth else 1.dp,
+                                    ),
+                                    shape = segmentShape,
+                                )
                         }
                     } else {
                         Modifier
@@ -1762,11 +1771,19 @@ fun RadarScreen(
     )
 }
 
-private class RadarUiState {
+private class RadarUiState(
+    private val splitSelection: NonWorldSplitSelectionState? = null,
+) {
     var selectedObjectLocalId by mutableStateOf<Long?>(null)
     var moderationAvatarId by mutableStateOf<UUID?>(null)
     var moderationObjectLocalId by mutableStateOf<Long?>(null)
-    var selectedAvatarId by mutableStateOf<UUID?>(null)
+    private var localSelectedAvatarId by mutableStateOf<UUID?>(null)
+    var selectedAvatarId: UUID?
+        get() = splitSelection?.selectedRadarAvatarId ?: localSelectedAvatarId
+        set(value) {
+            localSelectedAvatarId = value
+            splitSelection?.selectRadarAvatar(value)
+        }
     var conferenceSelectMode by mutableStateOf(false)
     var selectedConferenceIds by mutableStateOf<Set<UUID>>(emptySet())
     var showAlertsSheet by mutableStateOf(false)
@@ -1795,7 +1812,8 @@ internal fun RadarScreenContent(
     onRadarPlotRecompose: (() -> Unit)? = null,
     showSubViewFilterBar: Boolean = false,
 ) {
-    val uiState = remember { RadarUiState() }
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val uiState = remember(splitSelection) { RadarUiState(splitSelection) }
     with(uiState) {
         val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
         val friends by host.session.friends.collectAsStateWithLifecycle()
@@ -2137,8 +2155,8 @@ internal fun RadarScreenContent(
             )
         }
 
-        val nearbyList: @Composable (Modifier, Boolean) -> Unit = { mod, isPortrait ->
-            Column(mod) {
+        val nearbyList: @Composable (Modifier, Boolean, Boolean) -> Unit = { mod, isPortrait, scrollableHeader ->
+            val filterHeader: @Composable () -> Unit = {
                 RadarNearbyFilterHeader(
                     host = host,
                     uiState = uiState,
@@ -2171,7 +2189,13 @@ internal fun RadarScreenContent(
                     hasActiveObjectFilter = hasActiveObjectFilter,
                     displayedNearby = displayedNearby,
                     displayedObjects = displayedObjects,
+                    horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
                 )
+            }
+            Column(mod) {
+                if (!scrollableHeader) {
+                    filterHeader()
+                }
                 if (isObjectMode) {
                     RadarObjectListSection(
                         host = host,
@@ -2188,6 +2212,7 @@ internal fun RadarScreenContent(
                         objectListState = objectListState,
                         hasActiveObjectFilter = hasActiveObjectFilter,
                         displayedObjects = displayedObjects,
+                        headerContent = if (scrollableHeader) filterHeader else null,
                     )
                 } else {
                     RadarAvatarListSection(
@@ -2217,6 +2242,7 @@ internal fun RadarScreenContent(
                         nearbyComplexity = nearbyComplexity,
                         avatarOverrides = avatarOverrides,
                         maxAvatarComplexity = maxAvatarComplexity,
+                        headerContent = if (scrollableHeader) filterHeader else null,
                     )
                 }
                 if (!isObjectMode && conferenceSelectMode) {
@@ -2258,13 +2284,14 @@ internal fun RadarScreenContent(
                 val availH = maxHeight
                 if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
-                        val plotSize = minOf(availH, availW * 0.45f)
-                        radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically), false)
+                        val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
+                        radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false)
                         ThemedVerticalDivider()
-                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false)
+                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, availH < 460.dp)
                     }
                 } else {
                     val isCompactHeight = availH < 460.dp
+                    val portraitFontScale = LocalDensity.current.fontScale
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2273,10 +2300,23 @@ internal fun RadarScreenContent(
                     )
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (showPortraitPlot) {
-                            val plotHeight = if (isCompactHeight) {
-                                minOf(availH, 180.dp)
+                            val maxPortraitPlotHeight = if (portraitFontScale > 1.25f) {
+                                160.dp * portraitFontScale.coerceIn(1f, 1.48f)
                             } else {
-                                minOf(availW, availH * 0.30f, 180.dp)
+                                160.dp
+                            }
+                            val portraitHeightFraction = if (portraitFontScale > 1.25f) 0.44f else 0.26f
+                            val plotHeight = if (isCompactHeight) {
+                                minOf(availH, maxPortraitPlotHeight)
+                            } else if (portraitFontScale > 1.25f) {
+                                minOf(
+                                    availW,
+                                    availH * portraitHeightFraction,
+                                    maxPortraitPlotHeight,
+                                    (availH - 76.dp).coerceAtLeast(120.dp),
+                                )
+                            } else {
+                                minOf(availH * portraitHeightFraction, maxPortraitPlotHeight)
                             }
                             val plotModifier = Modifier.fillMaxWidth().height(plotHeight)
                             Box(
@@ -2378,7 +2418,7 @@ internal fun RadarScreenContent(
                                 }
                             }
                         }
-                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true)
+                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, isCompactHeight)
                     }
                 }
             }
@@ -2435,8 +2475,6 @@ private fun RadarPlotPanel(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val primary = cs.primary
-    val tertiary = cs.tertiary
-    val outline = cs.outlineVariant
     val okColor = lp.ok
     val selfFill = cs.primary
     val mod = modifier
@@ -2527,9 +2565,22 @@ private fun RadarPlotPanel(
 
         val look = LocalLinkpointLook.current
         val listSpacing = look.densityTokens.listSpacing
-        val radarShape = look.cardShape
-        val radarSurfaceColor = look.tileSurface
+        val onSelectAvatar: (UUID) -> Unit = { avatarId ->
+            selectedAvatarId = avatarId
+            val idx = displayedNearby.indexOfFirst { it.id == avatarId }
+            if (idx >= 0) {
+                uiScope.launch { listState.animateScrollToItem(idx) }
+            }
+        }
+        val onSelectObject: (Long) -> Unit = { localId ->
+            selectedObjectLocalId = localId
+            val idx = nearbyObjects.indexOfFirst { it.localId == localId }
+            if (idx >= 0) {
+                uiScope.launch { objectListState.animateScrollToItem(idx) }
+            }
+        }
 
+        val tertiary = cs.tertiary
         val legendSurfaceColor = cs.surfaceContainer
         val legendWhisperColor = remember(primary, legendSurfaceColor) {
             ColorContrast.ensureMinContrast(primary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
@@ -2541,10 +2592,353 @@ private fun RadarPlotPanel(
             ColorContrast.ensureMinContrast(tertiary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
         }
 
-        val plotCanvas: @Composable () -> Unit = {
+        BoxWithConstraints(modifier = mod) {
+            val fontScale = LocalDensity.current.fontScale
+            val hPad = if (compactLayout) 8.dp else 10.dp
+            val vPad = if (compactLayout) 4.dp else 6.dp
+            val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
+            val innerH = (maxHeight - vPad * 2).coerceAtLeast(0.dp)
+            val useSidecarRow = compactLayout ||
+                maxWidth >= maxHeight * 1.1f ||
+                maxHeight < (220.dp * fontScale.coerceAtLeast(1f))
+            val panelGap = if (useSidecarRow) minOf(listSpacing, 6.dp) else listSpacing
+            val metadataGap = minOf(listSpacing, 4.dp)
+
+            val scopeFrame: @Composable (Dp) -> Unit = { scopeSize ->
+                RadarScope(
+                    host = host,
+                    nearby = nearby,
+                    contactSetState = contactSetState,
+                    avatarMarkColors = avatarMarkColors,
+                    friendIdSet = friendIdSet,
+                    mutedIds = mutedIds,
+                    hideNames = hideNames,
+                    hideLocation = hideLocation,
+                    tapToTeleportMode = tapToTeleportMode,
+                    isObjectMode = isObjectMode,
+                    nearbyObjects = nearbyObjects,
+                    selectedAvatar = selectedAvatar,
+                    selectedObjectLocalId = selectedObjectLocalId,
+                    selfX = selfX,
+                    selfY = selfY,
+                    selfZ = selfZ,
+                    radarSummary = radarSummary,
+                    nearestAvatar = nearestAvatar,
+                    nearestObject = nearestObject,
+                    nearestReadoutText = nearestReadoutText,
+                    pulseMotionActive = pulseMotionActive,
+                    pulseScaleState = pulseScaleState,
+                    pulseAlphaState = pulseAlphaState,
+                    onSelectAvatar = onSelectAvatar,
+                    onSelectObject = onSelectObject,
+                    modifier = Modifier.size(scopeSize),
+                    showRingLegend = false,
+                    showNearestReadout = false,
+                    compact = useSidecarRow,
+                )
+            }
+
+            val metadataColumn: @Composable (Modifier) -> Unit = { metaMod ->
+                Column(
+                    modifier = metaMod.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(metadataGap),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    if (!isObjectMode) {
+                        ThemedChip(
+                            selected = tapToTeleportMode,
+                            onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
+                            label = {
+                                Text(
+                                    text = if (tapToTeleportMode) {
+                                        stringResource(R.string.social_people_tap_radar_teleport)
+                                    } else {
+                                        stringResource(R.string.social_people_tap_radar_walk_to)
+                                    },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier.testTag("radar_toggle_tap_mode"),
+                        )
+                    }
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_nearest_readout"),
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    ) {
+                        Text(
+                            text = nearestReadoutText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_ring_legend"),
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    ) {
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(metadataGap),
+                        ) {
+                            RadarRingLegendRow(
+                                label = stringResource(R.string.radar_ring_whisper_label),
+                                color = legendWhisperColor,
+                            )
+                            RadarRingLegendRow(
+                                label = stringResource(R.string.radar_ring_chat_label),
+                                color = legendChatColor,
+                            )
+                            RadarRingLegendRow(
+                                label = stringResource(R.string.radar_ring_shout_label),
+                                color = legendShoutColor,
+                            )
+                        }
+                    }
+                    RadarShapeLegend(
+                        friendColor = okColor,
+                        residentColor = primary,
+                        blockedColor = cs.error,
+                        selfColor = selfFill,
+                        compact = useSidecarRow,
+                    )
+                }
+            }
+
+            if (useSidecarRow) {
+                val scopeSize = minOf(innerH, innerW * 0.42f).coerceAtLeast(0.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = hPad, vertical = vPad),
+                    horizontalArrangement = Arrangement.spacedBy(panelGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    scopeFrame(scopeSize)
+                    metadataColumn(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                val scopeSize = minOf(innerW, innerH * 0.55f).coerceAtLeast(0.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = hPad, vertical = vPad),
+                    verticalArrangement = Arrangement.spacedBy(panelGap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    scopeFrame(scopeSize)
+                    metadataColumn(Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Self-contained interactive polar Radar scope shared between [RadarScreen] and
+ * [PersistentRadarMapPane] without mounting the avatar list or filter controls.
+ */
+@Composable
+internal fun RadarScope(
+    host: ViewerHost,
+    selectedAvatarId: UUID?,
+    onSelectAvatar: (UUID) -> Unit,
+    modifier: Modifier = Modifier,
+    tapToTeleportMode: Boolean = false,
+) {
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
+    val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
+
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
+    val friendIdSet = remember(friends) { friends.mapTo(HashSet()) { it.id } }
+    val selfPosArray = remember(agentPos) {
+        agentPos?.let { floatArrayOf(it.x, it.y, it.z) }
+    }
+    val selfX = agentPos?.x ?: 128f
+    val selfY = agentPos?.y ?: 128f
+    val selfZ = agentPos?.z ?: 30f
+    val selectedAvatar = remember(nearby, selectedAvatarId) {
+        selectedAvatarId?.let { id -> nearby.firstOrNull { it.id == id } }
+    }
+    val radarSummary = remember(nearby, friendIdSet, mutedIds, agentPos) {
+        RadarAccessibility.summarizeRadar(
+            nearby = nearby,
+            selfPosition = selfPosArray,
+            friendIds = friendIdSet,
+            mutedIds = mutedIds,
+        )
+    }.asString()
+    val nearestAvatar = remember(nearby, agentPos) {
+        RadarAccessibility.findNearestAvatar(nearby, selfPosArray)
+    }
+    val nearestDistMeters = nearestAvatar?.let { av ->
+        av.distance?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
+            ?: hypot((av.x - selfX).toDouble(), (av.y - selfY).toDouble()).toFloat()
+    }
+    val nearestBandLabel = nearestDistMeters?.let { dist ->
+        when (RadarAccessibility.classifyDistanceBand(dist)) {
+            RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
+            RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
+            RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
+            RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
+        }
+    }
+    val nearestMeters = nearestDistMeters?.let { RadarAccessibility.saturatingRoundedMeters(it) }
+    val nearestReadoutText = if (nearestMeters != null && nearestBandLabel != null) {
+        stringResource(R.string.radar_nearest_readout, nearestMeters, nearestBandLabel)
+    } else {
+        stringResource(R.string.radar_nearest_none)
+    }
+    val reducedMotion = rememberReducedMotionEnabled()
+    val pulseMotionActive = decorativeMotionAllowed && !reducedMotion
+    val pulseScaleState: State<Float>?
+    val pulseAlphaState: State<Float>?
+    if (pulseMotionActive) {
+        val infiniteTransition = rememberInfiniteTransition(label = "radar_scope_self_pulse")
+        pulseScaleState = infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 2.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "radar_scope_self_pulse_scale",
+        )
+        pulseAlphaState = infiniteTransition.animateFloat(
+            initialValue = 0.65f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "radar_scope_self_pulse_alpha",
+        )
+    } else {
+        pulseScaleState = null
+        pulseAlphaState = null
+    }
+
+    RadarScope(
+        host = host,
+        nearby = nearby,
+        contactSetState = contactSetState,
+        avatarMarkColors = avatarMarkColors,
+        friendIdSet = friendIdSet,
+        mutedIds = mutedIds,
+        hideNames = hideNames,
+        hideLocation = hideLocation,
+        tapToTeleportMode = tapToTeleportMode,
+        isObjectMode = false,
+        nearbyObjects = emptyList(),
+        selectedAvatar = selectedAvatar,
+        selectedObjectLocalId = null,
+        selfX = selfX,
+        selfY = selfY,
+        selfZ = selfZ,
+        radarSummary = radarSummary,
+        nearestAvatar = nearestAvatar,
+        nearestObject = null,
+        nearestReadoutText = nearestReadoutText,
+        pulseMotionActive = pulseMotionActive,
+        pulseScaleState = pulseScaleState,
+        pulseAlphaState = pulseAlphaState,
+        onSelectAvatar = onSelectAvatar,
+        onSelectObject = {},
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun RadarScope(
+    host: ViewerHost,
+    nearby: List<NearbyAvatar>,
+    contactSetState: ContactSetState,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
+    friendIdSet: Set<UUID>,
+    mutedIds: Set<UUID>,
+    hideNames: Boolean,
+    hideLocation: Boolean,
+    tapToTeleportMode: Boolean,
+    isObjectMode: Boolean,
+    nearbyObjects: List<AreaSearchItem>,
+    selectedAvatar: NearbyAvatar?,
+    selectedObjectLocalId: Long?,
+    selfX: Float,
+    selfY: Float,
+    selfZ: Float,
+    radarSummary: String,
+    nearestAvatar: NearbyAvatar?,
+    nearestObject: AreaSearchItem?,
+    nearestReadoutText: String,
+    pulseMotionActive: Boolean,
+    pulseScaleState: State<Float>?,
+    pulseAlphaState: State<Float>?,
+    onSelectAvatar: (UUID) -> Unit,
+    onSelectObject: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    showRingLegend: Boolean = true,
+    showNearestReadout: Boolean = true,
+    compact: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val radarShape = look.cardShape
+    val radarSurfaceColor = look.tileSurface
+    val primary = cs.primary
+    val tertiary = cs.tertiary
+    val outline = cs.outlineVariant
+    val okColor = lp.ok
+
+    val legendSurfaceColor = cs.surfaceContainer
+    val legendWhisperColor = remember(primary, legendSurfaceColor) {
+        ColorContrast.ensureMinContrast(primary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
+    }
+    val legendChatColor = remember(okColor, legendSurfaceColor) {
+        ColorContrast.ensureMinContrast(okColor, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
+    }
+    val legendShoutColor = remember(tertiary, legendSurfaceColor) {
+        ColorContrast.ensureMinContrast(tertiary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        modifier = modifier.testTag("radar_scope_frame"),
+        shape = radarShape,
+        containerColor = radarSurfaceColor,
+        border = look.cardBorder,
+        borderColor = outline,
+    ) {
+        Box(Modifier.fillMaxSize().padding(if (compact) 4.dp else 6.dp)) {
             RadarPlotCanvas(
                 host = host,
-                uiState = uiState,
                 radarSurfaceColor = radarSurfaceColor,
                 nearby = nearby,
                 contactSetState = contactSetState,
@@ -2555,12 +2949,9 @@ private fun RadarPlotPanel(
                 hideNames = hideNames,
                 hideLocation = hideLocation,
                 tapToTeleportMode = tapToTeleportMode,
-                listState = listState,
-                objectListState = objectListState,
-                uiScope = uiScope,
                 friendIdSet = friendIdSet,
-                displayedNearby = displayedNearby,
                 selectedAvatar = selectedAvatar,
+                selectedObjectLocalId = selectedObjectLocalId,
                 selfX = selfX,
                 selfY = selfY,
                 selfZ = selfZ,
@@ -2570,212 +2961,64 @@ private fun RadarPlotPanel(
                 pulseMotionActive = pulseMotionActive,
                 pulseScaleState = pulseScaleState,
                 pulseAlphaState = pulseAlphaState,
+                onSelectAvatar = onSelectAvatar,
+                onSelectObject = onSelectObject,
             )
-        }
-
-        val fontScale = LocalDensity.current.fontScale
-        BoxWithConstraints(modifier = mod) {
-            val useCompactLayout = compactLayout || maxHeight < (220.dp * fontScale.coerceAtLeast(1f))
-            if (useCompactLayout) {
-                val compactGap = minOf(listSpacing, 4.dp)
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(compactGap),
+            if (showRingLegend) {
+                // Top-right stacked micro ring legend
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .testTag("radar_ring_legend"),
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(compactGap),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                     ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("radar_scope_frame"),
-                            shape = radarShape,
-                            containerColor = radarSurfaceColor,
-                            border = look.cardBorder,
-                            borderColor = outline,
-                        ) {
-                            Box(Modifier.fillMaxSize().padding(4.dp)) {
-                                plotCanvas()
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.BADGE,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(2.dp)
-                                        .testTag("radar_nearest_readout"),
-                                    shape = MaterialTheme.shapes.small,
-                                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
-                                ) {
-                                    Text(
-                                        text = nearestReadoutText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Column(
-                            modifier = Modifier.fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
-                            horizontalAlignment = Alignment.End,
-                        ) {
-                            if (!isObjectMode) {
-                                ThemedChip(
-                                    selected = tapToTeleportMode,
-                                    onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
-                                    label = {
-                                        Text(
-                                            text = if (tapToTeleportMode) {
-                                                stringResource(R.string.social_people_tap_radar_teleport)
-                                            } else {
-                                                stringResource(R.string.social_people_tap_radar_walk_to)
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("radar_toggle_tap_mode"),
-                                )
-                            }
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                modifier = Modifier.testTag("radar_ring_legend"),
-                                shape = MaterialTheme.shapes.small,
-                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
-                                ) {
-                                    RadarRingLegendRow(
-                                        label = stringResource(R.string.radar_ring_whisper_label),
-                                        color = legendWhisperColor,
-                                    )
-                                    RadarRingLegendRow(
-                                        label = stringResource(R.string.radar_ring_chat_label),
-                                        color = legendChatColor,
-                                    )
-                                    RadarRingLegendRow(
-                                        label = stringResource(R.string.radar_ring_shout_label),
-                                        color = legendShoutColor,
-                                    )
-                                }
-                            }
-                        }
+                        RadarRingLegendRow(
+                            label = stringResource(R.string.radar_ring_whisper_label),
+                            color = legendWhisperColor,
+                        )
+                        RadarRingLegendRow(
+                            label = stringResource(R.string.radar_ring_chat_label),
+                            color = legendChatColor,
+                        )
+                        RadarRingLegendRow(
+                            label = stringResource(R.string.radar_ring_shout_label),
+                            color = legendShoutColor,
+                        )
                     }
-                    RadarShapeLegend(
-                        friendColor = okColor,
-                        residentColor = primary,
-                        blockedColor = cs.error,
-                        selfColor = selfFill,
-                        compact = true,
-                    )
                 }
-            } else {
-                Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(listSpacing)) {
-                    if (!isObjectMode) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalSpacing = 8.dp,
-                            verticalSpacing = 6.dp,
-                        ) {
-                            ThemedChip(
-                                selected = tapToTeleportMode,
-                                onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
-                                label = {
-                                    Text(
-                                        if (tapToTeleportMode) {
-                                            stringResource(R.string.social_people_tap_radar_teleport)
-                                        } else {
-                                            stringResource(R.string.social_people_tap_radar_walk_to)
-                                        },
-                                    )
-                                },
-                                modifier = Modifier.testTag("radar_toggle_tap_mode"),
-                            )
-                        }
-                    }
+            }
 
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("radar_scope_frame"),
-                        shape = radarShape,
-                        containerColor = radarSurfaceColor,
-                        border = look.cardBorder,
-                        borderColor = outline,
-                    ) {
-                        Box(Modifier.fillMaxSize().padding(6.dp)) {
-                            plotCanvas()
-                            // Top-right stacked micro ring legend
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .testTag("radar_ring_legend"),
-                                shape = MaterialTheme.shapes.small,
-                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
-                                ) {
-                                    RadarRingLegendRow(
-                                        label = stringResource(R.string.radar_ring_whisper_label),
-                                        color = legendWhisperColor,
-                                    )
-                                    RadarRingLegendRow(
-                                        label = stringResource(R.string.radar_ring_chat_label),
-                                        color = legendChatColor,
-                                    )
-                                    RadarRingLegendRow(
-                                        label = stringResource(R.string.radar_ring_shout_label),
-                                        color = legendShoutColor,
-                                    )
-                                }
-                            }
-
-                            // Bottom-left quiet nearest-target readout
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(4.dp)
-                                    .testTag("radar_nearest_readout"),
-                                shape = MaterialTheme.shapes.small,
-                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
-                            ) {
-                                Text(
-                                    text = nearestReadoutText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                    RadarShapeLegend(
-                        friendColor = okColor,
-                        residentColor = primary,
-                        blockedColor = cs.error,
-                        selfColor = selfFill,
+            if (showNearestReadout) {
+                // Bottom-left quiet nearest-target readout
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(if (compact) 2.dp else 4.dp)
+                        .testTag("radar_nearest_readout"),
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                ) {
+                    Text(
+                        text = nearestReadoutText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(
+                            horizontal = if (compact) 6.dp else 8.dp,
+                            vertical = if (compact) 2.dp else 4.dp,
+                        ),
                     )
                 }
             }
@@ -2786,7 +3029,6 @@ private fun RadarPlotPanel(
 @Composable
 private fun RadarPlotCanvas(
     host: ViewerHost,
-    uiState: RadarUiState,
     radarSurfaceColor: Color,
     nearby: List<NearbyAvatar>,
     contactSetState: ContactSetState,
@@ -2797,12 +3039,9 @@ private fun RadarPlotCanvas(
     hideNames: Boolean,
     hideLocation: Boolean,
     tapToTeleportMode: Boolean,
-    listState: LazyListState,
-    objectListState: LazyListState,
-    uiScope: CoroutineScope,
     friendIdSet: Set<UUID>,
-    displayedNearby: List<NearbyAvatar>,
     selectedAvatar: NearbyAvatar?,
+    selectedObjectLocalId: Long?,
     selfX: Float,
     selfY: Float,
     selfZ: Float,
@@ -2812,6 +3051,8 @@ private fun RadarPlotCanvas(
     pulseMotionActive: Boolean,
     pulseScaleState: State<Float>?,
     pulseAlphaState: State<Float>?,
+    onSelectAvatar: (UUID) -> Unit,
+    onSelectObject: (Long) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -2828,512 +3069,508 @@ private fun RadarPlotCanvas(
     val selfFill = cs.primary
     val selfHalo = cs.background
     fun bandColorFor(band: RadarDistanceBand): Color = radarBandColor(band, cs, lp)
-    with(uiState) {
-        val textMeasurer = rememberTextMeasurer()
-        val labelSmallTypography = MaterialTheme.typography.labelSmall
-        val badgeTextStyle = remember(labelSmallTypography) {
-            labelSmallTypography.copy(
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        val shoutRingDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) }
-        val friendHaloPath = remember { Path() }
-        val friendDiamondPath = remember { Path() }
+    val textMeasurer = rememberTextMeasurer()
+    val labelSmallTypography = MaterialTheme.typography.labelSmall
+    val badgeTextStyle = remember(labelSmallTypography) {
+        labelSmallTypography.copy(
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val shoutRingDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) }
+    val friendHaloPath = remember { Path() }
+    val friendDiamondPath = remember { Path() }
 
-        val whisperRingColor = remember(primary, radarSurfaceColor) {
-            ColorContrast.ensureMinContrast(
-                fg = primary,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-        }
-        val chatRingColor = remember(okColor, radarSurfaceColor) {
-            ColorContrast.ensureMinContrast(
-                fg = okColor,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-        }
-        val shoutRingColor = remember(tertiary, radarSurfaceColor) {
-            ColorContrast.ensureMinContrast(
-                fg = tertiary,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-        }
-        val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor) {
-            if (navChrome == NavChrome.CYBERPUNK) {
-                resolveCyberpunkRadarColors(
-                    primary = primary,
-                    secondary = secondary,
-                    tertiary = tertiary,
-                    okColor = okColor,
-                    radarSurfaceColor = radarSurfaceColor,
-                )
-            } else {
-                null
-            }
-        }
-        val positiveElevColor = remember(primary, radarSurfaceColor) {
-            ColorContrast.ensureMinContrast(
-                fg = primary,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
-        }
-        val negativeElevColor = remember(cs.error, radarSurfaceColor) {
-            ColorContrast.ensureMinContrast(
-                fg = cs.error,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
-        }
-        val levelElevColor = remember(cs.onSurfaceVariant, radarSurfaceColor) {
-            ColorContrast.ensureMinContrast(
-                fg = cs.onSurfaceVariant,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
-        }
-        val positiveElevTextStyle = remember(badgeTextStyle, positiveElevColor) {
-            badgeTextStyle.copy(color = positiveElevColor)
-        }
-        val negativeElevTextStyle = remember(badgeTextStyle, negativeElevColor) {
-            badgeTextStyle.copy(color = negativeElevColor)
-        }
-        val levelElevTextStyle = remember(badgeTextStyle, levelElevColor) {
-            badgeTextStyle.copy(color = levelElevColor)
-        }
-        val elevationTagCache = remember(
-            textMeasurer,
-            badgeTextStyle,
-            positiveElevColor,
-            negativeElevColor,
-            levelElevColor,
-        ) {
-            RadarElevationTagCache<TextLayoutResult>()
-        }
-        val radarShape = LocalLinkpointLook.current.cardShape
-
-        val activateRegionCenter: () -> Unit = {
-            val safeZ = host.session.agentPosition.value?.z ?: 30f
-            if (tapToTeleportMode) {
-                val _ = runConnectedSessionAction(host.session) {
-                    host.session.teleportLocal(128f, 128f, safeZ)
-                }
-            } else {
-                host.session.startAutoPilotTo(128f, 128f, safeZ)
-            }
-        }
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .testTag("radar_canvas")
-                .linkpointFocusable(shape = radarShape)
-                .onKeyEvent { event ->
-                    RadarAccessibility.handleRadarKeyEvent(
-                        key = event.key,
-                        type = event.type,
-                        onActivate = {
-                            if (isObjectMode) {
-                                nearestObject?.let { obj ->
-                                    selectedObjectLocalId = obj.localId
-                                    val idx = nearbyObjects.indexOfFirst { it.localId == obj.localId }
-                                    if (idx >= 0) uiScope.launch { objectListState.animateScrollToItem(idx) }
-                                }
-                            } else if (nearestAvatar != null) {
-                                selectedAvatarId = nearestAvatar.id
-                            } else {
-                                activateRegionCenter()
-                            }
-                        },
-                    )
-                }
-                .let { mod ->
-                    val radarResources = LocalContext.current.resources
-                    val radarSemanticsLabels = RadarAccessibility.RadarCanvasSemanticsLabels(
-                        nearestObjectFallback = stringResource(R.string.social_radar_nearest_object_fallback),
-                        nearestResidentFallback = stringResource(R.string.social_radar_nearest_resident_fallback),
-                        formatSelectTarget = { target ->
-                            radarResources.getString(R.string.social_radar_action_select_target, target)
-                        },
-                        teleportToCenter = stringResource(R.string.social_radar_action_teleport_center),
-                        walkToCenter = stringResource(R.string.social_radar_action_walk_center),
-                        objectRadarMode = stringResource(R.string.social_radar_state_object_mode),
-                        tapModeTeleport = stringResource(R.string.social_radar_state_tap_teleport),
-                        tapModeWalkTo = stringResource(R.string.social_radar_state_tap_walk),
-                    )
-                    mod.semantics(
-                        properties = RadarAccessibility.buildRadarCanvasSemantics(
-                            summary = radarSummary,
-                            nearestAvatar = nearestAvatar,
-                            nearestObject = nearestObject,
-                            isObjectMode = isObjectMode,
-                            tapToTeleportMode = tapToTeleportMode,
-                            hideNames = hideNames,
-                            onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
-                            onSelectNearestObject = { obj -> selectedObjectLocalId = obj.localId },
-                            onActivateCenter = if (isObjectMode) null else activateRegionCenter,
-                            labels = radarSemanticsLabels,
-                        ),
-                    )
-                }
-                .pointerInput(isObjectMode, nearby, nearbyObjects, selfX, selfY, tapToTeleportMode) {
-                    detectTapGestures { offset ->
-                        val w = size.width.toFloat()
-                        val h = size.height.toFloat()
-                        val hitRadiusPx = 24.dp.toPx()
-                        if (isObjectMode) {
-                            val hitObj = RadarAccessibility.hitTestObjectOnCanvas(
-                                tapX = offset.x,
-                                tapY = offset.y,
-                                selfX = selfX,
-                                selfY = selfY,
-                                canvasWidth = w,
-                                canvasHeight = h,
-                                nearbyObjects = nearbyObjects,
-                                hitRadiusPx = hitRadiusPx,
-                            )
-                            if (hitObj != null) {
-                                selectedObjectLocalId = hitObj.localId
-                                val idx = nearbyObjects.indexOfFirst { it.localId == hitObj.localId }
-                                if (idx >= 0) {
-                                    uiScope.launch { objectListState.animateScrollToItem(idx) }
-                                }
-                            }
-                        } else {
-                            val hit = RadarAccessibility.hitTestAvatarOnCanvas(
-                                tapX = offset.x,
-                                tapY = offset.y,
-                                selfX = selfX,
-                                selfY = selfY,
-                                canvasWidth = w,
-                                canvasHeight = h,
-                                nearby = nearby,
-                                hitRadiusPx = hitRadiusPx,
-                            )
-                            if (hit != null) {
-                                selectedAvatarId = hit.id
-                                val idx = displayedNearby.indexOfFirst { it.id == hit.id }
-                                if (idx >= 0) {
-                                    uiScope.launch { listState.animateScrollToItem(idx) }
-                                }
-                            } else {
-                                val (rx, ry) = RadarAccessibility.polarCanvasOffsetToRegionCoords(
-                                    tapX = offset.x,
-                                    tapY = offset.y,
-                                    selfX = selfX,
-                                    selfY = selfY,
-                                    canvasWidth = w,
-                                    canvasHeight = h,
-                                )
-                                val safeZ = host.session.agentPosition.value?.z ?: 30f
-                                if (tapToTeleportMode) {
-                                    val _ = runConnectedSessionAction(host.session) {
-                                        host.session.teleportLocal(rx, ry, safeZ)
-                                    }
-                                } else {
-                                    host.session.startAutoPilotTo(rx, ry, safeZ)
-                                }
-                            }
-                        }
-                    }
-                },
-        ) {
-            val scopeCenter = Offset(size.width / 2f, size.height / 2f)
-            val whisperRadius = RadarAccessibility.polarRingRadiusPx(
-                RadarAccessibility.WHISPER_RANGE_METERS,
-                size.width,
-                size.height,
-            )
-            val chatRadius = RadarAccessibility.polarRingRadiusPx(
-                RadarAccessibility.SAY_RANGE_METERS,
-                size.width,
-                size.height,
-            )
-            val shoutRadius = RadarAccessibility.polarRingRadiusPx(
-                RadarAccessibility.SHOUT_RANGE_METERS,
-                size.width,
-                size.height,
-            )
-
-            // Subtle background grid
-            val gridStep = 28.dp.toPx().coerceAtLeast(16f)
-            val gridColor = outline.copy(alpha = 0.22f)
-            var gx = gridStep
-            while (gx < size.width) {
-                drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
-                gx += gridStep
-            }
-            var gy = gridStep
-            while (gy < size.height) {
-                drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
-                gy += gridStep
-            }
-
-            // Cardinal crosshair axes centered on self (Pip-Boy delegates crosshairs + 16 ticks to shared helper)
-            if (navChrome != NavChrome.PIP_BOY) {
-                val crosshairColor = when (navChrome) {
-                    NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
-                    NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
-                    NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
-                    else -> outline.copy(alpha = 0.40f)
-                }
-                drawLine(
-                    color = crosshairColor,
-                    start = Offset(scopeCenter.x, 0f),
-                    end = Offset(scopeCenter.x, size.height),
-                    strokeWidth = 1f,
-                )
-                drawLine(
-                    color = crosshairColor,
-                    start = Offset(0f, scopeCenter.y),
-                    end = Offset(size.width, scopeCenter.y),
-                    strokeWidth = 1f,
-                )
-            }
-
-            // Design-pack tactical perimeter accents aligned to polar shoutRadius
-            drawRadarTacticalPerimeter(
-                navChrome = navChrome,
-                scopeCenter = scopeCenter,
-                shoutRadius = shoutRadius,
+    val whisperRingColor = remember(primary, radarSurfaceColor) {
+        ColorContrast.ensureMinContrast(
+            fg = primary,
+            bg = radarSurfaceColor,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val chatRingColor = remember(okColor, radarSurfaceColor) {
+        ColorContrast.ensureMinContrast(
+            fg = okColor,
+            bg = radarSurfaceColor,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val shoutRingColor = remember(tertiary, radarSurfaceColor) {
+        ColorContrast.ensureMinContrast(
+            fg = tertiary,
+            bg = radarSurfaceColor,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor) {
+        if (navChrome == NavChrome.CYBERPUNK) {
+            resolveCyberpunkRadarColors(
                 primary = primary,
                 secondary = secondary,
-                subtlePrimaryTint = subtlePrimaryTint,
-                reticleStroke = reticleStroke,
-                reticleHalo = lp.reticleHalo,
-                specularHighlight = specularHighlight,
+                tertiary = tertiary,
+                okColor = okColor,
                 radarSurfaceColor = radarSurfaceColor,
-                cyberpunkRadarColors = cyberpunkRadarColors,
             )
+        } else {
+            null
+        }
+    }
+    val positiveElevColor = remember(primary, radarSurfaceColor) {
+        ColorContrast.ensureMinContrast(
+            fg = primary,
+            bg = radarSurfaceColor,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val negativeElevColor = remember(cs.error, radarSurfaceColor) {
+        ColorContrast.ensureMinContrast(
+            fg = cs.error,
+            bg = radarSurfaceColor,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val levelElevColor = remember(cs.onSurfaceVariant, radarSurfaceColor) {
+        ColorContrast.ensureMinContrast(
+            fg = cs.onSurfaceVariant,
+            bg = radarSurfaceColor,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val positiveElevTextStyle = remember(badgeTextStyle, positiveElevColor) {
+        badgeTextStyle.copy(color = positiveElevColor)
+    }
+    val negativeElevTextStyle = remember(badgeTextStyle, negativeElevColor) {
+        badgeTextStyle.copy(color = negativeElevColor)
+    }
+    val levelElevTextStyle = remember(badgeTextStyle, levelElevColor) {
+        badgeTextStyle.copy(color = levelElevColor)
+    }
+    val elevationTagCache = remember(
+        textMeasurer,
+        badgeTextStyle,
+        positiveElevColor,
+        negativeElevColor,
+        levelElevColor,
+    ) {
+        RadarElevationTagCache<TextLayoutResult>()
+    }
+    val radarShape = LocalLinkpointLook.current.cardShape
+    val pipBoyTokens = remember(cs, lp) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
 
-            // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
-            drawCircle(
-                color = when (navChrome) {
-                    NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
-                    NavChrome.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
-                    else -> shoutRingColor.copy(alpha = 0.45f)
-                },
-                radius = shoutRadius,
-                center = scopeCenter,
-                style = Stroke(
-                    width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.4f,
-                    pathEffect = shoutRingDashEffect,
-                ),
-            )
-            drawCircle(
-                color = if (navChrome == NavChrome.CYBERPUNK) {
-                    requireNotNull(cyberpunkRadarColors).chatRing
-                } else {
-                    chatRingColor.copy(alpha = 0.55f)
-                },
-                radius = chatRadius,
-                center = scopeCenter,
-                style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.5f),
-            )
-            drawCircle(
-                color = when (navChrome) {
-                    NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
-                    NavChrome.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
-                    else -> whisperRingColor.copy(alpha = 0.65f)
-                },
-                radius = whisperRadius,
-                center = scopeCenter,
-                style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.2f else 1.6f),
-            )
-
-            // Directional heading cone anchored at scope center
-            val coneRadius = (chatRadius * 1.15f).coerceAtLeast(24f)
-            val yawDeg = -Math.toDegrees(host.session.bodyYawRadians.toDouble()).toFloat()
-            val coneAlpha = radarHeadingConeAlpha(navChrome = navChrome, crtEnabled = crtEnabled)
-            drawArc(
-                color = primary.copy(alpha = coneAlpha),
-                startAngle = yawDeg - 25f,
-                sweepAngle = 50f,
-                useCenter = true,
-                topLeft = Offset(scopeCenter.x - coneRadius, scopeCenter.y - coneRadius),
-                size = Size(coneRadius * 2f, coneRadius * 2f),
-            )
-
-            fun drawElevationTag(blipPos: Offset, zDelta: Int, isSelectedTarget: Boolean) {
-                if (hideLocation) return
-                if (zDelta == 0 && !isSelectedTarget) return
-                val layoutResult = elevationTagCache.getOrPut(zDelta) {
-                    val labelText = RadarElevationLogic.formatElevationDelta(zDelta)
-                    val labelStyle = when {
-                        zDelta > 0 -> positiveElevTextStyle
-                        zDelta < 0 -> negativeElevTextStyle
-                        else -> levelElevTextStyle
-                    }
-                    textMeasurer.measure(
-                        text = labelText,
-                        style = labelStyle,
-                    )
-                }
-                val tx = (blipPos.x - layoutResult.size.width / 2f)
-                    .coerceIn(2f, (size.width - layoutResult.size.width - 2f).coerceAtLeast(2f))
-                val ty = (blipPos.y - 14f - layoutResult.size.height)
-                    .coerceIn(2f, (size.height - layoutResult.size.height - 2f).coerceAtLeast(2f))
-                drawText(
-                    textLayoutResult = layoutResult,
-                    topLeft = Offset(tx, ty),
+    val activateRegionCenter: () -> Unit = {
+        val safeZ = host.session.agentPosition.value?.z ?: 30f
+        if (tapToTeleportMode) {
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.teleportLocal(128f, 128f, safeZ)
+            }
+        } else {
+            host.session.startAutoPilotTo(128f, 128f, safeZ)
+        }
+    }
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .testTag("radar_canvas")
+            .linkpointFocusable(shape = radarShape)
+            .onKeyEvent { event ->
+                RadarAccessibility.handleRadarKeyEvent(
+                    key = event.key,
+                    type = event.type,
+                    onActivate = {
+                        if (isObjectMode) {
+                            nearestObject?.let { obj ->
+                                onSelectObject(obj.localId)
+                            }
+                        } else if (nearestAvatar != null) {
+                            onSelectAvatar(nearestAvatar.id)
+                        } else {
+                            activateRegionCenter()
+                        }
+                    },
                 )
             }
-
-            if (isObjectMode) {
-                for (obj in nearbyObjects) {
-                    val p = RadarAccessibility.polarCoordsToCanvasOffset(
-                        targetX = obj.worldPos.x,
-                        targetY = obj.worldPos.y,
-                        selfX = selfX,
-                        selfY = selfY,
-                        canvasWidth = size.width,
-                        canvasHeight = size.height,
-                    )
-                    val isSelectedObj = selectedObjectLocalId == obj.localId
-                    val band = RadarAccessibility.classifyDistanceBand(obj.distanceMeters)
-                    val blipColor = bandColorFor(band)
-                    val zDelta = RadarElevationLogic.computeElevationDeltaMeters(obj.worldPos.z, selfZ)
-                    if (isSelectedObj) {
-                        drawCircle(
-                            color = blipColor,
-                            radius = 14f,
-                            center = p,
-                            style = Stroke(width = 2.5f),
+            .let { mod ->
+                val radarResources = LocalContext.current.resources
+                val radarSemanticsLabels = RadarAccessibility.RadarCanvasSemanticsLabels(
+                    nearestObjectFallback = stringResource(R.string.social_radar_nearest_object_fallback),
+                    nearestResidentFallback = stringResource(R.string.social_radar_nearest_resident_fallback),
+                    formatSelectTarget = { target ->
+                        radarResources.getString(R.string.social_radar_action_select_target, target)
+                    },
+                    teleportToCenter = stringResource(R.string.social_radar_action_teleport_center),
+                    walkToCenter = stringResource(R.string.social_radar_action_walk_center),
+                    objectRadarMode = stringResource(R.string.social_radar_state_object_mode),
+                    tapModeTeleport = stringResource(R.string.social_radar_state_tap_teleport),
+                    tapModeWalkTo = stringResource(R.string.social_radar_state_tap_walk),
+                )
+                mod.semantics(
+                    properties = RadarAccessibility.buildRadarCanvasSemantics(
+                        summary = radarSummary,
+                        nearestAvatar = nearestAvatar,
+                        nearestObject = nearestObject,
+                        isObjectMode = isObjectMode,
+                        tapToTeleportMode = tapToTeleportMode,
+                        hideNames = hideNames,
+                        onSelectNearest = { avatar -> onSelectAvatar(avatar.id) },
+                        onSelectNearestObject = { obj -> onSelectObject(obj.localId) },
+                        onActivateCenter = if (isObjectMode) null else activateRegionCenter,
+                        labels = radarSemanticsLabels,
+                    ),
+                )
+            }
+            .pointerInput(isObjectMode, nearby, nearbyObjects, selfX, selfY, tapToTeleportMode) {
+                detectTapGestures { offset ->
+                    val w = size.width.toFloat()
+                    val h = size.height.toFloat()
+                    val hitRadiusPx = 24.dp.toPx()
+                    if (isObjectMode) {
+                        val hitObj = RadarAccessibility.hitTestObjectOnCanvas(
+                            tapX = offset.x,
+                            tapY = offset.y,
+                            selfX = selfX,
+                            selfY = selfY,
+                            canvasWidth = w,
+                            canvasHeight = h,
+                            nearbyObjects = nearbyObjects,
+                            hitRadiusPx = hitRadiusPx,
                         )
-                    }
-                    // Square blip for objects
-                    val haloHalf = 7.5f
-                    val half = 5.5f
-                    drawRect(
-                        color = selfHalo,
-                        topLeft = Offset(p.x - haloHalf, p.y - haloHalf),
-                        size = Size(haloHalf * 2f, haloHalf * 2f),
-                    )
-                    drawRect(
-                        color = blipColor,
-                        topLeft = Offset(p.x - half, p.y - half),
-                        size = Size(half * 2f, half * 2f),
-                    )
-                    zDelta?.let { drawElevationTag(p, it, isSelectedObj) }
-                }
-            } else {
-                for (a in nearby) {
-                    val p = RadarAccessibility.polarCoordsToCanvasOffset(
-                        targetX = a.x.toFloat(),
-                        targetY = a.y.toFloat(),
-                        selfX = selfX,
-                        selfY = selfY,
-                        canvasWidth = size.width,
-                        canvasHeight = size.height,
-                    )
-                    val isSelected = selectedAvatar?.id == a.id
-                    val distM = a.distance?.toFloat()
-                        ?: hypot((a.x - selfX).toDouble(), (a.y - selfY).toDouble()).toFloat()
-                    val band = RadarAccessibility.classifyDistanceBand(distM)
-                    val bandColor = bandColorFor(band)
-                    val zDelta = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), selfZ)
-                    if (isSelected) {
-                        drawCircle(
-                            color = bandColor,
-                            radius = 14f,
-                            center = p,
-                            style = Stroke(width = 2.5f),
+                        if (hitObj != null) {
+                            onSelectObject(hitObj.localId)
+                        }
+                    } else {
+                        val hit = RadarAccessibility.hitTestAvatarOnCanvas(
+                            tapX = offset.x,
+                            tapY = offset.y,
+                            selfX = selfX,
+                            selfY = selfY,
+                            canvasWidth = w,
+                            canvasHeight = h,
+                            nearby = nearby,
+                            hitRadiusPx = hitRadiusPx,
                         )
-                    }
-                    when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
-                        RadarMarkerKind.FRIEND -> {
-                            val customArgb = avatarMarkColors[a.id]?.argb
-                                ?: ContactSets.resolve(contactSetState, a.id, isBlocked = false).colorArgb
-                            val tintedColor = customArgb?.let {
-                                contrastSafeContactColor(
-                                    colorArgb = it,
-                                    surface = radarSurfaceColor,
-                                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                                )
+                        if (hit != null) {
+                            onSelectAvatar(hit.id)
+                        } else {
+                            val (rx, ry) = RadarAccessibility.polarCanvasOffsetToRegionCoords(
+                                tapX = offset.x,
+                                tapY = offset.y,
+                                selfX = selfX,
+                                selfY = selfY,
+                                canvasWidth = w,
+                                canvasHeight = h,
+                            )
+                            val safeZ = host.session.agentPosition.value?.z ?: 30f
+                            if (tapToTeleportMode) {
+                                val _ = runConnectedSessionAction(host.session) {
+                                    host.session.teleportLocal(rx, ry, safeZ)
+                                }
+                            } else {
+                                host.session.startAutoPilotTo(rx, ry, safeZ)
                             }
-                            friendHaloPath.reset()
-                            friendHaloPath.moveTo(p.x, p.y - 10f)
-                            friendHaloPath.lineTo(p.x + 10f, p.y)
-                            friendHaloPath.lineTo(p.x, p.y + 10f)
-                            friendHaloPath.lineTo(p.x - 10f, p.y)
-                            friendHaloPath.close()
-
-                            friendDiamondPath.reset()
-                            friendDiamondPath.moveTo(p.x, p.y - 7.5f)
-                            friendDiamondPath.lineTo(p.x + 7.5f, p.y)
-                            friendDiamondPath.lineTo(p.x, p.y + 7.5f)
-                            friendDiamondPath.lineTo(p.x - 7.5f, p.y)
-                            friendDiamondPath.close()
-
-                            drawPath(friendHaloPath, color = selfHalo)
-                            drawPath(friendDiamondPath, color = tintedColor ?: bandColor)
-                            drawPath(friendDiamondPath, color = selfHalo, style = Stroke(width = 1.25f))
-                        }
-
-                        RadarMarkerKind.BLOCKED -> {
-                            val haloHalf = 9f
-                            val half = 7f
-                            drawRect(
-                                color = selfHalo,
-                                topLeft = Offset(p.x - haloHalf, p.y - haloHalf),
-                                size = Size(haloHalf * 2f, haloHalf * 2f),
-                            )
-                            drawRect(
-                                color = cs.error,
-                                topLeft = Offset(p.x - half, p.y - half),
-                                size = Size(half * 2f, half * 2f),
-                                style = Stroke(width = 2f),
-                            )
-                            val cross = 4.5f
-                            drawLine(
-                                color = cs.error,
-                                start = Offset(p.x - cross, p.y - cross),
-                                end = Offset(p.x + cross, p.y + cross),
-                                strokeWidth = 2f,
-                            )
-                            drawLine(
-                                color = cs.error,
-                                start = Offset(p.x + cross, p.y - cross),
-                                end = Offset(p.x - cross, p.y + cross),
-                                strokeWidth = 2f,
-                            )
-                        }
-
-                        RadarMarkerKind.RESIDENT -> {
-                            val customArgb = avatarMarkColors[a.id]?.argb
-                                ?: ContactSets.resolve(contactSetState, a.id, isBlocked = false).colorArgb
-                            val residentDotColor = customArgb?.let {
-                                contrastSafeContactColor(
-                                    colorArgb = it,
-                                    surface = radarSurfaceColor,
-                                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                                )
-                            } ?: bandColor
-                            drawCircle(selfHalo, 9f, p)
-                            drawCircle(residentDotColor, 6.5f, p)
                         }
                     }
-                    zDelta?.let { drawElevationTag(p, it, isSelected) }
                 }
-            }
+            },
+    ) {
+        val scopeCenter = Offset(size.width / 2f, size.height / 2f)
+        val whisperRadius = RadarAccessibility.polarRingRadiusPx(
+            RadarAccessibility.WHISPER_RANGE_METERS,
+            size.width,
+            size.height,
+        )
+        val chatRadius = RadarAccessibility.polarRingRadiusPx(
+            RadarAccessibility.SAY_RANGE_METERS,
+            size.width,
+            size.height,
+        )
+        val shoutRadius = RadarAccessibility.polarRingRadiusPx(
+            RadarAccessibility.SHOUT_RANGE_METERS,
+            size.width,
+            size.height,
+        )
 
-            // Centered pulsing self marker (static when LocalDecorativeMotionAllowed is false)
-            if (pulseMotionActive) {
-                val pulseAlpha = pulseAlphaState?.value ?: 0f
-                if (pulseAlpha > 0.01f) {
-                    val pulseScale = pulseScaleState?.value ?: 1f
+        // Subtle background grid
+        val gridStep = 28.dp.toPx().coerceAtLeast(16f)
+        val gridColor = outline.copy(alpha = 0.22f)
+        var gx = gridStep
+        while (gx < size.width) {
+            drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
+            gx += gridStep
+        }
+        var gy = gridStep
+        while (gy < size.height) {
+            drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
+            gy += gridStep
+        }
+
+        // Cardinal crosshair axes centered on self (Pip-Boy delegates crosshairs + 16 ticks to shared helper)
+        if (navChrome != NavChrome.PIP_BOY) {
+            val crosshairColor = when (navChrome) {
+                NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
+                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
+                NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
+                else -> outline.copy(alpha = 0.40f)
+            }
+            drawLine(
+                color = crosshairColor,
+                start = Offset(scopeCenter.x, 0f),
+                end = Offset(scopeCenter.x, size.height),
+                strokeWidth = 1f,
+            )
+            drawLine(
+                color = crosshairColor,
+                start = Offset(0f, scopeCenter.y),
+                end = Offset(size.width, scopeCenter.y),
+                strokeWidth = 1f,
+            )
+        }
+
+        // Design-pack tactical perimeter accents aligned to polar shoutRadius
+        drawRadarTacticalPerimeter(
+            navChrome = navChrome,
+            scopeCenter = scopeCenter,
+            shoutRadius = shoutRadius,
+            primary = primary,
+            secondary = secondary,
+            subtlePrimaryTint = subtlePrimaryTint,
+            reticleStroke = reticleStroke,
+            reticleHalo = lp.reticleHalo,
+            specularHighlight = specularHighlight,
+            radarSurfaceColor = radarSurfaceColor,
+            cyberpunkRadarColors = cyberpunkRadarColors,
+            pipBoyTokens = pipBoyTokens,
+        )
+
+        // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
+        drawCircle(
+            color = when (navChrome) {
+                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
+                NavChrome.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
+                else -> shoutRingColor.copy(alpha = 0.45f)
+            },
+            radius = shoutRadius,
+            center = scopeCenter,
+            style = Stroke(
+                width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.4f,
+                pathEffect = shoutRingDashEffect,
+            ),
+        )
+        drawCircle(
+            color = if (navChrome == NavChrome.CYBERPUNK) {
+                requireNotNull(cyberpunkRadarColors).chatRing
+            } else {
+                chatRingColor.copy(alpha = 0.55f)
+            },
+            radius = chatRadius,
+            center = scopeCenter,
+            style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.5f),
+        )
+        drawCircle(
+            color = when (navChrome) {
+                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
+                NavChrome.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
+                else -> whisperRingColor.copy(alpha = 0.65f)
+            },
+            radius = whisperRadius,
+            center = scopeCenter,
+            style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.2f else 1.6f),
+        )
+
+        // Directional heading cone anchored at scope center
+        val coneRadius = (chatRadius * 1.15f).coerceAtLeast(24f)
+        val yawDeg = -Math.toDegrees(host.session.bodyYawRadians.toDouble()).toFloat()
+        val coneAlpha = radarHeadingConeAlpha(navChrome = navChrome, crtEnabled = crtEnabled)
+        drawArc(
+            color = primary.copy(alpha = coneAlpha),
+            startAngle = yawDeg - 25f,
+            sweepAngle = 50f,
+            useCenter = true,
+            topLeft = Offset(scopeCenter.x - coneRadius, scopeCenter.y - coneRadius),
+            size = Size(coneRadius * 2f, coneRadius * 2f),
+        )
+
+        fun drawElevationTag(blipPos: Offset, zDelta: Int, isSelectedTarget: Boolean) {
+            if (hideLocation) return
+            if (zDelta == 0 && !isSelectedTarget) return
+            val layoutResult = elevationTagCache.getOrPut(zDelta) {
+                val labelText = RadarElevationLogic.formatElevationDelta(zDelta)
+                val labelStyle = when {
+                    zDelta > 0 -> positiveElevTextStyle
+                    zDelta < 0 -> negativeElevTextStyle
+                    else -> levelElevTextStyle
+                }
+                textMeasurer.measure(
+                    text = labelText,
+                    style = labelStyle,
+                )
+            }
+            val tx = (blipPos.x - layoutResult.size.width / 2f)
+                .coerceIn(2f, (size.width - layoutResult.size.width - 2f).coerceAtLeast(2f))
+            val ty = (blipPos.y - 14f - layoutResult.size.height)
+                .coerceIn(2f, (size.height - layoutResult.size.height - 2f).coerceAtLeast(2f))
+            drawText(
+                textLayoutResult = layoutResult,
+                topLeft = Offset(tx, ty),
+            )
+        }
+
+        if (isObjectMode) {
+            for (obj in nearbyObjects) {
+                val p = RadarAccessibility.polarCoordsToCanvasOffset(
+                    targetX = obj.worldPos.x,
+                    targetY = obj.worldPos.y,
+                    selfX = selfX,
+                    selfY = selfY,
+                    canvasWidth = size.width,
+                    canvasHeight = size.height,
+                )
+                val isSelectedObj = selectedObjectLocalId == obj.localId
+                val band = RadarAccessibility.classifyDistanceBand(obj.distanceMeters)
+                val blipColor = bandColorFor(band)
+                val zDelta = RadarElevationLogic.computeElevationDeltaMeters(obj.worldPos.z, selfZ)
+                if (isSelectedObj) {
                     drawCircle(
-                        color = selfFill.copy(alpha = pulseAlpha),
-                        radius = 7f * pulseScale,
-                        center = scopeCenter,
+                        color = blipColor,
+                        radius = 14f,
+                        center = p,
+                        style = Stroke(width = 2.5f),
                     )
                 }
+                // Square blip for objects
+                val haloHalf = 7.5f
+                val half = 5.5f
+                drawRect(
+                    color = selfHalo,
+                    topLeft = Offset(p.x - haloHalf, p.y - haloHalf),
+                    size = Size(haloHalf * 2f, haloHalf * 2f),
+                )
+                drawRect(
+                    color = blipColor,
+                    topLeft = Offset(p.x - half, p.y - half),
+                    size = Size(half * 2f, half * 2f),
+                )
+                zDelta?.let { drawElevationTag(p, it, isSelectedObj) }
             }
-            drawCircle(selfHalo, 9.5f, scopeCenter)
-            drawCircle(selfFill, 6.5f, scopeCenter)
+        } else {
+            for (a in nearby) {
+                val p = RadarAccessibility.polarCoordsToCanvasOffset(
+                    targetX = a.x.toFloat(),
+                    targetY = a.y.toFloat(),
+                    selfX = selfX,
+                    selfY = selfY,
+                    canvasWidth = size.width,
+                    canvasHeight = size.height,
+                )
+                val isSelected = selectedAvatar?.id == a.id
+                val distM = a.distance?.toFloat()
+                    ?: hypot((a.x - selfX).toDouble(), (a.y - selfY).toDouble()).toFloat()
+                val band = RadarAccessibility.classifyDistanceBand(distM)
+                val bandColor = bandColorFor(band)
+                val zDelta = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), selfZ)
+                if (isSelected) {
+                    drawCircle(
+                        color = bandColor,
+                        radius = 14f,
+                        center = p,
+                        style = Stroke(width = 2.5f),
+                    )
+                }
+                when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
+                    RadarMarkerKind.FRIEND -> {
+                        val customArgb = avatarMarkColors[a.id]?.argb
+                            ?: ContactSets.resolve(contactSetState, a.id, isBlocked = false).colorArgb
+                        val tintedColor = customArgb?.let {
+                            contrastSafeContactColor(
+                                colorArgb = it,
+                                surface = radarSurfaceColor,
+                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            )
+                        }
+                        friendHaloPath.reset()
+                        friendHaloPath.moveTo(p.x, p.y - 10f)
+                        friendHaloPath.lineTo(p.x + 10f, p.y)
+                        friendHaloPath.lineTo(p.x, p.y + 10f)
+                        friendHaloPath.lineTo(p.x - 10f, p.y)
+                        friendHaloPath.close()
+
+                        friendDiamondPath.reset()
+                        friendDiamondPath.moveTo(p.x, p.y - 7.5f)
+                        friendDiamondPath.lineTo(p.x + 7.5f, p.y)
+                        friendDiamondPath.lineTo(p.x, p.y + 7.5f)
+                        friendDiamondPath.lineTo(p.x - 7.5f, p.y)
+                        friendDiamondPath.close()
+
+                        drawPath(friendHaloPath, color = selfHalo)
+                        drawPath(friendDiamondPath, color = tintedColor ?: bandColor)
+                        drawPath(friendDiamondPath, color = selfHalo, style = Stroke(width = 1.25f))
+                    }
+
+                    RadarMarkerKind.BLOCKED -> {
+                        val haloHalf = 9f
+                        val half = 7f
+                        drawRect(
+                            color = selfHalo,
+                            topLeft = Offset(p.x - haloHalf, p.y - haloHalf),
+                            size = Size(haloHalf * 2f, haloHalf * 2f),
+                        )
+                        drawRect(
+                            color = cs.error,
+                            topLeft = Offset(p.x - half, p.y - half),
+                            size = Size(half * 2f, half * 2f),
+                            style = Stroke(width = 2f),
+                        )
+                        val cross = 4.5f
+                        drawLine(
+                            color = cs.error,
+                            start = Offset(p.x - cross, p.y - cross),
+                            end = Offset(p.x + cross, p.y + cross),
+                            strokeWidth = 2f,
+                        )
+                        drawLine(
+                            color = cs.error,
+                            start = Offset(p.x + cross, p.y - cross),
+                            end = Offset(p.x - cross, p.y + cross),
+                            strokeWidth = 2f,
+                        )
+                    }
+
+                    RadarMarkerKind.RESIDENT -> {
+                        val customArgb = avatarMarkColors[a.id]?.argb
+                            ?: ContactSets.resolve(contactSetState, a.id, isBlocked = false).colorArgb
+                        val residentDotColor = customArgb?.let {
+                            contrastSafeContactColor(
+                                colorArgb = it,
+                                surface = radarSurfaceColor,
+                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            )
+                        } ?: bandColor
+                        drawCircle(selfHalo, 9f, p)
+                        drawCircle(residentDotColor, 6.5f, p)
+                    }
+                }
+                zDelta?.let { drawElevationTag(p, it, isSelected) }
+            }
         }
+
+        // Centered pulsing self marker (static when LocalDecorativeMotionAllowed is false)
+        if (pulseMotionActive) {
+            val pulseAlpha = pulseAlphaState?.value ?: 0f
+            if (pulseAlpha > 0.01f) {
+                val pulseScale = pulseScaleState?.value ?: 1f
+                drawCircle(
+                    color = selfFill.copy(alpha = pulseAlpha),
+                    radius = 7f * pulseScale,
+                    center = scopeCenter,
+                )
+            }
+        }
+        drawCircle(selfHalo, 9.5f, scopeCenter)
+        drawCircle(selfFill, 6.5f, scopeCenter)
     }
 }
 
@@ -3370,11 +3607,15 @@ private fun RadarNearbyFilterHeader(
     hasActiveObjectFilter: Boolean,
     displayedNearby: List<NearbyAvatar>,
     displayedObjects: List<AreaSearchItem>,
+    horizontalPadding: Dp = 16.dp,
 ) {
     with(uiState) {
         if (!isConnected) {
             SimulatorReconnectingBanner(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(
+                    horizontal = (horizontalPadding - 4.dp).coerceAtLeast(0.dp),
+                    vertical = 6.dp,
+                ),
                 testTag = "people_radar_reconnecting_banner",
             )
         }
@@ -3423,7 +3664,7 @@ private fun RadarNearbyFilterHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = horizontalPadding, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
@@ -3736,6 +3977,41 @@ private fun RadarNearbyFilterHeader(
     }
 }
 
+@Immutable
+internal data class RadarCardBorderStyle(
+    val border: BorderStroke?,
+    val borderColor: Color?,
+    val accentBarColor: Color?,
+)
+
+internal fun resolveRadarCardBorderStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isSelected: Boolean,
+    isConferenceSelected: Boolean = false,
+): RadarCardBorderStyle {
+    val selectedColor = when {
+        isConferenceSelected -> colorScheme.primary
+        isSelected -> colorScheme.primary.copy(alpha = 0.65f)
+        else -> null
+    }
+    if (look.look.card == CardStyle.QUIET) {
+        return RadarCardBorderStyle(
+            border = null,
+            borderColor = colorScheme.outlineVariant,
+            accentBarColor = if (isConferenceSelected || isSelected) colorScheme.primary else null,
+        )
+    }
+    return RadarCardBorderStyle(
+        border = look.borderStroke(
+            color = selectedColor ?: colorScheme.outlineVariant,
+            width = if (isSelected) 1.5.dp else 1.dp,
+        ),
+        borderColor = null,
+        accentBarColor = null,
+    )
+}
+
 @Composable
 private fun ColumnScope.RadarObjectListSection(
     host: ViewerHost,
@@ -3752,13 +4028,13 @@ private fun ColumnScope.RadarObjectListSection(
     objectListState: LazyListState,
     hasActiveObjectFilter: Boolean,
     displayedObjects: List<AreaSearchItem>,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val primary = cs.primary
     fun bandColorFor(band: RadarDistanceBand): Color = radarBandColor(band, cs, lp)
     with(uiState) {
-        if (displayedObjects.isEmpty()) {
+        if (displayedObjects.isEmpty() && headerContent == null) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -3805,11 +4081,66 @@ private fun ColumnScope.RadarObjectListSection(
                 state = objectListState,
                 modifier = Modifier.weight(1f),
                 listModifier = Modifier.testTag("radar_object_list"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = if (headerContent != null) 0.dp else 6.dp,
+                    end = 12.dp,
+                    bottom = 6.dp,
+                ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                if (headerContent != null) {
+                    item(key = "radar_filter_header") {
+                        headerContent()
+                    }
+                }
+                if (displayedObjects.isEmpty()) {
+                    item(key = "radar_objects_empty_state") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (hasActiveObjectFilter) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(
+                                        LocalLinkpointLook.current.densityTokens.listSpacing,
+                                    ),
+                                    modifier = Modifier.testTag("radar_filtered_empty"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.radar_objects_filtered_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                    ThemedButton(
+                                        onClick = {
+                                            onSearchQueryChange("")
+                                            onObjectFilterChange(RadarObjectFilter.ALL)
+                                        },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("radar_clear_filters_button"),
+                                    ) {
+                                        Text(stringResource(R.string.radar_clear_filters))
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.radar_objects_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("radar_objects_empty"),
+                                )
+                            }
+                        }
+                    }
+                }
                 items(displayedObjects, key = { it.localId }) { obj ->
                     val isSelectedObj = selectedObjectLocalId == obj.localId
                     val isObjModerationOpen = moderationObjectLocalId == obj.localId
@@ -3836,12 +4167,16 @@ private fun ColumnScope.RadarObjectListSection(
                         ?: objOwnerId?.let { host.session.knownName(it) }
                         ?: stringResource(R.string.social_people_resident_fallback)
 
+                    val objectBorderStyle = resolveRadarCardBorderStyle(
+                        look = LocalLinkpointLook.current,
+                        colorScheme = cs,
+                        isSelected = isSelectedObj,
+                    )
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
-                        border = LocalLinkpointLook.current.borderStroke(
-                            color = if (isSelectedObj) primary.copy(alpha = 0.65f) else cs.outlineVariant,
-                            width = if (isSelectedObj) 1.5.dp else 1.dp,
-                        ),
+                        border = objectBorderStyle.border,
+                        borderColor = objectBorderStyle.borderColor,
+                        accentBarColor = objectBorderStyle.accentBarColor,
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -4185,10 +4520,11 @@ private fun ColumnScope.RadarAvatarListSection(
     nearbyComplexity: Map<UUID, AvatarComplexityReport>,
     avatarOverrides: Map<UUID, AvatarRenderOverride>,
     maxAvatarComplexity: Int,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
-        if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {
+        if (hasActiveAvatarFilter && displayedNearby.isEmpty() && headerContent == null) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -4226,11 +4562,57 @@ private fun ColumnScope.RadarAvatarListSection(
                 state = listState,
                 modifier = Modifier.weight(1f),
                 listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = if (headerContent != null) 0.dp else 6.dp,
+                    end = 12.dp,
+                    bottom = 6.dp,
+                ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                if (headerContent != null) {
+                    item(key = "radar_filter_header") {
+                        headerContent()
+                    }
+                }
+                if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {
+                    item(key = "radar_filtered_empty_state") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(
+                                    LocalLinkpointLook.current.densityTokens.listSpacing,
+                                ),
+                                modifier = Modifier.testTag("radar_filtered_empty"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.radar_avatars_filtered_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                ThemedButton(
+                                    onClick = {
+                                        onSearchQueryChange("")
+                                        onAvatarFilterChange(RadarAvatarFilter.ALL)
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("radar_clear_filters_button"),
+                                ) {
+                                    Text(stringResource(R.string.radar_clear_filters))
+                                }
+                            }
+                        }
+                    }
+                }
                 items(displayedNearby, key = { it.id }) { a ->
                     RadarAvatarCard(
                         host = host,
@@ -4287,7 +4669,6 @@ private fun RadarAvatarCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val primary = cs.primary
     fun bandColorFor(band: RadarDistanceBand): Color = radarBandColor(band, cs, lp)
     with(uiState) {
         val blocked = a.id in mutedIds
@@ -4346,16 +4727,17 @@ private fun RadarAvatarCard(
         val isTrackingThis = activeBeacon?.label == residentDisplayName &&
             activeBeacon.localId == null
 
+        val avatarBorderStyle = resolveRadarCardBorderStyle(
+            look = LocalLinkpointLook.current,
+            colorScheme = cs,
+            isSelected = isSelected,
+            isConferenceSelected = isConferenceSelected,
+        )
         ThemedCard(
             modifier = Modifier.fillMaxWidth(),
-            border = LocalLinkpointLook.current.borderStroke(
-                color = when {
-                    isConferenceSelected -> cs.primary
-                    isSelected -> primary.copy(alpha = 0.65f)
-                    else -> cs.outlineVariant
-                },
-                width = if (isSelected) 1.5.dp else 1.dp,
-            ),
+            border = avatarBorderStyle.border,
+            borderColor = avatarBorderStyle.borderColor,
+            accentBarColor = avatarBorderStyle.accentBarColor,
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -4374,7 +4756,7 @@ private fun RadarAvatarCard(
                         } else {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                shape = CircleShape,
+                                shape = LocalLinkpointLook.current.badgeShape,
                                 containerColor = markerTint.copy(alpha = 0.14f),
                                 borderColor = markerTint.copy(alpha = 0.45f),
                                 modifier = Modifier.size(36.dp),

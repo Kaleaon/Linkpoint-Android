@@ -234,6 +234,125 @@ class ThemedModalChromeContractTest {
     }
 
     @Test
+    fun frostedModalChromeTokensMeetWcagAaAgainstLiquidGlassEnvelopeAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = LayoutPacks.ALL.filter { LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED }
+        assertEquals(
+            setOf(
+                NavChrome.ORBITAL_HUD,
+                NavChrome.LIQUID_GLASS,
+                NavChrome.BOTTOM_DOCK,
+                NavChrome.PSP_XMB,
+            ),
+            frostedPacks.map { it.navChrome }.toSet(),
+        )
+        val typography = Typography()
+        val modalGlassAlpha = 0.88f
+        val modalGlassRefraction = 0.95f
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme)
+                val resolved = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                )
+                val tokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = scheme.primary,
+                    colorScheme = scheme,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                    glassEnabled = true,
+                )
+
+                assertEquals("$tag frosted modal surfaceColor must be Transparent", Color.Transparent, tokens.surfaceColor)
+                assertNull("$tag frosted modal border must be null", tokens.border)
+                assertEquals("$tag panelStyle.titleColor must match headerForeground", tokens.headerForeground, tokens.panelStyle.titleColor)
+                assertEquals("$tag panelStyle.subtitleColor must match subtitleColor", tokens.subtitleColor, tokens.panelStyle.subtitleColor)
+
+                val rawBaseTint = if (resolved.paletteOverlayEnabled) {
+                    applyLiquidGlassOverlayTint(
+                        tint = tokens.opaqueSurfaceRef,
+                        overlayColor = resolved.paletteOverlayColor,
+                        overlayOpacity = resolved.paletteOverlayOpacity,
+                        overlayBlendMode = resolved.paletteOverlayBlendMode,
+                    )
+                } else {
+                    tokens.opaqueSurfaceRef
+                }
+                val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = rawBaseTint,
+                    alpha = modalGlassAlpha,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = modalGlassRefraction,
+                )
+                val compositeEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = modalGlassRefraction,
+                )
+                assertEquals("$tag composite envelope must have 4 surfaces", 4, compositeEnvelope.size)
+
+                val bodySurfaces = listOf(tokens.opaqueSurfaceRef) + compositeEnvelope
+                val headerBg = tokens.panelStyle.headerBackground
+                val headerSurfaces = if (headerBg != Color.Transparent && headerBg.alpha < 1f) {
+                    bodySurfaces.map { bg -> ColorContrast.compositeOver(headerBg, bg) }
+                } else {
+                    bodySurfaces
+                }
+                val subtitleSurfaces = if (tokens.panelStyle.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+                    bodySurfaces
+                } else {
+                    headerSurfaces
+                }
+
+                bodySurfaces.forEachIndexed { idx, bg ->
+                    assertMinContrast("$tag contentColor vs body[$idx]", tokens.contentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag dismissContent vs body[$idx]", tokens.dismissContent, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag borderColor vs body[$idx]", tokens.borderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    assertMinContrast("$tag dragHandleColor vs body[$idx]", tokens.dragHandleColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+                headerSurfaces.forEachIndexed { idx, bg ->
+                    assertMinContrast("$tag headerForeground vs header[$idx]", tokens.headerForeground, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag panelStyle.titleColor vs header[$idx]", tokens.panelStyle.titleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag panelStyle.headerSubtitleColor vs header[$idx]", tokens.panelStyle.headerSubtitleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag panelStyle.closeIconTint vs header[$idx]", tokens.panelStyle.closeIconTint, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+                subtitleSurfaces.forEachIndexed { idx, bg ->
+                    assertMinContrast("$tag subtitleColor vs subtitle[$idx]", tokens.subtitleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+
+                // Opaque fallback when glassEnabled = false must remain WCAG AA compliant
+                val opaqueTokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = scheme.primary,
+                    colorScheme = scheme,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                    glassEnabled = false,
+                )
+                assertEquals("$tag opaque fallback surfaceColor must match opaqueSurfaceRef", opaqueTokens.opaqueSurfaceRef, opaqueTokens.surfaceColor)
+                assertMinContrast("$tag opaque contentColor vs surface", opaqueTokens.contentColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque headerForeground vs headerBg", opaqueTokens.headerForeground, opaqueTokens.headerBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque subtitleColor vs subtitleBg", opaqueTokens.subtitleColor, opaqueTokens.subtitleBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque dismissContent vs surface", opaqueTokens.dismissContent, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque borderColor vs surface", opaqueTokens.borderColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag opaque dragHandleColor vs surface", opaqueTokens.dragHandleColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
+            }
+        }
+    }
+
+    @Test
     fun sheetTopShapeAndDragHandleMatchEveryLayoutPackFamily() {
         assertEquals(21, LayoutPacks.ALL.size)
 
@@ -357,13 +476,9 @@ class ThemedModalChromeContractTest {
         val circleShapeArgRegex = Regex("""\bshape\s*=\s*CircleShape\b""")
         val circleShapeTokenRegex = Regex("""\bCircleShape\b""")
 
-        // Legitimately circular visual elements (map pins, circular radar markers)
-        // and out-of-scope legacy surfaces. Avatars, swatches, and pack-gated decorators in
-        // VoiceUi.kt, components/ThemedToolChrome.kt, and SettingsThemeStyle.kt use clip/border
-        // modifiers rather than structural control shape overrides.
-        val circularClickableSurfaceAllowlist = setOf(
-            "MapScreen.kt",
-        )
+        // All map pins and structural controls now use theme look shapes; no CircleShape
+        // overrides remain on guarded structural controls.
+        val circularClickableSurfaceAllowlist = emptySet<String>()
         val circularSurfaceAllowlist = emptySet<String>()
 
         val matchedCircularClickableSurfaceFiles = mutableSetOf<String>()
@@ -692,85 +807,7 @@ class ThemedModalChromeContractTest {
      * Counts may only decrease (and entries must be removed once both counts reach 0); new files or
      * count increases fail CI.
      */
-    private val legacyRawSurfaceAndBorderBaseline = mapOf(
-        "AdaptiveSplitCockpit.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
-        "AddCustomGridDialog.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
-        "AnimationExplorerPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "AreaSearchPanel.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
-        "AvatarComplexityComponents.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "BomLayerManagerTab.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "BuyLandModal.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "CameraTextureCaptureDialog.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "ChangeThumbnailSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
-        "ChatAutoReplaceUi.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "ChatRichContent.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "ChatTranslationComponents.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "CockpitDragAndDrop.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "ConnectedSessionActions.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "ContactSetsUi.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "ControllerMappingDiagram.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 1),
-        "ControlsSettingsScreen.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "DesignPackShells.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "DeveloperSettingsScreen.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 1),
-        "ErrorRecoveryComponents.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
-        "EstateTopObjectsSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "GestureEditorDialog.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 0),
-        "GridSearchScreen.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
-        "GroupAdminPanels.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
-        "GroupLandAndMoneyTab.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "HelpAndGridStatusScreen.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "InboundShareDestinationSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "InventoryAssetPickerSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "InventoryDialogs.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "InventorySharePickerSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "InventoryShoppingToolsUi.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
-        "LindenSpendGuardrailUi.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "LocalTexturePickerSheet.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "LslScriptEditorDialog.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "McpHudOverlays.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "MeshUploadDialog.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 4),
-        "MoreScreens.kt" to RawChromeBudget(rawSurface = 5, hardcodedBorderStroke = 1),
-        "MyEnvironmentsPickerSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "NotecardReaderSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
-        "NotificationsAndConnectionSettingsSection.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 2),
-        "OfflineCompanionHubScreen.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "OfflineOutboxUi.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
-        "OutfitBomDialogs.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "OutfitLookbookSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "PostDisconnectChatSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "PresenceAndLogsUi.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 0),
-        "ProfileExtrasSupport.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "ProfileInventoryTexturePicker.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "ProfileScreen.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 3),
-        "ProfileSocialSheets.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "RecentPeopleScreen.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "ReportAbuseDialog.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
-        "ResourceInfoComponents.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "RoutinesAndRulesScreen.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "SavedOutfitContentsList.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
-        "ScriptDebugConsoleSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "SellLandModal.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "SettingsThemeStyle.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "SharedMediaSheet.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "ShellChromePrimitives.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
-        "SoundScreen.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "StylusHoverReticleOverlay.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "SystemDialogSheetHost.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 5),
-        "WardrobeLayerPickerSheet.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 2),
-        "WorldActionSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "WorldMapLandmarksPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "WornHudPanel.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "components/KeywordAlertBadge.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "components/ParcelAudioBar.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
-        "components/SafeListItem.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "components/TeleportHistoryDropdown.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
-        "components/TranscriptSearch.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "crystal/TeleportModalSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "lens/VisualLensCropOverlay.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
-        "lens/VisualLensSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-    )
+    private val legacyRawSurfaceAndBorderBaseline = emptyMap<String, RawChromeBudget>()
 
     private fun stripKotlinComments(source: String): String {
         val out = StringBuilder(source.length)

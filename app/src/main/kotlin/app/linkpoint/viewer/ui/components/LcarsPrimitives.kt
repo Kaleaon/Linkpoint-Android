@@ -22,10 +22,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
@@ -410,9 +415,49 @@ fun LcarsElbowHeader(
     }
 }
 
+private const val PANEL_SPINE_TOP_WEIGHT = 1.4f
+private const val PANEL_SPINE_MIDDLE_WEIGHT = 0.6f
+private const val PANEL_SPINE_BOTTOM_WEIGHT = 0.8f
+private const val PANEL_SPINE_TOTAL_WEIGHT =
+    PANEL_SPINE_TOP_WEIGHT + PANEL_SPINE_MIDDLE_WEIGHT + PANEL_SPINE_BOTTOM_WEIGHT
+
+internal enum class LcarsPanelSpineMode {
+    COMPACT_CAP,
+    THREE_BAND,
+}
+
 /**
- * Tokenized LCARS vertical panel spine using [buildLcarsElbowPath] for authentic top and bottom
- * concave elbows separated by a secondary accent block.
+ * Exact minimum total height required for [LcarsPanelSpine] to render all three weighted bands
+ * (`1.4f`, `0.6f`, `0.8f`) without clamping the bottom concave elbow's inner radius.
+ */
+internal fun lcarsPanelSpineMinThreeBandHeight(tokens: LcarsChromeTokens): Dp {
+    val verticalPadding = tokens.panelSpineVerticalPadding.coerceAtLeast(0.dp)
+    val gap = tokens.panelSpineGap.coerceAtLeast(0.dp)
+    val minBottomBandHeight =
+        tokens.panelSpineSweepBarHeight.coerceAtLeast(0.dp) +
+            tokens.panelSpineInnerRadius.coerceAtLeast(0.dp)
+    val minContentHeight = minBottomBandHeight * (PANEL_SPINE_TOTAL_WEIGHT / PANEL_SPINE_BOTTOM_WEIGHT)
+    return verticalPadding * 2f + gap * 2f + minContentHeight
+}
+
+/**
+ * Pure helper selecting between a single rounded LCARS cap ([LcarsPanelSpineMode.COMPACT_CAP])
+ * and the full three-band concave elbow spine ([LcarsPanelSpineMode.THREE_BAND]) based on
+ * [availableHeight].
+ */
+internal fun resolveLcarsPanelSpineMode(
+    availableHeight: Dp,
+    tokens: LcarsChromeTokens,
+): LcarsPanelSpineMode = if (availableHeight >= lcarsPanelSpineMinThreeBandHeight(tokens)) {
+    LcarsPanelSpineMode.THREE_BAND
+} else {
+    LcarsPanelSpineMode.COMPACT_CAP
+}
+
+/**
+ * Tokenized LCARS vertical panel spine using height-adaptive [Canvas] rendering: short or
+ * collapsed panels draw a single clean LCARS rounded cap, while taller panels draw authentic
+ * top and bottom concave elbows separated by a secondary accent block.
  */
 @Composable
 fun LcarsPanelSpine(
@@ -422,51 +467,87 @@ fun LcarsPanelSpine(
     tertiaryColor: Color = MaterialTheme.colorScheme.tertiary,
     tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
 ) {
-    val totalWidth = tokens.panelSpineTotalWidth
-    Column(
+    Canvas(
         modifier = modifier
-            .width(totalWidth)
-            .fillMaxHeight()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(tokens.panelSpineGap),
+            .width(tokens.panelSpineTotalWidth)
+            .fillMaxHeight(),
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1.4f),
-        ) {
-            val topPath = buildLcarsElbowPath(
-                widthPx = size.width,
-                heightPx = size.height,
-                spineWidthPx = tokens.wideSpineWidth.toPx(),
-                barHeightPx = tokens.panelSpineSweepBarHeight.toPx(),
-                outerRadiusPx = tokens.compactElbowOuterRadius.toPx(),
-                innerRadiusPx = tokens.compactElbowInnerRadius.toPx(),
-                flipVertical = false,
-            )
-            drawPath(topPath, color = accentColor)
-        }
-        Box(
-            Modifier
-                .width(tokens.wideSpineWidth)
-                .weight(0.6f)
-                .background(secondaryColor),
-        )
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.8f),
-        ) {
-            val bottomPath = buildLcarsElbowPath(
-                widthPx = size.width,
-                heightPx = size.height,
-                spineWidthPx = tokens.wideSpineWidth.toPx(),
-                barHeightPx = tokens.panelSpineSweepBarHeight.toPx(),
-                outerRadiusPx = tokens.compactElbowOuterRadius.toPx(),
-                innerRadiusPx = tokens.compactElbowInnerRadius.toPx(),
-                flipVertical = true,
-            )
-            drawPath(bottomPath, color = tertiaryColor)
+        val padY = tokens.panelSpineVerticalPadding.coerceAtLeast(0.dp).toPx()
+        val availableBandHeight = size.height - padY * 2f
+        if (size.width <= 0f || availableBandHeight <= 0f) return@Canvas
+
+        val spineWidthPx = tokens.wideSpineWidth.toPx().coerceIn(0f, size.width)
+        val outerRadiusPx = tokens.compactElbowOuterRadius.toPx()
+
+        when (resolveLcarsPanelSpineMode(size.height.toDp(), tokens)) {
+            LcarsPanelSpineMode.COMPACT_CAP -> {
+                if (spineWidthPx <= 0f) return@Canvas
+                val leftRadius = outerRadiusPx.coerceIn(0f, minOf(spineWidthPx, availableBandHeight * 0.5f))
+                val capPath = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = 0f,
+                            top = padY,
+                            right = spineWidthPx,
+                            bottom = padY + availableBandHeight,
+                            topLeftCornerRadius = CornerRadius(leftRadius, leftRadius),
+                            topRightCornerRadius = CornerRadius.Zero,
+                            bottomRightCornerRadius = CornerRadius.Zero,
+                            bottomLeftCornerRadius = CornerRadius(leftRadius, leftRadius),
+                        ),
+                    )
+                }
+                drawPath(capPath, color = accentColor)
+            }
+
+            LcarsPanelSpineMode.THREE_BAND -> {
+                val gapPx = tokens.panelSpineGap.coerceAtLeast(0.dp).toPx()
+                val contentHeight = availableBandHeight - gapPx * 2f
+                if (contentHeight <= 0f) return@Canvas
+
+                val topHeight = contentHeight * (PANEL_SPINE_TOP_WEIGHT / PANEL_SPINE_TOTAL_WEIGHT)
+                val middleHeight = contentHeight * (PANEL_SPINE_MIDDLE_WEIGHT / PANEL_SPINE_TOTAL_WEIGHT)
+                val bottomHeight = contentHeight - topHeight - middleHeight
+
+                val barHeightPx = tokens.panelSpineSweepBarHeight.toPx()
+                val innerRadiusPx = tokens.panelSpineInnerRadius.toPx()
+
+                translate(top = padY) {
+                    val topPath = buildLcarsElbowPath(
+                        widthPx = size.width,
+                        heightPx = topHeight,
+                        spineWidthPx = spineWidthPx,
+                        barHeightPx = barHeightPx,
+                        outerRadiusPx = outerRadiusPx,
+                        innerRadiusPx = innerRadiusPx,
+                        flipVertical = false,
+                    )
+                    drawPath(topPath, color = accentColor)
+                }
+
+                val middleTop = padY + topHeight + gapPx
+                if (spineWidthPx > 0f && middleHeight > 0f) {
+                    drawRect(
+                        color = secondaryColor,
+                        topLeft = Offset(0f, middleTop),
+                        size = Size(spineWidthPx, middleHeight),
+                    )
+                }
+
+                val bottomTop = middleTop + middleHeight + gapPx
+                translate(top = bottomTop) {
+                    val bottomPath = buildLcarsElbowPath(
+                        widthPx = size.width,
+                        heightPx = bottomHeight,
+                        spineWidthPx = spineWidthPx,
+                        barHeightPx = barHeightPx,
+                        outerRadiusPx = outerRadiusPx,
+                        innerRadiusPx = innerRadiusPx,
+                        flipVertical = true,
+                    )
+                    drawPath(bottomPath, color = tertiaryColor)
+                }
+            }
         }
     }
 }

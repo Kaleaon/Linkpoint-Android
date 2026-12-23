@@ -282,6 +282,30 @@ internal class GlesLocalProbeCapturePass(
     fun readyTextureFor(probeLocalId: Long): Int = scheduler.readyTextureFor(probeLocalId) ?: 0
 
     /**
+     * Read-only predicate matching [LocalProbeCaptureScheduler.willCaptureFace] that reports
+     * whether calling [stepAndRender] on the current frame will render a 3D scene face into the
+     * probe staging cubemap without mutating scheduler or LRU cache state.
+     */
+    fun willCaptureFace(
+        probeLocalId: Long?,
+        probe: ReflectionProbeParams?,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): Boolean {
+        if (!isEs3 || broken || probe == null || probe.isMirror || probeLocalId == null) return false
+        return scheduler.willCaptureFace(
+            probeLocalId = probeLocalId,
+            isDynamic = probe.isDynamic,
+            structuralVersion = structuralVersion,
+            moderateLoad = moderateLoad,
+            allowCapture = allowCapture,
+            allowDynamicRecapture = allowDynamicRecapture,
+        )
+    }
+
+    /**
      * Advance local reflection probe capture/prefiltering by at most 1 cubemap face (during
      * capture) or 1 GGX prefilter mip level (6 faces during prefiltering) on the current frame.
      *

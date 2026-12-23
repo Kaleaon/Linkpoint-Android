@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -287,7 +288,7 @@ internal fun OfflineInventoryTab(
                 .horizontalScroll(rememberScrollState())
                 .selectableGroup()
                 .testTag("offline_hub_inventory_filters"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (filter in OfflineInventoryAssetFilter.entries) {
@@ -392,10 +393,15 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
-                        items(filteredEntries, key = { it.item.id }) { entry ->
+                        itemsIndexed(
+                            filteredEntries,
+                            key = { idx, entry ->
+                                "${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
+                            },
+                        ) { _, entry ->
                             OfflineInventoryItemRow(
                                 entry = entry,
                                 onClick = { onEntryClick(entry) },
@@ -412,7 +418,7 @@ internal fun OfflineInventoryTab(
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .testTag("offline_hub_inventory_breadcrumbs"),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
@@ -456,7 +462,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
                         items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->
@@ -465,7 +471,12 @@ internal fun OfflineInventoryTab(
                                 onClick = { currentFolderId = folder.id },
                             )
                         }
-                        items(activeFolder.items, key = { "item_${it.item.id}" }) { entry ->
+                        itemsIndexed(
+                            activeFolder.items,
+                            key = { idx, entry ->
+                                "item_${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
+                            },
+                        ) { _, entry ->
                             OfflineInventoryItemRow(
                                 entry = entry,
                                 onClick = { onEntryClick(entry) },
@@ -547,7 +558,7 @@ private fun OfflineInventoryFolderRow(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Inventory.Folder,
@@ -601,7 +612,7 @@ private fun OfflineInventoryItemRow(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = assetTypeIcon(item.assetType),
@@ -611,7 +622,7 @@ private fun OfflineInventoryItemRow(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = item.name,
@@ -689,7 +700,7 @@ private fun OfflineNotecardReaderSheet(
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = notecard.bodyText.ifBlank {
@@ -707,19 +718,24 @@ private fun OfflineNotecardReaderSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = cs.onSurfaceVariant,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     notecard.slurls.forEachIndexed { idx, dest ->
                         val landmark = OfflineCompanionHubLogic.slurlToOfflineLandmarkItem(dest)
-                        val slurlString = landmark?.slurl ?: "secondlife://${dest.region}/${dest.x}/${dest.y}/${dest.z}"
+                        val cleanGridHost = dest.gridHost?.trim()?.takeIf { it.isNotEmpty() }
+                        val slurlString = landmark?.slurl ?: if (cleanGridHost != null) {
+                            "hop://$cleanGridHost/${dest.region}/${dest.x}/${dest.y}/${dest.z}"
+                        } else {
+                            "secondlife://${dest.region}/${dest.x}/${dest.y}/${dest.z}"
+                        }
                         ThemedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_notecard_slurl_card_$idx"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.World.LandmarkPin,
@@ -787,7 +803,7 @@ private fun OfflineNotecardReaderSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = {

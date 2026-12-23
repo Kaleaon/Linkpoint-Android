@@ -12,20 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +45,7 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -91,7 +85,7 @@ fun QuickRoutinesSection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("quick_routines_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -115,7 +109,7 @@ fun QuickRoutinesSection(
                     .testTag("quick_routines_manage_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Tune,
+                    imageVector = LinkpointIcons.System.Sliders,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -131,7 +125,7 @@ fun QuickRoutinesSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("quick_routines_carousel"),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             for (routine in allRoutines) {
                 val isThisRunning = running?.routineId == routine.id
@@ -161,7 +155,7 @@ fun QuickRoutinesSection(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.quick_routines_kill_switch_notice),
@@ -219,7 +213,7 @@ fun QuickRoutinesSection(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PlayCircle,
@@ -271,12 +265,12 @@ fun QuickRoutinesSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
@@ -294,7 +288,7 @@ fun QuickRoutinesSection(
                             )
                         }
                         ThemedFlowActionRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                         ) {
                             if (showUndo) {
                                 ThemedButton(
@@ -345,12 +339,12 @@ fun QuickRoutinesSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ErrorOutline,
@@ -368,7 +362,7 @@ fun QuickRoutinesSection(
                             )
                         }
                         ThemedFlowActionRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                         ) {
                             if (showRetry) {
                                 ThemedButton(
@@ -438,12 +432,12 @@ fun QuickRoutinesSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ErrorOutline,
@@ -461,7 +455,7 @@ fun QuickRoutinesSection(
                             )
                         }
                         ThemedFlowActionRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                         ) {
                             if (showRetry) {
                                 ThemedButton(
@@ -569,7 +563,7 @@ private fun QuickRoutinePreviewDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (localizedSummary.isNotBlank()) {
                 Text(
@@ -587,7 +581,7 @@ private fun QuickRoutinePreviewDialog(
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 routine.steps.forEachIndexed { index, step ->
                     val stepLabel = LocalizedQuickRoutines.localizedStepLabel(
@@ -656,7 +650,7 @@ private fun QuickRoutineCard(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Icon(
                 imageVector = routine.icon.toMaterialIcon(),
@@ -685,15 +679,15 @@ private fun QuickRoutineCard(
 }
 
 internal fun QuickRoutineIcon.toMaterialIcon(): ImageVector = when (this) {
-    QuickRoutineIcon.PHOTO_CAMERA -> Icons.Filled.PhotoCamera
+    QuickRoutineIcon.PHOTO_CAMERA -> LinkpointIcons.Media.Camera
     QuickRoutineIcon.MUSIC_NOTE -> Icons.Filled.MusicNote
     QuickRoutineIcon.BATTERY_SAVER -> Icons.Filled.BatterySaver
     QuickRoutineIcon.DARK_MODE -> Icons.Filled.DarkMode
-    QuickRoutineIcon.SHIELD -> Icons.Filled.Shield
-    QuickRoutineIcon.CHECKROOM -> Icons.Filled.Checkroom
-    QuickRoutineIcon.ACCESSIBILITY -> Icons.Filled.AccessibilityNew
-    QuickRoutineIcon.WB_SUNNY -> Icons.Filled.WbSunny
+    QuickRoutineIcon.SHIELD -> LinkpointIcons.System.PermissionsShield
+    QuickRoutineIcon.CHECKROOM -> LinkpointIcons.Avatar.Outfit
+    QuickRoutineIcon.ACCESSIBILITY -> LinkpointIcons.System.Accessibility
+    QuickRoutineIcon.WB_SUNNY -> LinkpointIcons.World.EnvironmentSun
     QuickRoutineIcon.PLACE -> Icons.Filled.Place
-    QuickRoutineIcon.TUNE -> Icons.Filled.Tune
-    QuickRoutineIcon.AUTO_AWESOME -> Icons.Filled.AutoAwesome
+    QuickRoutineIcon.TUNE -> LinkpointIcons.System.Sliders
+    QuickRoutineIcon.AUTO_AWESOME -> LinkpointIcons.System.EffectsSparkle
 }

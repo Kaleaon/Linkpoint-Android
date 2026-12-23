@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
+import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
@@ -2146,6 +2147,38 @@ class LookTokenAndControlContractTest {
         assertEquals(6.dp, compact.rowVerticalPadding)
         assertEquals(10.dp, standard.rowVerticalPadding)
         assertEquals(14.dp, comfortable.rowVerticalPadding)
+        assertEquals(2.dp, compact.microSpacing)
+        assertEquals(4.dp, standard.microSpacing)
+        assertEquals(6.dp, comfortable.microSpacing)
+        assertEquals(4.dp, compact.compactSpacing)
+        assertEquals(6.dp, standard.compactSpacing)
+        assertEquals(8.dp, comfortable.compactSpacing)
+        assertEquals(4.dp, compact.itemSpacing)
+        assertEquals(6.dp, standard.itemSpacing)
+        assertEquals(8.dp, comfortable.itemSpacing)
+        for (tier in listOf(compact, standard, comfortable)) {
+            assertTrue(
+                "${tier.densityProfile} spacing must be strictly ordered: micro < item < list < section",
+                tier.microSpacing < tier.itemSpacing &&
+                    tier.itemSpacing < tier.listSpacing &&
+                    tier.listSpacing < tier.sectionSpacing,
+            )
+            assertEquals(tier.compactSpacing, tier.itemSpacing)
+            assertEquals(tier.microSpacing, tier.microArrangement.spacing)
+            assertEquals(tier.itemSpacing, tier.itemArrangement.spacing)
+            assertEquals(tier.listSpacing, tier.listArrangement.spacing)
+            assertEquals(tier.sectionSpacing, tier.sectionArrangement.spacing)
+        }
+        val swiss = LookResolver.densityTokensFor(LayoutPacks.SWISS)
+        assertEquals(4.dp, swiss.microSpacing)
+        assertEquals(8.dp, swiss.compactSpacing)
+        assertEquals(8.dp, swiss.itemSpacing)
+        assertEquals(16.dp, swiss.listSpacing)
+        assertEquals(24.dp, swiss.sectionSpacing)
+        assertEquals(4.dp, LookResolver.densityTokensFor(LayoutPacks.FRUTIGER_AERO).microSpacing)
+        assertEquals(8.dp, LookResolver.densityTokensFor(LayoutPacks.FRUTIGER_AERO).compactSpacing)
+        assertEquals(3.dp, LookResolver.densityTokensFor(LayoutPacks.TERMINAL).microSpacing)
+        assertEquals(6.dp, LookResolver.densityTokensFor(LayoutPacks.TERMINAL).compactSpacing)
         assertEquals(6.dp, compact.textButtonHorizontalPadding)
         assertEquals(8.dp, standard.textButtonHorizontalPadding)
         assertEquals(10.dp, comfortable.textButtonHorizontalPadding)
@@ -2174,6 +2207,36 @@ class LookTokenAndControlContractTest {
             assertEquals(resolved.densityTokens.listSpacing, resolved.listSpacing)
             assertEquals(LookResolver.checkboxShapeFor(pack), resolved.checkboxShape)
             assertTrue("${pack.key} touch target floor must be >= 48.dp", resolved.densityTokens.minTouchTarget >= 48.dp)
+        }
+    }
+
+    @Test
+    fun themedBorderSpecResolvesPackTokensAndExplicitOverridesAcrossAll21Packs() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+
+            val defaultCard = resolveThemedBorderSpec(resolved)
+            assertEquals("${pack.key} default border width", resolved.controlBorderWidth, defaultCard.width)
+            assertEquals("${pack.key} default border color", resolved.controlBorder, defaultCard.color)
+            assertEquals("${pack.key} default card shape", resolved.cardShape, defaultCard.shape)
+
+            assertEquals("${pack.key} tile shape", resolved.tileShape, resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.TILE).shape)
+            assertEquals("${pack.key} badge shape", resolved.badgeShape, resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.BADGE).shape)
+            assertEquals("${pack.key} panel shape", resolved.panelShape, resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.PANEL).shape)
+
+            val overrideColor = Color(0xFF11AAFF)
+            val overridden = resolveThemedBorderSpec(
+                look = resolved,
+                color = overrideColor,
+                width = 2.dp,
+                shape = CircleShape,
+            )
+            assertEquals(2.dp, overridden.width)
+            assertEquals(overrideColor, overridden.color)
+            assertEquals(CircleShape, overridden.shape)
         }
     }
 
@@ -3283,7 +3346,7 @@ class LookTokenAndControlContractTest {
         assertEquals(1.dp, resolved.hudChipActiveBorderWidth)
         assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(pack.navChrome))
         assertEquals(1.dp, resolved.hudOverlayBorderWidth)
-        assertEquals(RoundedCornerShape(4.dp), resolved.hudStatusIndicatorShape)
+        assertEquals(RoundedCornerShape(2.dp), resolved.hudStatusIndicatorShape)
         assertEquals(0.88f, resolved.hudChipInactiveAlpha, 0.0001f)
         assertEquals(0.94f, resolved.hudOverlaySurfaceAlpha, 0.0001f)
         assertEquals(0.9.sp, resolved.hudChipLabelLetterSpacing)
@@ -3303,7 +3366,7 @@ class LookTokenAndControlContractTest {
         assertEquals(2.dp, pipBoyResolved.hudChipActiveBorderWidth)
         assertEquals(2.dp, LookResolver.hudChipActiveCueThicknessFor(LayoutPacks.PIP_BOY.navChrome))
         assertEquals(1.5.dp, pipBoyResolved.hudOverlayBorderWidth)
-        assertEquals(CircleShape, pipBoyResolved.hudStatusIndicatorShape)
+        assertEquals(RoundedCornerShape(2.dp), pipBoyResolved.hudStatusIndicatorShape)
 
         val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
         val materialDefault = Typography()
@@ -4385,6 +4448,76 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun artDecoResolvesSteppedDesktopAdaptationAndSharpFloaterChromeAcrossAll64Palettes() {
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        val canonicalDecoAdaptation = requireNotNull(Palettes.byKey("deco").desktopAdaptation)
+        assertEquals(canonicalDecoAdaptation, artDecoPack.desktopAdaptation)
+        assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, artDecoPack.desktopAdaptation.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.SHARP, artDecoPack.desktopAdaptation.windowChrome.cornerStyle)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.windowChrome.controlRadius)
+        assertEquals(0.18f, artDecoPack.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.taskbar.buttonRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.cameraHud.panelRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.cameraHud.buttonRadius)
+        assertFalse(artDecoPack.desktopAdaptation.sweep.showElbowBar)
+        assertTrue("LayoutPacks.ALL must expose overridden RULE_RAIL", artDecoPack in LayoutPacks.ALL)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, artDecoPack)
+            val extra = buildLinkpointExtraColors(palette, artDecoPack, scheme)
+            val resolvedLook = LookResolver.resolve(artDecoPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            assertEquals(
+                "${palette.key} must preserve pack-owned Art Deco desktopAdaptation",
+                artDecoPack.desktopAdaptation,
+                resolvedLook.desktopAdaptation,
+            )
+
+            val allFourStates = listOf(
+                resolvedLook.resolveFloaterChrome(isActive = true, isShaded = false),
+                resolvedLook.resolveFloaterChrome(isActive = true, isShaded = true),
+                resolvedLook.resolveFloaterChrome(isActive = false, isShaded = false),
+                resolvedLook.resolveFloaterChrome(isActive = false, isShaded = true),
+            )
+            for (chrome in allFourStates) {
+                val stateTag = "${palette.key} active=${chrome.isActive} shaded=${chrome.isShaded}"
+                assertTrue("$stateTag must enable isGeometricStepped", chrome.isGeometricStepped)
+                assertFalse("$stateTag must disable isGlassChrome", chrome.isGlassChrome)
+                assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                assertEquals(RectangleShape, chrome.shape)
+                assertEquals(RectangleShape, chrome.actionButtonShape)
+                assertMinContrast(
+                    "$stateTag titleBarForeground on titleBarBackground",
+                    chrome.titleBarForeground,
+                    chrome.titleBarBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "$stateTag actionButtonForeground on titleBarBackground",
+                    chrome.actionButtonForeground,
+                    chrome.titleBarBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+
+        // Direct resolveFloaterChrome call with a glass desktopAdaptation still guards Art Deco
+        val aeroPalette = Palettes.byKey("aero")
+        val aeroScheme = buildLinkpointColorScheme(aeroPalette, artDecoPack)
+        val directGlassOverride = LookResolver.resolveFloaterChrome(
+            layout = artDecoPack,
+            colorScheme = aeroScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = requireNotNull(aeroPalette.desktopAdaptation),
+        )
+        assertTrue("Direct resolveFloaterChrome on RULE_RAIL must keep isGeometricStepped", directGlassOverride.isGeometricStepped)
+        assertFalse("Direct resolveFloaterChrome on RULE_RAIL must suppress isGlassChrome", directGlassOverride.isGlassChrome)
+        assertEquals(RectangleShape, directGlassOverride.shape)
+    }
+
+    @Test
     fun pressResolvesEditorialDesktopAdaptationAndGuardedFloaterChromeAcrossAll64Palettes() {
         val pressPack = LayoutPacks.PRESS
         val pressDa = pressPack.desktopAdaptation
@@ -4873,6 +5006,167 @@ class LookTokenAndControlContractTest {
                 )
                 assertTrue("${pack.key} active floater must preserve enabled shadow", activeFloater.shadow.enabled)
                 assertTrue("${pack.key} inactive floater must preserve enabled shadow", inactiveFloater.shadow.enabled)
+            }
+        }
+    }
+
+    @Test
+    fun allElevenSharpPacksResolveNonCircularStatusIndicatorAndSwatchShapesWhileRoundedPacksKeepCircleShape() {
+        val palette = Palettes.ALL.first()
+        val sharpPacks = LayoutPacks.ALL.filter { it.cornerProfile == CornerProfile.SHARP }
+        val nonSharpPacks = LayoutPacks.ALL.filter { it.cornerProfile != CornerProfile.SHARP }
+
+        assertEquals(
+            "Expected 11 CornerProfile.SHARP canonical layout packs",
+            11,
+            sharpPacks.size,
+        )
+        assertEquals(
+            "Expected 10 non-SHARP canonical layout packs",
+            10,
+            nonSharpPacks.size,
+        )
+
+        for (pack in sharpPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+
+            assertNotEquals(
+                "Sharp pack ${pack.key} must not resolve hudStatusIndicatorShape to CircleShape",
+                CircleShape,
+                resolved.hudStatusIndicatorShape,
+            )
+            assertNotEquals(
+                "Sharp pack ${pack.key} must not resolve hudStatusIndicatorShape to pill RoundedCornerShape(999.dp)",
+                RoundedCornerShape(999.dp),
+                resolved.hudStatusIndicatorShape,
+            )
+            assertNotEquals(
+                "Sharp pack ${pack.key} must not resolve swatchShape to CircleShape",
+                CircleShape,
+                resolved.swatchShape,
+            )
+            assertNotEquals(
+                "Sharp pack ${pack.key} must not resolve swatchShape to pill RoundedCornerShape(999.dp)",
+                RoundedCornerShape(999.dp),
+                resolved.swatchShape,
+            )
+
+            when {
+                pack.look.card == CardStyle.CHAMFER -> {
+                    assertTrue(
+                        "Chamfer sharp pack ${pack.key} hudStatusIndicatorShape must be CutCornerShape, was ${resolved.hudStatusIndicatorShape}",
+                        resolved.hudStatusIndicatorShape is CutCornerShape,
+                    )
+                    assertTrue(
+                        "Chamfer sharp pack ${pack.key} swatchShape must be CutCornerShape, was ${resolved.swatchShape}",
+                        resolved.swatchShape is CutCornerShape,
+                    )
+                }
+
+                pack.cornerSmall == 0.dp -> {
+                    assertEquals(
+                        "Zero-corner sharp pack ${pack.key} hudStatusIndicatorShape must be RectangleShape",
+                        RectangleShape,
+                        resolved.hudStatusIndicatorShape,
+                    )
+                    assertEquals(
+                        "Zero-corner sharp pack ${pack.key} swatchShape must be RectangleShape",
+                        RectangleShape,
+                        resolved.swatchShape,
+                    )
+                }
+
+                else -> {
+                    assertEquals(
+                        "Small-radius sharp pack ${pack.key} hudStatusIndicatorShape must cap at 2.dp",
+                        RoundedCornerShape(pack.cornerSmall.coerceAtMost(2.dp)),
+                        resolved.hudStatusIndicatorShape,
+                    )
+                    assertEquals(
+                        "Small-radius sharp pack ${pack.key} swatchShape must match badgeShape",
+                        resolved.badgeShape,
+                        resolved.swatchShape,
+                    )
+                }
+            }
+        }
+
+        for (pack in nonSharpPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+
+            assertEquals(
+                "Non-sharp pack ${pack.key} must preserve CircleShape for hudStatusIndicatorShape",
+                CircleShape,
+                resolved.hudStatusIndicatorShape,
+            )
+            assertEquals(
+                "Non-sharp pack ${pack.key} must preserve CircleShape for swatchShape",
+                CircleShape,
+                resolved.swatchShape,
+            )
+        }
+    }
+
+    @Test
+    fun resolveFloaterChromeMacAquaEnforcesTokensAndContrastAcrossAllPalettes() {
+        val pack = CanonicalLayoutPacks.MAC_AQUA
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            val resolvedLook = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            val pinstripeBase = scheme.surfaceContainerHigh
+            val pinstripeStripe = ColorContrast.compositeOver(
+                foreground = scheme.onSurface.copy(alpha = 0.10f),
+                background = pinstripeBase,
+            )
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "${palette.key}/mac_aqua active=$isActive shaded=$isShaded"
+                    assertTrue("$tag must enable isMacAquaChrome", chrome.isMacAquaChrome)
+                    assertFalse("$tag must not be glass chrome", chrome.isGlassChrome)
+                    assertFalse("$tag must not be bevel frame", chrome.isBevelFrame)
+                    assertEquals("$tag must use TRAFFIC_LIGHT action style", FloaterActionButtonStyle.TRAFFIC_LIGHT, chrome.actionButtonStyle)
+                    assertEquals("$tag must use porcelain surfaceContainerLowest body", scheme.surfaceContainerLowest, chrome.windowSurface)
+                    val expectedShape = RoundedCornerShape(if (isShaded) pack.cornerSmall else pack.cornerMedium)
+                    assertEquals("$tag shape", expectedShape, chrome.shape)
+                    assertEquals(
+                        "$tag titleBarBackground",
+                        if (isActive) scheme.surfaceContainerHigh else scheme.surfaceContainer,
+                        chrome.titleBarBackground,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on titleBarBackground",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on pinstripeBase",
+                        chrome.titleBarForeground,
+                        pinstripeBase,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on pinstripeStripe",
+                        chrome.titleBarForeground,
+                        pinstripeStripe,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val borderBrush = chrome.border?.brush as? SolidColor
+                    assertNotNull("$tag must emit solid border", borderBrush)
+                    assertMinContrast(
+                        "$tag border on windowSurface",
+                        borderBrush!!.value,
+                        chrome.windowSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
         }
     }

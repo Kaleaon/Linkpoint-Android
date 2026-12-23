@@ -72,6 +72,15 @@ class LandWatchdogController(
     private val cancelLeaseAlarms: (Context, String, Long) -> Unit = { ctx, seriesId, nowMs ->
         val _ = EventReminderScheduler.cancelReminderSeries(ctx, seriesId, nowMs)
     },
+    private val updateLeaseAlarmsLocale: (Context, String, CalendarEventDraft, Long) -> Unit =
+        { ctx, seriesId, draft, nowMs ->
+            val _ = EventReminderScheduler.updateReminderSeriesLocale(
+                context = ctx,
+                seriesId = seriesId,
+                draft = draft,
+                nowMs = nowMs,
+            )
+        },
 ) {
     private val lock = Any()
     private val quotaObserver = LandQuotaObserver()
@@ -446,8 +455,8 @@ class LandWatchdogController(
     }
 
     /**
-     * Rebuilds localized calendar drafts and reschedules persisted rent alarms for all tracked
-     * leases when the in-app or system locale changes.
+     * Updates localized reminder text in place for all tracked leases when the in-app or system
+     * locale changes, preserving rolled-over schedules, snoozes, and canceled stages.
      */
     fun refreshLocale(refreshContext: Context = context) {
         val activeLeases = synchronized(lock) { _leases.value }
@@ -456,13 +465,10 @@ class LandWatchdogController(
         for (lease in activeLeases) {
             val draft = EventCalendarIntents.fromRentLease(lease, context = refreshContext)
             val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
-            val recurrenceMs = if (lease.autoRenewRollover) lease.cycleDurationMs else 0L
-            scheduleLeaseAlarms(
+            updateLeaseAlarmsLocale(
                 refreshContext,
-                draft,
-                lease.normalizedLeadTimesMinutes(),
                 seriesId,
-                recurrenceMs,
+                draft,
                 nowMs,
             )
         }

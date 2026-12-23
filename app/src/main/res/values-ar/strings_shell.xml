@@ -508,6 +508,8 @@
     <string name="offline_build_shape_sphere">كرة</string>
     <string name="offline_build_shape_torus">حلقة</string>
     <string name="offline_build_studio_alpha">الشفافية</string>
+    <string name="offline_build_studio_blank_texture">فارغ</string>
+    <string name="offline_build_studio_clear_texture">مسح</string>
     <string name="offline_build_studio_create_prim">إنشاء مجسم</string>
     <string name="offline_build_studio_delete">حذف</string>
     <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
@@ -522,6 +524,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">تحديد الكل</string>
     <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
+    <string name="offline_build_studio_texture_label">الخامة: %1$s</string>
     <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_cd">منفذ العرض 3D لاستوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_fallback_body">معاينة 3D متوقفة مؤقتاً أو غير متاحة على هذا الجهاز. تظل عناصر التحكم الرقمية للكائن والخامة والمحاذاة نشطة بالكامل.</string>
@@ -701,7 +704,7 @@
     </plurals>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
-    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (L$)</string>
+    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (⁦L$⁩)</string>
     <string name="offline_outbox_build_overwrite_conflicts_label">الكتابة فوق التعديلات البعيدة عند التعارض</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
@@ -718,7 +721,7 @@
     <string name="offline_outbox_im_dialog_title">إضافة رد فوري للقائمة</string>
     <string name="offline_outbox_im_queued_status">تمت إضافة رد فوري إلى %1$s في القائمة.</string>
     <string name="offline_outbox_item_build_any_region">المنطقة الحالية</string>
-    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: ⁦L$%2$d⁩</string>
     <string name="offline_outbox_item_build_subtitle_no_fee_cap">المنطقة: %1$s · الرفع المجاني فقط</string>
     <string name="offline_outbox_item_build_title">بناء · %1$s</string>
     <string name="offline_outbox_item_im_title">رسالة فورية إلى %1$s</string>
@@ -882,6 +885,7 @@
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="parcel_shared_media_title">الوسائط المشتركة</string>
+    <string name="persistent_map_mini_footer">الشمال للأعلى · مدى الرسم %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>
     <string name="privacy_shield_redacted_spoken_group_chat">رسالة مجموعة جديدة</string>
@@ -1511,7 +1515,8 @@
     <string name="shell_desktop_shortcut_build_move">نقل</string>
     <string name="shell_desktop_shortcut_build_rotate">تدوير</string>
     <string name="shell_desktop_shortcut_build_stretch">تمديد</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين الأجزاء الجانبية</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين النوافذ والأجزاء</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">التنقل بين النوافذ والأجزاء (عكسي)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">التشخيص والإحصائيات</string>
     <string name="shell_desktop_shortcut_friends">الأصدقاء</string>
     <string name="shell_desktop_shortcut_group_build_mode">وضع البناء</string>
@@ -2196,6 +2201,7 @@
         <item quantity="many">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايتًا</item>
         <item quantity="other">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">مساحة التخزين الحرة غير كافية (المطلوب %1$s، المتوفر %2$s)</string>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>
@@ -2255,6 +2261,7 @@
     <string name="split_detail_label_distance">المسافة</string>
     <string name="split_detail_label_flags">الأعلام</string>
     <string name="split_detail_label_folders">المجلدات</string>
+    <string name="split_detail_label_heading">الاتجاه</string>
     <string name="split_detail_label_items">العناصر</string>
     <string name="split_detail_label_nearby_objects">الكائنات القريبة</string>
     <string name="split_detail_label_position">الموقع</string>

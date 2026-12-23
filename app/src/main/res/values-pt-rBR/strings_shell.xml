@@ -466,6 +466,8 @@
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
     <string name="offline_build_studio_alpha">Alfa</string>
+    <string name="offline_build_studio_blank_texture">Em branco</string>
+    <string name="offline_build_studio_clear_texture">Limpar</string>
     <string name="offline_build_studio_create_prim">Criar prim</string>
     <string name="offline_build_studio_delete">Excluir</string>
     <string name="offline_build_studio_empty_scene">Ainda não há prims na cena local. Toque em Criar prim para começar.</string>
@@ -477,6 +479,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Selecionar tudo</string>
     <string name="offline_build_studio_subtitle">Espaço local de prims · Sem conta ou rede</string>
+    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estúdio de construção offline</string>
     <string name="offline_build_studio_viewport_cd">Visualizador 3D do Estúdio de Construção Offline</string>
     <string name="offline_build_studio_viewport_fallback_body">A prévia 3D está pausada ou indisponível neste dispositivo. Os controles numéricos de Objeto, Textura e Alinhamento permanecem totalmente ativos.</string>
@@ -798,6 +801,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="parcel_shared_media_title">Mídia compartilhada</string>
+    <string name="persistent_map_mini_footer">Norte acima · alcance %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
     <string name="privacy_shield_redacted_notification_title">Notificação privada</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Nova mensagem de grupo</string>
@@ -1364,7 +1368,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Mover</string>
     <string name="shell_desktop_shortcut_build_rotate">Girar</string>
     <string name="shell_desktop_shortcut_build_stretch">Esticar</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Alternar painel lateral</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Alternar janelas e painéis</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Alternar janelas e painéis (reverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos e estatísticas</string>
     <string name="shell_desktop_shortcut_friends">Amigos</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modo de construção</string>
@@ -1998,6 +2003,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Download incompleto: recebidos %1$d de %2$d bytes</item>
         <item quantity="other">Download incompleto: recebidos %1$d de %2$d bytes</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Espaço livre insuficiente (necessário %1$s, %2$s disponíveis)</string>
     <string name="shell_update_downloading_indeterminate">Baixando Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Baixando atualização</string>
@@ -2057,6 +2063,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Distância</string>
     <string name="split_detail_label_flags">Sinalizadores</string>
     <string name="split_detail_label_folders">Pastas</string>
+    <string name="split_detail_label_heading">Direção</string>
     <string name="split_detail_label_items">Itens</string>
     <string name="split_detail_label_nearby_objects">Objetos próximos</string>
     <string name="split_detail_label_position">Posição</string>

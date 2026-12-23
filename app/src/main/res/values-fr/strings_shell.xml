@@ -466,6 +466,8 @@
     <string name="offline_build_shape_sphere">Sphère</string>
     <string name="offline_build_shape_torus">Tore</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Vierge</string>
+    <string name="offline_build_studio_clear_texture">Effacer</string>
     <string name="offline_build_studio_create_prim">Créer une prim</string>
     <string name="offline_build_studio_delete">Supprimer</string>
     <string name="offline_build_studio_empty_scene">Aucune prim dans la scène locale. Appuyez sur Créer une prim pour commencer.</string>
@@ -477,6 +479,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Tout sélectionner</string>
     <string name="offline_build_studio_subtitle">Espace prim local · Aucun compte ni réseau requis</string>
+    <string name="offline_build_studio_texture_label">Texture appliquée : %1$s</string>
     <string name="offline_build_studio_title">Studio de construction hors ligne</string>
     <string name="offline_build_studio_viewport_cd">Fenêtre 3D du studio de construction hors ligne</string>
     <string name="offline_build_studio_viewport_fallback_body">L\'aperçu 3D est en pause ou indisponible sur cet appareil. Les commandes numériques Objet, Texture et Aligner restent pleinement actives.</string>
@@ -798,6 +801,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Utilisation des prims de la parcelle</string>
     <string name="parcel_shared_media_title">Médias partagés</string>
+    <string name="persistent_map_mini_footer">Nord en haut · portée %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_notification_title">Notification privée</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Nouveau message de groupe</string>
@@ -1364,7 +1368,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_build_move">Déplacer</string>
     <string name="shell_desktop_shortcut_build_rotate">Pivoter</string>
     <string name="shell_desktop_shortcut_build_stretch">Étirer</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Changer de panneau latéral</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
     <string name="shell_desktop_shortcut_friends">Amis</string>
     <string name="shell_desktop_shortcut_group_build_mode">Mode construction</string>
@@ -1998,6 +2003,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">Téléchargement incomplet : %1$d octets sur %2$d reçus</item>
         <item quantity="other">Téléchargement incomplet : %1$d octets sur %2$d reçus</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Espace de stockage libre insuffisant (%1$s requis, %2$s disponibles)</string>
     <string name="shell_update_downloading_indeterminate">Téléchargement de Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Téléchargement de la mise à jour</string>
@@ -2057,6 +2063,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_label_distance">Distance</string>
     <string name="split_detail_label_flags">Indicateurs</string>
     <string name="split_detail_label_folders">Dossiers</string>
+    <string name="split_detail_label_heading">Cap</string>
     <string name="split_detail_label_items">Éléments</string>
     <string name="split_detail_label_nearby_objects">Objets proches</string>
     <string name="split_detail_label_position">Position</string>
