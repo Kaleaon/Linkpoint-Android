@@ -1995,6 +1995,9 @@ required_verification_tasks = %w[
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
+  :world:compileDebugUnitTestKotlin
+  :world:compileDebugTestFixturesKotlin
+  :world:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
