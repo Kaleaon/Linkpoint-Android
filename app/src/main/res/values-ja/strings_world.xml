@@ -1273,6 +1273,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
+    <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">プリム「%1$s」のRezはビューアーセッションによりブロックされました。</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -2454,6 +2455,10 @@
     <string name="world_live_face_paused_thermal">端末の温度上昇によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_lsl_script_editor_close">スクリプトエディタを閉じる</string>
     <string name="world_lsl_script_editor_close_search">検索と置換を閉じる</string>
+    <string name="world_lsl_script_editor_dictate_listening">スクリプト音声入力を待機中…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">音声入力中… (空間ボイスをミュート)</string>
+    <string name="world_lsl_script_editor_dictate_start">音声入力を開始</string>
+    <string name="world_lsl_script_editor_dictate_stop">音声入力を停止</string>
     <string name="world_lsl_script_editor_discard_body">「%1$s」への編集は保存されず、まだコンパイルされていない。最後に、それらを破棄します。</string>
     <string name="world_lsl_script_editor_discard_confirm">ディスクガード</string>
     <string name="world_lsl_script_editor_discard_keep">編集を続けます</string>
@@ -2470,10 +2475,18 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">ローカル構文チェック: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">問題なし</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="other">%1$d件の問題</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. サーバー上のライブスクリプトは変更されません。</string>
     <string name="world_lsl_script_editor_load_error_fallback">シミュレータ資産のダウンロードが失敗しました</string>
     <string name="world_lsl_script_editor_load_error_title">スクリプトのソースをロードできませんでした</string>
     <string name="world_lsl_script_editor_loading">スクリプトのソースをロードする…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="other">ローカル構文の問題が%1$d件見つかりました</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">大文字と小文字を区別</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -2493,6 +2506,7 @@
     <string name="world_lsl_script_editor_running">ランニング</string>
     <string name="world_lsl_script_editor_save_compile">保存&amp;コンパイル</string>
     <string name="world_lsl_script_editor_saving">保存…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">引数シグネチャ: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">このリージョンでは SLua はサポートされていません</string>
     <string name="world_lsl_script_editor_snippets">スニペットを挿入</string>
@@ -2516,6 +2530,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">元に戻す</string>
     <string name="world_lsl_script_editor_unsaved_changes">変更を中止</string>
+    <string name="world_lsl_script_editor_upload_anyway">そのままアップロード</string>
     <string name="world_lsl_source_code_cd">LSL スクリプトソースコード</string>
     <string name="world_map_action_pan_east">パンイースト</string>
     <string name="world_map_action_pan_north">パン・ノース</string>

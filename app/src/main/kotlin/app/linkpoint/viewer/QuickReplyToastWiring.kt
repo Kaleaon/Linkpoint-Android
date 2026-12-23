@@ -5,6 +5,7 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -68,11 +69,7 @@ class QuickReplyToastWiring(
         observeGroupChat()
         observeConferenceChat()
         draftStore?.let { store ->
-            scope.launch {
-                store.drafts.collect { drafts ->
-                    controller.syncDrafts(drafts)
-                }
-            }
+            observeVisibleToastDrafts(store)
         }
         scope.launch {
             connectionState.collect { state ->
@@ -119,6 +116,32 @@ class QuickReplyToastWiring(
                 mutedConversationKeys = mutedKeys,
             ),
         )
+    }
+
+    private fun observeVisibleToastDrafts(store: ChatDraftStore) {
+        scope.launch {
+            val activeCollectors = HashMap<ChatDraftKey, Job>()
+            controller.items.collect { items ->
+                val visibleKeys = items.mapNotNullTo(HashSet()) { it.draftKey() }
+                val iterator = activeCollectors.entries.iterator()
+                while (iterator.hasNext()) {
+                    val (key, job) = iterator.next()
+                    if (key !in visibleKeys) {
+                        job.cancel()
+                        iterator.remove()
+                    }
+                }
+                for (key in visibleKeys) {
+                    if (key !in activeCollectors) {
+                        activeCollectors[key] = launch {
+                            store.draftFlow(key).collect { draft ->
+                                controller.syncDraft(key, draft)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun observeChat() {

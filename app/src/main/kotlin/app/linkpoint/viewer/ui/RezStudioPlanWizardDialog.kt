@@ -52,6 +52,8 @@ import app.linkpoint.core.scene.StudioPlanTextureQuoteSummary
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.core.scene.evaluateStudioPlanPreflight
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.SafDocumentReadResult
+import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -174,22 +176,61 @@ internal fun RezStudioPlanWizardDialog(
         outcome = null
         scope.launch {
             try {
-                val (bytes, displayName) = withContext(Dispatchers.IO) {
-                    val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    val name = resolveDisplayFileName(context, uri)
-                    data to name
-                }
-                if (bytes == null) {
-                    selectedPlan = null
-                    loadError = resources.getString(
-                        R.string.world_build_rez_studio_plan_load_error,
-                        resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
-                    )
-                } else if (OxpArchiveCodec.looksLikeZipArchive(bytes) && onOpenOxpArchive != null) {
-                    val archive = OxpArchiveCodec.readBytes(bytes)
-                    onOpenOxpArchive(archive, resolveOxpDisplayName(displayName, archive.name))
+                val maxReadBytes = if (onOpenOxpArchive != null) {
+                    maxOf(StudioPlanCodec.MAX_PLAN_BYTES, OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES)
                 } else {
-                    selectedPlan = StudioPlanCodec.parse(bytes.toString(Charsets.UTF_8))
+                    StudioPlanCodec.MAX_PLAN_BYTES
+                }
+                val readResult = withContext(Dispatchers.IO) {
+                    SafDocumentReader.readDocument(
+                        context = context,
+                        uri = uri,
+                        maxBytes = maxReadBytes,
+                        fallbackDisplayName = "studio-plan.pfs",
+                    )
+                }
+                when (readResult) {
+                    is SafDocumentReadResult.Success -> {
+                        if (OxpArchiveCodec.looksLikeZipArchive(readResult.bytes) && onOpenOxpArchive != null) {
+                            val archive = withContext(Dispatchers.IO) {
+                                OxpArchiveCodec.readBytes(readResult.bytes)
+                            }
+                            onOpenOxpArchive(
+                                archive,
+                                resolveOxpDisplayName(readResult.displayName, archive.name),
+                            )
+                        } else if (readResult.bytes.size.toLong() > StudioPlanCodec.MAX_PLAN_BYTES) {
+                            selectedPlan = null
+                            val maxMb = (StudioPlanCodec.MAX_PLAN_BYTES / (1024L * 1024L)).coerceAtLeast(1L)
+                            loadError = resources.getString(
+                                R.string.world_build_rez_studio_plan_load_error,
+                                resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
+                            )
+                        } else {
+                            val raw = readResult.bytes.toString(Charsets.UTF_8)
+                            selectedPlan = StudioPlanCodec.parse(raw)
+                        }
+                    }
+
+                    is SafDocumentReadResult.TooLarge -> {
+                        selectedPlan = null
+                        val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                        loadError = resources.getString(
+                            R.string.world_build_rez_studio_plan_load_error,
+                            resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
+                        )
+                    }
+
+                    is SafDocumentReadResult.Unreadable -> {
+                        selectedPlan = null
+                        val detail = readResult.message.ifBlank {
+                            resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
+                        }
+                        loadError = resources.getString(
+                            R.string.world_build_rez_studio_plan_load_error,
+                            detail,
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -381,9 +422,7 @@ private fun RezStudioPlanPickerSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_plan))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (plan == null) {
@@ -454,9 +493,7 @@ private fun RezStudioPlanPreflightSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_preflight))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val parcelDisplay = preflight.parcelName ?: stringResource(R.string.world_build_rez_studio_plan_unknown_value)
@@ -547,9 +584,7 @@ private fun RezStudioPlanTexturesSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_textures))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -664,9 +699,7 @@ private fun RezStudioPlanProgressSection(
             .testTag("rez_studio_plan_progress_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(

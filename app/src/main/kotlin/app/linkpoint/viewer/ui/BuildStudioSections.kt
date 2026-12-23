@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -120,12 +119,11 @@ internal class BuildStudioTransformFields(
 
 @Composable
 internal fun BuildStudioLockedFlagToggle(
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     localId: Long,
     inspectInfo: ObjectInspectInfo?,
     isObjectLocked: Boolean,
-    isConnected: Boolean,
-    disconnectedMsg: String,
+    isConnected: Boolean = backend.canMutate,
     lockedStatusMsg: String,
     unlockedStatusMsg: String,
     onStatus: (String, Boolean) -> Unit,
@@ -144,18 +142,13 @@ internal fun BuildStudioLockedFlagToggle(
                 baseMask = inspectInfo?.baseMask ?: 0L,
                 locked = nextLocked,
             )
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = localId,
-                    field = ObjectPermissionsLogic.FIELD_OWNER,
-                    newMask = newMask,
-                    previousMask = previousMask,
-                )
-            }
+        if (backend.setObjectPermissionMask(
+                localId = localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = newMask,
+                previousMask = previousMask,
+                onError = { onStatus(it, true) },
+            )
         ) {
             onStatus(if (nextLocked) lockedStatusMsg else unlockedStatusMsg, false)
         }
@@ -164,11 +157,10 @@ internal fun BuildStudioLockedFlagToggle(
 
 @Composable
 internal fun BuildStudioClickActionSection(
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     localId: Long,
     currentClickAction: Int,
-    isConnected: Boolean,
-    disconnectedMsg: String,
+    isConnected: Boolean = backend.canMutate,
     onStatus: (String, Boolean) -> Unit,
 ) {
     ThemedSectionTitle(stringResource(R.string.world_build_studio_click_action_section))
@@ -195,14 +187,7 @@ internal fun BuildStudioClickActionSection(
                 selected = currentClickAction == actionCode,
                 enabled = isConnected,
                 onClick = {
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatus(it, true) },
-                        ) {
-                            session.updateObjectClickAction(localId, actionCode)
-                        }
-                    ) {
+                    if (backend.updateObjectClickAction(localId, actionCode, onError = { onStatus(it, true) })) {
                         onStatus(clickActionUpdatedTemplate.replace("%1\$s", actionLabel), false)
                     }
                 },
@@ -215,18 +200,17 @@ internal fun BuildStudioClickActionSection(
 
 @Composable
 internal fun BuildStudioGroupDeedDialogs(
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     selectedObject: SimObject?,
     inspectInfo: ObjectInspectInfo?,
     groups: List<GroupInfo>,
     knownNames: Map<UUID, String>,
-    isConnected: Boolean,
-    disconnectedMsg: String,
+    isConnected: Boolean = backend.canMutate,
     showGroupPickerState: androidx.compose.runtime.MutableState<Boolean>,
     showDeedConfirmState: androidx.compose.runtime.MutableState<Boolean>,
     onStatus: (String, Boolean) -> Unit,
 ) {
-    if (selectedObject == null) return
+    if (selectedObject == null || !backend.supportsGroupDeed) return
     if (showGroupPickerState.value) {
         BuildStudioGroupPickerDialog(
             groups = groups,
@@ -234,14 +218,7 @@ internal fun BuildStudioGroupDeedDialogs(
             isConnected = isConnected,
             onSelectGroup = { groupId, statusMessage ->
                 showGroupPickerState.value = false
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { onStatus(it, true) },
-                    ) {
-                        session.setObjectGroup(selectedObject.localId, groupId)
-                    }
-                ) {
+                if (backend.setObjectGroup(selectedObject.localId, groupId, onError = { onStatus(it, true) })) {
                     onStatus(statusMessage, false)
                 }
             },
@@ -257,14 +234,7 @@ internal fun BuildStudioGroupDeedDialogs(
             knownNames = knownNames,
             onConfirmDeed = { targetGroupId, deededStatusMsg ->
                 showDeedConfirmState.value = false
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { onStatus(it, true) },
-                    ) {
-                        session.deedObjectToGroup(selectedObject.localId, targetGroupId)
-                    }
-                ) {
+                if (backend.deedObjectToGroup(selectedObject.localId, targetGroupId, onError = { onStatus(it, true) })) {
                     onStatus(deededStatusMsg, false)
                 }
             },
@@ -279,6 +249,7 @@ internal fun BuildStudioGroupDeedSection(
     groups: List<GroupInfo>,
     knownNames: Map<UUID, String>,
     isConnected: Boolean,
+    supportsGroupDeed: Boolean = true,
     onOpenGroupPicker: () -> Unit,
     onOpenDeedConfirm: () -> Unit,
 ) {
@@ -290,7 +261,7 @@ internal fun BuildStudioGroupDeedSection(
             groups.firstOrNull { it.id == gid }?.name ?: knownNames[gid] ?: "—"
         } ?: stringResource(R.string.world_build_studio_perms_group_none)
     val deedEligibility = ObjectPermissionsLogic.evaluateDeedEligibility(inspectInfo, groups)
-    val canDeed = isConnected && deedEligibility == ObjectPermissionsLogic.DeedEligibility.ELIGIBLE
+    val canDeed = supportsGroupDeed && isConnected && deedEligibility == ObjectPermissionsLogic.DeedEligibility.ELIGIBLE
     Text(
         text = stringResource(R.string.world_build_studio_perms_group_assigned, assignedGroupName),
         style = MaterialTheme.typography.bodyMedium,
@@ -302,7 +273,7 @@ internal fun BuildStudioGroupDeedSection(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedButton(
-            enabled = isConnected,
+            enabled = supportsGroupDeed && isConnected,
             onClick = onOpenGroupPicker,
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_perm_group_select"),
@@ -318,7 +289,14 @@ internal fun BuildStudioGroupDeedSection(
             Text(stringResource(R.string.world_build_studio_perms_deed))
         }
     }
-    if (deedEligibility != ObjectPermissionsLogic.DeedEligibility.ELIGIBLE) {
+    if (!supportsGroupDeed) {
+        Text(
+            text = OfflineSceneBuildBackend.OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("build_perm_deed_hint"),
+        )
+    } else if (deedEligibility != ObjectPermissionsLogic.DeedEligibility.ELIGIBLE) {
         val deedHintRes = when (deedEligibility) {
             ObjectPermissionsLogic.DeedEligibility.NO_GROUP_ASSIGNED ->
                 R.string.world_build_studio_perms_deed_hint_no_group

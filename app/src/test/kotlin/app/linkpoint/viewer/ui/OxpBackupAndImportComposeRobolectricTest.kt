@@ -332,11 +332,13 @@ class OxpBackupAndImportComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioCreateTab(
-                        session = app.host.session,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = null,
                         isConnected = true,
                         rlvaAllowsRez = true,
-                        disconnectedMsg = "Disconnected",
                         multiSelectEnabled = false,
                         canLink = false,
                         effectiveSelectedIds = emptyList(),
