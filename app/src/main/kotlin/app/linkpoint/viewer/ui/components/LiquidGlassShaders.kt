@@ -71,6 +71,7 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -936,12 +937,15 @@ internal data class FrutigerAeroGlossColors(
 )
 
 /**
- * Resolves Frutiger Aero gloss shader color roles per `skin-contracts.v1.json`:
- * `uAccent` -> `secondary`, `uHighlight` -> `onSurface`.
+ * Resolves Frutiger Aero gloss shader color roles: `uAccent` -> `secondary`,
+ * `uHighlight` -> luminance-aware specular highlight via [ColorContrast.specularHighlightFor].
  */
-internal fun resolveFrutigerAeroGlossColors(colorScheme: ColorScheme): FrutigerAeroGlossColors = FrutigerAeroGlossColors(
+internal fun resolveFrutigerAeroGlossColors(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): FrutigerAeroGlossColors = FrutigerAeroGlossColors(
     accent = colorScheme.secondary,
-    highlight = colorScheme.onSurface,
+    highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
 )
 
 /**
@@ -3691,38 +3695,51 @@ internal fun Modifier.themedSurfaceTreatment(
                 drawRim = drawRim,
             )
 
-        surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> frutigerAeroGloss(
-            base = resolvedContainer,
-            accent = colorScheme.secondary,
-            highlight = colorScheme.onSurface,
-            cornerRadius = cornerRadius,
-            glassEnabled = true,
-            bottomCornerRadius = bottomCornerRadius,
-            drawRim = drawRim,
-            cornerRadii = cornerRadii,
-        )
+        surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> {
+            val glossColors = resolveFrutigerAeroGlossColors(colorScheme)
+            frutigerAeroGloss(
+                base = resolvedContainer,
+                accent = glossColors.accent,
+                highlight = glossColors.highlight,
+                cornerRadius = cornerRadius,
+                glassEnabled = true,
+                bottomCornerRadius = bottomCornerRadius,
+                drawRim = drawRim,
+                cornerRadii = cornerRadii,
+            )
+        }
 
-        surfaceTreatment == SurfaceTreatment.GLOSS -> drawBehind {
-            val sheenHeight = size.height * 0.48f
-            drawRect(
-                brush = Brush.verticalGradient(
+        surfaceTreatment == SurfaceTreatment.GLOSS -> {
+            val glossHighlight = resolveFrutigerAeroGlossColors(colorScheme).highlight
+            val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(resolvedContainer))
+            val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+            val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
+            drawWithCache {
+                val sheenHeight = size.height * 0.48f
+                val sheenBrush = Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to highlightColor.copy(alpha = if (isLight) 0.20f else 0.11f),
-                        0.85f to highlightColor.copy(alpha = if (isLight) 0.05f else 0.02f),
+                        0.0f to glossHighlight.copy(alpha = upperPeak),
+                        0.85f to glossHighlight.copy(alpha = upperFloor),
                         1.0f to Color.Transparent,
                     ),
                     startY = 0f,
                     endY = sheenHeight,
-                ),
-                topLeft = Offset.Zero,
-                size = Size(size.width, sheenHeight),
-            )
-            val edgePx = 1.dp.toPx()
-            drawRect(
-                color = highlightColor.copy(alpha = if (isLight) 0.42f else 0.22f),
-                topLeft = Offset.Zero,
-                size = Size(size.width, edgePx),
-            )
+                )
+                val edgePx = 1.dp.toPx()
+                val edgeColor = glossHighlight.copy(alpha = edgeAlpha)
+                onDrawBehind {
+                    drawRect(
+                        brush = sheenBrush,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, sheenHeight),
+                    )
+                    drawRect(
+                        color = edgeColor,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, edgePx),
+                    )
+                }
+            }
         }
 
         surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> macAquaPorcelainSurface(
