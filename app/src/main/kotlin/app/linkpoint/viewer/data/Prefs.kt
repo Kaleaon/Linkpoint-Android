@@ -384,7 +384,7 @@ class Prefs(
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
     var environmentAcousticsEnabled: Boolean
-        get() = sp.getBoolean("environment_acoustics_enabled", true)
+        get() = sp.getBoolean("environment_acoustics_enabled", deviceTierDefaults.environmentAcousticsEnabled)
         set(v) = sp.edit { putBoolean("environment_acoustics_enabled", v) }
     var soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
         get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
