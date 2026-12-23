@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui.qr
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -248,5 +250,108 @@ class ResidentPassSheetRobolectricTest {
                 capability = BiometricCapability.AVAILABLE,
             ),
         )
+    }
+
+    @Test
+    fun externalPaymentLinkIgnoresSpoofedNameAndBlocksUntilResolved() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val stateField = app.host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        val balanceField = app.host.session.javaClass.getDeclaredField("_balance").apply { isAccessible = true }
+        val knownNamesField = app.host.session.javaClass.getDeclaredField("_knownNames").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (stateField.get(app.host.session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+        @Suppress("UNCHECKED_CAST")
+        (balanceField.get(app.host.session) as MutableStateFlow<Int?>).value = 1000
+        @Suppress("UNCHECKED_CAST")
+        val knownNamesFlow = knownNamesField.get(app.host.session) as MutableStateFlow<Map<UUID, String>>
+        knownNamesFlow.value = emptyMap()
+
+        val payUri = PairingPayloadCodec.encodePaymentRequest(
+            recipientId = agentId,
+            amountLinden = 250,
+            recipientName = "Spoofed Trusted Merchant",
+            memo = "Tip jar",
+        )!!
+        assertTrue(app.host.uriRouter.route(payUri))
+
+        val openedTarget = app.host.paymentTarget.value as PaymentTarget.Resident
+        assertEquals(agentId, openedTarget.id)
+        assertEquals("", openedTarget.name)
+        assertTrue(openedTarget.requiresResolvedName)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                LindenPaymentModal(
+                    host = app.host,
+                    target = openedTarget,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // Before server resolution: spoofed name is never shown, UUID is visible, and Review is disabled.
+        val _ = composeRule.onNodeWithTag("payment_recipient_name")
+            .assertIsDisplayed()
+            .assertTextContains("Verifying recipient", substring = true)
+        val _ = composeRule.onNodeWithTag("payment_recipient_uuid")
+            .assertIsDisplayed()
+            .assertTextContains(agentId.toString(), substring = true)
+        val _ = composeRule.onNodeWithTag("payment_retry_recipient_name")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("payment_review_button")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        // Once the simulator resolves the resident's name, the real name appears and Review unlocks.
+        knownNamesFlow.value = mapOf(agentId to "Luna Resident")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("payment_recipient_name")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Luna Resident", substring = true)
+        val _ = composeRule.onNodeWithTag("payment_review_button")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("payment_confirmation_summary").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("payment_confirm_send_button")
+            .performScrollTo()
+            .assertIsEnabled()
+    }
+
+    @Test
+    fun viewerHostQueuesGroupPassAndPaymentRequestsDuringConnectingAndReconnecting() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val stateField = app.host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(app.host.session) as MutableStateFlow<ConnectionState>
+
+        val groupUri = PairingPayloadCodec.encodeGroupInvite(groupId, "Builders Collective")!!
+        val payUri = PairingPayloadCodec.encodePaymentRequest(agentId, 100, "Luna Resident", "Coffee")!!
+
+        for (state in listOf(ConnectionState.CONNECTING, ConnectionState.RECONNECTING)) {
+            stateFlow.value = state
+            app.host.dismissPendingDisconnectedPassPayload()
+            app.host.paymentTarget.value = null
+
+            assertTrue(app.host.uriRouter.route(groupUri))
+            assertEquals(
+                PairingPayload.GroupInvite(groupId, "Builders Collective"),
+                app.host.pendingDisconnectedPassPayload.value,
+            )
+
+            app.host.dismissPendingDisconnectedPassPayload()
+            assertTrue(app.host.uriRouter.route(payUri))
+            assertEquals(
+                PairingPayload.PaymentRequest(agentId, "Luna Resident", 100, "Coffee"),
+                app.host.pendingDisconnectedPassPayload.value,
+            )
+            assertEquals(null, app.host.paymentTarget.value)
+        }
     }
 }

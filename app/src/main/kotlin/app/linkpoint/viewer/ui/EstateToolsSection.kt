@@ -28,6 +28,7 @@ import app.linkpoint.core.model.canReleaseParcel
 import app.linkpoint.core.model.canSetParcelSale
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -131,7 +132,7 @@ fun EstateToolsSection(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "estate_reconnecting_banner")
         }
@@ -163,7 +164,7 @@ fun EstateToolsSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("parcel_buy_status_text"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedButton(
                 onClick = { showBuyLandModal = true },
                 enabled = isConnected && buyAvailability is ParcelBuyAvailability.Available,
@@ -186,7 +187,7 @@ fun EstateToolsSection(
         val isForSale = (parcel.parcelFlags and ParcelFlags.FOR_SALE) != 0L
         val canSetSale = canSetParcelSale(parcel, host.session.selfId, groups)
         val canRelease = canReleaseParcel(parcel, host.session.selfId, groups)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedButton(
                 onClick = { showSellLandModal = true },
                 enabled = isConnected && canSetSale,
@@ -384,7 +385,7 @@ fun EstateToolsSection(
                 Text(stringResource(R.string.settings_estate_tools_broadcast))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedButton(
                 onClick = { topObjectsInitialType = LandStatReportType.TOP_SCRIPTS },
                 enabled = isConnected,
@@ -398,7 +399,7 @@ fun EstateToolsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_top_colliders)) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedButton(
                 onClick = { confirmAction = "RESTART" },
                 enabled = isConnected && canManageEstate,
