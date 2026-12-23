@@ -157,6 +157,7 @@ internal data class LitMaterialKey(
     val baseTextureRequiresShaderSrgbDecode: Boolean = false,
     val emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
     val specularTextureRequiresShaderSrgbDecode: Boolean = false,
+    val specularChannelMask: Float = 0f,
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 0f,
     val emissiveStrength: Float = 1f,
@@ -199,6 +200,7 @@ internal data class LitMaterialKey(
             specularNative: Long = 0L,
             khrSpecular: TextureTransform = TextureTransform(),
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
+            specularChannelMask: Float = 0f,
             twoPassBlend: Boolean = false,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
@@ -248,6 +250,7 @@ internal data class LitMaterialKey(
                 baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                 emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                specularChannelMask = if (specularNative != 0L) specularChannelMask else 0f,
                 normalScale = resolved.normalScale,
                 occlusionStrength = resolved.occlusionStrength,
                 emissiveStrength = resolved.emissiveStrength,
@@ -288,6 +291,7 @@ internal data class LitMaterialKey(
             specularNative: Long = 0L,
             khrSpecular: TextureTransform = TextureTransform(),
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
+            specularChannelMask: Float = 0f,
         ): LitMaterialKey = create(
             masked = false,
             blended = false,
@@ -313,6 +317,7 @@ internal data class LitMaterialKey(
             specularNative = specularNative,
             khrSpecular = khrSpecular,
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+            specularChannelMask = specularChannelMask,
         )
 
         fun ofMasked(
@@ -338,6 +343,7 @@ internal data class LitMaterialKey(
             specularNative: Long = 0L,
             khrSpecular: TextureTransform = TextureTransform(),
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
+            specularChannelMask: Float = 0f,
         ): LitMaterialKey = create(
             masked = true,
             blended = false,
@@ -363,6 +369,7 @@ internal data class LitMaterialKey(
             specularNative = specularNative,
             khrSpecular = khrSpecular,
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+            specularChannelMask = specularChannelMask,
         )
 
         fun ofBlend(
@@ -388,6 +395,7 @@ internal data class LitMaterialKey(
             specularNative: Long = 0L,
             khrSpecular: TextureTransform = TextureTransform(),
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
+            specularChannelMask: Float = 0f,
         ): LitMaterialKey = create(
             masked = false,
             blended = true,
@@ -413,6 +421,7 @@ internal data class LitMaterialKey(
             specularNative = specularNative,
             khrSpecular = khrSpecular,
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+            specularChannelMask = specularChannelMask,
             twoPassBlend = twoPassBlend,
         )
     }

@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.ResolvedStudioLight
+import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
@@ -196,6 +197,8 @@ data class GlesDrawItem<T>(
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
     val specularTexIsSrgb: Boolean = false,
+    /** Shader channel bitmask for `uSpecularMapParams.w` (`0f` none, `1f` alpha, `2f` RGB, `3f` RGBA). */
+    val specularChannelMask: Float = if (hasSpecularMap) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
@@ -643,6 +646,7 @@ object GlesDrawListPlanner {
         val specularTexGlId: Int,
         val specularTexFlipY: Boolean,
         val specularTexIsSrgb: Boolean,
+        val specularChannelMask: Float,
         val baseKhr: TextureTransform?,
         val normalKhr: TextureTransform?,
         val mrKhr: TextureTransform?,
@@ -735,6 +739,7 @@ object GlesDrawListPlanner {
             specularTexGlId = if (isLit && item.hasSpecularMap) item.specularTexGlId else 0,
             specularTexFlipY = isLit && item.hasSpecularMap && item.specularTexGlId != 0 && item.specularTexFlipY,
             specularTexIsSrgb = isLit && item.hasSpecularMap && item.specularTexIsSrgb,
+            specularChannelMask = if (isLit && item.hasSpecularMap) item.specularChannelMask else SpecularChannelMode.MASK_NONE,
             baseKhr = if (isLit) item.baseKhr else null,
             normalKhr = if (isLit) item.normalKhr else null,
             mrKhr = if (isLit) item.mrKhr else null,
@@ -2182,6 +2187,7 @@ internal data class GlesResolvedFaceMaterial(
     val specularColorR: Float = 1f,
     val specularColorG: Float = 1f,
     val specularColorB: Float = 1f,
+    val specularChannelMask: Float = SpecularChannelMode.MASK_NONE,
     val doubleSided: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
@@ -2252,6 +2258,7 @@ internal fun resolveGlesFaceMaterial(
         specularColorR = effectivePbr?.specularColorFactor?.getOrElse(0) { 1f } ?: 1f,
         specularColorG = effectivePbr?.specularColorFactor?.getOrElse(1) { 1f } ?: 1f,
         specularColorB = effectivePbr?.specularColorFactor?.getOrElse(2) { 1f } ?: 1f,
+        specularChannelMask = effectivePbr?.specularChannelMode?.shaderMask ?: SpecularChannelMode.MASK_NONE,
         doubleSided = effectivePbr?.doubleSided == true,
         baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
         normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),
