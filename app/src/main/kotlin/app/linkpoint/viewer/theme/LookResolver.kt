@@ -323,9 +323,9 @@ data class LcarsChromeTokens(
     val worldSweepBarHeight: Dp = 12.dp,
     val elbowOverhang: Dp = 20.dp,
     val wideHeaderMinHeight: Dp = 58.dp,
-    val compactHeaderMinHeight: Dp = 44.dp,
+    val compactHeaderMinHeight: Dp = 52.dp,
     val wideSpineWidth: Dp = 14.dp,
-    val compactSpineWidth: Dp = 56.dp,
+    val compactSpineWidth: Dp = 76.dp,
     val sweepAccentBlockWidth: Dp = 44.dp,
     val sweepEndCapWidth: Dp = 24.dp,
     val sectionCapWidth: Dp = 18.dp,
@@ -413,6 +413,7 @@ data class ResolvedFloaterChrome(
     val isBevelFrame: Boolean,
     val isGlassChrome: Boolean = false,
     val isStargateTacticalFrame: Boolean = false,
+    val isCyberpunkCornerTicksFrame: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val cornerStyle: DesktopCornerStyle = DesktopCornerStyle.ROUNDED,
@@ -829,6 +830,12 @@ object LookResolver {
     fun isSharpBevel(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BEVEL && (layout.cornerMedium == 0.dp || layout.cornerSmall == 0.dp)
 
     /**
+     * Returns true for sharp-cornered [CardStyle.BEVEL] resolved looks such as Retro OS / Win95
+     * and Winamp Classic (`look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP`).
+     */
+    fun isSharpBevel(look: ResolvedLook): Boolean = look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP
+
+    /**
      * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
      * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`.
      */
@@ -920,9 +927,9 @@ object LookResolver {
             worldSweepBarHeight = 12.dp * scale,
             elbowOverhang = 20.dp * scale,
             wideHeaderMinHeight = (58.dp * scale).coerceAtLeast(density.minTouchTarget),
-            compactHeaderMinHeight = 44.dp * scale,
+            compactHeaderMinHeight = (52.dp * scale).coerceAtLeast(density.minTouchTarget),
             wideSpineWidth = 14.dp * scale,
-            compactSpineWidth = 56.dp * scale,
+            compactSpineWidth = 76.dp * scale,
             sweepAccentBlockWidth = 44.dp * scale,
             sweepEndCapWidth = 24.dp * scale,
             sectionCapWidth = 18.dp * scale,
@@ -1727,6 +1734,41 @@ object LookResolver {
     fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatWireframeOverlay(layout)) ShadowPolicy.NONE else layout.shadowPolicy
 
     /**
+     * Returns true when [layout] uses flat 1dp wireframe HUD borders and angular status indicator
+     * shapes (`TERMINAL` and `BRUTALIST`), backed by [isFlatWireframeOverlay] so CRT packs like
+     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border) keep their existing HUD token policy.
+     */
+    fun usesWireframeHudChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout)
+
+    /**
+     * Shared active visual cue thickness policy for stateful HUD chips under [navChrome]:
+     * `3.dp` bottom accent bar for [NavChrome.TOP_PIVOT], [wireframeBorderWidth] (default `1.dp`)
+     * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]), and
+     * `2.dp` active border for all other framed packs.
+     */
+    fun hudChipActiveCueThicknessFor(
+        navChrome: NavChrome,
+        wireframeBorderWidth: Dp = 1.dp,
+    ): Dp = when (navChrome) {
+        NavChrome.TOP_PIVOT -> 3.dp
+        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> wireframeBorderWidth
+        else -> 2.dp
+    }
+
+    /**
+     * Resolves the active HUD chip border width for [layout] using [usesWireframeHudChrome]
+     * and the shared [hudChipActiveCueThicknessFor] policy.
+     */
+    fun hudChipActiveBorderWidthFor(
+        layout: LayoutPack,
+        controlBorderWidth: Dp = layout.borderWidth.coerceAtLeast(1.dp),
+    ): Dp = when {
+        layout.navChrome == NavChrome.TOP_PIVOT -> hudChipActiveCueThicknessFor(NavChrome.TOP_PIVOT)
+        usesWireframeHudChrome(layout) -> controlBorderWidth
+        else -> 2.dp
+    }
+
+    /**
      * Converts a [Dp] corner radius into a [Shape], collapsing non-positive radii (or sharp bevel
      * overrides) to [RectangleShape].
      */
@@ -1790,7 +1832,11 @@ object LookResolver {
             dropdownRadius = menuBar.dropdownRadius,
             dropdownShape = dropdownShape,
             dropdownShadow = menuBar.dropdownShadow,
-            dropdownShadowElevation = resolveDesktopShadowElevation(menuBar.dropdownShadow),
+            dropdownShadowElevation = if (isSharpBevel) {
+                0.dp
+            } else {
+                resolveDesktopShadowElevation(menuBar.dropdownShadow)
+            },
         )
     }
 
@@ -1855,6 +1901,8 @@ object LookResolver {
      * Enforces WCAG 2.2 AA contrast (`>= 4.5:1` for titlebar, elbow badge, and action button text;
      * `>= 3.0:1` for active/inactive window borders) with zero Android framework dependencies.
      */
+    private fun isPressEditorialLayout(layout: LayoutPack): Boolean = layout.look.head == HeadStyle.EDITORIAL && layout.look.card == CardStyle.QUIET
+
     fun resolveFloaterChrome(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -1864,10 +1912,12 @@ object LookResolver {
     ): ResolvedFloaterChrome {
         val wc = desktopAdaptation.windowChrome
         val sweep = desktopAdaptation.sweep
-        val headerStyle = wc.headerStyle
-        val cornerStyle = wc.cornerStyle
+        val isEditorialPress = isPressEditorialLayout(layout)
+        val headerStyle = if (isEditorialPress) DesktopHeaderStyle.EDITORIAL else wc.headerStyle
+        val cornerStyle = if (isEditorialPress) DesktopCornerStyle.QUIET else wc.cornerStyle
         val isGlossTreatment = surfaceTreatmentFor(layout) == SurfaceTreatment.GLOSS
-        val isSweepDesk = (layout.look.head == HeadStyle.SWEEP || (!isGlossTreatment && headerStyle == DesktopHeaderStyle.LCARS_ELBOW)) &&
+        val isSweepDesk = !isEditorialPress &&
+            (layout.look.head == HeadStyle.SWEEP || (!isGlossTreatment && headerStyle == DesktopHeaderStyle.LCARS_ELBOW)) &&
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
@@ -1878,12 +1928,14 @@ object LookResolver {
             layout.cornerProfile == CornerProfile.SHARP &&
             layout.cornerMedium <= 0.dp &&
             cornerStyle == DesktopCornerStyle.SHARP
-        val isGlassChrome = !isBevelFrame &&
+        val isGlassChrome = !isEditorialPress &&
+            !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
-            (desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
+            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
             !isBevelFrame &&
             !isTitlebarChrome &&
@@ -1893,10 +1945,13 @@ object LookResolver {
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
 
-            isChamferFrame -> {
-                val chamferRadius = if (isShaded) layout.cornerSmall else layout.cornerMedium
-                if (chamferRadius == 0.dp) RectangleShape else CutCornerShape(chamferRadius)
-            }
+            isChamferFrame -> CutCornerShape(
+                if (isShaded) {
+                    layout.cornerSmall.coerceAtLeast(4.dp)
+                } else {
+                    layout.cornerMedium.coerceAtLeast(6.dp)
+                },
+            )
 
             isGlossTreatment && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
@@ -1938,6 +1993,7 @@ object LookResolver {
         val borderWidth: Dp = when {
             isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
             isSweepDesk -> wc.borderWidth.coerceAtLeast(2.dp)
+            isChamferFrame -> wc.borderWidth.coerceAtLeast(1.25.dp)
             else -> wc.borderWidth.coerceAtLeast(1.dp)
         }
         val border: BorderStroke? = if (isBevelFrame) {
@@ -2108,8 +2164,12 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = sweep.titleCapRadius.coerceAtMost(24.dp)
-        val elbowBadgeVisible = (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
-            (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
+        val showElbowBar = !isEditorialPress && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
+        val elbowBadgeVisible = !isEditorialPress &&
+            (
+                (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
+                    (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
+                )
         val elbowBadge = FloaterElbowBadgeTokens(
             visible = elbowBadgeVisible,
             label = if (isActive) "LCARS" else "SYS",
@@ -2139,7 +2199,7 @@ object LookResolver {
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
             isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped -> RectangleShape
-            isChamferFrame -> if (layout.cornerSmall == 0.dp) RectangleShape else CutCornerShape(layout.cornerSmall)
+            isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             wc.controlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(wc.controlRadius)
         }
@@ -2175,6 +2235,7 @@ object LookResolver {
             isBevelFrame = isBevelFrame,
             isGlassChrome = isGlassChrome,
             isStargateTacticalFrame = isStargateTacticalFrame,
+            isCyberpunkCornerTicksFrame = isCyberpunkCornerTicksFrame,
             shadowPolicy = shadowPolicy,
             headerStyle = headerStyle,
             cornerStyle = cornerStyle,
@@ -2194,7 +2255,7 @@ object LookResolver {
             titleLetterSpacingEm = titleLetterSpacingEm,
             headerAccentRuleColor = headerAccentRuleColor,
             useMonospaceTitle = useMonospaceTitle,
-            showElbowBar = sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER,
+            showElbowBar = showElbowBar,
             elbowWidth = sweep.elbowWidth,
             titleCapRadius = sweep.titleCapRadius,
             accentBand = sweep.accentBand,
@@ -2218,7 +2279,11 @@ object LookResolver {
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
-        val resolvedDesktopAdaptation = paletteDesktopAdaptation ?: layout.desktopAdaptation
+        val resolvedDesktopAdaptation = if (isPressEditorialLayout(layout)) {
+            layout.desktopAdaptation
+        } else {
+            paletteDesktopAdaptation ?: layout.desktopAdaptation
+        }
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -2744,10 +2809,40 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
+        val frostedChipInactiveEnvelope = if (isFrosted) {
+            val overlaidChipBg = withPaletteOverlay(chipInactiveBg)
+            val frostedChipTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = overlaidChipBg,
+                alpha = 0.76f,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            val frostedCompactChipTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = overlaidChipBg,
+                alpha = 0.74f,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = 0.80f,
+            )
+            listOf(chipInactiveBg) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedChipTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedCompactChipTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = 0.80f,
+            )
+        } else {
+            emptyList()
+        }
         val chipInactiveFg = when {
             isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
-                listOf(chipInactiveBg) + frostedCardEnvelope,
+                frostedChipInactiveEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
 
@@ -2770,15 +2865,21 @@ object LookResolver {
         } else {
             colorScheme.outlineVariant
         }
-        val chipBorderColor = if (isGloss) {
-            ColorContrast.ensureMinContrastAgainstBoth(
+        val chipBorderColor = when {
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+                rawChipBorder,
+                frostedChipInactiveEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 rawChipBorder,
                 chipInactiveBg,
                 ColorContrast.aeroGlossCompositedSurface(chipInactiveBg, glossHighlight),
                 ColorContrast.WCAG_AA_CHROME,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            else -> ColorContrast.ensureMinContrast(
                 rawChipBorder,
                 chipInactiveBg,
                 ColorContrast.WCAG_AA_CHROME,
@@ -2812,15 +2913,38 @@ object LookResolver {
             SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
         }
         val segInactiveRefBg = if (segInactiveBg == Color.Transparent) colorScheme.surface else segInactiveBg
-        val segInactiveFg = if (isGloss) {
-            ColorContrast.ensureMinContrastAgainstBoth(
+        val frostedSegInactiveEnvelope = if (isFrosted) {
+            val frostedSegTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = withPaletteOverlay(segInactiveRefBg),
+                alpha = 0.72f,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            listOf(segInactiveRefBg) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedSegTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+        } else {
+            emptyList()
+        }
+        val segInactiveFg = when {
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.onSurfaceVariant,
+                frostedSegInactiveEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 colorScheme.onSurfaceVariant,
                 segInactiveRefBg,
                 ColorContrast.aeroGlossCompositedSurface(segInactiveRefBg, glossHighlight),
                 ColorContrast.WCAG_AA_TEXT,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            else -> ColorContrast.ensureMinContrast(
                 colorScheme.onSurfaceVariant,
                 segInactiveRefBg,
                 ColorContrast.WCAG_AA_TEXT,
@@ -2834,26 +2958,76 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerLowest
         }
-        val inputFocusedBorder = ColorContrast.ensureMinContrast(
-            colorScheme.primary,
-            inputContainer,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-        val inputUnfocusedBorder = ColorContrast.ensureMinContrast(
-            if (look.card == CardStyle.CAP) colorScheme.primary else colorScheme.outlineVariant,
-            inputContainer,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-        val inputTextColor = ColorContrast.ensureMinContrast(
-            colorScheme.onSurface,
-            inputContainer,
-            ColorContrast.WCAG_AA_TEXT,
-        )
-        val inputPlaceholderColor = ColorContrast.ensureMinContrast(
-            colorScheme.onSurfaceVariant,
-            inputContainer,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val frostedInputEnvelope = if (isFrosted) {
+            val frostedInputTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = withPaletteOverlay(inputContainer),
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            listOf(inputContainer) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedInputTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+        } else {
+            emptyList()
+        }
+        val rawInputUnfocusedBorder = if (look.card == CardStyle.CAP) colorScheme.primary else colorScheme.outlineVariant
+        val inputFocusedBorder = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                frostedInputEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                inputContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+        val inputUnfocusedBorder = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                rawInputUnfocusedBorder,
+                frostedInputEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                rawInputUnfocusedBorder,
+                inputContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+        val inputTextColor = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.onSurface,
+                frostedInputEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurface,
+                inputContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+        val inputPlaceholderColor = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.onSurfaceVariant,
+                frostedInputEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurfaceVariant,
+                inputContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
 
         // Control indicator tokens (Switch / Checkbox / Radio / Slider)
         val controlTrackOn = colorScheme.primary
@@ -2891,11 +3065,8 @@ object LookResolver {
         val controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp)
         val lcarsTokens = lcarsTokensFor(layout)
         val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
-        val hudChipActiveBorderWidth = when {
-            layout.navChrome == NavChrome.TOP_PIVOT -> 3.dp
-            isBrutalist -> controlBorderWidth
-            else -> 2.dp
-        }
+        val usesWireframeHud = usesWireframeHudChrome(layout)
+        val hudChipActiveBorderWidth = hudChipActiveBorderWidthFor(layout, controlBorderWidth)
         val hudChipInactiveAlpha = when {
             isBrutalist -> 1.0f
             look.card == CardStyle.CAP -> lcarsTokens.hudChipInactiveAlpha
@@ -2907,13 +3078,13 @@ object LookResolver {
             layout.uppercaseHeaders -> 0.9.sp
             else -> 0.sp
         }
-        val hudOverlayBorderWidth = if (isBrutalist) controlBorderWidth else 1.5.dp
+        val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
         val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
-        val hudStatusIndicatorShape = if (isBrutalist) badgeShape else CircleShape
+        val hudStatusIndicatorShape = if (usesWireframeHud || look.card == CardStyle.CHAMFER) badgeShape else CircleShape
 
         return ResolvedLook(
             look = look,

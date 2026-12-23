@@ -19,20 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.ControlCamera
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,13 +54,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -127,7 +116,6 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     hudLowerOffsetActive: Boolean = false,
     onToggleHudLowerOffset: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
     val resolvedActionChipMinHeight = actionChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
@@ -169,19 +157,15 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     verticalArrangement = Arrangement.spacedBy(actionSpacing),
                     modifier = Modifier.testTag("world_hud_pan_cluster"),
                 ) {
-                    ThemedFilledTonalIconButton(
+                    ThemedHudIconButton(
                         onClick = {
                             performHaptic(HapticEffect.SLIDER_STEP)
                             renderer.nudgeHudOffset(0f, HUD_PAN_STEP)
                         },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.hudOverlaySurface(),
-                            contentColor = cs.onSurface,
-                        ),
                         modifier = hudIconButtonSize.testTag("world_hud_pan_up"),
                     ) {
                         Icon(
-                            Icons.Filled.KeyboardArrowUp,
+                            LinkpointIcons.Nav.ChevronUp,
                             contentDescription = stringResource(R.string.world_hud_pan_up_cd),
                         )
                     }
@@ -189,51 +173,39 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ThemedFilledTonalIconButton(
+                        ThemedHudIconButton(
                             onClick = {
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(HUD_PAN_STEP, 0f)
                             },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.hudOverlaySurface(),
-                                contentColor = cs.onSurface,
-                            ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_left"),
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                LinkpointIcons.Nav.ChevronLeft,
                                 contentDescription = stringResource(R.string.world_hud_pan_left_cd),
                             )
                         }
-                        ThemedFilledTonalIconButton(
+                        ThemedHudIconButton(
                             onClick = {
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(0f, -HUD_PAN_STEP)
                             },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.hudOverlaySurface(),
-                                contentColor = cs.onSurface,
-                            ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_down"),
                         ) {
                             Icon(
-                                Icons.Filled.KeyboardArrowDown,
+                                LinkpointIcons.Nav.ChevronDown,
                                 contentDescription = stringResource(R.string.world_hud_pan_down_cd),
                             )
                         }
-                        ThemedFilledTonalIconButton(
+                        ThemedHudIconButton(
                             onClick = {
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(-HUD_PAN_STEP, 0f)
                             },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.hudOverlaySurface(),
-                                contentColor = cs.onSurface,
-                            ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_right"),
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                LinkpointIcons.Nav.ChevronRight,
                                 contentDescription = stringResource(R.string.world_hud_pan_right_cd),
                             )
                         }
@@ -241,15 +213,12 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 }
             }
             val renderHudPanToggle: @Composable () -> Unit = {
-                ThemedFilledTonalIconButton(
+                ThemedHudIconButton(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         onHudPanExpandedChange(!hudPanExpanded)
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.hudOverlaySurface(),
-                        contentColor = if (hudPanExpanded || hudEditLayoutMode) cs.onPrimaryContainer else cs.onSurface,
-                    ),
+                    active = hudPanExpanded || hudEditLayoutMode,
                     modifier = hudIconButtonSize.testTag("world_hud_pan_toggle"),
                 ) {
                     Icon(
@@ -259,45 +228,33 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 }
             }
             val renderHudScaleDown: @Composable () -> Unit = {
-                ThemedFilledTonalIconButton(
+                ThemedHudIconButton(
                     onClick = {
                         renderer.adjustHudScale(-HUD_SCALE_STEP)
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.hudOverlaySurface(),
-                        contentColor = cs.onSurface,
-                    ),
                     modifier = hudIconButtonSize.testTag("world_hud_scale_down"),
                 ) {
-                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_hud_scale_decrease_cd))
+                    Icon(LinkpointIcons.Action.Decrease, contentDescription = stringResource(R.string.world_hud_scale_decrease_cd))
                 }
             }
             val renderHudScaleUp: @Composable () -> Unit = {
-                ThemedFilledTonalIconButton(
+                ThemedHudIconButton(
                     onClick = {
                         renderer.adjustHudScale(HUD_SCALE_STEP)
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.hudOverlaySurface(),
-                        contentColor = cs.onSurface,
-                    ),
                     modifier = hudIconButtonSize.testTag("world_hud_scale_up"),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_hud_scale_increase_cd))
+                    Icon(LinkpointIcons.Action.Add, contentDescription = stringResource(R.string.world_hud_scale_increase_cd))
                 }
             }
             val renderHudResetLayout: @Composable () -> Unit = {
-                ThemedFilledTonalIconButton(
+                ThemedHudIconButton(
                     onClick = {
                         renderer.resetHudLayout()
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.hudOverlaySurface(),
-                        contentColor = cs.onSurface,
-                    ),
                     modifier = hudIconButtonSize.testTag("world_hud_reset_layout"),
                 ) {
                     Icon(Icons.Filled.CenterFocusWeak, contentDescription = stringResource(R.string.world_hud_scale_reset_cd))
@@ -313,23 +270,15 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             R.string.world_hud_lower_offset_normal_state
                         },
                     )
-                    ThemedChip(
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_hud_lower_offset_chip),
+                        onClick = onToggle,
+                        icon = Icons.Filled.ViewInAr,
                         selected = hudLowerOffsetActive,
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onToggle()
-                        },
-                        shape = MaterialTheme.shapes.small,
-                        leadingIcon = {
-                            Icon(Icons.Filled.ViewInAr, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(stringResource(R.string.world_hud_lower_offset_chip)) },
+                        contentDescription = lowerOffsetCd,
+                        stateDescription = lowerOffsetState,
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
-                            .semantics {
-                                contentDescription = lowerOffsetCd
-                                stateDescription = lowerOffsetState
-                            }
                             .testTag("world_hud_lower_offset_toggle"),
                     )
                 }
@@ -366,17 +315,11 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     renderHudLowerOffsetChip?.invoke()
-                    ThemedChip(
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_world_adjust_hud),
+                        onClick = { onHudEditLayoutModeChange(!hudEditLayoutMode) },
+                        icon = LinkpointIcons.Action.MoveObject,
                         selected = hudEditLayoutMode,
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onHudEditLayoutModeChange(!hudEditLayoutMode)
-                        },
-                        shape = MaterialTheme.shapes.small,
-                        leadingIcon = {
-                            Icon(LinkpointIcons.Action.MoveObject, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                             .testTag("world_hud_adjust_toggle"),
@@ -388,17 +331,11 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     renderHudLowerOffsetChip?.invoke()
-                    ThemedChip(
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_world_adjust_hud),
+                        onClick = { onHudEditLayoutModeChange(!hudEditLayoutMode) },
+                        icon = LinkpointIcons.Action.MoveObject,
                         selected = hudEditLayoutMode,
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onHudEditLayoutModeChange(!hudEditLayoutMode)
-                        },
-                        shape = MaterialTheme.shapes.small,
-                        leadingIcon = {
-                            Icon(LinkpointIcons.Action.MoveObject, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                             .testTag("world_hud_adjust_toggle"),
@@ -465,18 +402,12 @@ internal fun BoxScope.WorldCamFlyActionCluster(
         }
 
         val renderCamChip: @Composable () -> Unit = {
-            ThemedChip(
+            ThemedHudChip(
+                label = stringResource(R.string.world_world_cam),
+                onClick = onToggleCameraControls,
+                icon = LinkpointIcons.Media.Video,
                 selected = camControlsExpanded || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
                 playInteractionSound = false,
-                onClick = {
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    onToggleCameraControls()
-                },
-                shape = MaterialTheme.shapes.small,
-                leadingIcon = {
-                    Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-                label = { Text(stringResource(R.string.world_world_cam)) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
                     .testTag("world_cam_controls_toggle"),
@@ -499,23 +430,18 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 rlvaCanSitGround = rlvaCanSitGround,
                 rlvaCanUnsit = rlvaCanUnsit,
             )
-            ThemedChip(
-                selected = false,
-                enabled = sitEnabled,
+            ThemedHudChip(
+                label = stringResource(R.string.world_world_sit),
                 onClick = {
-                    if (host.session.state.value == ConnectionState.CONNECTED && host.session.sitOnGround()) {
-                        performHaptic(HapticEffect.CHIP_TAP)
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val _ = host.session.sitOnGround()
                     }
                 },
-                shape = MaterialTheme.shapes.small,
-                label = { Text(stringResource(R.string.world_world_sit)) },
+                selected = false,
+                enabled = sitEnabled,
+                stateDescription = if (sitRlvaLocked) sitLockedState else null,
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
-                    .semantics {
-                        if (sitRlvaLocked) {
-                            stateDescription = sitLockedState
-                        }
-                    }
                     .testTag("world_sit_ground_chip"),
             )
         }
@@ -531,9 +457,13 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     isFlying = isFlying,
                     rlvaCanFly = rlvaCanFly,
                 )
-                ThemedChip(
-                    selected = isFlying,
-                    enabled = flyEnabled,
+                val flyContentDescription = if (!parcelAllowsFly) {
+                    stringResource(R.string.world_fly_parcel_restricted_cd)
+                } else {
+                    stringResource(R.string.world_world_fly)
+                }
+                ThemedHudChip(
+                    label = stringResource(R.string.world_world_fly),
                     onClick = {
                         if (host.session.state.value == ConnectionState.CONNECTED) {
                             val nextFly = !host.session.isFlying.value
@@ -546,44 +476,25 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             }
                         }
                     },
-                    shape = MaterialTheme.shapes.small,
-                    label = { Text(stringResource(R.string.world_world_fly)) },
-                    modifier = run {
-                        val flyContentDescription = if (!parcelAllowsFly) {
-                            stringResource(R.string.world_fly_parcel_restricted_cd)
-                        } else {
-                            stringResource(R.string.world_world_fly)
-                        }
-                        Modifier
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
-                            .semantics {
-                                contentDescription = flyContentDescription
-                                if (flyRlvaLocked) {
-                                    stateDescription = flyLockedState
-                                }
-                            }
-                            .testTag("world_fly_chip")
-                    },
+                    selected = isFlying,
+                    enabled = flyEnabled,
+                    contentDescription = flyContentDescription,
+                    stateDescription = if (flyRlvaLocked) flyLockedState else null,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
+                        .testTag("world_fly_chip"),
                 )
             }
         }
         val renderHudMenuChip: @Composable () -> Unit = {
-            ThemedChip(
+            ThemedHudChip(
+                label = if (visibleHudIds.size > 1) {
+                    stringResource(R.string.world_hud_count_label, visibleHudIds.size)
+                } else {
+                    stringResource(R.string.world_hud_label)
+                },
+                onClick = onOpenHudMenu,
                 selected = visibleHudIds.isNotEmpty(),
-                onClick = {
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    onOpenHudMenu()
-                },
-                shape = MaterialTheme.shapes.small,
-                label = {
-                    Text(
-                        if (visibleHudIds.size > 1) {
-                            stringResource(R.string.world_hud_count_label, visibleHudIds.size)
-                        } else {
-                            stringResource(R.string.world_hud_label)
-                        },
-                    )
-                },
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                     .testTag("world_hud_button"),
@@ -599,19 +510,12 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         R.string.a11y_state_collapsed
                     },
                 )
-                ThemedFilledTonalIconButton(
+                ThemedHudIconButton(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         postureExpanded = !postureExpanded
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (postureExpanded) {
-                            cs.primaryContainer
-                        } else {
-                            cs.hudOverlaySurface()
-                        },
-                        contentColor = if (postureExpanded) cs.onPrimaryContainer else cs.onSurface,
-                    ),
+                    active = postureExpanded,
                     modifier = Modifier
                         .size(resolvedActionChipMinHeight)
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
@@ -622,9 +526,9 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 ) {
                     Icon(
                         imageVector = if (postureExpanded) {
-                            Icons.Filled.KeyboardArrowDown
+                            LinkpointIcons.Nav.ChevronDown
                         } else {
-                            Icons.Filled.AccessibilityNew
+                            LinkpointIcons.Avatar.Stand
                         },
                         contentDescription = stringResource(R.string.world_posture_controls_cd),
                         modifier = Modifier.size(22.dp),

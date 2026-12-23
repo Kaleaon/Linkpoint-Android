@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,6 +71,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.DesktopShadowSpec
 import app.linkpoint.viewer.theme.DesktopTextTransform
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -438,6 +441,15 @@ internal fun DesktopMenuBarTrigger(
 }
 
 /**
+ * Resolves the clip and focus-ring shape for [DesktopDropdownMenuItemRow] from [look].
+ * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape].
+ */
+internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
+    radius = look.desktopAdaptation.menuBar.dropdownRadius,
+    forceSharp = LookResolver.isSharpBevel(look),
+)
+
+/**
  * Shared accessible dropdown menu item for desktop menus.
  *
  * Exposes [Role.Checkbox] and [androidx.compose.ui.state.ToggleableState] when [checked] is
@@ -459,15 +471,13 @@ internal fun DesktopDropdownMenuItemRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shape: Shape = resolveDesktopDropdownMenuItemShape(LocalLinkpointLook.current),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     toggleSound: ((Boolean) -> UiInteractionSound?)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val shape = LookResolver.resolveDesktopCornerShape(
-        look.desktopAdaptation.menuBar.dropdownRadius,
-    )
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
         Modifier.audioToggleable(
@@ -771,13 +781,58 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
 
 /**
  * Resolves the leading focus indicator shape for [DesktopTaskbarWindowPill] from [look].
- * Sharp [CardStyle.BOX] layouts use [RectangleShape] to preserve their 0dp sharp grid;
+ * [CardStyle.CHAMFER] layouts use [CutCornerShape] (`2.dp`);
+ * sharp [CardStyle.BOX], [CardStyle.BEVEL], and [CardStyle.RULE] layouts (such as Brutalist,
+ * Terminal, Win95, and Art Deco) use [RectangleShape] to preserve their 0dp sharp grid;
  * other layouts use [CircleShape].
  */
-internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = if (look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP) {
-    RectangleShape
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
+    look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
+
+    LookResolver.isSharpBevel(look) ||
+        (
+            look.cornerProfile == CornerProfile.SHARP &&
+                (look.look.card == CardStyle.BOX || look.look.card == CardStyle.RULE)
+            ) -> RectangleShape
+
+    else -> CircleShape
+}
+
+/**
+ * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
+ * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS]
+ * and preserving [defaultShape] for non-gloss themes.
+ */
+internal fun resolveDesktopTaskbarControlShape(
+    look: ResolvedLook,
+    defaultShape: Shape,
+): Shape = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+    RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
 } else {
-    CircleShape
+    defaultShape
+}
+
+/**
+ * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
+ * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
+ */
+internal fun resolveDesktopTaskbarControlContentColor(
+    containerColor: Color,
+    preferredContentColor: Color,
+    alternateContentColor: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+    applyGlossTreatment: Boolean,
+): Color {
+    if (!applyGlossTreatment) return preferredContentColor
+    val highlight = resolveFrutigerAeroGlossColors(colorScheme, extra).highlight
+    return ColorContrast.bestOnGlossedColor(
+        base = containerColor,
+        highlight = highlight,
+        preferred = preferredContentColor,
+        alternate = alternateContentColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
 }
 
 /**

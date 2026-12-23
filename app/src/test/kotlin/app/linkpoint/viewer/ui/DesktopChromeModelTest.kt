@@ -679,4 +679,112 @@ class DesktopChromeModelTest {
             }
         }
     }
+
+    @Test
+    fun dockActiveIdsDeriveMiniFromMiniMapAndInvFromDesktopFloaters() {
+        val openInventoryFloaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val minimizedInventoryFloaters = openInventoryFloaters.map { floater ->
+            if (floater.id == "inventory") floater.copy(isMinimized = true, isFocused = false) else floater
+        }
+
+        // Desktop floater mode: INV reflects open non-minimized floater even when destination stays WORLD
+        val desktopActive = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = true,
+            desktopModeEnabled = true,
+            desktopFloaters = openInventoryFloaters,
+            destination = NavDestination.WORLD,
+        )
+        assertTrue(DesktopDockButtonId.MINI in desktopActive)
+        assertTrue(DesktopDockButtonId.INV in desktopActive)
+
+        // Minimized inventory floater and hidden mini-map clear both active states
+        val desktopInactive = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = minimizedInventoryFloaters,
+            destination = NavDestination.INVENTORY,
+        )
+        assertFalse(DesktopDockButtonId.MINI in desktopInactive)
+        assertFalse(DesktopDockButtonId.INV in desktopInactive)
+
+        // Non-desktop fallback: INV follows NavDestination.INVENTORY
+        val nonDesktopActive = resolveDesktopDockActiveIds(
+            isFlying = true,
+            isSeated = false,
+            isGroundSitting = true,
+            aoEnabled = true,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = minimizedInventoryFloaters,
+            destination = NavDestination.INVENTORY,
+        )
+        assertEquals(
+            setOf(
+                DesktopDockButtonId.FLY,
+                DesktopDockButtonId.SIT,
+                DesktopDockButtonId.AO,
+                DesktopDockButtonId.INV,
+            ),
+            nonDesktopActive,
+        )
+    }
+
+    @Test
+    fun dockButtonActionsRouteVoiceMiniBuildAndInventoryToDedicatedActions() {
+        assertEquals(DesktopMenuAction.OpenVoice, resolveDesktopDockAction(DesktopDockButtonId.VOICE))
+        assertEquals(DesktopMenuAction.ToggleMiniMap, resolveDesktopDockAction(DesktopDockButtonId.MINI))
+        assertEquals(DesktopMenuAction.ToggleBuildTools, resolveDesktopDockAction(DesktopDockButtonId.BUILD))
+        assertEquals(DesktopMenuAction.ToggleFloater("inventory"), resolveDesktopDockAction(DesktopDockButtonId.INV))
+    }
+
+    @Test
+    fun editMenuDisablesUndoAndRedoWhenBuildHistoryUnavailableAndSkipsInKeyboardNav() {
+        val floaters = defaultDesktopFloaters()
+        val disabledItems = buildDesktopMenuItems(
+            menuId = DesktopMenuId.EDIT,
+            floaters = floaters,
+            canUndo = false,
+            canRedo = false,
+        ).associateBy { it.id }
+        assertFalse(disabledItems.getValue("edit_undo").isInteractive)
+        assertFalse(disabledItems.getValue("edit_redo").isInteractive)
+        assertTrue(disabledItems.getValue("edit_profile").isInteractive)
+
+        val opened = DesktopMenuNavigationReducer.openMenu(
+            menuIndex = DesktopMenuId.EDIT.ordinal,
+            floaters = floaters,
+            canUndo = false,
+            canRedo = false,
+        )
+        val editItems = buildDesktopMenuItems(
+            menuId = DesktopMenuId.EDIT,
+            floaters = floaters,
+            canUndo = false,
+            canRedo = false,
+        )
+        assertEquals("edit_profile", editItems[opened.activeItemIndex].id)
+
+        val enabledUndoOnly = buildDesktopMenuItems(
+            menuId = DesktopMenuId.EDIT,
+            floaters = floaters,
+            canUndo = true,
+            canRedo = false,
+        ).associateBy { it.id }
+        assertTrue(enabledUndoOnly.getValue("edit_undo").isInteractive)
+        assertFalse(enabledUndoOnly.getValue("edit_redo").isInteractive)
+    }
 }
