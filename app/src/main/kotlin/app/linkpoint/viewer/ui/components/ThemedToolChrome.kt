@@ -2022,7 +2022,6 @@ internal fun PanelLeadingDecoration(
                     .clip(badgeShape)
                     .background(accentColor),
             )
-            Spacer(Modifier.width(10.dp))
         }
 
         PanelLeadingBadge.PSP_DOT -> Box(

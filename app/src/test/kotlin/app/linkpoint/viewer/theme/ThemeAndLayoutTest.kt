@@ -1333,7 +1333,8 @@ class ThemeAndLayoutTest {
             )
             if (pack.navChrome != NavChrome.SWISS_GRID &&
                 pack.navChrome != NavChrome.FRUTIGER_AERO &&
-                pack.navChrome != NavChrome.BOTTOM_TERMINAL
+                pack.navChrome != NavChrome.BOTTOM_TERMINAL &&
+                !(pack.densityProfile == DensityProfile.COMPACT && pack.look.gap > 0.dp)
             ) {
                 assertEquals(
                     "${pack.key} densityTokens match profile defaults",

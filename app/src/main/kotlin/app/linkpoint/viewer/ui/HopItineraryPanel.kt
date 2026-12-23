@@ -365,6 +365,7 @@ private fun HopItineraryCard(
                     onClick = if (isActive) onExit else onStart,
                     enabled = isActive || itinerary.stops.isNotEmpty(),
                     variant = if (isActive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                    selected = isActive,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

@@ -297,6 +297,7 @@ internal fun WornHudPanel(
                 onClick = onToggleLoupeMode,
                 enabled = canShowHuds && wornHuds.isNotEmpty(),
                 variant = if (loupeModeEnabled) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                checked = loupeModeEnabled,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_loupe_toggle"),
@@ -309,6 +310,7 @@ internal fun WornHudPanel(
                 onClick = onToggleMacroRecordMode,
                 enabled = canShowHuds && wornHuds.isNotEmpty(),
                 variant = if (macroRecordModeEnabled) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                checked = macroRecordModeEnabled,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_macro_record_toggle"),

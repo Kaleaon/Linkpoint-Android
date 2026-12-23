@@ -63,7 +63,7 @@ class LcarsChromeTokensTest {
 
             assertEquals(
                 "LCARS panelSurface for palette ${palette.key} must derive from colorScheme.background",
-                scheme.background.copy(alpha = 0.94f),
+                scheme.background.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
                 resolved.panelSurface,
             )
         }
