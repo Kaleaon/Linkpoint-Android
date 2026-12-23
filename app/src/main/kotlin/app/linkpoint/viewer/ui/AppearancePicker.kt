@@ -1193,6 +1193,31 @@ internal fun previewCardUsesEditorialInkRules(
     navChrome: NavChrome,
 ): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE && navChrome == NavChrome.BOTTOM_EDITORIAL
 
+internal fun previewCardInnerContainerColor(
+    useEditorialInkRules: Boolean,
+    colorScheme: ColorScheme,
+): Color = if (useEditorialInkRules) Color.Transparent else colorScheme.surfaceBright.copy(alpha = 0.85f)
+
+internal fun previewCardInnerBorder(
+    useEditorialInkRules: Boolean,
+    previewLook: ResolvedLook,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (useEditorialInkRules) {
+    null
+} else {
+    previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.5f), width = 0.75.dp)
+}
+
+internal fun previewCardTitleStyle(
+    useEditorialInkRules: Boolean,
+    activeLayout: LayoutPack,
+    typography: Typography,
+): TextStyle = if (useEditorialInkRules) {
+    LayoutPacks.editorialMastheadTitleStyle(activeLayout, typography)
+} else {
+    typography.labelLarge
+}
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
 private fun LiveDesignPreviewCard(
@@ -1371,9 +1396,19 @@ private fun LiveDesignPreviewCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
                                 shape = previewLook.cardShape,
-                                containerColor = cs.surfaceBright.copy(alpha = 0.85f),
-                                border = previewLook.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), width = 0.75.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                                containerColor = previewCardInnerContainerColor(useEditorialInkRules, cs),
+                                border = previewCardInnerBorder(useEditorialInkRules, previewLook, cs),
+                                useDefaultBorder = false,
+                                applySurfaceTreatment = !useEditorialInkRules,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (useEditorialInkRules) {
+                                            Modifier.testTag("appearance_live_preview_editorial_frame")
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1401,17 +1436,24 @@ private fun LiveDesignPreviewCard(
                                                 MacAquaTrafficLights()
                                             }
                                             val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
+                                            val titleStyle = previewCardTitleStyle(
+                                                useEditorialInkRules = useEditorialInkRules,
+                                                activeLayout = activeLayout,
+                                                typography = MaterialTheme.typography,
+                                            )
                                             Text(
                                                 text = SettingsThemeStyle.formatTitle(
                                                     if (useBracketedTitle) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
                                                     activeLayout,
                                                 ),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
+                                                style = titleStyle,
+                                                fontWeight = if (useEditorialInkRules) titleStyle.fontWeight else FontWeight.Bold,
                                                 color = cs.primary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("appearance_live_preview_title"),
                                             )
                                         }
                                         Text(
@@ -2292,7 +2334,8 @@ internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when 
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
     NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
     NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-    NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
     else -> CornerRadius(2f, 2f)
 }
 
