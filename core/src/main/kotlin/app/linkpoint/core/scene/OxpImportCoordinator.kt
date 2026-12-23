@@ -1,7 +1,9 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
@@ -56,6 +58,9 @@ sealed interface OxpImportOutcome {
         val restoredItemsCount: Int,
         val linked: Boolean,
         val localIds: List<Long>,
+        val skippedContentsCount: Int = 0,
+        val skippedUnsupportedAssetsCount: Int = 0,
+        val warnings: List<String> = emptyList(),
     ) : OxpImportOutcome
 
     data class Blocked(
@@ -119,12 +124,15 @@ interface OxpImportSession : PrimRezSession {
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null)
     fun renameObject(localId: Long, name: String, description: String)
     fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean)
+    fun updateObjectClickAction(localId: Long, clickAction: Int)
+    fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?)
     fun updateObjectLight(localId: Long, params: LightParams?)
     fun updateObjectLightImage(localId: Long, params: LightImageParams?)
     fun updateObjectFlexible(localId: Long, params: FlexibleParams?)
     fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData)
     fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry)
-    suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean
+    fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean
+    suspend fun flushMaterialUpdates(): Boolean
     fun copyInventoryToTask(localId: Long, item: InventoryItem)
     fun linkObjects(localIds: List<Long>)
 }
@@ -221,6 +229,10 @@ class ViewerSessionOxpImportAdapter(
         castShadows: Boolean,
     ) = session.updateObjectFlags(localId, usePhysics, isTemporary, isPhantom, castShadows)
 
+    override fun updateObjectClickAction(localId: Long, clickAction: Int) = session.updateObjectClickAction(localId, clickAction)
+
+    override fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) = session.updateObjectSculpt(localId, sculpt)
+
     override fun updateObjectLight(localId: Long, params: LightParams?) = session.updateObjectLight(localId, params)
 
     override fun updateObjectLightImage(localId: Long, params: LightImageParams?) = session.updateObjectLightImage(localId, params)
@@ -231,7 +243,9 @@ class ViewerSessionOxpImportAdapter(
 
     override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = session.updateObjectTextureEntry(localId, textureEntry)
 
-    override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean = session.commitFaceMaterialEdit(objectId, side, material)
+    override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
+
+    override suspend fun flushMaterialUpdates(): Boolean = session.flushMaterialUpdates()
 
     override fun copyInventoryToTask(localId: Long, item: InventoryItem) = session.copyInventoryToTask(localId, item)
 
@@ -303,7 +317,12 @@ class OxpImportCoordinator(
 
                 OxpArchiveCodec.ASSET_TYPE_SOUND,
                 OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
-                -> session.requestSoundUploadQuote(name, description)
+                -> if (isUploadableOggSound(asset.bytes)) {
+                    session.requestSoundUploadQuote(name, description)
+                } else {
+                    skipped++
+                    null
+                }
 
                 OxpArchiveCodec.ASSET_TYPE_ANIMATION -> session.requestAnimationUploadQuote(name, description)
 
@@ -353,7 +372,7 @@ class OxpImportCoordinator(
             emptyList()
         }
         val missingQuoteAsset = uploadQueue.firstOrNull { asset ->
-            isSupportedUploadAssetType(asset.assetType) && asset.assetId !in prequotedUploads
+            isSupportedUploadAsset(asset) && asset.assetId !in prequotedUploads
         }
         if (missingQuoteAsset != null) {
             val missingLabel = missingQuoteAsset.name.ifBlank { missingQuoteAsset.assetId.toString() }
@@ -376,13 +395,16 @@ class OxpImportCoordinator(
         var completedSteps = 0
         var uploadedAssetsCount = 0
         var restoredItemsCount = 0
+        var skippedContentsCount = 0
+        var skippedUnsupportedAssetsCount = 0
+        val warnings = ArrayList<String>()
         val uploadedByOriginalId = LinkedHashMap<UUID, UploadedAssetResult>()
         val remappedAssetIds = LinkedHashMap<UUID, UUID>()
         val rezzedLocalIds = ArrayList<Long>(archive.linkset.size)
         val deferredFlagFinalizations = ArrayList<Pair<Long, StudioPlanFlags>>()
 
         return try {
-            // Phase 1: Upload bundled assets for cross-grid use.
+            // Phase 1: Upload bundled assets for cross-grid use (textures before PBR materials).
             val uploadDesc = "Imported from ${archive.name}"
             for (asset in uploadQueue) {
                 currentCoroutineContext().ensureActive()
@@ -410,7 +432,7 @@ class OxpImportCoordinator(
                         activeLabel = assetName,
                     ),
                 )
-                val quote = if (isSupportedUploadAssetType(asset.assetType)) {
+                val quote = if (isSupportedUploadAsset(asset)) {
                     prequotedUploads[asset.assetId]
                         ?: return OxpImportOutcome.Failed(
                             rezzedPrimsCount = rezzedLocalIds.size,
@@ -432,12 +454,20 @@ class OxpImportCoordinator(
                     OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
                     -> session.uploadTexture(assetName, asset.bytes, uploadDesc, quote)
 
-                    OxpArchiveCodec.ASSET_TYPE_MATERIAL ->
-                        session.uploadMaterialAsset(assetName, asset.bytes, uploadDesc, quote)
+                    OxpArchiveCodec.ASSET_TYPE_MATERIAL -> {
+                        val rewrittenBytes = rewriteMaterialAssetBytes(asset.bytes, remappedAssetIds)
+                        session.uploadMaterialAsset(assetName, rewrittenBytes, uploadDesc, quote)
+                    }
 
                     OxpArchiveCodec.ASSET_TYPE_SOUND,
                     OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
-                    -> session.uploadSoundAsset(assetName, asset.bytes, uploadDesc, quote)
+                    -> if (isUploadableOggSound(asset.bytes)) {
+                        session.uploadSoundAsset(assetName, asset.bytes, uploadDesc, quote)
+                    } else {
+                        skippedUnsupportedAssetsCount++
+                        warnings += "Skipped unsupported audio asset '$assetName' (requires 44.1 kHz Ogg Vorbis <= 30s)."
+                        null
+                    }
 
                     OxpArchiveCodec.ASSET_TYPE_ANIMATION ->
                         session.uploadAnimationAsset(assetName, asset.bytes, uploadDesc, quote)
@@ -448,7 +478,10 @@ class OxpImportCoordinator(
                     OxpArchiveCodec.ASSET_TYPE_LSL_TEXT ->
                         session.uploadScriptAsset(assetName, asset.bytes, uploadDesc, quote)
 
-                    else -> null
+                    else -> {
+                        skippedUnsupportedAssetsCount++
+                        null
+                    }
                 }
                 if (result != null) {
                     uploadedByOriginalId[asset.assetId] = result
@@ -460,9 +493,16 @@ class OxpImportCoordinator(
 
             // Phase 2: Sequential prim rezzing and property/texture/material application.
             val basePos = anchorOverride ?: session.agentPosition.value ?: Vec3(128f, 128f, 30f)
+            val maxX = session.regionSizeX.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+            val maxY = session.regionSizeY.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+            val rootAnchor = Vec3(
+                x = basePos.x.coerceIn(0f, maxX),
+                y = basePos.y.coerceIn(0f, maxY),
+                z = basePos.z.coerceIn(0f, 4096f),
+            )
             val rootSourcePos = archive.linkset.getOrNull(archive.rootIndex)?.position ?: Vec3.ZERO
             val knownLocalIds = HashSet<Long>()
-            session.scene.forEachObject { obj -> knownLocalIds += obj.localId }
+            session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
 
             for ((index, prim) in archive.linkset.withIndex()) {
                 currentCoroutineContext().ensureActive()
@@ -528,7 +568,7 @@ class OxpImportCoordinator(
                 val _ = knownLocalIds.add(assignedLocalId)
                 rezzedLocalIds += assignedLocalId
 
-                val offset = if (index == archive.rootIndex) {
+                val worldOffset = if (index == archive.rootIndex) {
                     Vec3.ZERO
                 } else {
                     Vec3(
@@ -537,22 +577,22 @@ class OxpImportCoordinator(
                         prim.position.z - rootSourcePos.z,
                     )
                 }
-                val maxX = session.regionSizeX.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
-                val maxY = session.regionSizeY.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
                 val targetPosition = Vec3(
-                    x = (basePos.x + offset.x).coerceIn(0f, maxX),
-                    y = (basePos.y + offset.y).coerceIn(0f, maxY),
-                    z = (basePos.z + offset.z).coerceIn(0f, 4096f),
+                    x = (rootAnchor.x + worldOffset.x).coerceIn(0f, maxX),
+                    y = (rootAnchor.y + worldOffset.y).coerceIn(0f, maxY),
+                    z = (rootAnchor.z + worldOffset.z).coerceIn(0f, 4096f),
                 )
+                val targetRotation = prim.rotation.normalized()
 
                 session.updateObjectShape(assignedLocalId, prim.params)
                 session.editObjectTransform(
                     localId = assignedLocalId,
                     position = targetPosition,
-                    rotationXyz = prim.rotation.toPackedXyz(),
+                    rotationXyz = targetRotation.toPackedXyz(),
                     scale = prim.scale,
                 )
                 session.renameObject(assignedLocalId, prim.name, prim.description)
+                // Keep physics and temporary flags disabled until linking completes so prims do not move apart or expire.
                 session.updateObjectFlags(
                     localId = assignedLocalId,
                     usePhysics = false,
@@ -562,6 +602,21 @@ class OxpImportCoordinator(
                 )
                 if (prim.flags.usePhysics || prim.flags.isTemporary) {
                     deferredFlagFinalizations += assignedLocalId to prim.flags
+                }
+                if (prim.clickAction != ClickAction.TOUCH) {
+                    session.updateObjectClickAction(assignedLocalId, prim.clickAction)
+                }
+                prim.sculpt?.let { sculpt ->
+                    if (sculpt.kind == SculptKind.SCULPT && sculpt.assetId != Llsd.NIL_UUID) {
+                        val resolvedSculptId = remappedAssetIds[sculpt.assetId] ?: sculpt.assetId
+                        session.updateObjectSculpt(assignedLocalId, sculpt.copy(assetId = resolvedSculptId))
+                    }
+                }
+                if (!prim.hoverText.isNullOrEmpty() || prim.hoverTextColor != null) {
+                    warnings += "Prim '${prim.name}' has saved hover text/color that Second Life only sets via LSL scripts."
+                }
+                if (prim.particles != null) {
+                    warnings += "Prim '${prim.name}' has a saved particle system that Second Life only sets via LSL scripts."
                 }
                 prim.light?.let { session.updateObjectLight(assignedLocalId, it) }
                 prim.lightImage?.let { li ->
@@ -577,16 +632,23 @@ class OxpImportCoordinator(
                     session.updateObjectTextureEntry(assignedLocalId, remapTextureEntry(te, remappedAssetIds))
                 }
 
-                // Apply bundled PBR glTF materials per face if the rezzed prim has a known fullId.
+                // Apply remapped PBR glTF material asset UUIDs per face via ModifyMaterialParams.
                 val rezzedFullId = session.scene.get(assignedLocalId)?.fullId
                 if (rezzedFullId != null && prim.pbrMaterialIds.isNotEmpty()) {
+                    var queuedAny = false
                     for ((faceIndex, origMatId) in prim.pbrMaterialIds.withIndex()) {
                         if (origMatId == Llsd.NIL_UUID) continue
-                        val matAsset = archive.assets[origMatId] ?: continue
-                        val parsedMaterial = runCatching {
-                            GltfMaterial.parseAsset(matAsset.bytes)
-                        }.getOrNull() ?: continue
-                        val _ = session.commitFaceMaterialEdit(rezzedFullId, faceIndex, parsedMaterial)
+                        val resolvedMatId = remappedAssetIds[origMatId] ?: origMatId
+                        if (resolvedMatId == Llsd.NIL_UUID) continue
+                        if (session.queueFaceMaterialApply(rezzedFullId, faceIndex, resolvedMatId)) {
+                            queuedAny = true
+                        }
+                    }
+                    if (queuedAny) {
+                        val flushed = session.flushMaterialUpdates()
+                        if (!flushed) {
+                            warnings += "Failed to apply PBR materials to prim '${prim.name}'."
+                        }
                     }
                 }
 
@@ -622,19 +684,20 @@ class OxpImportCoordinator(
                     )
                     val uploaded = contentItem.assetId?.let { uploadedByOriginalId[it] }
                         ?: uploadedByOriginalId[contentItem.itemId]
-                    val resolvedAssetId = uploaded?.assetId ?: contentItem.assetId
-                    val resolvedItemId = uploaded?.inventoryItemId ?: contentItem.itemId
-                    val resolvedFolderId = uploaded?.folderId ?: Llsd.NIL_UUID
-                    val owner = session.selfId ?: Llsd.NIL_UUID
-                    if (resolvedAssetId != null && resolvedAssetId != Llsd.NIL_UUID) {
+                    if (
+                        uploaded != null &&
+                        uploaded.assetId != Llsd.NIL_UUID &&
+                        uploaded.inventoryItemId != Llsd.NIL_UUID
+                    ) {
+                        val owner = session.selfId ?: Llsd.NIL_UUID
                         val invItem = InventoryItem(
-                            id = resolvedItemId,
-                            parentId = resolvedFolderId,
+                            id = uploaded.inventoryItemId,
+                            parentId = uploaded.folderId,
                             name = contentItem.name,
                             assetType = contentItem.assetType,
                             invType = contentItem.invType,
                             description = contentItem.description,
-                            assetId = resolvedAssetId,
+                            assetId = uploaded.assetId,
                             flags = contentItem.flags.toInt(),
                             creatorId = owner,
                             ownerId = owner,
@@ -646,6 +709,8 @@ class OxpImportCoordinator(
                         )
                         session.copyInventoryToTask(assignedLocalId, invItem)
                         restoredItemsCount++
+                    } else {
+                        skippedContentsCount++
                     }
                     completedSteps++
                 }
@@ -713,6 +778,9 @@ class OxpImportCoordinator(
                 restoredItemsCount = restoredItemsCount,
                 linked = linked,
                 localIds = rezzedLocalIds.toList(),
+                skippedContentsCount = skippedContentsCount,
+                skippedUnsupportedAssetsCount = skippedUnsupportedAssetsCount,
+                warnings = warnings.toList(),
             )
         } catch (_: CancellationException) {
             OxpImportOutcome.Cancelled(
@@ -742,19 +810,21 @@ class OxpImportCoordinator(
         }
     }
 
-    private fun isSupportedUploadAssetType(assetType: Int): Boolean = when (assetType) {
+    private fun isSupportedUploadAsset(asset: OxpBundledAsset): Boolean = when (asset.assetType) {
         OxpArchiveCodec.ASSET_TYPE_TEXTURE,
         OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
         OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
         OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
         OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
         OxpArchiveCodec.ASSET_TYPE_MATERIAL,
-        OxpArchiveCodec.ASSET_TYPE_SOUND,
-        OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
         OxpArchiveCodec.ASSET_TYPE_ANIMATION,
         OxpArchiveCodec.ASSET_TYPE_NOTECARD,
         OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
         -> true
+
+        OxpArchiveCodec.ASSET_TYPE_SOUND,
+        OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
+        -> isUploadableOggSound(asset.bytes)
 
         else -> false
     }
@@ -773,7 +843,90 @@ class OxpImportCoordinator(
                             )
                     )
         }
-        .sortedBy { it.assetId.toString() }
+        .sortedWith(
+            compareBy<OxpBundledAsset>(
+                { uploadSortPriority(it.assetType) },
+                { it.assetId.toString() },
+            ),
+        )
+
+    private fun uploadSortPriority(assetType: Int): Int = when (assetType) {
+        OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+        OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
+        OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
+        OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
+        OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
+        -> 0
+
+        OxpArchiveCodec.ASSET_TYPE_MATERIAL -> 1
+
+        else -> 2
+    }
+
+    private fun isUploadableOggSound(bytes: ByteArray): Boolean {
+        val info = try {
+            OggInfo.parse(bytes)
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        return info.sampleRate == 44_100 &&
+            info.totalSamples > 0L &&
+            info.durationSeconds <= 30.05f
+    }
+
+    private fun rewriteMaterialAssetBytes(
+        bytes: ByteArray,
+        remappedAssetIds: Map<UUID, UUID>,
+    ): ByteArray {
+        val envelope = try {
+            LlsdBinary.parse(bytes).value as? Map<*, *>
+        } catch (_: Exception) {
+            null
+        }
+        if (envelope != null) {
+            val version = envelope["version"] as? String
+            val type = envelope["type"] as? String
+            val data = envelope["data"] as? String
+            if (version in GltfMaterial.ACCEPTED_ASSET_VERSIONS && type == GltfMaterial.ASSET_TYPE && data != null) {
+                val parsed = try {
+                    GltfMaterial.parseGltf(data)
+                } catch (_: Exception) {
+                    return bytes
+                }
+                val rewritten = remapGltfMaterialTextures(parsed, remappedAssetIds)
+                return LlsdBinary.encode(
+                    mapOf(
+                        "version" to version,
+                        "type" to GltfMaterial.ASSET_TYPE,
+                        "data" to rewritten.toGltfJson(),
+                    ),
+                )
+            }
+        }
+        val parsedRaw = try {
+            GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
+        } catch (_: Exception) {
+            return bytes
+        }
+        return remapGltfMaterialTextures(parsedRaw, remappedAssetIds)
+            .toGltfJson()
+            .toByteArray(Charsets.UTF_8)
+    }
+
+    private fun remapGltfMaterialTextures(
+        material: GltfMaterial,
+        remappedAssetIds: Map<UUID, UUID>,
+    ): GltfMaterial {
+        if (remappedAssetIds.isEmpty()) return material
+        val remappedSlots = material.textures.mapValues { (_, texId) -> remappedAssetIds[texId] ?: texId }
+        val remappedSpec = material.specularTextureId?.let { remappedAssetIds[it] ?: it }
+        val remappedSpecColor = material.specularColorTextureId?.let { remappedAssetIds[it] ?: it }
+        return material.copy(
+            textures = remappedSlots,
+            specularTextureId = remappedSpec,
+            specularColorTextureId = remappedSpecColor,
+        )
+    }
 
     private fun filterContentsForRestore(
         contents: List<OxpInventoryItem>,
@@ -819,6 +972,10 @@ class OxpImportCoordinator(
         (params.profileCurve and 0x0F) == 2 -> PrimPreset.PRISM
         else -> PrimPreset.BOX
     }
+
+    companion object {
+        const val MAX_LINKSET_PRIMS: Int = 255
+    }
 }
 
 /** Pure-Kotlin parcel preflight evaluator for Firestorm `.oxp` v2 linkset imports. */
@@ -830,18 +987,30 @@ fun evaluateOxpImportPreflight(
     groups: List<GroupInfo>,
     rlvaAllowsRez: Boolean,
     archive: OxpArchive,
-): StudioPlanPreflightResult = evaluateStudioPlanPreflight(
-    connectionState = connectionState,
-    parcel = parcel,
-    selfId = selfId,
-    activeGroupId = activeGroupId,
-    groups = groups,
-    rlvaAllowsRez = rlvaAllowsRez,
-    plan = StudioPlan(
-        name = archive.name,
-        prims = archive.linkset.map { prim ->
-            StudioPlanPrim(name = prim.name, params = prim.params)
-        },
-        rootIndex = archive.rootIndex,
-    ),
-)
+): StudioPlanPreflightResult {
+    val base = evaluateStudioPlanPreflight(
+        connectionState = connectionState,
+        parcel = parcel,
+        selfId = selfId,
+        activeGroupId = activeGroupId,
+        groups = groups,
+        rlvaAllowsRez = rlvaAllowsRez,
+        plan = StudioPlan(
+            name = archive.name,
+            prims = archive.linkset.map { prim ->
+                StudioPlanPrim(name = prim.name, params = prim.params)
+            },
+            rootIndex = archive.rootIndex,
+        ),
+    )
+    return if (archive.linkset.size > OxpImportCoordinator.MAX_LINKSET_PRIMS) {
+        base.copy(
+            blockers = base.blockers + StudioPlanPreflightBlocker.LinksetLimitExceeded(
+                primCount = archive.linkset.size,
+                maxPrims = OxpImportCoordinator.MAX_LINKSET_PRIMS,
+            ),
+        )
+    } else {
+        base
+    }
+}

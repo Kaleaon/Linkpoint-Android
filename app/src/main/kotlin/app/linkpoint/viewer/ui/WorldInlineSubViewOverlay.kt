@@ -481,7 +481,7 @@ private fun WorldInlineGfxReadoutTile(
         accentColor = if (highlighted) cs.primary else cs.outlineVariant,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-            .clip(look.cardShape)
+            .clip(look.panelShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibleDescription
                 role = Role.Button
