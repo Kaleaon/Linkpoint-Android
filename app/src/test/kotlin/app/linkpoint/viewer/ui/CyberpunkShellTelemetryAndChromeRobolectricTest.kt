@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -477,5 +478,173 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         composeRule.runOnUiThread { compactHeight = false }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("shell_cyberpunk_compact_rail_divider").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactHeightLandscape560To719dp_rendersLiveTelemetryAndDisconnectedFallbackWithoutClippingTabs() {
+        var viewportWidthDp by mutableStateOf(560.dp)
+        var connected by mutableStateOf(true)
+        val liveSummary = ShellTelemetrySummary(
+            fps = 58,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            connectionState = ConnectionState.CONNECTED,
+        )
+        val disconnectedSummary = ShellTelemetrySummary(
+            fps = null,
+            simStatus = "OFFLINE",
+            regionName = null,
+            connectionState = ConnectionState.DISCONNECTED,
+        )
+
+        composeRule.setContent {
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = false,
+                isCompactHeight = true,
+                windowWidthDp = viewportWidthDp,
+                keypadActive = LocalKeypadMode.current.isKeypadActive,
+            )
+            val telemetryEnabled = shouldCollectShellTelemetry(
+                navChrome = NavChrome.CYBERPUNK,
+                compactPolicy = compactPolicy,
+                desktopModeEnabled = false,
+                keypadActive = LocalKeypadMode.current.isKeypadActive,
+            )
+            val resolvedTelemetry = if (telemetryEnabled) {
+                if (connected) liveSummary else disconnectedSummary
+            } else {
+                null
+            }
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = viewportWidthDp, height = 360.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = false,
+                            isCompactHeight = true,
+                            viewportWidthDp = viewportWidthDp,
+                            telemetry = resolvedTelemetry,
+                        ),
+                    ) {
+                        Text("Cyberpunk Compact Landscape")
+                    }
+                }
+            }
+        }
+
+        for (width in listOf(560.dp, 640.dp, 719.dp)) {
+            composeRule.runOnUiThread {
+                viewportWidthDp = width
+                connected = true
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail").assertExists()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS 58")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("SIM OK")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("AHERN")
+
+            val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+            val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Telemetry strip must stay horizontally inside rail bounds at $width",
+                telemetryBounds.left >= railBounds.left && telemetryBounds.right <= railBounds.right,
+            )
+            assertTrue("Telemetry strip must have positive height at $width", telemetryBounds.height > 0.dp)
+
+            var previousBottom = railBounds.top
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Cyberpunk rail tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp at $width",
+                    tabBounds.height >= 47.5.dp,
+                )
+                assertTrue(
+                    "Cyberpunk rail tab ${dest.testTagKey} width ${tabBounds.width} must stay inside rail width ${railBounds.width} at $width",
+                    tabBounds.width <= railBounds.width,
+                )
+                assertTrue(
+                    "Cyberpunk rail tab ${dest.testTagKey} (${tabBounds.top}) must not overlap previous item ($previousBottom) at $width",
+                    tabBounds.top >= previousBottom - 0.5.dp,
+                )
+                previousBottom = tabBounds.bottom
+            }
+            assertTrue(
+                "Telemetry strip (${telemetryBounds.top}) must sit below the last tab ($previousBottom) at $width",
+                telemetryBounds.top >= previousBottom - 0.5.dp,
+            )
+
+            // Disconnected session at the same compact landscape viewport renders OFFLINE fallbacks.
+            composeRule.runOnUiThread { connected = false }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS —")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("OFFLINE")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("—")
+        }
+    }
+
+    @Test
+    fun keypadActiveOnCompactLandscape640x360_disablesRailAndTelemetryCollection() {
+        var observedTelemetryEnabled = true
+        var observedUseStartRail = true
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+            ) {
+                val keypadActive = LocalKeypadMode.current.isKeypadActive
+                val compactPolicy = resolveShellCompactHeightPolicy(
+                    isWide = false,
+                    isCompactHeight = true,
+                    windowWidthDp = 640.dp,
+                    keypadActive = keypadActive,
+                )
+                observedUseStartRail = compactPolicy.useStartRail
+                observedTelemetryEnabled = shouldCollectShellTelemetry(
+                    navChrome = NavChrome.CYBERPUNK,
+                    compactPolicy = compactPolicy,
+                    desktopModeEnabled = false,
+                    keypadActive = keypadActive,
+                )
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = 640.dp,
+                                telemetry = if (observedTelemetryEnabled) {
+                                    ShellTelemetrySummary(
+                                        fps = 60,
+                                        simStatus = "SIM OK",
+                                        regionName = "Ahern",
+                                        connectionState = ConnectionState.CONNECTED,
+                                    )
+                                } else {
+                                    null
+                                },
+                            ),
+                        ) {
+                            Text("Cyberpunk Keypad")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Keypad mode must suppress start rail at 640x360dp", observedUseStartRail)
+        assertFalse("Keypad mode must keep telemetry collection disabled at 640x360dp", observedTelemetryEnabled)
+        composeRule.onNodeWithTag("shell_cyberpunk_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertDoesNotExist()
     }
 }

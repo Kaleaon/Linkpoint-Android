@@ -1314,18 +1314,30 @@ internal fun Main(
                         remember(layoutState.packKey, activeLayout.key) {
                             LpLayoutModel.geometryFor(layoutState.packKey.ifBlank { activeLayout.key })
                         }
+                    val keypadActive = LocalKeypadMode.current.isKeypadActive
+                    val compactPolicy = resolveShellCompactHeightPolicy(
+                        isWide = isWide,
+                        isCompactHeight = isCompactHeight,
+                        windowWidthDp = maxWidth,
+                        keypadActive = keypadActive,
+                    )
+                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     val shellTelemetry =
                         rememberShellTelemetrySummary(
                             host = host,
                             session = session,
                             hideLocation = hideLocation,
-                            enabled = isWide,
+                            enabled = shouldCollectShellTelemetry(
+                                navChrome = layout.navChrome,
+                                compactPolicy = compactPolicy,
+                                desktopModeEnabled = desktopModeEnabled,
+                                keypadActive = keypadActive,
+                            ),
                         )
                     val isFlyingNow by session.isFlying.collectAsStateWithLifecycle()
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
-                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
