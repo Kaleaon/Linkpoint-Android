@@ -396,6 +396,8 @@ data class ResolvedDensityTokens(
     val menuItemHorizontalPadding: Dp,
     val menuItemVerticalPadding: Dp,
     val rowVerticalPadding: Dp,
+    val microSpacing: Dp,
+    val compactSpacing: Dp,
     val listSpacing: Dp,
     val screenPadding: Dp,
     val cardPadding: Dp,
@@ -879,6 +881,15 @@ data class ResolvedLook(
  */
 object LookResolver {
 
+    /**
+     * Constructs a semantic [BorderStroke] from non-composable style resolvers, avoiding raw
+     * `BorderStroke(...)` calls in UI helper code.
+     */
+    fun borderStroke(
+        color: Color,
+        width: Dp = 1.dp,
+    ): BorderStroke = BorderStroke(width, color)
+
     /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
     fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
         NavChrome.BOTTOM_DOCK,
@@ -1143,6 +1154,8 @@ object LookResolver {
             menuItemHorizontalPadding = 10.dp,
             menuItemVerticalPadding = 6.dp,
             rowVerticalPadding = 6.dp,
+            microSpacing = 2.dp,
+            compactSpacing = 4.dp,
             listSpacing = 6.dp,
             screenPadding = 8.dp,
             cardPadding = 8.dp,
@@ -1158,6 +1171,8 @@ object LookResolver {
             menuItemHorizontalPadding = 14.dp,
             menuItemVerticalPadding = 8.dp,
             rowVerticalPadding = 10.dp,
+            microSpacing = 4.dp,
+            compactSpacing = 6.dp,
             listSpacing = 10.dp,
             screenPadding = 12.dp,
             cardPadding = 12.dp,
@@ -1173,6 +1188,8 @@ object LookResolver {
             menuItemHorizontalPadding = 18.dp,
             menuItemVerticalPadding = 12.dp,
             rowVerticalPadding = 14.dp,
+            microSpacing = 6.dp,
+            compactSpacing = 8.dp,
             listSpacing = 14.dp,
             screenPadding = 16.dp,
             cardPadding = 16.dp,
@@ -1193,6 +1210,8 @@ object LookResolver {
         return when {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
                 rowVerticalPadding = 16.dp,
+                microSpacing = 4.dp,
+                compactSpacing = 8.dp,
                 listSpacing = 16.dp,
                 screenPadding = 16.dp,
                 cardPadding = 16.dp,
@@ -1200,12 +1219,16 @@ object LookResolver {
             )
 
             layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
+                microSpacing = 4.dp,
+                compactSpacing = 8.dp,
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
 
             layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
+                microSpacing = 3.dp,
+                compactSpacing = 6.dp,
                 listSpacing = layout.look.gap,
             )
 

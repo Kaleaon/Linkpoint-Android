@@ -348,6 +348,52 @@ class ProtocolUtf8AndRlvaFixesTest {
     }
 
     @Test
+    fun `estateOwnerMessage clamps multi-byte CJK and emoji method and params to 254 UTF-8 bytes`() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val invoice = UUID.randomUUID()
+        val txId = UUID.randomUUID()
+        val cjk254 = "漢".repeat(254) // 762 UTF-8 bytes
+        val emoji254 = "🚀".repeat(254) // 1016 UTF-8 bytes (surrogate pairs)
+        val ascii254 = "A".repeat(254)
+
+        val pkt = Messages.estateOwnerMessage(
+            agentId = agentId,
+            sessionId = sessionId,
+            method = cjk254,
+            params = listOf(emoji254, cjk254, ascii254),
+            invoice = invoice,
+            transactionId = txId,
+        )
+        assertEquals(Msg.EstateOwnerMessage, pkt.id)
+
+        val r = WireReader(pkt.body)
+        assertEquals(agentId, r.uuid())
+        assertEquals(sessionId, r.uuid())
+        assertEquals(txId, r.uuid())
+        val decodedMethod = r.str1()
+        assertEquals(truncateUtf8Bytes(cjk254, 254), decodedMethod)
+        assertTrue(decodedMethod.toByteArray(Charsets.UTF_8).size <= 254)
+        assertFalse('\uFFFD' in decodedMethod)
+        assertEquals(invoice, r.uuid())
+        assertEquals(3, r.u8())
+
+        val decodedEmoji = r.str1()
+        assertEquals(truncateUtf8Bytes(emoji254, 254), decodedEmoji)
+        assertTrue(decodedEmoji.toByteArray(Charsets.UTF_8).size <= 254)
+        assertFalse('\uFFFD' in decodedEmoji)
+        assertFalse(Character.isHighSurrogate(decodedEmoji.last()))
+
+        val decodedCjk = r.str1()
+        assertEquals(truncateUtf8Bytes(cjk254, 254), decodedCjk)
+        assertTrue(decodedCjk.toByteArray(Charsets.UTF_8).size <= 254)
+        assertFalse('\uFFFD' in decodedCjk)
+
+        val decodedAscii = r.str1()
+        assertEquals(ascii254, decodedAscii)
+    }
+
+    @Test
     fun `wearItem blocks before initial wearable sync and transmits only AgentIsNowWearing after sync`() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
