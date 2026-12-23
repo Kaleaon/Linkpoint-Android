@@ -36,6 +36,7 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.PersistedHudEntry
 import app.linkpoint.viewer.world.RenderBackendPrefs
 import app.linkpoint.viewer.world.SsaoQuality
@@ -838,6 +839,7 @@ class Prefs(
         const val KEY_CHAT_AI_WIFI_ONLY = "chat_ai_wifi_only"
         const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
         const val KEY_MULTI_HUD_STATE_PREFIX = "multi_hud_state_"
+        const val KEY_HUD_TAP_MACROS_PREFIX = "hud_tap_macros_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
@@ -1132,6 +1134,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
@@ -2724,6 +2727,49 @@ class Prefs(
     }
 
     private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_MULTI_HUD_STATE_PREFIX}${resolvedGridScope}_$avatarId"
+
+    /**
+     * Saved pinned 3D HUD tap macros per avatar UUID, scoped per grid.
+     * Encoded as a versioned bounded JSON payload via [HudTapMacroCodec].
+     */
+    fun loadHudTapMacros(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ): List<HudTapMacro> {
+        val scope = resolveGridScope(gridScope)
+        val key = hudTapMacrosKey(avatarId, scope)
+        return HudTapMacroCodec.decode(sp.getString(key, null))
+    }
+
+    fun saveHudTapMacros(
+        avatarId: UUID,
+        macros: List<HudTapMacro>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = hudTapMacrosKey(avatarId, scope)
+        sp.edit {
+            putString(key, HudTapMacroCodec.encode(macros))
+        }
+    }
+
+    fun clearHudTapMacros(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = hudTapMacrosKey(avatarId, scope)
+        sp.edit {
+            remove(key)
+        }
+    }
+
+    private fun hudTapMacrosKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_HUD_TAP_MACROS_PREFIX}${resolvedGridScope}_$avatarId"
+
+    /** Whether the optional floating bottom HUD tap macro strip is expanded on the world viewport. */
+    var hudMacroStripVisible: Boolean
+        get() = sp.getBoolean("hud_macro_strip_visible", true)
+        set(v) = sp.edit { putBoolean("hud_macro_strip_visible", v) }
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean

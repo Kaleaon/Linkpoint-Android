@@ -141,6 +141,7 @@ class GlesLowMemoryTrimReclamationTest {
             clearSculptFaceCache = { events += "clearSculptFaceCache" },
             releasePostTargets = { events += "releasePostTargets" },
             releaseShadowTargets = { events += "releaseShadowTargets" },
+            trimSkyIbl = { aggressive -> events += "trimSkyIbl:$aggressive" },
             refreshGpuMemoryStats = { events += "refreshGpuMemoryStats" },
         )
 
@@ -155,6 +156,7 @@ class GlesLowMemoryTrimReclamationTest {
                 "releaseWeatherBuffers",
                 "releaseTerrainStagingBuffers",
                 "releaseGeometryScratchBuffers",
+                "trimSkyIbl:true",
                 "clearSculptFaceCache",
                 "releasePostTargets",
                 "releaseShadowTargets",
@@ -188,6 +190,7 @@ class GlesLowMemoryTrimReclamationTest {
             clearSculptFaceCache = { events += "clearSculptFaceCache" },
             releasePostTargets = { events += "releasePostTargets" },
             releaseShadowTargets = { events += "releaseShadowTargets" },
+            trimSkyIbl = { aggressive -> events += "trimSkyIbl:$aggressive" },
             refreshGpuMemoryStats = { events += "refreshGpuMemoryStats" },
         )
 
@@ -195,6 +198,7 @@ class GlesLowMemoryTrimReclamationTest {
         assertEquals(false, observedAggressiveGeometry)
         assertTrue("Expected terrain staging release on NORMAL trim", "releaseTerrainStagingBuffers" in events)
         assertTrue("Expected geometry scratch release on NORMAL trim", "releaseGeometryScratchBuffers" in events)
+        assertTrue("Expected non-aggressive sky IBL trim on NORMAL trim", "trimSkyIbl:false" in events)
         assertTrue("Expected GPU memory stats refresh on NORMAL trim", "refreshGpuMemoryStats" in events)
         assertFalse("NORMAL trim should keep offscreen post targets", "releasePostTargets" in events)
         assertFalse("NORMAL trim should keep shadow targets", "releaseShadowTargets" in events)
@@ -315,9 +319,11 @@ class GlesLowMemoryTrimReclamationTest {
             assertTrue(GlesGeometryBuilder.scratchPoolPooledBytes >= 16L * 1024L)
 
             val events = mutableListOf<String>()
+            envPasses.resetTerrainForRegionChange()
             runGlesRegionChangeCacheEviction(
                 trimAndSweepGeometry = { events += "trimAndSweepGeometry" },
                 clearSculptFaceCache = { events += "clearSculptFaceCache" },
+                evictInactiveTextures = { events += "evictInactiveTextures" },
                 releaseParticleBuffers = {
                     events += "releaseParticleBuffers"
                     envPasses.releaseParticleBuffers()
@@ -326,26 +332,20 @@ class GlesLowMemoryTrimReclamationTest {
                     events += "releaseWeatherBuffers"
                     envPasses.releaseWeatherBuffers()
                 },
-                resetTerrainForRegionChange = {
-                    events += "resetTerrainForRegionChange"
-                    envPasses.resetTerrainForRegionChange()
-                },
                 releaseGeometryScratchBuffers = {
                     events += "releaseGeometryScratchBuffers"
                     GlesGeometryBuilder.releaseScratchBuffers()
                 },
-                resetLocalProbeAmbiance = { events += "resetLocalProbeAmbiance" },
             )
 
             assertEquals(
                 listOf(
                     "trimAndSweepGeometry",
                     "clearSculptFaceCache",
+                    "evictInactiveTextures",
                     "releaseParticleBuffers",
                     "releaseWeatherBuffers",
-                    "resetTerrainForRegionChange",
                     "releaseGeometryScratchBuffers",
-                    "resetLocalProbeAmbiance",
                 ),
                 events,
             )
