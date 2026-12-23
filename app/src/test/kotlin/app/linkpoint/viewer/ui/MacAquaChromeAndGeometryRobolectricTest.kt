@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +46,11 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.resolveMacAquaButtonGelStyle
 import org.junit.Assert.assertEquals
@@ -625,5 +630,527 @@ class MacAquaChromeAndGeometryRobolectricTest {
             glassEnabled = false,
         )
         assertEquals(expectedUnpressed.base, flatStops.flatFillColor)
+    }
+
+    @Test
+    fun themedChipAppliesMacAquaGelAndPorcelainWithPressedStateCustomShapeExclusionsAndIsolation() {
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA)
+        val look = LookResolver.resolve(LayoutPacks.MAC_AQUA, cs, lp)
+        val selectedInteractionSource = MutableInteractionSource()
+        var layout by mutableStateOf(LayoutPacks.MAC_AQUA)
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(palette = palette, layout = layout) {
+                    Column {
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Selected") },
+                            selected = true,
+                            interactionSource = selectedInteractionSource,
+                            modifier = Modifier.testTag("aqua_chip_selected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Unselected") },
+                            selected = false,
+                            modifier = Modifier.testTag("aqua_chip_unselected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Assist") },
+                            selected = null,
+                            modifier = Modifier.testTag("aqua_chip_assist"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Square") },
+                            selected = true,
+                            shape = RectangleShape,
+                            modifier = Modifier.testTag("aqua_chip_custom_shape"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Disabled Selected") },
+                            selected = true,
+                            enabled = false,
+                            modifier = Modifier.testTag("aqua_chip_disabled_selected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Disabled Assist") },
+                            selected = null,
+                            enabled = false,
+                            modifier = Modifier.testTag("aqua_chip_disabled_assist"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val expectedUnpressed = resolveMacAquaButtonGelStyle(
+            containerColor = look.chipActiveContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = false,
+            cornerRadius = 999.dp,
+        )
+        val expectedPressed = resolveMacAquaButtonGelStyle(
+            containerColor = look.chipActiveContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = true,
+            cornerRadius = 999.dp,
+        )
+
+        // Touch target >= 48dp on enabled chips.
+        for (tag in listOf("aqua_chip_selected", "aqua_chip_unselected", "aqua_chip_assist")) {
+            val touchBounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().touchBoundsInRoot
+            val touchWidth = with(composeRule.density) { touchBounds.width.toDp() }
+            val touchHeight = with(composeRule.density) { touchBounds.height.toDp() }
+            assertTrue("$tag touch width $touchWidth must be >= 48.dp", touchWidth >= 48.dp)
+            assertTrue("$tag touch height $touchHeight must be >= 48.dp", touchHeight >= 48.dp)
+        }
+
+        // Enabled selected FilterChip attaches ThemedMacAquaGelElement with pill radius.
+        val selectedMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_chip_selected").fetchSemanticsNode(),
+        )
+        val unpressedGelDesc = selectedMods.first { (name, _) -> name == "ThemedMacAquaGelElement" }.second
+        assertTrue(
+            "Selected chip must attach ThemedMacAquaGelElement with cornerRadius=999.0.dp and tint=${expectedUnpressed.base}, got: $unpressedGelDesc",
+            unpressedGelDesc.contains("cornerRadius=999.0.dp") && unpressedGelDesc.contains("tint=${expectedUnpressed.base}"),
+        )
+        assertFalse(
+            "Selected chip must not attach ThemedMacAquaPorcelainSurfaceElement",
+            selectedMods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+        )
+
+        // Pressed interaction updates gel base and highlight.
+        val press = PressInteraction.Press(Offset.Zero)
+        composeRule.runOnUiThread {
+            assertTrue(selectedInteractionSource.tryEmit(press))
+        }
+        composeRule.waitForIdle()
+
+        val pressedGelDesc = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_chip_selected").fetchSemanticsNode(),
+        ).first { (name, _) -> name == "ThemedMacAquaGelElement" }.second
+        assertNotEquals(unpressedGelDesc, pressedGelDesc)
+        assertTrue(
+            "Pressed chip must use resolved pressed tint=${expectedPressed.base}, got: $pressedGelDesc",
+            pressedGelDesc.contains("tint=${expectedPressed.base}"),
+        )
+        assertTrue(
+            "Pressed chip must soften specular highlight=${expectedPressed.highlight}, got: $pressedGelDesc",
+            pressedGelDesc.contains("highlight=${expectedPressed.highlight}"),
+        )
+
+        composeRule.runOnUiThread {
+            assertTrue(selectedInteractionSource.tryEmit(PressInteraction.Release(press)))
+        }
+        composeRule.waitForIdle()
+
+        // Enabled unselected FilterChip and AssistChip attach ThemedMacAquaPorcelainSurfaceElement.
+        for (tag in listOf("aqua_chip_unselected", "aqua_chip_assist")) {
+            val mods = collectModifierNamesAndStrings(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+            assertTrue(
+                "$tag under MAC_AQUA must attach ThemedMacAquaPorcelainSurfaceElement, got: $mods",
+                mods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+            )
+            assertFalse(
+                "$tag under MAC_AQUA must not attach ThemedMacAquaGelElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+            )
+        }
+
+        // Custom shape uses 0.dp gel corner radius and relies on clip(resolvedShape).
+        val customShapeMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_chip_custom_shape").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Custom shape selected chip must attach ThemedMacAquaGelElement with cornerRadius=0.0.dp, got: $customShapeMods",
+            customShapeMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=0.0.dp") },
+        )
+
+        // Disabled chips do not attach Aqua gel or porcelain modifiers.
+        for (tag in listOf("aqua_chip_disabled_selected", "aqua_chip_disabled_assist")) {
+            val mods = collectModifierNamesAndStrings(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+            assertFalse(
+                "$tag must not attach ThemedMacAquaGelElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+            )
+            assertFalse(
+                "$tag must not attach ThemedMacAquaPorcelainSurfaceElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+            )
+        }
+
+        // Disabling LocalGlassEffectsEnabled keeps ThemedMacAquaGelElement attached for flat fill fallback.
+        composeRule.runOnUiThread {
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        val reducedGlassMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_chip_selected").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Reduced glass effects must keep ThemedMacAquaGelElement attached on selected chip",
+            reducedGlassMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
+
+        // Non-Aqua pack must not attach Mac Aqua modifiers.
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            layout = LayoutPacks.POLISHED
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("aqua_chip_selected", "aqua_chip_unselected", "aqua_chip_assist")) {
+            val mods = collectModifierNamesAndStrings(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+            assertFalse(
+                "$tag under POLISHED must not attach ThemedMacAquaGelElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+            )
+            assertFalse(
+                "$tag under POLISHED must not attach ThemedMacAquaPorcelainSurfaceElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+            )
+        }
+    }
+
+    @Test
+    fun themedTabRowAndThemedTabApplyMacAquaPorcelainAndGelWithPressedStateExclusionsAndIsolation() {
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA)
+        val selectedTabInteractionSource = MutableInteractionSource()
+        var layout by mutableStateOf(LayoutPacks.MAC_AQUA)
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(palette = palette, layout = layout) {
+                    Column {
+                        ThemedTabRow(
+                            selectedTabIndex = 0,
+                            modifier = Modifier.testTag("aqua_tab_row"),
+                        ) {
+                            ThemedTab(
+                                selected = true,
+                                onClick = {},
+                                text = { Text("Active") },
+                                interactionSource = selectedTabInteractionSource,
+                                modifier = Modifier.testTag("aqua_tab_selected"),
+                            )
+                            ThemedTab(
+                                selected = false,
+                                onClick = {},
+                                text = { Text("Inactive") },
+                                modifier = Modifier.testTag("aqua_tab_unselected"),
+                            )
+                            ThemedTab(
+                                selected = true,
+                                enabled = false,
+                                onClick = {},
+                                text = { Text("Disabled") },
+                                modifier = Modifier.testTag("aqua_tab_disabled_selected"),
+                            )
+                        }
+
+                        ThemedTabRow(
+                            selectedTabIndex = 0,
+                            containerColor = Color.Transparent,
+                            modifier = Modifier.testTag("aqua_tab_row_transparent"),
+                        ) {
+                            ThemedTab(
+                                selected = true,
+                                onClick = {},
+                                text = { Text("Transparent Row Tab") },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val expectedRadius = LayoutPacks.MAC_AQUA.navIndicatorRadius.topStart
+        val expectedUnpressed = resolveMacAquaButtonGelStyle(
+            containerColor = cs.primaryContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = false,
+            cornerRadius = expectedRadius,
+        )
+        val expectedPressed = resolveMacAquaButtonGelStyle(
+            containerColor = cs.primaryContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = true,
+            cornerRadius = expectedRadius,
+        )
+
+        // Touch target >= 48dp on tabs.
+        for (tag in listOf("aqua_tab_selected", "aqua_tab_unselected")) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("$tag width ${bounds.width} must be >= 48.dp", bounds.width >= 48.dp)
+            assertTrue("$tag height ${bounds.height} must be >= 48.dp", bounds.height >= 48.dp)
+        }
+
+        // Non-transparent ThemedTabRow attaches porcelain surface with 0.dp radius.
+        val tabRowMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tab_row").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "ThemedTabRow under MAC_AQUA must attach ThemedMacAquaPorcelainSurfaceElement(cornerRadius=0.0.dp), got: $tabRowMods",
+            tabRowMods.any { (name, desc) ->
+                name == "ThemedMacAquaPorcelainSurfaceElement" && desc.contains("cornerRadius=0.0.dp")
+            },
+        )
+
+        // Transparent ThemedTabRow does not attach porcelain surface.
+        val transparentRowMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tab_row_transparent").fetchSemanticsNode(),
+        )
+        assertFalse(
+            "Transparent ThemedTabRow must not attach ThemedMacAquaPorcelainSurfaceElement",
+            transparentRowMods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+        )
+
+        // Selected enabled ThemedTab attaches ThemedMacAquaGelElement with navIndicatorRadius.topStart.
+        val unpressedTabGelDesc = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tab_selected").fetchSemanticsNode(),
+        ).first { (name, _) -> name == "ThemedMacAquaGelElement" }.second
+        assertTrue(
+            "Selected ThemedTab must attach ThemedMacAquaGelElement with cornerRadius=$expectedRadius and tint=${expectedUnpressed.base}, got: $unpressedTabGelDesc",
+            unpressedTabGelDesc.contains("cornerRadius=$expectedRadius") &&
+                unpressedTabGelDesc.contains("tint=${expectedUnpressed.base}"),
+        )
+
+        // Pressed interaction updates tab gel base and highlight.
+        val press = PressInteraction.Press(Offset.Zero)
+        composeRule.runOnUiThread {
+            assertTrue(selectedTabInteractionSource.tryEmit(press))
+        }
+        composeRule.waitForIdle()
+
+        val pressedTabGelDesc = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tab_selected").fetchSemanticsNode(),
+        ).first { (name, _) -> name == "ThemedMacAquaGelElement" }.second
+        assertNotEquals(unpressedTabGelDesc, pressedTabGelDesc)
+        assertTrue(
+            "Pressed ThemedTab must use resolved pressed tint=${expectedPressed.base}, got: $pressedTabGelDesc",
+            pressedTabGelDesc.contains("tint=${expectedPressed.base}"),
+        )
+        assertTrue(
+            "Pressed ThemedTab must soften specular highlight=${expectedPressed.highlight}, got: $pressedTabGelDesc",
+            pressedTabGelDesc.contains("highlight=${expectedPressed.highlight}"),
+        )
+
+        composeRule.runOnUiThread {
+            assertTrue(selectedTabInteractionSource.tryEmit(PressInteraction.Release(press)))
+        }
+        composeRule.waitForIdle()
+
+        // Unselected and disabled selected tabs do not attach ThemedMacAquaGelElement.
+        for (tag in listOf("aqua_tab_unselected", "aqua_tab_disabled_selected")) {
+            val mods = collectModifierNamesAndStrings(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+            assertFalse(
+                "$tag must not attach ThemedMacAquaGelElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+            )
+        }
+
+        // Disabling LocalGlassEffectsEnabled keeps ThemedMacAquaGelElement attached for flat fill fallback.
+        composeRule.runOnUiThread {
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        val reducedGlassTabMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tab_selected").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Reduced glass effects must keep ThemedMacAquaGelElement attached on selected ThemedTab",
+            reducedGlassTabMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
+
+        // Non-Aqua pack must not attach Mac Aqua modifiers.
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            layout = LayoutPacks.POLISHED
+        }
+        composeRule.waitForIdle()
+
+        val polishedRowMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tab_row").fetchSemanticsNode(),
+        )
+        assertFalse(
+            "ThemedTabRow under POLISHED must not attach ThemedMacAquaPorcelainSurfaceElement",
+            polishedRowMods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+        )
+        val polishedTabMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tab_selected").fetchSemanticsNode(),
+        )
+        assertFalse(
+            "ThemedTab under POLISHED must not attach ThemedMacAquaGelElement",
+            polishedTabMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
+    }
+
+    @Test
+    fun themedFilledTonalIconButtonAppliesMacAquaGelWithPressedStateCustomShapeExclusionsAndIsolation() {
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA)
+        val interactionSource = MutableInteractionSource()
+        var layout by mutableStateOf(LayoutPacks.MAC_AQUA)
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(palette = palette, layout = layout) {
+                    Column {
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            interactionSource = interactionSource,
+                            modifier = Modifier.testTag("aqua_tonal_icon_btn"),
+                        ) { Text("A") }
+
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.testTag("aqua_tonal_icon_btn_disabled"),
+                        ) { Text("D") }
+
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = cs.primary,
+                            ),
+                            modifier = Modifier.testTag("aqua_tonal_icon_btn_transparent"),
+                        ) { Text("T") }
+
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            shape = RectangleShape,
+                            modifier = Modifier.testTag("aqua_tonal_icon_btn_custom_shape"),
+                        ) { Text("S") }
+                    }
+                }
+            }
+        }
+
+        val expectedUnpressed = resolveMacAquaButtonGelStyle(
+            containerColor = cs.secondaryContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = false,
+            cornerRadius = 999.dp,
+        )
+        val expectedPressed = resolveMacAquaButtonGelStyle(
+            containerColor = cs.secondaryContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = true,
+            cornerRadius = 999.dp,
+        )
+
+        // Touch target >= 48dp.
+        val bounds = composeRule.onNodeWithTag("aqua_tonal_icon_btn").getUnclippedBoundsInRoot()
+        assertTrue("aqua_tonal_icon_btn width ${bounds.width} must be >= 48.dp", bounds.width >= 48.dp)
+        assertTrue("aqua_tonal_icon_btn height ${bounds.height} must be >= 48.dp", bounds.height >= 48.dp)
+
+        // Enabled tonal icon button attaches ThemedMacAquaGelElement with pill radius.
+        val unpressedGelDesc = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tonal_icon_btn").fetchSemanticsNode(),
+        ).first { (name, _) -> name == "ThemedMacAquaGelElement" }.second
+        assertTrue(
+            "Enabled tonal icon button must attach ThemedMacAquaGelElement with cornerRadius=999.0.dp and tint=${expectedUnpressed.base}, got: $unpressedGelDesc",
+            unpressedGelDesc.contains("cornerRadius=999.0.dp") && unpressedGelDesc.contains("tint=${expectedUnpressed.base}"),
+        )
+
+        // Pressed interaction updates gel base and highlight.
+        val press = PressInteraction.Press(Offset.Zero)
+        composeRule.runOnUiThread {
+            assertTrue(interactionSource.tryEmit(press))
+        }
+        composeRule.waitForIdle()
+
+        val pressedGelDesc = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tonal_icon_btn").fetchSemanticsNode(),
+        ).first { (name, _) -> name == "ThemedMacAquaGelElement" }.second
+        assertNotEquals(unpressedGelDesc, pressedGelDesc)
+        assertTrue(
+            "Pressed tonal icon button must use resolved pressed tint=${expectedPressed.base}, got: $pressedGelDesc",
+            pressedGelDesc.contains("tint=${expectedPressed.base}"),
+        )
+        assertTrue(
+            "Pressed tonal icon button must soften specular highlight=${expectedPressed.highlight}, got: $pressedGelDesc",
+            pressedGelDesc.contains("highlight=${expectedPressed.highlight}"),
+        )
+
+        composeRule.runOnUiThread {
+            assertTrue(interactionSource.tryEmit(PressInteraction.Release(press)))
+        }
+        composeRule.waitForIdle()
+
+        // Disabled and transparent tonal icon buttons do not attach ThemedMacAquaGelElement.
+        for (tag in listOf("aqua_tonal_icon_btn_disabled", "aqua_tonal_icon_btn_transparent")) {
+            val mods = collectModifierNamesAndStrings(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+            assertFalse(
+                "$tag must not attach ThemedMacAquaGelElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+            )
+        }
+
+        // Custom shape uses 0.dp gel corner radius.
+        val customShapeMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tonal_icon_btn_custom_shape").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Custom shape tonal icon button must attach ThemedMacAquaGelElement with cornerRadius=0.0.dp, got: $customShapeMods",
+            customShapeMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=0.0.dp") },
+        )
+
+        // Disabling LocalGlassEffectsEnabled keeps ThemedMacAquaGelElement attached for flat fill fallback.
+        composeRule.runOnUiThread {
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        val reducedGlassMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tonal_icon_btn").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Reduced glass effects must keep ThemedMacAquaGelElement attached on tonal icon button",
+            reducedGlassMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
+
+        // Non-Aqua pack must not attach ThemedMacAquaGelElement.
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            layout = LayoutPacks.POLISHED
+        }
+        composeRule.waitForIdle()
+
+        val polishedMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tonal_icon_btn").fetchSemanticsNode(),
+        )
+        assertFalse(
+            "ThemedFilledTonalIconButton under POLISHED must not attach ThemedMacAquaGelElement",
+            polishedMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
     }
 }
