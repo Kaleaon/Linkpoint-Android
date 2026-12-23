@@ -1752,9 +1752,9 @@ internal fun RootSplitCockpitContent(
         primaryWeight = worldWeight,
         secondaryWeight = dockedWeight,
         tabletopFallbackPrimaryWeight = 0.5f,
-        tabletopFallbackSecondaryWeight = 1f,
+        tabletopFallbackSecondaryWeight = 0.5f,
         bookFallbackPrimaryWeight = 0.5f,
-        bookFallbackSecondaryWeight = 1f,
+        bookFallbackSecondaryWeight = 0.5f,
         primaryContent = { paneModifier ->
             Box(paneModifier) {
                 if (mountWorldViewport) {
@@ -3786,10 +3786,15 @@ private fun PolishedGlassShell(
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                 ),
                 baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
-                baseItemHeight = 74.dp,
+                baseItemHeight = 64.dp,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val isCompressed = fitMetrics.compressionPass > 0
+                val useHorizontalRow = state.isCompactHeight || fitMetrics.itemHeight < 48.dp
+                val itemVerticalPadding = when {
+                    useHorizontalRow -> 2.dp
+                    fitMetrics.itemHeight < 54.dp -> 4.dp
+                    else -> 8.dp
+                }
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
@@ -3812,9 +3817,9 @@ private fun PolishedGlassShell(
                             onClick = { state.onSelectDestination(dest) },
                         )
                         .shellChatDropTarget(state, dest, navShape)
-                        .padding(vertical = if (isCompressed) 2.dp else 8.dp, horizontal = 4.dp)
+                        .padding(vertical = itemVerticalPadding, horizontal = 4.dp)
                         .testTag("nav_tab_${dest.testTagKey}")
-                    if (isCompressed) {
+                    if (useHorizontalRow) {
                         Row(
                             modifier = itemModifier,
                             verticalAlignment = Alignment.CenterVertically,
@@ -4910,7 +4915,12 @@ private fun MetroPivotShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val compactPhoneMode = !state.isWide
     val compactWorldMode = isMetroCompactWorldMode(state) && !compactPolicy.useStartRail
+    val compactHeaderMinHeight = resolveMetroCompactHeaderMinHeight(
+        isWide = state.isWide,
+        toolbarHeight = packGeometry.toolbarHeightDp.dp,
+    )
     val compactAppBarMinHeight = resolveMetroCompactAppBarMinHeight(
         isWide = state.isWide,
         dockBarHeight = dockBarHeight,
@@ -5020,14 +5030,15 @@ private fun MetroPivotShell(
                             modifier = Modifier.padding(
                                 start = 16.dp,
                                 end = 6.dp,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                top = if (compactPolicy.collapseHeaderToSingleLine || compactPhoneMode) 0.dp else 6.dp,
                             ),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
-                            subtitleText = state.subtitle.lowercase(),
+                            subtitleText = if (compactPhoneMode) "" else state.subtitle.lowercase(),
                             titleStyle = MaterialTheme.typography.labelMedium,
                             titleColor = cs.primary,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.4.sp,
+                            minHeight = compactHeaderMinHeight,
                         )
                     }
                     if (!compactPolicy.useStartRail && !state.isUltraCompact) {
@@ -5038,16 +5049,16 @@ private fun MetroPivotShell(
                             forceScroll = true,
                             contentPadding = resolveMetroCompactPivotContentPadding(
                                 spacingUnit = spacingUnit,
-                                compactWorldMode = compactWorldMode,
+                                compactPhoneMode = compactPhoneMode,
                             ),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 2f).coerceIn(12.dp, 24.dp)),
-                            verticalAlignment = if (compactWorldMode) Alignment.CenterVertically else Alignment.Bottom,
+                            verticalAlignment = if (compactPhoneMode) Alignment.CenterVertically else Alignment.Bottom,
                         ) { dest, itemModifier, _ ->
                             MetroCompactPivotTab(
                                 dest = dest,
                                 active = state.isDestinationActive(dest),
                                 badgeCount = state.badgeCount(dest),
-                                compactWorldMode = compactWorldMode,
+                                compactPhoneMode = compactPhoneMode,
                                 navShape = navShape,
                                 onSelect = { state.onSelectDestination(dest) },
                                 modifier = itemModifier,
