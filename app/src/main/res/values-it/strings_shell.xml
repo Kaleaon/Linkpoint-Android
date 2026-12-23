@@ -1368,6 +1368,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Sposta</string>
     <string name="shell_desktop_shortcut_build_rotate">Ruota</string>
     <string name="shell_desktop_shortcut_build_stretch">Allunga</string>
+    <string name="shell_desktop_shortcut_command_palette">Palette comandi</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambia pannello laterale</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostica e statistiche</string>
     <string name="shell_desktop_shortcut_friends">Amici</string>

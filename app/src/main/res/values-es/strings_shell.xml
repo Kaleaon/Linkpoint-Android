@@ -1368,6 +1368,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Mover</string>
     <string name="shell_desktop_shortcut_build_rotate">Rotar</string>
     <string name="shell_desktop_shortcut_build_stretch">Estirar</string>
+    <string name="shell_desktop_shortcut_command_palette">Paleta de comandos</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambiar panel lateral</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos y estadísticas</string>
     <string name="shell_desktop_shortcut_friends">Amigos</string>

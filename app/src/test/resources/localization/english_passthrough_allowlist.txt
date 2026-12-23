@@ -355,6 +355,7 @@ string:inventory_bulk_permissions_asset_scripts
 string:enum_video_resolution_vertical_9_16
 plurals:world_oxp_count_prims
 plurals:world_oxp_count_scripts
+string:world_command_palette_category_social
 [values-pt-rBR]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -520,6 +521,7 @@ string:enum_video_resolution_vertical_9_16
 plurals:world_oxp_count_prims
 plurals:world_oxp_count_scripts
 string:offline_build_li_download
+string:world_command_palette_category_social
 [values-fr]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -795,6 +797,9 @@ plurals:world_oxp_count_prims
 plurals:world_oxp_count_scripts
 plurals:world_oxp_count_textures
 string:offline_build_budget_button_active
+string:world_command_palette_category_navigation
+string:world_command_palette_category_routines
+string:world_command_palette_category_social
 [values-de]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -1196,6 +1201,7 @@ plurals:world_oxp_count_sounds
 string:offline_build_budget_button_active
 string:offline_build_li_download
 string:offline_build_li_server
+string:world_command_palette_category_navigation
 [values-it]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -1527,6 +1533,7 @@ plurals:world_oxp_count_textures
 string:offline_build_budget_button_active
 string:offline_build_li_download
 string:offline_build_li_server
+string:world_command_palette_category_social
 [values-ru]
 string:settings_controller_action_short_toggle_mouselook
 string:settings_controller_button_r1_sl_hint

@@ -5465,6 +5465,8 @@ class ViewerHost(
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
     internal val canUndoQuickRoutineStateFlow = MutableStateFlow(false)
     val canUndoQuickRoutine: StateFlow<Boolean> = canUndoQuickRoutineStateFlow.asStateFlow()
+    internal val recentCommandPaletteIdsStateFlow = MutableStateFlow<List<String>>(emptyList())
+    val recentCommandPaletteIds: StateFlow<List<String>> = recentCommandPaletteIdsStateFlow.asStateFlow()
     internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     internal val allRoutinesState = MutableStateFlow(
@@ -13904,6 +13906,13 @@ class ViewerHost(
         arguments: JsonObject = buildJsonObject {},
         clientName: String = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
     ): McpExecutionResult = mcpController.executeLocalMcpTool(toolName, arguments, clientName)
+
+    suspend fun executeCommandPaletteTool(
+        toolName: String,
+        arguments: JsonObject = buildJsonObject {},
+    ): McpExecutionResult = mcpController.executeCommandPaletteTool(toolName, arguments)
+
+    fun recordRecentCommandPaletteId(commandId: String) = mcpController.recordRecentCommandPaletteId(commandId)
 
     fun startQuickRoutine(routine: QuickRoutine) = mcpController.startQuickRoutine(routine)
 

@@ -1515,6 +1515,7 @@
     <string name="shell_desktop_shortcut_build_move">نقل</string>
     <string name="shell_desktop_shortcut_build_rotate">تدوير</string>
     <string name="shell_desktop_shortcut_build_stretch">تمديد</string>
+    <string name="shell_desktop_shortcut_command_palette">لوحة الأوامر</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين الأجزاء الجانبية</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">التشخيص والإحصائيات</string>
     <string name="shell_desktop_shortcut_friends">الأصدقاء</string>

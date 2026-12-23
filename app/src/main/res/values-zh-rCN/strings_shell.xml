@@ -1270,6 +1270,7 @@
     <string name="shell_desktop_shortcut_build_move">移动</string>
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
+    <string name="shell_desktop_shortcut_command_palette">命令面板</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">切换侧边窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
