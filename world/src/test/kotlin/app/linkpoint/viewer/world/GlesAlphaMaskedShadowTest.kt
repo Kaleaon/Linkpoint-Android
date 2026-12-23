@@ -124,7 +124,7 @@ class GlesAlphaMaskedShadowTest {
             }
         }
 
-        // Rigged masked shadow shader preserves ES3/ES2 bone budgets and stays within ES3 uniform limits.
+        // Rigged masked shadow shader preserves ES3/ES2 bone budgets and stays within ES3 UBO & ES2 default-block limits.
         val es3RiggedVs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SHADOW_RIGGED_MASKED, useEs3 = true).vertexSource
         val es2RiggedVs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SHADOW_RIGGED_MASKED, useEs3 = false).vertexSource
         assertTrue("BoneUniforms" in es3RiggedVs)
@@ -133,8 +133,16 @@ class GlesAlphaMaskedShadowTest {
         assertTrue("uLightViewProj * (uModel * vec4(skinnedPos, 1.0))" in es3RiggedVs)
         assertTrue("uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES2}]" in es2RiggedVs)
 
-        val es3VertexUniformVectors = GlesShaderCatalog.MAX_GPU_BONES_ES3 * 4 + 10
-        assertTrue(es3VertexUniformVectors <= 256)
+        val es3BoneUboBytes = GlesShaderCatalog.MAX_GPU_BONES_ES3 * 64
+        assertTrue(
+            "ES 3.0 std140 BoneUniforms ($es3BoneUboBytes B) must fit within mandatory 16,384-byte GL_MAX_UNIFORM_BLOCK_SIZE",
+            es3BoneUboBytes <= 16_384,
+        )
+        val es2VertexUniformVectors = GlesShaderCatalog.MAX_GPU_BONES_ES2 * 4 + 10
+        assertTrue(
+            "ES 2.0 default-block vertex uniforms ($es2VertexUniformVectors vec4s) must fit within 128-vector minimum",
+            es2VertexUniformVectors <= 128,
+        )
     }
 
     @Test

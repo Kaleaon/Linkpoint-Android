@@ -17,6 +17,33 @@
     <string name="app_functions_error_unexpected">Unexpected error executing AppFunction.</string>
     <string name="app_functions_error_unknown_function">Unknown or disallowed AppFunction: \'%1$s\'.</string>
     <string name="automation_routine_copy_name">%1$s Copy</string>
+    <string name="avatar_render_settings_add_resident">+ Add Resident</string>
+    <string name="avatar_render_settings_add_resident_dialog_title">Add avatar render exception</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Render friends in full detail even above the %1$s ARC limit</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Render friends in full detail even when the global ARC limit is active</string>
+    <string name="avatar_render_settings_always_show_friends_title">Always show Friends normally</string>
+    <string name="avatar_render_settings_clear_all">Clear All</string>
+    <string name="avatar_render_settings_clear_all_confirm">Clear All</string>
+    <string name="avatar_render_settings_clear_all_message">Remove all %1$d saved per-resident render overrides for this grid?</string>
+    <string name="avatar_render_settings_clear_all_title">Clear all avatar render overrides?</string>
+    <string name="avatar_render_settings_empty_filtered_subtitle">Try a different name, UUID, or filter.</string>
+    <string name="avatar_render_settings_empty_filtered_title">No matching residents</string>
+    <string name="avatar_render_settings_empty_subtitle">Add a resident or set Always Render / JellyDoll from 3D World or Nearby Radar.</string>
+    <string name="avatar_render_settings_empty_title">No avatar render exceptions</string>
+    <string name="avatar_render_settings_filter_all">All (%1$d)</string>
+    <string name="avatar_render_settings_filter_always_render">Always Render (%1$d)</string>
+    <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
+    <string name="avatar_render_settings_footer_count">%1$d of %2$d overrides used</string>
+    <string name="avatar_render_settings_friend_label">Friend</string>
+    <string name="avatar_render_settings_meta_friend_and_updated">Friend · %1$s</string>
+    <string name="avatar_render_settings_open_button">Avatar Render Settings</string>
+    <string name="avatar_render_settings_open_button_with_count">Avatar Render Settings (%1$d)</string>
+    <string name="avatar_render_settings_search_placeholder">Search resident name or UUID</string>
+    <string name="avatar_render_settings_updated_days_ago">Updated %1$d days ago</string>
+    <string name="avatar_render_settings_updated_last_week">Updated last week</string>
+    <string name="avatar_render_settings_updated_on">Updated %1$s</string>
+    <string name="avatar_render_settings_updated_today">Updated today</string>
+    <string name="avatar_render_settings_updated_yesterday">Updated yesterday</string>
     <string name="bom_layer_action_layer">Layer</string>
     <string name="bom_layer_action_swap">Swap</string>
     <string name="bom_layer_active_stacks">Active Wearable Stacks (%1$d)</string>
@@ -582,7 +609,10 @@
     <string name="settings_cache_operation_remove_running">Removing %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">Refresh cache stats</string>
     <string name="settings_cache_settings_apply">Apply</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">Auto-purged %1$s older asset(s) (%2$s) this session.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="one">Auto-purged %1$d older asset (%2$s) this session.</item>
+        <item quantity="other">Auto-purged %1$d older assets (%2$s) this session.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Automatic Disk-Space Purging</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Automatically evicts older cached files when free storage drops below threshold or cache reaches 90%, keeping recent avatar glTF &amp; textures longer.</string>
     <string name="settings_cache_settings_cancel">Cancel</string>
@@ -1048,8 +1078,14 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Timed out waiting for the simulator to start the RAW terrain download.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Timed out receiving RAW terrain transfer packets from the simulator.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW terrain download exceeded the maximum allowed size.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW terrain download exceeded the maximum allowed size (%1$d bytes).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW terrain file must be exactly %1$d bytes (got %2$d bytes).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">RAW terrain download exceeded the maximum allowed size (%1$d byte).</item>
+        <item quantity="other">RAW terrain download exceeded the maximum allowed size (%1$d bytes).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">RAW terrain file must be exactly %1$d bytes (got %2$d byte).</item>
+        <item quantity="other">RAW terrain file must be exactly %1$d bytes (got %2$d bytes).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Session disconnected during the RAW terrain transfer.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Simulator aborted the RAW terrain download (code %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Simulator aborted the RAW terrain upload (code %1$d).</string>
@@ -1658,6 +1694,14 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Active — plays looping ringtone in-app and via CallStyle when backgrounded unless Do Not Disturb is on</string>
     <string name="settings_notify_incoming_voice_calls_title">Incoming Voice Call Alerts</string>
     <string name="settings_outfit_bom_adds_alongside">Adds alongside existing attachments on the chosen point.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="one">%1$d BoM layer</item>
+        <item quantity="other">%1$d BoM layers</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="one">%1$d classic slot BoM-active</item>
+        <item quantity="other">%1$d classic slots BoM-active</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Links all currently worn body parts, wearables, BoM layers, and attachments into a new folder in My Outfits.</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Outfit Name</string>
     <string name="settings_outfit_bom_dialogs_rebake">Rebake</string>
@@ -1672,7 +1716,11 @@
     <string name="settings_outfit_bom_dialogs_shape_name">Shape Name</string>
     <string name="settings_outfit_bom_dialogs_take_off">Take Off</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables &amp; Bakes on Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s wearables (%2$s BoM layers) · %3$s classic slot(s) BoM-active</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="one">%1$d wearable</item>
+        <item quantity="other">%1$d wearables</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">Replaces existing attachments on the chosen point.</string>
     <string name="settings_outfits_appearance_apply_uuid">Apply UUID</string>
     <string name="settings_outfits_appearance_attachment">Attachment</string>
@@ -1767,7 +1815,10 @@
     <string name="settings_outfits_appearance_xml_export_failed">Could not export shape XML: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Exported Firestorm-compatible shape XML</string>
     <string name="settings_outfits_appearance_xml_import">Import XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied" tools:ignore="PluralsCandidate">Applied %1$d imported shape sliders to draft</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="one">Applied %1$d imported shape slider to draft</item>
+        <item quantity="other">Applied %1$d imported shape sliders to draft</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">Apply to Draft (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Cancel</string>
     <string name="settings_outfits_appearance_xml_import_category_header" tools:ignore="PluralsCandidate">%1$s (%2$d changed)</string>
