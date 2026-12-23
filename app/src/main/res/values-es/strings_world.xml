@@ -151,6 +151,8 @@
     <string name="automation_trigger_battery_thermal">Batería / Térmico</string>
     <string name="automation_trigger_bt_connected">Bluetooth conectado</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth desconectado</string>
+    <string name="automation_trigger_car_connected">Android Auto conectado</string>
+    <string name="automation_trigger_car_disconnected">Android Auto desconectado</string>
     <string name="automation_trigger_cat_device">Dispositivo</string>
     <string name="automation_trigger_cat_location">Ubicación</string>
     <string name="automation_trigger_cat_schedule">Horario</string>
@@ -166,6 +168,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Disparador: Al conectar el audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Disparador: Al desconectar el audio Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Disparador: Al desconectar el audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Al conectarse Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">Al desconectarse Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Disparador: La multitud alcanza %1$d+ avatares</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Disparador: La multitud baja a %1$d avatares o menos</string>
     <string name="automation_trigger_desc_friend_nearby_any">Disparador: Cuando llega cualquier amigo cerca</string>

@@ -151,6 +151,8 @@
     <string name="automation_trigger_battery_thermal">Bateria / Térmico</string>
     <string name="automation_trigger_bt_connected">Bluetooth conectado</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth desconectado</string>
+    <string name="automation_trigger_car_connected">Android Auto conectado</string>
+    <string name="automation_trigger_car_disconnected">Android Auto desconectado</string>
     <string name="automation_trigger_cat_device">Dispositivo</string>
     <string name="automation_trigger_cat_location">Local</string>
     <string name="automation_trigger_cat_schedule">Horário</string>
@@ -166,6 +168,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Gatilho: Quando o áudio Bluetooth conectar (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Gatilho: Quando o áudio Bluetooth desconectar</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Gatilho: Quando o áudio Bluetooth desconectar (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Quando o Android Auto conectar</string>
+    <string name="automation_trigger_desc_car_disconnected">Quando o Android Auto desconectar</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Gatilho: Multidão atinge %1$d+ avatares</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Gatilho: Multidão cai para %1$d avatares ou menos</string>
     <string name="automation_trigger_desc_friend_nearby_any">Gatilho: Quando qualquer amigo chegar por perto</string>

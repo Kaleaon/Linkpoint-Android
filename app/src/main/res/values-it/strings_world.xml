@@ -151,6 +151,8 @@
     <string name="automation_trigger_battery_thermal">Batteria / Termico</string>
     <string name="automation_trigger_bt_connected">Bluetooth connesso</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth disconnesso</string>
+    <string name="automation_trigger_car_connected">Android Auto connesso</string>
+    <string name="automation_trigger_car_disconnected">Android Auto disconnesso</string>
     <string name="automation_trigger_cat_device">Dispositivo</string>
     <string name="automation_trigger_cat_location">Posizione</string>
     <string name="automation_trigger_cat_schedule">Orario</string>
@@ -166,6 +168,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
+    <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Trigger: Folla scende a %1$d avatar o meno</string>
     <string name="automation_trigger_desc_friend_nearby_any">Trigger: Quando un amico arriva nelle vicinanze</string>

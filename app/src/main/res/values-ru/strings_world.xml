@@ -152,6 +152,8 @@
     <string name="automation_trigger_battery_thermal">Батарея / Нагрев</string>
     <string name="automation_trigger_bt_connected">Bluetooth подключен</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth отключен</string>
+    <string name="automation_trigger_car_connected">Android Auto подключен</string>
+    <string name="automation_trigger_car_disconnected">Android Auto отключен</string>
     <string name="automation_trigger_cat_device">Устройство</string>
     <string name="automation_trigger_cat_location">Локация</string>
     <string name="automation_trigger_cat_schedule">Расписание</string>
@@ -167,6 +169,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Триггер: При подключении Bluetooth-аудио (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Триггер: При отключении Bluetooth-аудио</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Триггер: При отключении Bluetooth-аудио (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">При подключении Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">При отключении Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Триггер: Рядом не менее %1$d аватаров</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Триггер: Рядом не более %1$d аватаров</string>
     <string name="automation_trigger_desc_friend_nearby_any">Триггер: Когда любой друг появляется рядом</string>

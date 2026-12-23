@@ -393,6 +393,11 @@
     <string name="quick_routine_club_arrival_step_1">Venue Graphics</string>
     <string name="quick_routine_club_arrival_step_2">Cyber Neon Look</string>
     <string name="quick_routine_club_arrival_summary">Online presence, balanced venue graphics, and neon look</string>
+    <string name="quick_routine_commute_mode_name">Commute Mode</string>
+    <string name="quick_routine_commute_mode_step_0">Away Presence</string>
+    <string name="quick_routine_commute_mode_step_1">Low Graphics</string>
+    <string name="quick_routine_commute_mode_step_2">Enable Spoken Readout</string>
+    <string name="quick_routine_commute_mode_summary">Away presence, low graphics preset, and spoken readout for driving</string>
     <string name="quick_routine_photo_studio_name">Photo Studio</string>
     <string name="quick_routine_photo_studio_step_0">Front Camera</string>
     <string name="quick_routine_photo_studio_step_1">Portrait Look</string>
