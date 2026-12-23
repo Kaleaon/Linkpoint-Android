@@ -1093,7 +1093,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_dock_build_cd">Bauwerkzeuge öffnen</string>
     <string name="shell_desktop_dock_fly">FLUG</string>
     <string name="shell_desktop_dock_fly_cd">Fliegen umschalten</string>
-    <string name="shell_desktop_dock_home">HOME</string>
+    <string name="shell_desktop_dock_home">HEIM</string>
     <string name="shell_desktop_dock_home_cd">Nach Hause teleportieren</string>
     <string name="shell_desktop_dock_inv">INV</string>
     <string name="shell_desktop_dock_inv_cd">Inventar umschalten</string>
@@ -1109,7 +1109,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_dock_snap_cd">Schnappschuss aufnehmen</string>
     <string name="shell_desktop_dock_sun">SONNE</string>
     <string name="shell_desktop_dock_sun_cd">Umgebungseinstellungen öffnen</string>
-    <string name="shell_desktop_dock_voice">VOICE</string>
+    <string name="shell_desktop_dock_voice">SPRACHE</string>
     <string name="shell_desktop_dock_voice_cd">Sprachsteuerung umschalten</string>
     <string name="shell_desktop_floater_open">Öffnen</string>
     <string name="shell_desktop_menu_build">Bauen</string>

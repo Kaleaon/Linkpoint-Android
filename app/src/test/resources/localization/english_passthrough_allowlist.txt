@@ -193,6 +193,7 @@ string:inventory_pipboy_cmd_sort_alpha
 string:world_inline_gfx_fps_label
 string:avatar_render_settings_filter_jellydoll
 string:world_hud_loupe_zoom_badge
+string:shell_desktop_dock_ao
 [values-es]
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
@@ -295,6 +296,9 @@ string:dest_grid_console_severity_info
 string:split_detail_label_prims
 string:upload_pbr_channel_normal
 string:upload_pbr_stage_material
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-pt-rBR]
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
@@ -430,6 +434,9 @@ string:dest_grid_console_severity_info
 string:split_detail_label_prims
 string:upload_pbr_channel_normal
 string:upload_pbr_stage_material
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-fr]
 string:offline_build_edit_kind_position
 string:offline_build_edit_kind_rotation
@@ -664,6 +671,9 @@ string:split_detail_label_type
 string:upload_bulk_dest_label
 string:upload_pbr_channel_occlusion
 string:world_poser_timeline_pause
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-de]
 string:offline_build_edit_kind_position
 string:offline_build_edit_kind_rotation
@@ -1018,6 +1028,10 @@ string:split_detail_label_prims
 string:split_detail_label_region
 string:upload_pbr_stage_material
 string:world_poser_timeline_pause
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
+string:uri_label_event_info
 [values-it]
 plurals:commerce_inventory_shopping_too_bytes_utf_8[one]
 plurals:commerce_inventory_shopping_too_bytes_utf_8[many]
@@ -1315,6 +1329,9 @@ string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_offset_u
 string:settings_estate_admin_terrain_uv_offset_v
 string:settings_estate_admin_terrain_uv_rot
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-ru]
 string:settings_controller_action_short_toggle_mouselook
 string:settings_controller_button_r1_sl_hint
