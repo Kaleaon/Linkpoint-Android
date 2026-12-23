@@ -174,6 +174,12 @@ object LocalSimPhysics {
         /**
          * Compute the minimum horizontal translation vector `(pushX, pushY, 0)` that separates an
          * intersecting avatar AABB at ([ax], [ay], [az]) from this OBB, or `null` if not intersecting.
+         *
+         * When [travelVx]/[travelVy] are supplied and the avatar already overlapped on a separating
+         * axis at `(prevX, prevY)`, resolution pushes opposite to the travel velocity (to the entry
+         * face) rather than snapping forward into adjacent colliders. When [accumPushX]/[accumPushY]
+         * are non-zero from earlier colliders in the same tick, axes that do not oppose the
+         * accumulated push are preferred to avoid oscillation in pinched corners.
          */
         fun horizontalMtv(
             ax: Float,
@@ -182,6 +188,10 @@ object LocalSimPhysics {
             prevY: Float,
             az: Float,
             halfHeight: Float,
+            travelVx: Float = 0f,
+            travelVy: Float = 0f,
+            accumPushX: Float = 0f,
+            accumPushY: Float = 0f,
         ): Vec3? {
             if (!intersectsAabb(ax, ay, az, halfHeight)) return null
             val dx = ax - x
@@ -193,6 +203,8 @@ object LocalSimPhysics {
             var bestPushDist = Float.POSITIVE_INFINITY
             var bestPushDirX = 0f
             var bestPushDirY = 0f
+            var bestOpposesAccum = true
+            val hasAccumPush = accumPushX * accumPushX + accumPushY * accumPushY > 1e-8f
 
             fun testAxis(lx: Float, ly: Float, lz: Float, fixedRb: Float? = null): Boolean {
                 val lenSq = lx * lx + ly * ly + lz * lz
@@ -213,17 +225,28 @@ object LocalSimPhysics {
 
                 val horizLen = hypot(nx, ny)
                 if (horizLen > 1e-4f) {
-                    val pushDist = pen / horizLen
-                    if (pushDist < bestPushDist) {
-                        val prevS = prevDx * nx + prevDy * ny + dz * nz
-                        val sign = when {
-                            abs(prevS) >= ra + rb - 1e-4f -> if (prevS >= 0f) 1f else -1f
-                            abs(s) >= 1e-6f -> if (s >= 0f) 1f else -1f
-                            else -> if (prevS >= 0f) 1f else -1f
-                        }
+                    val prevS = prevDx * nx + prevDy * ny + dz * nz
+                    val velDot = travelVx * nx + travelVy * ny
+                    val sign = when {
+                        abs(prevS) >= ra + rb - 1e-4f -> if (prevS >= 0f) 1f else -1f
+                        abs(velDot) > 1e-4f -> if (velDot > 0f) -1f else 1f
+                        abs(s) >= 1e-6f -> if (s >= 0f) 1f else -1f
+                        else -> if (prevS >= 0f) 1f else -1f
+                    }
+                    val pushDist = ((ra + rb) - sign * s) / horizLen
+                    val dirX = sign * (nx / horizLen)
+                    val dirY = sign * (ny / horizLen)
+                    val opposesAccum = hasAccumPush && (dirX * accumPushX + dirY * accumPushY < -1e-4f)
+                    val isBetter = when {
+                        !opposesAccum && bestOpposesAccum -> true
+                        opposesAccum && !bestOpposesAccum -> false
+                        else -> pushDist < bestPushDist
+                    }
+                    if (isBetter) {
                         bestPushDist = pushDist
-                        bestPushDirX = sign * (nx / horizLen)
-                        bestPushDirY = sign * (ny / horizLen)
+                        bestPushDirX = dirX
+                        bestPushDirY = dirY
+                        bestOpposesAccum = opposesAccum
                     }
                 }
                 return true
@@ -730,10 +753,14 @@ object LocalSimPhysics {
         val collisionZ = if (state.grounded) state.z + (halfH - prevHalfH) else state.z
 
         // 6. Horizontal integration with iterative OBB horizontal MTV collision resolution.
+        val travelVx = vx
+        val travelVy = vy
         var x = state.x + vx * dt
         var y = state.y + vy * dt
         val effectiveHalfH = max(0f, halfH - VERTICAL_OVERLAP_EPSILON)
         val feetZ = state.z - prevHalfH
+        var accumPushX = 0f
+        var accumPushY = 0f
         for (iteration in 0 until HORIZONTAL_SOLVER_ITERATIONS) {
             var resolvedAny = false
             for (i in colliders.indices) {
@@ -750,9 +777,22 @@ object LocalSimPhysics {
                         continue
                     }
                 }
-                val mtv = c.horizontalMtv(x, y, state.x, state.y, collisionZ, effectiveHalfH) ?: continue
+                val mtv = c.horizontalMtv(
+                    x,
+                    y,
+                    state.x,
+                    state.y,
+                    collisionZ,
+                    effectiveHalfH,
+                    travelVx = travelVx,
+                    travelVy = travelVy,
+                    accumPushX = accumPushX,
+                    accumPushY = accumPushY,
+                ) ?: continue
                 x += mtv.x
                 y += mtv.y
+                accumPushX += mtv.x
+                accumPushY += mtv.y
                 val mtvLen = hypot(mtv.x, mtv.y)
                 if (mtvLen > 1e-6f) {
                     val nx = mtv.x / mtvLen

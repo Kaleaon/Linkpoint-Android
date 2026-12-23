@@ -682,6 +682,189 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun multiColliderXAxisPreservesTravelVelocityInBothOrders() {
+        val nearPrim = LocalSimPhysics.PrimCollider(
+            localId = 101L,
+            x = 130.0f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        val farPrim = LocalSimPhysics.PrimCollider(
+            localId = 102L,
+            x = 130.06f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        val orders = listOf(listOf(nearPrim, farPrim), listOf(farPrim, nearPrim))
+
+        // Walking +X into two overlapping prims stops at the earliest blocking minX face in both orders.
+        val walkPosX = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.AT_POS)
+        val expectedPosXStop = nearPrim.minX - LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in orders) {
+            var state = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            repeat(40) {
+                state = LocalSimPhysics.step(state, walkPosX, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            }
+            assertEquals(expectedPosXStop, state.x, 1e-4f)
+            assertEquals(0f, state.vx, 1e-4f)
+            assertFalse(
+                "Avatar must stay outside both X colliders when walking +X",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Walking -X into the same overlapping prims stops at the earliest blocking maxX face in both orders.
+        val walkNegX = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG)
+        val expectedNegXStop = farPrim.maxX + LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in orders) {
+            var state = LocalSimPhysics.AvatarPhysicsState(x = 132.5f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            repeat(40) {
+                state = LocalSimPhysics.step(state, walkNegX, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            }
+            assertEquals(expectedNegXStop, state.x, 1e-4f)
+            assertEquals(0f, state.vx, 1e-4f)
+            assertFalse(
+                "Avatar must stay outside both X colliders when walking -X",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Regression: when a first collider clamps X and a second collider overlaps with its center behind oldPos,
+        // preserving travelVx clamps to the entry face rather than snapping forward into the first collider.
+        val blockingAhead = LocalSimPhysics.PrimCollider(
+            localId = 103L,
+            x = 129.0f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        val overlappingBehindMidpoint = LocalSimPhysics.PrimCollider(
+            localId = 104L,
+            x = 127.85f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 0.5f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        for (colliders in listOf(listOf(blockingAhead, overlappingBehindMidpoint), listOf(overlappingBehindMidpoint, blockingAhead))) {
+            val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            val next = LocalSimPhysics.step(start, walkPosX, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            assertEquals(overlappingBehindMidpoint.minX - LocalSimPhysics.AVATAR_RADIUS, next.x, 1e-4f)
+            assertEquals(0f, next.vx, 1e-4f)
+            assertFalse(
+                "Avatar must not be snapped into the ahead X collider when travelVx is preserved",
+                LocalSimPhysics.intersectsAnyCollider(next.x, next.y, next.z, next.halfHeight, colliders),
+            )
+        }
+    }
+
+    @Test
+    fun multiColliderYAxisPreservesTravelVelocityInBothOrders() {
+        val nearPrim = LocalSimPhysics.PrimCollider(
+            localId = 201L,
+            x = 128.0f,
+            y = 130.0f,
+            z = 25.5f,
+            sx = 2.0f,
+            sy = 1.0f,
+            sz = 3.0f,
+        )
+        val farPrim = LocalSimPhysics.PrimCollider(
+            localId = 202L,
+            x = 128.0f,
+            y = 130.06f,
+            z = 25.5f,
+            sx = 2.0f,
+            sy = 1.0f,
+            sz = 3.0f,
+        )
+        val orders = listOf(listOf(nearPrim, farPrim), listOf(farPrim, nearPrim))
+
+        // Walking +Y (LEFT_POS with yaw = 0) into two overlapping prims stops at the earliest blocking minY face.
+        val walkPosY = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.LEFT_POS)
+        val expectedPosYStop = nearPrim.minY - LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in orders) {
+            var state = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            repeat(40) {
+                state = LocalSimPhysics.step(state, walkPosY, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            }
+            assertEquals(expectedPosYStop, state.y, 1e-4f)
+            assertEquals(0f, state.vy, 1e-4f)
+            assertFalse(
+                "Avatar must stay outside both Y colliders when walking +Y",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Walking -Y (LEFT_NEG with yaw = 0) into the same overlapping prims stops at the earliest blocking maxY face.
+        val walkNegY = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.LEFT_NEG)
+        val expectedNegYStop = farPrim.maxY + LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in orders) {
+            var state = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 132.5f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            repeat(40) {
+                state = LocalSimPhysics.step(state, walkNegY, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            }
+            assertEquals(expectedNegYStop, state.y, 1e-4f)
+            assertEquals(0f, state.vy, 1e-4f)
+            assertFalse(
+                "Avatar must stay outside both Y colliders when walking -Y",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Regression: when X resolution places the avatar into a corner alongside a second Y collider whose center is
+        // behind oldPos, preserving travelVy clamps to the entry face rather than snapping forward into blockingAhead.
+        val blockingAhead = LocalSimPhysics.PrimCollider(
+            localId = 203L,
+            x = 128.0f,
+            y = 128.9f,
+            z = 25.5f,
+            sx = 2.0f,
+            sy = 1.0f,
+            sz = 3.0f,
+        )
+        val overlappingBehindMidpoint = LocalSimPhysics.PrimCollider(
+            localId = 204L,
+            x = 127.3f,
+            y = 127.85f,
+            z = 25.5f,
+            sx = 0.6f,
+            sy = 0.5f,
+            sz = 3.0f,
+        )
+        val cornerWallX = LocalSimPhysics.PrimCollider(
+            localId = 205L,
+            x = 128.6f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        val diagPosXY = LocalSimPhysics.AvatarControlInput(
+            controlFlags = app.linkpoint.core.net.AgentControl.AT_POS or app.linkpoint.core.net.AgentControl.LEFT_POS,
+        )
+        val cornerColliders = listOf(blockingAhead, overlappingBehindMidpoint, cornerWallX)
+        val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+        val next = LocalSimPhysics.step(start, diagPosXY, cornerColliders, LocalGridServer.TERRAIN_HEIGHT)
+        assertEquals(overlappingBehindMidpoint.minY - LocalSimPhysics.AVATAR_RADIUS, next.y, 1e-4f)
+        assertEquals(0f, next.vy, 1e-4f)
+        assertFalse(
+            "Avatar must not be snapped into the ahead Y collider when travelVy is preserved",
+            LocalSimPhysics.intersectsAnyCollider(next.x, next.y, next.z, next.halfHeight, cornerColliders),
+        )
+    }
+
+    @Test
     fun gravityDescendsSmoothlyWhenFlyTurnsOffMidAir() {
         val startZ = LocalGridServer.TERRAIN_HEIGHT + 11f
         var state = LocalSimPhysics.AvatarPhysicsState(
