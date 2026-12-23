@@ -792,6 +792,7 @@ composeCompiler {
 
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
+val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
 val generatedLayoutPacksKt =
     layout.projectDirectory.file(
         "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
@@ -800,17 +801,23 @@ val generatedPalettesKt =
     layout.projectDirectory.file(
         "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
     )
+val generatedIconsKt =
+    layout.projectDirectory.file(
+        "src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt",
+    )
 
 val generateDesignTokens =
     if (!isImportBuild) {
         tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
             group = "design tokens"
             description =
-                "Generates immutable Kotlin canonical layout pack and palette catalogs " +
-                "from canonical-tokens.json."
+                "Generates immutable Kotlin canonical layout pack, palette, and icon catalogs " +
+                "from canonical-tokens.json and icon-registry.v1.json."
             snapshotFile.set(canonicalTokensSnapshot)
+            iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
             palettesOutputFile.set(generatedPalettesKt)
+            iconsOutputFile.set(generatedIconsKt)
         }
     } else {
         null
@@ -822,11 +829,14 @@ val verifyDesignTokensParity =
             group = "verification"
             description =
                 "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json " +
-                "and validates skin-contracts.v1.json exact enum sets, SHA-256 contentHash, and upstream sourceContentHash provenance."
+                "and icon-registry.v1.json (including RTL mirroring rules), and validates skin-contracts.v1.json " +
+                "exact enum sets, SHA-256 contentHash, and upstream sourceContentHash provenance."
             snapshotFile.set(canonicalTokensSnapshot)
             skinContractsFile.set(skinContractsSnapshot)
+            iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
+            iconsFile.set(generatedIconsKt)
             upstreamDesignRepoDir.set(
                 providers
                     .gradleProperty("linkpoint.designRepoDir")

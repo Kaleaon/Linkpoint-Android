@@ -31,13 +31,16 @@
         // Material KHR_texture_transform, applied after the TE transform (design §6,
         // step 4; pinned textureUtilV.glsl — TE matrix first, KHR second). Identity
         // when no material texture supplies one.
-        vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
         // Base-colour texture is uploaded with hardware sRGB decoding (SRGB8_A8)
         // when uUseTexture == 1.0, or compacted RGB565 requiring shader sRGB decode
         // when uUseTexture > 1.5; alpha stays untouched.
-        vec4 tex = texture(materialParams_uTexture, baseUv);
-        if (materialParams.uUseTexture > 1.5) {
-            tex.rgb = srgbToLinear(tex.rgb);
+        vec4 tex = vec4(1.0);
+        if (materialParams.uUseTexture > 0.5) {
+            vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
+            tex = texture(materialParams_uTexture, baseUv);
+            if (materialParams.uUseTexture > 1.5) {
+                tex.rgb = srgbToLinear(tex.rgb);
+            }
         }
-        vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
+        vec4 base = tex;
         vec4 c = base * materialParams.uColor;

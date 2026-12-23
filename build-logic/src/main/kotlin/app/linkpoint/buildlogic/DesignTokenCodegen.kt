@@ -629,16 +629,238 @@ object DesignTokenCodegen {
     }
 }
 
+object IconRegistryCodegen {
+    data class ParsedIcon(
+        val key: String,
+        val semanticRole: String,
+        val objectName: String,
+        val propertyName: String,
+        val materialFamily: String,
+        val materialName: String,
+        val mirrorInRtl: Boolean,
+        val autoMirrored: Boolean,
+    )
+
+    private val roleObjectNames =
+        mapOf(
+            "action" to "Action",
+            "avatar" to "Avatar",
+            "communication" to "Comms",
+            "inventory" to "Inventory",
+            "layout" to "Layout",
+            "media" to "Media",
+            "navigation" to "Nav",
+            "status" to "Status",
+            "system" to "System",
+            "world" to "World",
+        )
+
+    private val allowedFamilies = setOf("Filled", "AutoMirrored.Filled")
+
+    private fun toPascalCase(slug: String): String = slug
+        .split('_')
+        .filter { it.isNotEmpty() }
+        .joinToString("") { part ->
+            part.replaceFirstChar { ch -> ch.uppercaseChar() }
+        }
+
+    @Suppress("UNCHECKED_CAST")
+    fun validateAndParse(iconRegistryFile: File): List<ParsedIcon> {
+        if (!iconRegistryFile.isFile) {
+            throw GradleException(
+                "Missing icon registry snapshot '${iconRegistryFile.path}'.",
+            )
+        }
+        val parsed =
+            JsonSlurper().parse(iconRegistryFile) as? Map<String, Any?>
+                ?: throw GradleException(
+                    "Invalid JSON root in '${iconRegistryFile.path}' (expected object).",
+                )
+        val rawSchemaVersion = parsed["schemaVersion"]
+        val schemaVersion =
+            when (rawSchemaVersion) {
+                is Int -> rawSchemaVersion
+                is Long -> rawSchemaVersion.toInt()
+                else -> null
+            }
+        if (schemaVersion != 1) {
+            throw GradleException(
+                "Unsupported icon-registry.v1.json schemaVersion '$rawSchemaVersion' (expected 1).",
+            )
+        }
+        val rawIcons =
+            parsed["icons"] as? List<Map<String, Any?>>
+                ?: throw GradleException(
+                    "Missing or invalid 'icons' array in icon-registry.v1.json.",
+                )
+        if (rawIcons.isEmpty()) {
+            throw GradleException("icon-registry.v1.json 'icons' array must not be empty.")
+        }
+
+        val errors = mutableListOf<String>()
+        val seenKeys = mutableSetOf<String>()
+        val seenProperties = mutableMapOf<Pair<String, String>, String>()
+        val result = mutableListOf<ParsedIcon>()
+
+        for ((index, entry) in rawIcons.withIndex()) {
+            val key = (entry["key"] as? String)?.trim().orEmpty()
+            if (key.isEmpty() || '.' !in key) {
+                errors += "icons[$index]: missing or malformed 'key' ('$key')"
+                continue
+            }
+            if (!seenKeys.add(key)) {
+                errors += "icons[$index]: duplicate icon key '$key'"
+                continue
+            }
+            val role = (entry["semanticRole"] as? String)?.trim().orEmpty()
+            val objectName = roleObjectNames[role]
+            if (objectName == null) {
+                errors += "icons[$index] ('$key'): unknown semanticRole '$role' (allowed: ${roleObjectNames.keys.sorted()})"
+                continue
+            }
+            val slug = key.substringAfter('.')
+            val propertyName = toPascalCase(slug)
+            if (propertyName.isEmpty() || !propertyName[0].isLetter()) {
+                errors += "icons[$index] ('$key'): derived Kotlin property name '$propertyName' is invalid"
+                continue
+            }
+            val priorKey = seenProperties.put(objectName to propertyName, key)
+            if (priorKey != null) {
+                errors += "icons[$index] ('$key'): collides with '$priorKey' at LinkpointIcons.$objectName.$propertyName"
+                continue
+            }
+
+            val strokeGuidance = entry["strokeGuidance"] as? Map<String, Any?>
+            val mirrorInRtl = strokeGuidance?.get("mirrorInRtl") as? Boolean
+            if (mirrorInRtl == null) {
+                errors += "icons[$index] ('$key'): missing boolean strokeGuidance.mirrorInRtl"
+                continue
+            }
+
+            val androidMaterial = entry["androidMaterial"] as? Map<String, Any?>
+            val materialFamily = (androidMaterial?.get("family") as? String)?.trim().orEmpty()
+            val materialName = (androidMaterial?.get("name") as? String)?.trim().orEmpty()
+            val autoMirrored = androidMaterial?.get("autoMirrored") as? Boolean
+            if (materialFamily !in allowedFamilies) {
+                errors += "icons[$index] ('$key'): unsupported androidMaterial.family '$materialFamily' (allowed: $allowedFamilies)"
+                continue
+            }
+            if (materialName.isEmpty() || !materialName[0].isLetter()) {
+                errors += "icons[$index] ('$key'): missing or invalid androidMaterial.name '$materialName'"
+                continue
+            }
+            if (autoMirrored == null) {
+                errors += "icons[$index] ('$key'): missing boolean androidMaterial.autoMirrored"
+                continue
+            }
+            if (mirrorInRtl && (!autoMirrored || materialFamily != "AutoMirrored.Filled")) {
+                errors +=
+                    "icons[$index] ('$key'): strokeGuidance.mirrorInRtl=true requires " +
+                    "androidMaterial.family='AutoMirrored.Filled' and autoMirrored=true " +
+                    "(got family='$materialFamily', autoMirrored=$autoMirrored, name='$materialName')"
+                continue
+            }
+            if (!mirrorInRtl && (autoMirrored || materialFamily == "AutoMirrored.Filled")) {
+                errors +=
+                    "icons[$index] ('$key'): strokeGuidance.mirrorInRtl=false conflicts with " +
+                    "androidMaterial.family='$materialFamily', autoMirrored=$autoMirrored"
+                continue
+            }
+
+            result +=
+                ParsedIcon(
+                    key = key,
+                    semanticRole = role,
+                    objectName = objectName,
+                    propertyName = propertyName,
+                    materialFamily = materialFamily,
+                    materialName = materialName,
+                    mirrorInRtl = mirrorInRtl,
+                    autoMirrored = autoMirrored,
+                )
+        }
+
+        if (errors.isNotEmpty()) {
+            throw GradleException(
+                "icon-registry.v1.json validation failed:\n" + errors.joinToString("\n") { " - $it" },
+            )
+        }
+        return result
+    }
+
+    fun render(iconRegistryFile: File): String {
+        val icons = validateAndParse(iconRegistryFile)
+        val imports = sortedSetOf<String>()
+        imports += "androidx.compose.material.icons.Icons"
+        imports += "androidx.compose.ui.graphics.vector.ImageVector"
+        for (icon in icons) {
+            val importPkg =
+                if (icon.materialFamily == "AutoMirrored.Filled") {
+                    "androidx.compose.material.icons.automirrored.filled"
+                } else {
+                    "androidx.compose.material.icons.filled"
+                }
+            imports += "$importPkg.${icon.materialName}"
+        }
+
+        val grouped =
+            icons
+                .groupBy { it.objectName }
+                .toSortedMap()
+
+        return buildString {
+            appendLine(
+                "// AUTO-GENERATED by :app:generateDesignTokens from " +
+                    "app/src/main/design-tokens/icon-registry.v1.json.",
+            )
+            appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
+            appendLine("package app.linkpoint.viewer.theme")
+            appendLine()
+            for (imp in imports) {
+                appendLine("import $imp")
+            }
+            appendLine()
+            appendLine(
+                "/** Immutable canonical icon registry generated from linkpoint-design icon-registry.v1.json. */",
+            )
+            appendLine("object LinkpointIcons {")
+            appendLine("    const val ICON_COUNT: Int = ${icons.size}")
+            appendLine()
+            val groupEntries = grouped.entries.toList()
+            for ((groupIndex, entry) in groupEntries.withIndex()) {
+                val (objectName, groupIcons) = entry
+                appendLine("    object $objectName {")
+                for (icon in groupIcons.sortedBy { it.propertyName }) {
+                    appendLine("        val ${icon.propertyName}: ImageVector")
+                    appendLine("            get() = Icons.${icon.materialFamily}.${icon.materialName}")
+                }
+                appendLine("    }")
+                if (groupIndex < groupEntries.lastIndex) {
+                    appendLine()
+                }
+            }
+            appendLine("}")
+        }
+    }
+}
+
 abstract class GenerateDesignTokensTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val snapshotFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconRegistryFile: RegularFileProperty
 
     @get:OutputFile
     abstract val layoutPacksOutputFile: RegularFileProperty
 
     @get:OutputFile
     abstract val palettesOutputFile: RegularFileProperty
+
+    @get:OutputFile
+    abstract val iconsOutputFile: RegularFileProperty
 
     @TaskAction
     fun generate() {
@@ -652,6 +874,9 @@ abstract class GenerateDesignTokensTask : DefaultTask() {
         val palettesOut = palettesOutputFile.get().asFile
         palettesOut.parentFile?.mkdirs()
         palettesOut.writeText(rendered.getValue("GeneratedCanonicalPalettes.kt"), Charsets.UTF_8)
+        val iconsOut = iconsOutputFile.get().asFile
+        iconsOut.parentFile?.mkdirs()
+        iconsOut.writeText(IconRegistryCodegen.render(iconRegistryFile.get().asFile), Charsets.UTF_8)
     }
 }
 
@@ -667,11 +892,19 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconRegistryFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val layoutPacksFile: RegularFileProperty
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val palettesFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconsFile: RegularFileProperty
 
     @get:Input
     @get:Optional
@@ -691,23 +924,36 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
             DesignTokenCodegen.render(canonicalSnapshot) { warning ->
                 logger.warn(warning)
             }
+        val expectedIcons = IconRegistryCodegen.render(iconRegistryFile.get().asFile)
         val pairs =
             listOf(
-                "GeneratedCanonicalLayoutPacks.kt" to layoutPacksFile.get().asFile,
-                "GeneratedCanonicalPalettes.kt" to palettesFile.get().asFile,
+                Triple(
+                    "GeneratedCanonicalLayoutPacks.kt",
+                    layoutPacksFile.get().asFile,
+                    expected.getValue("GeneratedCanonicalLayoutPacks.kt"),
+                ),
+                Triple(
+                    "GeneratedCanonicalPalettes.kt",
+                    palettesFile.get().asFile,
+                    expected.getValue("GeneratedCanonicalPalettes.kt"),
+                ),
+                Triple(
+                    "LinkpointIcons.kt",
+                    iconsFile.get().asFile,
+                    expectedIcons,
+                ),
             )
         val drifted = mutableListOf<String>()
-        for ((fileName, actualFile) in pairs) {
-            val expectedContent = expected.getValue(fileName)
+        for ((fileName, actualFile, expectedContent) in pairs) {
             if (!actualFile.isFile) {
                 drifted += "$fileName (missing)"
             } else if (actualFile.readText(Charsets.UTF_8) != expectedContent) {
-                drifted += "$fileName (content differs from canonical-tokens.json)"
+                drifted += "$fileName (content differs from design-tokens snapshot)"
             }
         }
         if (drifted.isNotEmpty()) {
             throw GradleException(
-                "Generated design token Kotlin catalogs are out of sync with canonical-tokens.json:\n" +
+                "Generated design token Kotlin catalogs are out of sync with app/src/main/design-tokens/:\n" +
                     drifted.joinToString("\n") { " - $it" } +
                     "\nRun `./gradlew :app:generateDesignTokens` and commit the updated files.",
             )

@@ -406,6 +406,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 primaryFireActive != lastPrimaryFire
 
             moveRefreshAccumMs += stepMs
+            val autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle
             val step = CameraRig.resolveMovementStep(
                 mode = currentMode,
                 cameraYaw = renderer.cameraRig.yaw,
@@ -416,7 +417,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 explicitTurn = explicitTurn,
                 stateChanged = stateChanged,
                 moveRefreshDue = moveRefreshAccumMs >= 96L,
-                autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle,
+                autoPilotIdle = autoPilotIdle,
                 cameraTurnPulseActive = cameraTurnPulseActive,
             )
 
@@ -447,6 +448,12 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                     cameraHeadingOnly = cameraHeadingOnly,
                 )
                 decoupledYawState.onDispatched(step.avatarYaw)
+            } else if (!autoPilotIdle) {
+                lastFly = currentFly
+                lastFast = fastMove
+                lastMouselook = isMouselook
+                cameraTurnPulseActive = false
+                host.setMouselookActive(isMouselook)
             }
             delay(stepMs)
         }

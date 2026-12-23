@@ -33,6 +33,7 @@ enum class GlesTextureSlot {
     METALLIC_ROUGHNESS,
     OCCLUSION,
     EMISSIVE,
+    SPECULAR,
 }
 
 /**
@@ -180,22 +181,27 @@ data class GlesDrawItem<T>(
     val mrTexGlId: Int = 0,
     val emissiveTexGlId: Int = 0,
     val occlusionTexGlId: Int = 0,
+    val specularTexGlId: Int = 0,
     val hasNormalMap: Boolean = false,
     val hasMrMap: Boolean = false,
     val hasEmissiveMap: Boolean = false,
     val hasOcclusionMap: Boolean = false,
+    val hasSpecularMap: Boolean = false,
     val textureFlipY: Boolean = false,
     val normalTexFlipY: Boolean = false,
     val mrTexFlipY: Boolean = false,
     val emissiveTexFlipY: Boolean = false,
     val occlusionTexFlipY: Boolean = false,
+    val specularTexFlipY: Boolean = false,
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
+    val specularTexIsSrgb: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
     val occlusionKhr: TextureTransform? = null,
+    val specularKhr: TextureTransform? = null,
     /** True when this face evaluates legacy RenderMaterials specular channels on ES 3.0. */
     val legacySpecularMode: Boolean = false,
     /** True when this face samples a legacy RenderMaterials NormMap with Second Life teUv math. */
@@ -235,6 +241,8 @@ data class GlesDrawItem<T>(
     val emissiveTextureId: UUID? = null,
     /** Asset UUID bound or pending for the PBR ambient occlusion map slot, if any. */
     val occlusionTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF specular map slot, if any. */
+    val specularTextureId: UUID? = null,
     /** How newly uploaded diffuse texture alpha affects bucket membership or alpha masking. */
     val diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
     /** True when an avatar body face is currently tinted with the skin placeholder color until its baked texture arrives. */
@@ -623,11 +631,16 @@ object GlesDrawListPlanner {
         val hasOcclusionMap: Boolean,
         val occlusionTexGlId: Int,
         val occlusionTexFlipY: Boolean,
+        val hasSpecularMap: Boolean,
+        val specularTexGlId: Int,
+        val specularTexFlipY: Boolean,
+        val specularTexIsSrgb: Boolean,
         val baseKhr: TextureTransform?,
         val normalKhr: TextureTransform?,
         val mrKhr: TextureTransform?,
         val emissiveKhr: TextureTransform?,
         val occlusionKhr: TextureTransform?,
+        val specularKhr: TextureTransform?,
         val legacyNormalUv: Boolean,
         val legacySpecularMode: Boolean,
         val specColorR: Float,
@@ -710,11 +723,16 @@ object GlesDrawListPlanner {
             hasOcclusionMap = isLit && item.hasOcclusionMap,
             occlusionTexGlId = if (isLit && item.hasOcclusionMap) item.occlusionTexGlId else 0,
             occlusionTexFlipY = isLit && item.hasOcclusionMap && item.occlusionTexGlId != 0 && item.occlusionTexFlipY,
+            hasSpecularMap = isLit && item.hasSpecularMap,
+            specularTexGlId = if (isLit && item.hasSpecularMap) item.specularTexGlId else 0,
+            specularTexFlipY = isLit && item.hasSpecularMap && item.specularTexGlId != 0 && item.specularTexFlipY,
+            specularTexIsSrgb = isLit && item.hasSpecularMap && item.specularTexIsSrgb,
             baseKhr = if (isLit) item.baseKhr else null,
             normalKhr = if (isLit) item.normalKhr else null,
             mrKhr = if (isLit) item.mrKhr else null,
             emissiveKhr = if (isLit) item.emissiveKhr else null,
             occlusionKhr = if (isLit) item.occlusionKhr else null,
+            specularKhr = if (isLit) item.specularKhr else null,
             legacyNormalUv = isLit && item.legacyNormalUv,
             legacySpecularMode = isLit && item.legacySpecularMode,
             specColorR = if (isLit && item.legacySpecularMode) normalizeZero(item.specColorR) else 0f,
@@ -1037,7 +1055,8 @@ fun <T> rebindOrClearDrawItemsTexture(
         val matchMr = item.mrTexGlId == oldGlId
         val matchEmissive = item.emissiveTexGlId == oldGlId
         val matchOcclusion = item.occlusionTexGlId == oldGlId
-        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive && !matchOcclusion) continue
+        val matchSpecular = item.specularTexGlId == oldGlId
+        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive && !matchOcclusion && !matchSpecular) continue
         updated = true
         items[i] =
             if (replacement != null) {
@@ -1047,13 +1066,16 @@ fun <T> rebindOrClearDrawItemsTexture(
                     mrTexGlId = if (matchMr) replacement else item.mrTexGlId,
                     emissiveTexGlId = if (matchEmissive) replacement else item.emissiveTexGlId,
                     occlusionTexGlId = if (matchOcclusion) replacement else item.occlusionTexGlId,
+                    specularTexGlId = if (matchSpecular) replacement else item.specularTexGlId,
                     textureFlipY = if (matchDiffuse) replacementFlipY else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) replacementFlipY else item.emissiveTexFlipY,
                     occlusionTexFlipY = if (matchOcclusion) replacementFlipY else item.occlusionTexFlipY,
+                    specularTexFlipY = if (matchSpecular) replacementFlipY else item.specularTexFlipY,
                     textureIsSrgb = if (matchDiffuse) replacementIsSrgb else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) replacementIsSrgb else item.emissiveTexIsSrgb,
+                    specularTexIsSrgb = if (matchSpecular) replacementIsSrgb else item.specularTexIsSrgb,
                 )
             } else {
                 item.copy(
@@ -1062,17 +1084,21 @@ fun <T> rebindOrClearDrawItemsTexture(
                     mrTexGlId = if (matchMr) 0 else item.mrTexGlId,
                     emissiveTexGlId = if (matchEmissive) 0 else item.emissiveTexGlId,
                     occlusionTexGlId = if (matchOcclusion) 0 else item.occlusionTexGlId,
+                    specularTexGlId = if (matchSpecular) 0 else item.specularTexGlId,
                     hasNormalMap = if (matchNormal) false else item.hasNormalMap,
                     hasMrMap = if (matchMr) false else item.hasMrMap,
                     hasEmissiveMap = if (matchEmissive) false else item.hasEmissiveMap,
                     hasOcclusionMap = if (matchOcclusion) false else item.hasOcclusionMap,
+                    hasSpecularMap = if (matchSpecular) false else item.hasSpecularMap,
                     textureFlipY = if (matchDiffuse) false else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) false else item.emissiveTexFlipY,
                     occlusionTexFlipY = if (matchOcclusion) false else item.occlusionTexFlipY,
+                    specularTexFlipY = if (matchSpecular) false else item.specularTexFlipY,
                     textureIsSrgb = if (matchDiffuse) false else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) false else item.emissiveTexIsSrgb,
+                    specularTexIsSrgb = if (matchSpecular) false else item.specularTexIsSrgb,
                 )
             }
     }
@@ -1116,6 +1142,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         val mrId = item.mrTextureId
         val emisId = item.emissiveTextureId
         val occId = item.occlusionTextureId
+        val specId = item.specularTextureId
 
         val checkDiffuse =
             diffId != null &&
@@ -1152,8 +1179,15 @@ fun <T> applyUploadedTexturesToDrawItems(
                 } else {
                     item.occlusionTexGlId == 0
                 }
+        val checkSpecular =
+            specId != null &&
+                if (uploadedIds != null) {
+                    specId in uploadedIds
+                } else {
+                    item.specularTexGlId == 0
+                }
 
-        if (!checkDiffuse && !checkNormal && !checkMr && !checkEmissive && !checkOcclusion) continue
+        if (!checkDiffuse && !checkNormal && !checkMr && !checkEmissive && !checkOcclusion && !checkSpecular) continue
 
         var newTexGlId = item.textureGlId
         var newTexFlipY = item.textureFlipY
@@ -1177,6 +1211,10 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newOcclusionGlId = item.occlusionTexGlId
         var newHasOcclusionMap = item.hasOcclusionMap
         var newOcclusionFlipY = item.occlusionTexFlipY
+        var newSpecularGlId = item.specularTexGlId
+        var newHasSpecularMap = item.hasSpecularMap
+        var newSpecularFlipY = item.specularTexFlipY
+        var newSpecularIsSrgb = item.specularTexIsSrgb
         var itemChanged = false
 
         if (checkDiffuse) {
@@ -1287,6 +1325,25 @@ fun <T> applyUploadedTexturesToDrawItems(
             }
         }
 
+        if (checkSpecular) {
+            val binding = resolveBinding(specId, GlesTextureSlot.SPECULAR)
+            if (binding != null && binding.glId != 0) {
+                if (
+                    newSpecularGlId != binding.glId ||
+                    !newHasSpecularMap ||
+                    newSpecularFlipY != binding.isTopDown ||
+                    newSpecularIsSrgb != binding.isSrgb
+                ) {
+                    newSpecularGlId = binding.glId
+                    newHasSpecularMap = true
+                    newSpecularFlipY = binding.isTopDown
+                    newSpecularIsSrgb = binding.isSrgb
+                    itemChanged = true
+                }
+                onGlIdBound?.invoke(binding.glId)
+            }
+        }
+
         if (itemChanged) {
             updatedCount++
             items[i] =
@@ -1301,17 +1358,21 @@ fun <T> applyUploadedTexturesToDrawItems(
                     mrTexGlId = newMrGlId,
                     emissiveTexGlId = newEmissiveGlId,
                     occlusionTexGlId = newOcclusionGlId,
+                    specularTexGlId = newSpecularGlId,
                     hasNormalMap = newHasNormalMap,
                     hasMrMap = newHasMrMap,
                     hasEmissiveMap = newHasEmissiveMap,
                     hasOcclusionMap = newHasOcclusionMap,
+                    hasSpecularMap = newHasSpecularMap,
                     textureFlipY = newTexFlipY,
                     normalTexFlipY = newNormalFlipY,
                     mrTexFlipY = newMrFlipY,
                     emissiveTexFlipY = newEmissiveFlipY,
                     occlusionTexFlipY = newOcclusionFlipY,
+                    specularTexFlipY = newSpecularFlipY,
                     textureIsSrgb = newTexIsSrgb,
                     emissiveTexIsSrgb = newEmissiveIsSrgb,
+                    specularTexIsSrgb = newSpecularIsSrgb,
                     usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
                 )
         }
@@ -1977,11 +2038,13 @@ class RetainedGlesDrawCache<T>(
         if (item.mrTexGlId != 0) incrementTextureRef(item.mrTexGlId, 1)
         if (item.emissiveTexGlId != 0) incrementTextureRef(item.emissiveTexGlId, 1)
         if (item.occlusionTexGlId != 0) incrementTextureRef(item.occlusionTexGlId, 1)
+        if (item.specularTexGlId != 0) incrementTextureRef(item.specularTexGlId, 1)
         item.diffuseTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.normalTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.mrTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.emissiveTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.occlusionTextureId?.let { val _ = referencedTextureUuids.add(it) }
+        item.specularTextureId?.let { val _ = referencedTextureUuids.add(it) }
     }
 
     private fun decrementItemTextureRefs(item: GlesDrawItem<T>) {
@@ -1990,6 +2053,7 @@ class RetainedGlesDrawCache<T>(
         if (item.mrTexGlId != 0) decrementTextureRef(item.mrTexGlId)
         if (item.emissiveTexGlId != 0) decrementTextureRef(item.emissiveTexGlId)
         if (item.occlusionTexGlId != 0) decrementTextureRef(item.occlusionTexGlId)
+        if (item.specularTexGlId != 0) decrementTextureRef(item.specularTexGlId)
     }
 
     private fun incrementTextureRef(
@@ -2048,6 +2112,35 @@ internal fun resolveGlesOcclusionTextureId(
 }
 
 /**
+ * Resolve the effective glTF `KHR_materials_specular` packed RGBA texture UUID for a GLES draw item
+ * on ES 3.0.
+ *
+ * Returns `null` on ES 2.0, for ARC JellyDolls, or when no explicit glTF 2.0 PBR material is
+ * present. Resolves Bakes on Mesh (`IMG_USE_BAKED_*`) sentinels through
+ * [AvatarAppearanceResolver.resolveSecondaryTexture] when the face belongs to an avatar attachment.
+ */
+internal fun resolveGlesSpecularTextureId(
+    isEs3: Boolean,
+    isJelly: Boolean,
+    pbr: ResolvedPbr?,
+    mediaTextureId: UUID? = null,
+    hasOwnerAvatar: Boolean = false,
+    ownerAppearance: AvatarAppearanceState? = null,
+    ownerAvatarTextures: TextureEntry? = null,
+    localBomOverride: ((Int) -> UUID?)? = null,
+): UUID? {
+    if (!isEs3 || isJelly || pbr == null) return null
+    val rawSpecularId = effectiveSlotTexture(pbr, TextureSlot.SPECULAR, mediaTextureId)
+    return AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = rawSpecularId,
+        hasOwnerAvatar = hasOwnerAvatar,
+        state = ownerAppearance,
+        avatarObjectTextures = ownerAvatarTextures,
+        localBomOverride = localBomOverride,
+    )
+}
+
+/**
  * Resolve the 3-mode `uPbrMapFlags.w` occlusion selector for a GLES draw item, matching
  * Filament's [LitMaterial.resolveOcclusionMode]:
  * - [LitMaterial.OCCLUSION_MODE_NONE] (`0f`): no occlusion map, legacy specular, or zero strength.
@@ -2087,6 +2180,7 @@ internal data class GlesResolvedFaceMaterial(
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
     val occlusionKhr: TextureTransform? = null,
+    val specularKhr: TextureTransform? = null,
     val legacySpecularMode: Boolean = false,
     val legacyNormalUv: Boolean = false,
     val emissiveMask: Boolean = false,
@@ -2156,6 +2250,7 @@ internal fun resolveGlesFaceMaterial(
         mrKhr = effectivePbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) ?: legacySpec?.specTransform,
         emissiveKhr = effectivePbr?.transforms?.get(TextureSlot.EMISSIVE),
         occlusionKhr = effectivePbr?.transforms?.get(TextureSlot.OCCLUSION),
+        specularKhr = effectivePbr?.transforms?.get(TextureSlot.SPECULAR),
         legacySpecularMode = legacySpecularMode,
         legacyNormalUv = legacyNormalUv,
         emissiveMask = emissiveMask,
