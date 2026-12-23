@@ -462,10 +462,13 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
 
 /**
  * Resolves the leading focus indicator shape for [DesktopTaskbarWindowPill] from [look].
- * Sharp [CardStyle.BOX] layouts use [RectangleShape] to preserve their 0dp sharp grid;
- * other layouts use [CircleShape].
+ * Sharp [CardStyle.BOX] and [CardStyle.RULE] layouts (such as Brutalist, Terminal, and Art Deco)
+ * use [RectangleShape] to preserve their 0dp sharp grid; other layouts use [CircleShape].
  */
-internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = if (look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP) {
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = if (
+    look.cornerProfile == CornerProfile.SHARP &&
+    (look.look.card == CardStyle.BOX || look.look.card == CardStyle.RULE)
+) {
     RectangleShape
 } else {
     CircleShape

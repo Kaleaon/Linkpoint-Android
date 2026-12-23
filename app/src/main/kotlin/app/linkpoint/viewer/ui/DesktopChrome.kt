@@ -45,16 +45,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DesktopMenuBarTokens
+import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -83,8 +87,34 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
+import java.util.Locale
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
+
+/**
+ * Formats a desktop menu bar trigger label according to [DesktopTextTransform] using [locale].
+ */
+internal fun formatDesktopMenuBarLabel(
+    label: String,
+    textTransform: DesktopTextTransform,
+    locale: Locale = Locale.getDefault(),
+): String = when (textTransform) {
+    DesktopTextTransform.UPPERCASE -> label.uppercase(locale)
+    DesktopTextTransform.LOWERCASE -> label.lowercase(locale)
+    DesktopTextTransform.NONE -> label
+}
+
+/**
+ * Resolves the [TextStyle] for desktop menu bar triggers by applying [DesktopMenuBarTokens]
+ * font size and letter spacing onto [baseStyle].
+ */
+internal fun resolveDesktopMenuBarLabelStyle(
+    baseStyle: TextStyle,
+    menuBar: DesktopMenuBarTokens,
+): TextStyle = baseStyle.copy(
+    fontSize = menuBar.fontSize,
+    letterSpacing = menuBar.letterSpacingEm.em,
+)
 
 internal val DESKTOP_MENU_BAR_HEIGHT = 32.dp
 internal val DESKTOP_CHROME_TASKBAR_HEIGHT = 40.dp
@@ -285,6 +315,11 @@ internal fun DesktopMenuButtonsRow(
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
     val isBevel = isSharpBevel || isRoundedBevel
+    val menuBarTokens = look.desktopAdaptation.menuBar
+    val menuLabelStyle = resolveDesktopMenuBarLabelStyle(
+        baseStyle = MaterialTheme.typography.labelMedium,
+        menuBar = menuBarTokens,
+    )
     val menus = DesktopMenuId.entries
     var navState by remember { mutableStateOf(DesktopMenuNavigationState()) }
     val headerFocusRequesters = remember(menus.size) { List(menus.size) { FocusRequester() } }
@@ -338,7 +373,11 @@ internal fun DesktopMenuButtonsRow(
             ) {
                 val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
                 DesktopMenuBarTrigger(
-                    label = stringResource(menuId.labelRes),
+                    label = formatDesktopMenuBarLabel(
+                        label = stringResource(menuId.labelRes),
+                        textTransform = menuBarTokens.textTransform,
+                    ),
+                    labelStyle = menuLabelStyle,
                     expanded = isOpen,
                     emphasized = isOpen || isFocusedHeader,
                     minHeight = 28.dp,
