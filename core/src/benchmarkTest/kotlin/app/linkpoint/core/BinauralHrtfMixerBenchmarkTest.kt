@@ -46,8 +46,8 @@ class BinauralHrtfMixerBenchmarkTest {
             val _ = mixer.renderBlock(outBuf)
         }
 
-        // Benchmark 15 passes of 1 full second of audio (~172 blocks of 256 frames @ 44.1 kHz, 5.805 ms/block).
-        val passes = 15
+        // Benchmark 30 passes of 1 full second of audio (~172 blocks of 256 frames @ 44.1 kHz, 5.805 ms/block).
+        val passes = 30
         val benchmarkBlocks = 172
         val blockDurationsNs = LongArray(passes * benchmarkBlocks)
         val cpuOverheadSamples = DoubleArray(passes)

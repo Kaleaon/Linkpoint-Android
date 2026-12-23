@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
@@ -634,6 +636,116 @@ class CustomThemeCodecTest {
             "err" to "#FCA5A5",
             "onerr" to "#450A0A",
         )
+    }
+
+    @Test
+    fun paletteFromDynamicColorsMapsAllEditableTokensAndPolarityForLightAndDarkModes() {
+        val rawLight = lightColorScheme(
+            primary = Color(0xFF2B5EA7),
+            onPrimary = Color(0xFFFFFFFF),
+            secondary = Color(0xFF4F6076),
+            onSecondary = Color(0xFFFFFFFF),
+            tertiary = Color(0xFF6B538C),
+            onTertiary = Color(0xFFFFFFFF),
+            background = Color(0xFFF7F9FF),
+            onBackground = Color(0xFF181C22),
+            surface = Color(0xFFFDFBFF),
+            onSurface = Color(0xFF181C22),
+            onSurfaceVariant = Color(0xFF42474E),
+            surfaceContainerHigh = Color(0xFFE6ECF5),
+            error = Color(0xFFBA1A1A),
+            onError = Color(0xFFFFFFFF),
+        )
+        val lightScheme = buildLinkpointColorScheme(
+            dynamicScheme = rawLight,
+            isLight = true,
+            layout = LayoutPacks.M3_EXPRESSIVE,
+        )
+        val lightExtra = buildLinkpointExtraColors(
+            dynamicScheme = rawLight,
+            isLight = true,
+            layout = LayoutPacks.M3_EXPRESSIVE,
+            scheme = lightScheme,
+        )
+        val lightPalette = CustomThemeCodec.paletteFromDynamicColors(
+            scheme = lightScheme,
+            extra = lightExtra,
+            darkTheme = false,
+        )
+
+        assertEquals(Palettes.MATERIAL_YOU_KEY, lightPalette.key)
+        assertEquals(Palettes.MATERIAL_YOU.name, lightPalette.name)
+        assertTrue(lightPalette.light)
+        val lightDraft = CustomThemeCodec.themeFromPalette(lightPalette, name = lightPalette.name)
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.primary), lightDraft.colors["pri"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.secondary), lightDraft.colors["sec"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.tertiary), lightDraft.colors["sec2"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.background), lightDraft.colors["bg"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.surface), lightDraft.colors["surf"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.surfaceContainerHigh), lightDraft.colors["surf2"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.onSurface), lightDraft.colors["ink"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.onSurfaceVariant), lightDraft.colors["ink2"])
+        assertEquals(CustomThemeCodec.colorToHex(lightExtra.ok), lightDraft.colors["ok"])
+        assertEquals(CustomThemeCodec.colorToHex(lightExtra.warn), lightDraft.colors["warn"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.error), lightDraft.colors["err"])
+        assertEquals(CustomThemeCodec.colorToHex(lightScheme.onError), lightDraft.colors["onerr"])
+        assertEquals(CustomThemeCodec.colorToHex(lightExtra.onOk), lightDraft.colors["onok"])
+        assertEquals(CustomThemeCodec.colorToHex(lightExtra.onWarn), lightDraft.colors["onwarn"])
+        assertEquals(CustomThemeCodec.colorToHex(lightExtra.mutedOnSurface), lightDraft.colors["muted"])
+
+        val rawDark = darkColorScheme(
+            primary = Color(0xFFA6C8FF),
+            onPrimary = Color(0xFF003062),
+            secondary = Color(0xFFBBC7DB),
+            onSecondary = Color(0xFF253140),
+            tertiary = Color(0xFFD6BEE4),
+            onTertiary = Color(0xFF3B2948),
+            background = Color(0xFF10141A),
+            onBackground = Color(0xFFE0E2EC),
+            surface = Color(0xFF14181F),
+            onSurface = Color(0xFFE0E2EC),
+            onSurfaceVariant = Color(0xFFC2C7CF),
+            surfaceContainerHigh = Color(0xFF262A32),
+            error = Color(0xFFFFB4AB),
+            onError = Color(0xFF690005),
+        )
+        val darkScheme = buildLinkpointColorScheme(
+            dynamicScheme = rawDark,
+            isLight = false,
+            layout = LayoutPacks.M3_EXPRESSIVE,
+        )
+        val darkExtra = buildLinkpointExtraColors(
+            dynamicScheme = rawDark,
+            isLight = false,
+            layout = LayoutPacks.M3_EXPRESSIVE,
+            scheme = darkScheme,
+        )
+        val darkPalette = CustomThemeCodec.paletteFromDynamicColors(
+            scheme = darkScheme,
+            extra = darkExtra,
+            darkTheme = true,
+        )
+
+        assertEquals(Palettes.MATERIAL_YOU_KEY, darkPalette.key)
+        assertEquals(Palettes.MATERIAL_YOU.name, darkPalette.name)
+        assertFalse(darkPalette.light)
+        val darkDraft = CustomThemeCodec.themeFromPalette(darkPalette, name = darkPalette.name)
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.primary), darkDraft.colors["pri"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.secondary), darkDraft.colors["sec"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.tertiary), darkDraft.colors["sec2"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.background), darkDraft.colors["bg"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.surface), darkDraft.colors["surf"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.surfaceContainerHigh), darkDraft.colors["surf2"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.onSurface), darkDraft.colors["ink"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.onSurfaceVariant), darkDraft.colors["ink2"])
+        assertEquals(CustomThemeCodec.colorToHex(darkExtra.ok), darkDraft.colors["ok"])
+        assertEquals(CustomThemeCodec.colorToHex(darkExtra.warn), darkDraft.colors["warn"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.error), darkDraft.colors["err"])
+        assertEquals(CustomThemeCodec.colorToHex(darkScheme.onError), darkDraft.colors["onerr"])
+        assertEquals(CustomThemeCodec.colorToHex(darkExtra.onOk), darkDraft.colors["onok"])
+        assertEquals(CustomThemeCodec.colorToHex(darkExtra.onWarn), darkDraft.colors["onwarn"])
+        assertEquals(CustomThemeCodec.colorToHex(darkExtra.mutedOnSurface), darkDraft.colors["muted"])
+        assertNotEquals(lightDraft.colors["bg"], darkDraft.colors["bg"])
     }
 
     @Test

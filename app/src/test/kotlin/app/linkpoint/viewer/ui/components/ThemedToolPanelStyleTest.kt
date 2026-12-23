@@ -845,7 +845,16 @@ class ThemedToolPanelStyleTest {
                 expectedActiveBorder,
                 activeBorder,
             )
+            assertEquals(
+                "${pack.key} hudChipActiveCueThickness must stay synchronized with ResolvedLook.hudChipActiveBorderWidth",
+                resolved.hudChipActiveBorderWidth,
+                hudChipActiveCueThickness(pack.navChrome),
+            )
         }
+        assertEquals(1.dp, hudChipActiveCueThickness(NavChrome.BOTTOM_TERMINAL))
+        assertEquals(1.dp, hudChipActiveCueThickness(NavChrome.BRUTALIST))
+        assertEquals(2.dp, hudChipActiveCueThickness(NavChrome.PIP_BOY))
+        assertEquals(3.dp, hudChipActiveCueThickness(NavChrome.TOP_PIVOT))
 
         // WCAG 2.2 SC 1.4.11 contrast for floating HUD buttons on M3 Expressive remains >= 3.0:1
         val m3Pack = LayoutPacks.M3_EXPRESSIVE
@@ -981,8 +990,8 @@ class ThemedToolPanelStyleTest {
         assertEquals(PanelLeadingBadge.ART_DECO_DIAMOND, style.leadingBadge)
         assertEquals("INVENTORY", style.formatTitle("Inventory"))
         assertEquals(pack.headerLetterSpacing.sp, style.titleStyle.letterSpacing)
-        assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.LEFT_RAIL))
-        assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
+        assertNull(sectionTitleDividerStyle(NavChrome.LEFT_RAIL))
+        assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))
         assertNull(sectionTitleDividerStyle(NavChrome.BOTTOM_DOCK))
@@ -1924,5 +1933,34 @@ class ThemedToolPanelStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun hudChipFrostedCornerRadiusMatchesResolvedChipGeometryForFrostedPacks() {
+        assertEquals(
+            "PSP_XMB must use its 8.dp chip corner radius for inactive frosted HUD chips",
+            8.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB),
+        )
+        assertEquals(
+            "LIQUID_GLASS must preserve 999.dp pill radius for inactive frosted HUD chips",
+            999.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.LIQUID_GLASS),
+        )
+        assertEquals(
+            "BOTTOM_DOCK (POLISHED) must preserve 999.dp pill radius for inactive frosted HUD chips",
+            999.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.POLISHED),
+        )
+        assertEquals(
+            "ORBITAL must preserve 999.dp pill radius for inactive frosted HUD chips",
+            999.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.ORBITAL),
+        )
+        assertEquals(
+            "Non-pill SOFT frosted pack with small cornerSmall must clamp to 6.dp matching LookResolver.badgeShapeFor",
+            6.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB.copy(cornerSmall = 4.dp)),
+        )
     }
 }

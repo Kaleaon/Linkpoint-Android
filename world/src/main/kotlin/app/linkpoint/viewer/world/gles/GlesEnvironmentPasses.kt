@@ -1131,7 +1131,7 @@ class GlesEnvironmentPasses(
             GLES20.glUniform1f(program.uniform("uWaterFogDensity"), lighting.fogDensity)
             GLES20.glUniform1f(program.uniform("uWaterFogKS"), lighting.fogKS)
             GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
-            val clampedLights = lightCount.coerceIn(0, GlesShaderCatalog.MAX_POINT_LIGHTS)
+            val clampedLights = lightCount.coerceIn(0, GlesShaderCatalog.MAX_POINT_LIGHTS_ES2)
             program.uniform("uLightCount").takeIf { it >= 0 }?.let { GLES20.glUniform1i(it, clampedLights) }
             if (clampedLights > 0 && lightPosRange != null && lightColorInt != null) {
                 program.uniform("uLightPosRange").takeIf { it >= 0 }?.let { GLES20.glUniform4fv(it, clampedLights, lightPosRange, 0) }

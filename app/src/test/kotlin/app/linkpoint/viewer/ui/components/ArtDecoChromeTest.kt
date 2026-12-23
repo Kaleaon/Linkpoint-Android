@@ -98,6 +98,43 @@ class ArtDecoChromeTest {
         assertFalse(noMetallic.useGradient)
         assertNull(noMetallic.variant)
         assertEquals(fallbackAccent, noMetallic.solidColor)
+
+        val inactiveAccent = Color(0xFF8C7D5A)
+        val unfocused = resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = inactiveAccent,
+            reducedMotion = false,
+            highContrast = false,
+            isFocused = false,
+        )
+        assertFalse("Unfocused Art Deco chrome must disable metallic gradient", unfocused.useGradient)
+        assertNull("Unfocused Art Deco chrome must clear metallic variant", unfocused.variant)
+        assertEquals(0f, unfocused.intensity, 0.0001f)
+        assertEquals(inactiveAccent, unfocused.solidColor)
+        assertEquals(listOf(inactiveAccent), unfocused.gradientStops)
+        assertEquals(inactiveAccent.copy(alpha = 0.55f), unfocused.subtleColor)
+
+        val unfocusedHighContrast = resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = inactiveAccent,
+            reducedMotion = false,
+            highContrast = true,
+            isFocused = false,
+        )
+        assertFalse(unfocusedHighContrast.useGradient)
+        assertNull(unfocusedHighContrast.variant)
+        assertEquals(0f, unfocusedHighContrast.intensity, 0.0001f)
+        assertEquals(inactiveAccent, unfocusedHighContrast.solidColor)
+        assertEquals(
+            "High contrast must keep full solidColor opacity on the unfocused outer hairline",
+            inactiveAccent,
+            unfocusedHighContrast.subtleColor,
+        )
+        assertEquals(
+            "High contrast must keep full solidColor opacity on the focused outer hairline",
+            Color(0xFFD4AF37),
+            highContrast.subtleColor,
+        )
     }
 
     @Test

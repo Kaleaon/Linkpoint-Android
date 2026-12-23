@@ -168,6 +168,16 @@ class MacAquaChromeAndGeometryRobolectricTest {
 
             assertEquals("Rail gel radius must match navIndicatorRadius.topStart", expectedRadius, railStyle.cornerRadius)
             assertEquals("Dock gel radius must match navIndicatorRadius.topStart", expectedRadius, dockStyle.cornerRadius)
+            val railDotContrast = ColorContrast.contrastRatio(railStyle.activeDotColor, railStyle.base)
+            assertTrue(
+                "Rail activeDotColor (${palette.key}) contrast $railDotContrast must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                railDotContrast >= ColorContrast.WCAG_AA_CHROME,
+            )
+            val dockDotContrast = ColorContrast.contrastRatio(dockStyle.activeDotColor, dockStyle.base.copy(alpha = 1f))
+            assertTrue(
+                "Dock activeDotColor (${palette.key}) contrast $dockDotContrast must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                dockDotContrast >= ColorContrast.WCAG_AA_CHROME,
+            )
 
             if (ColorContrast.relativeLuminance(cs.primaryContainer) >= 0.45) {
                 sawLightContainer = true
