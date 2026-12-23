@@ -1524,10 +1524,10 @@
     <string name="world_build_studio_add_item_search">Фильтр загруженных предметов инвентаря</string>
     <string name="world_build_studio_add_item_title">Добавить предмет из инвентаря в объект</string>
     <plurals name="world_build_studio_align_planar_applied_status">
-        <item quantity="one">Плоские грани выровнены для %1$d объект(ов)</item>
-        <item quantity="few">Плоские грани выровнены для %1$d объект(ов)</item>
-        <item quantity="many">Плоские грани выровнены для %1$d объект(ов)</item>
-        <item quantity="other">Плоские грани выровнены для %1$d объект(ов)</item>
+        <item quantity="one">Плоские грани выровнены для %1$d объекта</item>
+        <item quantity="few">Плоские грани выровнены для %1$d объектов</item>
+        <item quantity="many">Плоские грани выровнены для %1$d объектов</item>
+        <item quantity="other">Плоские грани выровнены для %1$d объекта</item>
     </plurals>
     <string name="world_build_studio_align_planar_faces">Выровнять плоские грани</string>
     <string name="world_build_studio_align_planar_need_selection">Выберите не менее двух примов с плоским наложением</string>
@@ -2687,8 +2687,8 @@
     <string name="world_lag_meter_client_details">Вызовы %1$s · %2$s kTris · Отрисовано %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Кадры p50 %1$s · p95 %2$s · Аватары %3$d</string>
     <plurals name="world_lag_meter_client_pending">
-        <item quantity="one">Загрузка: %1$d мешей · %2$d текстур</item>
-        <item quantity="few">Загрузка: %1$d мешей · %2$d текстур</item>
+        <item quantity="one">Загрузка: %1$d меш · %2$d текстур</item>
+        <item quantity="few">Загрузка: %1$d меша · %2$d текстур</item>
         <item quantity="many">Загрузка: %1$d мешей · %2$d текстур</item>
         <item quantity="other">Загрузка: %1$d мешей · %2$d текстур</item>
     </plurals>
@@ -3565,7 +3565,7 @@
     <string name="world_poser_capture_record_timer">%1$s с / 60.0 с</string>
     <string name="world_poser_capture_record_too_short">Запишите не менее двух корректных кадров перед импортом клипа.</string>
     <plurals name="world_poser_capture_success">
-        <item quantity="one">Применено %1$d сустава из захвата позы (нажмите Отменить для возврата).</item>
+        <item quantity="one">Применён %1$d сустав из захвата позы (нажмите Отменить для возврата).</item>
         <item quantity="few">Применено %1$d сустава из захвата позы (нажмите Отменить для возврата).</item>
         <item quantity="many">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</item>
         <item quantity="other">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</item>
@@ -3579,7 +3579,7 @@
     <string name="world_poser_export_io_error">Ошибка ввода-вывода</string>
     <string name="world_poser_export_open_failed">Не удалось открыть целевой документ для записи.</string>
     <plurals name="world_poser_export_success">
-        <item quantity="one">Экспортирован проверенный файл .anim v1.0 (%1$d сустава).</item>
+        <item quantity="one">Экспортирован проверенный файл .anim v1.0 (%1$d сустав).</item>
         <item quantity="few">Экспортирован проверенный файл .anim v1.0 (%1$d сустава).</item>
         <item quantity="many">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
         <item quantity="other">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
@@ -3800,7 +3800,7 @@
     <string name="world_script_debug_out_of_scene_hint">Объект больше не находится в активной сцене</string>
     <string name="world_script_debug_title">Отладка скриптов</string>
     <plurals name="world_script_dialog_byte_count">
-        <item quantity="one">%1$d / %2$d байта</item>
+        <item quantity="one">%1$d / %2$d байт</item>
         <item quantity="few">%1$d / %2$d байта</item>
         <item quantity="many">%1$d / %2$d байт</item>
         <item quantity="other">%1$d / %2$d байт</item>

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.world
 import android.content.Context
 import android.os.Handler
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
@@ -11,7 +10,6 @@ import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpotProjector
-import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.WaterPrimRender
 import com.google.android.filament.Engine
@@ -3193,20 +3191,36 @@ class Materials(
         val useTwoPass = resolved.doubleSided && allowTwoPassBlend && twoPassMaterial != null
         val baseMaterial = if (useTwoPass) twoPassMaterial else singlePassMaterial
         if (baseMaterial == null) {
-            return face(
+            val fallback = buildLitBlendUnlitFallbackArgs(
                 app = app,
                 texture = texture,
-                blend = true,
                 light = lastLighting,
-                doubleSided = resolved.doubleSided,
-                isolationKey = isolationKey,
-                outputLinear = true,
-                hud = false,
                 pbr = resolved,
+                isolationKey = isolationKey,
                 khr = khr,
-                masked = false,
                 baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                 allowTwoPassBlend = allowTwoPassBlend,
+                emissiveTexture = emissiveTexture,
+                emissiveKhr = emissiveKhr,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+            )
+            return face(
+                app = fallback.app,
+                texture = fallback.texture,
+                blend = fallback.blend,
+                light = fallback.light,
+                doubleSided = fallback.doubleSided,
+                isolationKey = fallback.isolationKey,
+                outputLinear = fallback.outputLinear,
+                hud = fallback.hud,
+                pbr = fallback.pbr,
+                khr = fallback.khr,
+                masked = fallback.masked,
+                baseTextureRequiresShaderSrgbDecode = fallback.baseTextureRequiresShaderSrgbDecode,
+                allowTwoPassBlend = fallback.allowTwoPassBlend,
+                emissiveTexture = fallback.emissiveTexture,
+                emissiveKhr = fallback.emissiveKhr,
+                emissiveTextureRequiresShaderSrgbDecode = fallback.emissiveTextureRequiresShaderSrgbDecode,
             )
         }
         return resolveLitFaceInstance(
@@ -4832,6 +4846,64 @@ class Materials(
             setFloat4("uKhrEmissiveXform", 0f, 0f, 1f, 1f)
             setFloat("uKhrEmissiveRotation", 0f)
             setFallbackSampler("uEmissiveMap")
+        }
+
+        internal data class LitBlendUnlitFallbackArgs<T>(
+            val app: FaceAppearance,
+            val texture: T?,
+            val blend: Boolean,
+            val light: Lighting,
+            val doubleSided: Boolean,
+            val isolationKey: Long,
+            val outputLinear: Boolean,
+            val hud: Boolean,
+            val pbr: ResolvedPbr,
+            val khr: TextureTransform?,
+            val masked: Boolean,
+            val baseTextureRequiresShaderSrgbDecode: Boolean,
+            val allowTwoPassBlend: Boolean,
+            val emissiveTexture: T?,
+            val emissiveKhr: TextureTransform?,
+            val emissiveTextureRequiresShaderSrgbDecode: Boolean,
+        )
+
+        /**
+         * Builds the unlit [face] fallback arguments for [Materials.faceLitBlend] when
+         * `prim_lit_blend` / `prim_lit_blend_2pass` are unavailable (constrained devices or during
+         * warmup), preserving PBR emissive texture, KHR UV transform, and shader sRGB decode flags.
+         */
+        internal fun <T> buildLitBlendUnlitFallbackArgs(
+            app: FaceAppearance,
+            texture: T?,
+            light: Lighting,
+            pbr: ResolvedPbr?,
+            isolationKey: Long,
+            khr: TextureTransform?,
+            baseTextureRequiresShaderSrgbDecode: Boolean,
+            allowTwoPassBlend: Boolean,
+            emissiveTexture: T?,
+            emissiveKhr: TextureTransform?,
+            emissiveTextureRequiresShaderSrgbDecode: Boolean,
+        ): LitBlendUnlitFallbackArgs<T> {
+            val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
+            return LitBlendUnlitFallbackArgs(
+                app = app,
+                texture = texture,
+                blend = true,
+                light = light,
+                doubleSided = resolved.doubleSided,
+                isolationKey = isolationKey,
+                outputLinear = true,
+                hud = false,
+                pbr = resolved,
+                khr = khr,
+                masked = false,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                allowTwoPassBlend = allowTwoPassBlend,
+                emissiveTexture = emissiveTexture,
+                emissiveKhr = emissiveKhr,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+            )
         }
 
         private const val NO_WATER_FOG_HEIGHT: Float = -1e6f

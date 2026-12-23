@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -768,10 +767,19 @@ internal fun WorldRadialPieMenuContent(
         val ringLeftPx = (centerXPx - ringDiameterPx * 0.5f).roundToInt()
         val ringTopPx = (centerYPx - ringDiameterPx * 0.5f).roundToInt()
 
+        val look = LocalLinkpointLook.current
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
+        val useFrostedGlass = isFrostedSurface && glassEnabled
+
         val activeSliceColor = cs.primaryContainer
         val activeSliceStroke = cs.onPrimaryContainer.copy(alpha = 0.28f)
         val activeSliceText = cs.onPrimaryContainer
-        val inactiveSliceColor = cs.hudOverlaySurface()
+        val inactiveSliceColor = if (isFrostedSurface && !glassEnabled) {
+            cs.hudOverlaySurface().copy(alpha = 1f)
+        } else {
+            cs.hudOverlaySurface()
+        }
         val inactiveSliceStroke = cs.onSurface.copy(alpha = 0.16f)
         val inactiveSliceText = cs.onSurface
         val disabledSliceColor = cs.surfaceContainerLowest.copy(alpha = 0.55f)
@@ -787,7 +795,6 @@ internal fun WorldRadialPieMenuContent(
                 .semantics { contentDescription = menuCd }
                 .testTag("world_radial_ring"),
         ) {
-            val useFrostedGlass = LocalLinkpointLook.current.surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
             if (useFrostedGlass) {
                 Box(
                     modifier = Modifier
@@ -890,7 +897,28 @@ internal fun WorldRadialPieMenuContent(
                         close()
                     }
                     drawPath(path = wedgePath, color = fillColor)
-                    drawPath(path = wedgePath, color = borderColor, style = Stroke(width = strokeWidthPx))
+                    if (useFrostedGlass) {
+                        val startRad = startAngle * PI / 180.0
+                        val startCos = cos(startRad).toFloat()
+                        val startSin = sin(startRad).toFloat()
+                        drawLine(
+                            color = borderColor,
+                            start = Offset(cx + innerRadiusPx * startCos, cy + innerRadiusPx * startSin),
+                            end = Offset(cx + outerRadiusPx * startCos, cy + outerRadiusPx * startSin),
+                            strokeWidth = strokeWidthPx,
+                        )
+                        drawArc(
+                            color = borderColor,
+                            startAngle = startAngle,
+                            sweepAngle = RADIAL_PIE_SLICE_SWEEP_DEG,
+                            useCenter = false,
+                            topLeft = innerRect.topLeft,
+                            size = innerRect.size,
+                            style = Stroke(width = strokeWidthPx),
+                        )
+                    } else {
+                        drawPath(path = wedgePath, color = borderColor, style = Stroke(width = strokeWidthPx))
+                    }
                 }
             }
 

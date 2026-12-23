@@ -211,7 +211,7 @@
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
         <item quantity="zero">%1$d / %2$d بايت</item>
         <item quantity="one">%1$d / %2$d بايت</item>
-        <item quantity="two">%1$d / %2$d بايت</item>
+        <item quantity="two">%1$d / %2$d بايتان</item>
         <item quantity="few">%1$d / %2$d بايتات</item>
         <item quantity="many">%1$d / %2$d بايتًا</item>
         <item quantity="other">%1$d / %2$d بايت</item>
