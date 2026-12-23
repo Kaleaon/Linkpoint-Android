@@ -1227,6 +1227,9 @@
     <string name="inventory_multi_select_done">Modo de selección de salida</string>
     <string name="inventory_multi_select_select_all">Seleccione todos</string>
     <string name="inventory_multi_select_toggle">Seleccione elementos</string>
+    <string name="inventory_nav_back_cd">Atrás</string>
+    <string name="inventory_nav_forward_cd">Adelante</string>
+    <string name="inventory_nav_target_missing">La carpeta anterior ya no está disponible.</string>
     <string name="inventory_open_folder_action">Abrir carpeta</string>
     <string name="inventory_open_item_action">Abrir elemento</string>
     <string name="inventory_picker_root_my_inventory">Mi inventario</string>
@@ -1281,6 +1284,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Desproteger %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Contraer elementos recientes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir elementos recientes</string>
+    <string name="inventory_redo_applied">Se rehizo %1$s</string>
+    <string name="inventory_redo_target_missing">No se puede rehacer: el elemento o la carpeta ya no existe.</string>
     <string name="inventory_search_placeholder">Buscar todo el inventario…</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_marketplace">Anuncios de Marketplace</string>
@@ -1359,6 +1364,14 @@
     <string name="inventory_tab_recent">Recientes</string>
     <string name="inventory_tab_worn">Puesto</string>
     <string name="inventory_takeoff_failed">No se pudo quitar %1$s. Inténtalo de nuevo.</string>
+    <string name="inventory_undo_action_move">el movimiento</string>
+    <string name="inventory_undo_action_rename">el cambio de nombre</string>
+    <string name="inventory_undo_action_trash">el envío a la Papelera</string>
+    <string name="inventory_undo_applied">Se deshizo %1$s</string>
+    <string name="inventory_undo_moved">Se movió %1$s</string>
+    <string name="inventory_undo_renamed">Renombrado a %1$s</string>
+    <string name="inventory_undo_target_missing">No se puede deshacer: el elemento o la carpeta ya no existe.</string>
+    <string name="inventory_undo_trashed">Se movió %1$s a la Papelera</string>
     <string name="inventory_unprotect_folder">Desproteger carpeta</string>
     <string name="link_manager_action_clean_up">Limpiar</string>
     <string name="link_manager_affected_folders">Atuendos y carpetas afectados (%1$d)</string>
@@ -1746,8 +1759,10 @@
     <string name="outfits_collapse_contents_cd">Ocultar contenido del atuendo</string>
     <string name="outfits_detach_all">Desacoplar todo</string>
     <string name="outfits_detach_all_confirm_body">Desacopla todos los anexos corporales puestos en un paso. Los HUD y los anexos bloqueados por RLVa permanecen puestos.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Desacopla todos los anexos corporales y los HUD puestos en un paso. Los anexos bloqueados por RLVa permanecen puestos.</string>
     <string name="outfits_detach_all_confirm_title">¿Desacoplar todos los anexos?</string>
     <string name="outfits_detach_all_fallback_success">Anexos desacoplados</string>
+    <string name="outfits_detach_all_include_huds_label">Desacoplar también los HUD puestos</string>
     <string name="outfits_diagnostics_collapse_cd">Contraer diagnóstico de apariencia</string>
     <string name="outfits_diagnostics_expand_cd">Expandir diagnóstico de apariencia</string>
     <string name="outfits_diagnostics_section_subtitle">Rehorneado de texturas BoM y herramientas de estado del avatar</string>
