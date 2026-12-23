@@ -1,12 +1,14 @@
 package app.linkpoint.core.sim
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 class LocalGridOarCodecTest {
 
@@ -100,5 +102,132 @@ class LocalGridOarCodecTest {
             offset += paddedSize
         }
         assertTrue("Expected at least 4 TAR entries (archive, settings, 2 prims)", headerCount >= 4)
+    }
+
+    @Test
+    fun importOarSkipsAssetsAndUnrecognizedEntriesDirectlyOnStreamWithoutEntryByteLimitFailure() {
+        val settingsXml = "<RegionSettings><RegionName>Trimmed Region</RegionName></RegionSettings>"
+            .toByteArray(Charsets.UTF_8)
+        val primXml = """
+            <SceneObjectGroup><RootPart><SceneObjectPart>
+                <Name>Bench</Name>
+                <GroupPosition><X>128</X><Y>128</Y><Z>25</Z></GroupPosition>
+                <Scale><X>2</X><Y>1</Y><Z>1</Z></Scale>
+            </SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val oarBytes = buildGzipTar { tar ->
+            // Both entries are far larger than the 4 KiB maxEntryBytes limit; they must be skipped
+            // directly on the stream without allocating entry byte arrays or failing maxEntryBytes.
+            writeTarEntry(tar, "assets/huge_texture.jp2", ByteArray(256 * 1024))
+            writeTarEntry(tar, "terrains/heightmap.r32", ByteArray(128 * 1024))
+            writeTarEntry(tar, "settings/region.xml", settingsXml)
+            writeTarEntry(tar, "objects/bench.xml", primXml)
+        }
+
+        val strictLimits = OarReadLimits(
+            maxEntries = 10,
+            maxEntryBytes = 4L * 1024L,
+            maxTotalDecompressedBytes = 1024L * 1024L,
+            maxPrims = 10,
+        )
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes), strictLimits)
+
+        assertEquals("Trimmed Region", imported.regionName)
+        assertEquals(1, imported.assetEntryCount)
+        assertEquals(1, imported.prims.size)
+        assertEquals("Bench", imported.prims.single().name)
+    }
+
+    @Test
+    fun importOarEnforcesCustomOarReadLimitsForEntriesEntryBytesTotalBytesAndPrims() {
+        val primXml = "<SceneObjectGroup><RootPart><SceneObjectPart><Name>Box</Name></SceneObjectPart></RootPart></SceneObjectGroup>"
+            .toByteArray(Charsets.UTF_8)
+
+        // 1. maxEntries
+        val tooManyEntriesOar = buildGzipTar { tar ->
+            writeTarEntry(tar, "assets/a.bin", ByteArray(0))
+            writeTarEntry(tar, "assets/b.bin", ByteArray(0))
+            writeTarEntry(tar, "assets/c.bin", ByteArray(0))
+        }
+        val entriesEx = assertThrows(OarLimitExceededException::class.java) {
+            val _ = LocalGridOarCodec.importOar(
+                ByteArrayInputStream(tooManyEntriesOar),
+                OarReadLimits(maxEntries = 2, maxEntryBytes = 4096L, maxTotalDecompressedBytes = 64 * 1024L, maxPrims = 10),
+            )
+        }
+        assertEquals(OarLimitType.MAX_ENTRIES, entriesEx.limitType)
+        assertEquals(2L, entriesEx.limitValue)
+
+        // 2. maxEntryBytes (on a parsed XML entry)
+        val largeXml = ("<SceneObjectGroup><RootPart><SceneObjectPart><Name>Big</Name>" + "x".repeat(4096) + "</SceneObjectPart></RootPart></SceneObjectGroup>")
+            .toByteArray(Charsets.UTF_8)
+        val largeEntryOar = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/big.xml", largeXml)
+        }
+        val entryBytesEx = assertThrows(OarLimitExceededException::class.java) {
+            val _ = LocalGridOarCodec.importOar(
+                ByteArrayInputStream(largeEntryOar),
+                OarReadLimits(maxEntries = 10, maxEntryBytes = 1024L, maxTotalDecompressedBytes = 64 * 1024L, maxPrims = 10),
+            )
+        }
+        assertEquals(OarLimitType.MAX_ENTRY_BYTES, entryBytesEx.limitType)
+        assertEquals(1024L, entryBytesEx.limitValue)
+
+        // 3. maxTotalDecompressedBytes
+        val largeTotalOar = buildGzipTar { tar ->
+            writeTarEntry(tar, "assets/payload.bin", ByteArray(16 * 1024))
+        }
+        val totalBytesEx = assertThrows(OarLimitExceededException::class.java) {
+            val _ = LocalGridOarCodec.importOar(
+                ByteArrayInputStream(largeTotalOar),
+                OarReadLimits(maxEntries = 10, maxEntryBytes = 32 * 1024L, maxTotalDecompressedBytes = 8 * 1024L, maxPrims = 10),
+            )
+        }
+        assertEquals(OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES, totalBytesEx.limitType)
+        assertEquals(8 * 1024L, totalBytesEx.limitValue)
+
+        // 4. maxPrims
+        val tooManyPrimsOar = buildGzipTar { tar ->
+            repeat(3) { idx ->
+                writeTarEntry(tar, "objects/prim_$idx.xml", primXml)
+            }
+        }
+        val primsEx = assertThrows(OarLimitExceededException::class.java) {
+            val _ = LocalGridOarCodec.importOar(
+                ByteArrayInputStream(tooManyPrimsOar),
+                OarReadLimits(maxEntries = 10, maxEntryBytes = 4096L, maxTotalDecompressedBytes = 64 * 1024L, maxPrims = 2),
+            )
+        }
+        assertEquals(OarLimitType.MAX_PRIMS, primsEx.limitType)
+        assertEquals(2L, primsEx.limitValue)
+    }
+
+    private fun buildGzipTar(writer: (ByteArrayOutputStream) -> Unit): ByteArray {
+        val tar = ByteArrayOutputStream()
+        writer(tar)
+        tar.write(ByteArray(1024))
+        val gzipped = ByteArrayOutputStream()
+        GZIPOutputStream(gzipped).use { it.write(tar.toByteArray()) }
+        return gzipped.toByteArray()
+    }
+
+    private fun writeTarEntry(tar: ByteArrayOutputStream, name: String, data: ByteArray) {
+        val header = ByteArray(512)
+        fun put(off: Int, s: String) = s.toByteArray(Charsets.UTF_8).copyInto(header, off)
+        put(0, name.take(99))
+        put(100, "0000644\u0000")
+        put(108, "0000000\u0000")
+        put(116, "0000000\u0000")
+        put(124, String.format(Locale.ROOT, "%011o\u0000", data.size))
+        put(136, String.format(Locale.ROOT, "%011o\u0000", 0L))
+        put(156, "0")
+        put(257, "ustar\u000000")
+        for (i in 148 until 156) header[i] = ' '.code.toByte()
+        put(148, String.format(Locale.ROOT, "%06o\u0000 ", header.sumOf { it.toInt() and 0xFF }))
+        tar.write(header)
+        tar.write(data)
+        val pad = (512 - (data.size % 512)) % 512
+        if (pad > 0) tar.write(ByteArray(pad))
     }
 }
