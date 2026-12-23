@@ -1129,4 +1129,192 @@ class DesktopChromeModelTest {
         assertTrue(enabledUndoOnly.getValue("edit_undo").isInteractive)
         assertFalse(enabledUndoOnly.getValue("edit_redo").isInteractive)
     }
+
+    @Test
+    fun hasBlockingShortcutOverlayCombinesShellModalAndWorldOverlay() {
+        assertFalse(hasBlockingShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = true))
+        assertTrue(hasBlockingShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = true))
+    }
+
+    @Test
+    fun dispatchRootPreviewKeyEventSuppressesShortcutsAndPaneCycleAcrossModalWorldOverlayAndTextInput() {
+        val floaters = defaultDesktopFloaters()
+        val chords = listOf(
+            Triple(Key.Q, false, "action:${DesktopMenuAction.Logout}"),
+            Triple(Key.H, true, "action:${DesktopMenuAction.TeleportHome}"),
+            Triple(Key.M, false, "action:${DesktopMenuAction.ToggleWorldMap}"),
+            Triple(Key.K, false, "cycle"),
+        )
+
+        val blockingCombinations = listOf(
+            Triple(true, false, false),
+            Triple(false, true, false),
+            Triple(true, true, false),
+            Triple(false, false, true),
+            Triple(false, true, true),
+        )
+
+        for ((shellModal, worldOverlay, textFocused) in blockingCombinations) {
+            for ((key, shift, _) in chords) {
+                val events = mutableListOf<String>()
+                val consumed = dispatchRootPreviewKeyEvent(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                    textInputFocused = textFocused,
+                    hasOpenModal = shellModal,
+                    hasOpenWorldOverlay = worldOverlay,
+                    isPersistentRadarMapVisible = true,
+                    floaters = floaters,
+                    isDesktopFloatersMode = false,
+                    performUiAudio = { events += "sound:$it" },
+                    onCyclePersistentPane = { events += "cycle" },
+                    onDispatchDesktopMenuAction = { events += "action:$it" },
+                )
+                assertFalse(
+                    "Expected $key (shift=$shift) to be suppressed for shellModal=$shellModal, worldOverlay=$worldOverlay, textFocused=$textFocused",
+                    consumed,
+                )
+                assertTrue(
+                    "Expected no audio or action events when suppressed, got $events",
+                    events.isEmpty(),
+                )
+            }
+        }
+
+        // Restored once shell modal, world overlay, and text input focus are all clear
+        for ((key, shift, expectedEvent) in chords) {
+            val events = mutableListOf<String>()
+            val consumed = dispatchRootPreviewKeyEvent(
+                key = key,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = shift,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                hasOpenWorldOverlay = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = false,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            )
+            assertTrue("Expected $key (shift=$shift) to fire when all gates are clear", consumed)
+            assertTrue("Expected $expectedEvent in $events", expectedEvent in events)
+        }
+    }
+
+    @Test
+    fun desktopChromeFallbackShortcutResolverRespectsLiveModalOverlayAndTextInputGates() {
+        var textFocused = false
+        var shellModalOpen = false
+        var worldOverlayOpen = false
+        val state = DesktopChromeState(
+            enabled = true,
+            onPreviewShortcutKeyEvent = null,
+            isTextInputFocused = { textFocused },
+            hasOpenModal = { shellModalOpen },
+            hasOpenWorldOverlay = { worldOverlayOpen },
+        )
+
+        val expectedByChord = listOf(
+            Triple(Key.Q, false, DesktopMenuAction.Logout),
+            Triple(Key.H, true, DesktopMenuAction.TeleportHome),
+            Triple(Key.M, false, DesktopMenuAction.ToggleWorldMap),
+        )
+
+        // All gates clear -> shortcuts resolve normally; Ctrl+K is not a DesktopMenuAction
+        for ((key, shift, expected) in expectedByChord) {
+            assertEquals(
+                expected,
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+        assertNull(
+            resolveDesktopChromeFallbackShortcutAction(
+                desktopChrome = state,
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+            ),
+        )
+
+        // Shell modal active -> suppressed
+        shellModalOpen = true
+        for ((key, shift, _) in expectedByChord) {
+            assertNull(
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+
+        // World overlay active -> suppressed
+        shellModalOpen = false
+        worldOverlayOpen = true
+        for ((key, shift, _) in expectedByChord) {
+            assertNull(
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+
+        // Text input focused -> suppressed
+        worldOverlayOpen = false
+        textFocused = true
+        for ((key, shift, _) in expectedByChord) {
+            assertNull(
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+
+        // Gates cleared -> shortcuts restored
+        textFocused = false
+        for ((key, shift, expected) in expectedByChord) {
+            assertEquals(
+                expected,
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+    }
 }
