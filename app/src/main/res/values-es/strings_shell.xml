@@ -298,6 +298,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Desconectado</string>
     <string name="mcp_bridge_relay_status_off">Desactivado</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Reconectando (%1$s)… · reintento en %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Sin conexión · esperando red</string>
     <string name="mcp_bridge_relay_token_matches_bearer">El token de registro del relé debe ser distinto del token Bearer local de MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">El token de registro del relé debe tener al menos 16 caracteres.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host de enlace local o de metadatos en la nube bloqueado.</string>
@@ -465,6 +466,8 @@
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
     <string name="offline_build_studio_alpha">Alfa</string>
+    <string name="offline_build_studio_blank_texture">En blanco</string>
+    <string name="offline_build_studio_clear_texture">Borrar</string>
     <string name="offline_build_studio_create_prim">Crear prim</string>
     <string name="offline_build_studio_delete">Eliminar</string>
     <string name="offline_build_studio_empty_scene">Aún no hay prims en la escena local. Toca Crear prim para empezar.</string>
@@ -476,6 +479,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Seleccionar todo</string>
     <string name="offline_build_studio_subtitle">Espacio local de prims · Sin cuenta ni red</string>
+    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estudio de construcción sin conexión</string>
     <string name="offline_build_studio_viewport_cd">Visor 3D del Estudio de construcción sin conexión</string>
     <string name="offline_build_studio_viewport_fallback_body">La vista previa 3D está en pausa o no está disponible en este dispositivo. Los controles numéricos de Objeto, Textura y Alineación siguen totalmente activos.</string>
