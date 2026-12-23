@@ -4266,7 +4266,11 @@ class WorldRenderer(
     }
 
     override fun cancelActiveTouchGestures() {
-        activeTouchController?.dispatchCancel()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            activeTouchController?.dispatchCancel()
+        } else {
+            val _ = mainHandler.post { activeTouchController?.dispatchCancel() }
+        }
     }
 
     private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)

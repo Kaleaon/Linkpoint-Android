@@ -4192,6 +4192,130 @@ class DesktopChromeComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun desktopWorkspaceShell_liquidGlassRendersFloatingCapsulesAndControlsInGlassAndOpaqueFallbackModes() {
+        var glassEnabled by mutableStateOf(true)
+        var capturedOverlayInsetsTop = 0.dp
+        var capturedOverlayInsetsBottom = 0.dp
+        val sentMessages = mutableListOf<String>()
+        var camHudClicks = 0
+        val floaterClicks = mutableListOf<String>()
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                "map" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("liquid_glass"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LIQUID_GLASS,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = true,
+                                    onSendNearbyChat = { sentMessages += it },
+                                    onFloaterPillClick = { floaterClicks += it },
+                                    onToggleCamHud = { camHudClicks++ },
+                                ),
+                            ),
+                        ) {
+                            val insets = LocalShellOverlayInsets.current
+                            capturedOverlayInsetsTop = insets.calculateTopPadding()
+                            capturedOverlayInsetsBottom = insets.calculateBottomPadding()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("desktop_liquid_glass_full_bleed_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Glass-enabled mode: floating frosted overlay shell with full-bleed content & reported insets
+        val _ = composeRule.onNodeWithTag("desktop_workspace_frosted_shell").assertIsDisplayed()
+        val contentBounds = composeRule.onNodeWithTag("desktop_liquid_glass_full_bleed_content").getUnclippedBoundsInRoot()
+        val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Full-bleed content must start behind floating menu bar (top=${contentBounds.top})",
+            contentBounds.top <= 1.dp,
+        )
+        assertTrue(
+            "Floating menu bar capsule must be inset horizontally (left=${menuBounds.left})",
+            menuBounds.left > 0.dp,
+        )
+        assertTrue(
+            "Floating taskbar capsule must be inset horizontally (left=${taskbarBounds.left})",
+            taskbarBounds.left > 0.dp,
+        )
+        assertTrue(
+            "Overlay top inset must be reported ($capturedOverlayInsetsTop)",
+            capturedOverlayInsetsTop >= LayoutPacks.LIQUID_GLASS.desktopAdaptation.menuBar.height,
+        )
+        assertTrue(
+            "Overlay bottom inset must be reported ($capturedOverlayInsetsBottom)",
+            capturedOverlayInsetsBottom >= LayoutPacks.LIQUID_GLASS.desktopAdaptation.taskbar.height,
+        )
+
+        // All taskbar controls (chat, focused/minimized/unfocused pills, CAM HUD) are displayed and interactive
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_map_unfocused").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertIsDisplayed()
+
+        // Verify pill shape resolution for FROSTED controls
+        val liquidGlassCs = buildLinkpointColorScheme(Palettes.byKey("liquid_glass"), LayoutPacks.LIQUID_GLASS)
+        val liquidGlassExtra = buildLinkpointExtraColors(Palettes.byKey("liquid_glass"), LayoutPacks.LIQUID_GLASS, liquidGlassCs)
+        val liquidGlassLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, liquidGlassCs, liquidGlassExtra)
+        assertEquals(
+            RoundedCornerShape(999.dp),
+            resolveDesktopTaskbarControlShape(liquidGlassLook, RectangleShape),
+        )
+
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Hello Glass")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Hello Glass"), sentMessages)
+        assertEquals(listOf("radar"), floaterClicks)
+        assertEquals(1, camHudClicks)
+
+        // Switch to glassEnabled = false (opaque high-contrast fallback) and confirm geometry & interactivity remain intact
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+
+        val fallbackMenuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val fallbackTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        assertEquals(menuBounds.left, fallbackMenuBounds.left)
+        assertEquals(taskbarBounds.left, fallbackTaskbarBounds.left)
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, camHudClicks)
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

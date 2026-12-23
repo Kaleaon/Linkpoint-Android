@@ -1462,7 +1462,11 @@ class GlesWorldRenderer(
     }
 
     override fun cancelActiveTouchGestures() {
-        activeTouchController?.dispatchCancel()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            activeTouchController?.dispatchCancel()
+        } else {
+            val _ = mainHandler.post { activeTouchController?.dispatchCancel() }
+        }
     }
 
     private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {

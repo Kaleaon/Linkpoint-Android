@@ -63,6 +63,24 @@ class WorldViewportTouchCancelTest {
                 hudLoupeActive = true,
             ),
         )
+        assertTrue(
+            "Entering picture-in-picture must cancel even when hudLoupeActive is true",
+            shouldCancelActiveTouchGestures(
+                isActive = true,
+                isInPip = true,
+                anyOverlayOpen = true,
+                hudLoupeActive = true,
+            ),
+        )
+        assertTrue(
+            "Leaving the active world screen must cancel even when hudLoupeActive is true",
+            shouldCancelActiveTouchGestures(
+                isActive = false,
+                isInPip = false,
+                anyOverlayOpen = true,
+                hudLoupeActive = true,
+            ),
+        )
     }
 
     @Test

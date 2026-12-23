@@ -47,7 +47,7 @@ internal fun shouldCancelActiveTouchGestures(
     isInPip: Boolean,
     anyOverlayOpen: Boolean,
     hudLoupeActive: Boolean,
-): Boolean = (!isActive || isInPip || anyOverlayOpen) && !hudLoupeActive
+): Boolean = (!isActive || isInPip) || (anyOverlayOpen && !hudLoupeActive)
 
 internal fun resolveWorldHudSafeDrawingSides(
     shellOverlayInsets: PaddingValues,

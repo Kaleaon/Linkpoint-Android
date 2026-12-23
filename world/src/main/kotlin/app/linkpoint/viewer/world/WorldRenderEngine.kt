@@ -411,9 +411,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun attach(sv: WorldSurfaceView)
 
     /**
-     * Cancel any in-flight viewport touch, stylus, mouse, gizmo grab, HUD grab, or deferred
-     * single-tap gesture on the main thread (for example when a modal overlay opens or world
-     * inputs halt).
+     * Cancel any in-flight 3D viewport touch, stylus, mouse, gizmo grab, HUD grab,
+     * HUD loupe, or deferred single-tap gesture on the main thread.
      */
     fun cancelActiveTouchGestures() = Unit
 
