@@ -257,16 +257,16 @@ private class GridSearchScreenState(
 
 @Composable
 fun GridSearchScreen(host: ViewerHost) {
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val accountMaturity by host.session.accountMaturity.collectAsState()
+    val accountMaturity by host.session.accountMaturity.collectAsStateWithLifecycle()
     val activeMaturityLimit = accountMaturity.current
     val moderateAllowed = activeMaturityLimit?.allows(MaturityRating.MODERATE) ?: true
     val adultAllowed = activeMaturityLimit?.allows(MaturityRating.ADULT) ?: true
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val searchState by host.session.gridSearch.collectAsState()
-    val myGroups by host.session.groups.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val searchState by host.session.gridSearch.collectAsStateWithLifecycle()
+    val myGroups by host.session.groups.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SEARCH] ?: "places"
     val tab = when (activeSubView) {
         "land_sales" -> GridSearchTab.LAND_SALES
@@ -291,10 +291,10 @@ fun GridSearchScreen(host: ViewerHost) {
     val regionFilterState = rememberSaveable { mutableStateOf(searchState.regionFilter) }
     val regionDraftState = rememberSaveable { mutableStateOf(searchState.regionFilter) }
     val ctx = LocalContext.current
-    val activeGridScope by host.activeGridCacheKey.collectAsState()
+    val activeGridScope by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val savedReminders by remember(ctx, activeGridScope) {
         EventReminderStore.observe(ctx, gridScope = activeGridScope)
-    }.collectAsState()
+    }.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val timedOutMsg = stringResource(R.string.grid_search_timed_out)
     val searchFailedMsg = stringResource(R.string.grid_search_failed)

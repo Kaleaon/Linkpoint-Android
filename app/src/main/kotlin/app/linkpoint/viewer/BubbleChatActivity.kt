@@ -21,7 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +32,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -120,7 +120,7 @@ class BubbleChatActivity : ComponentActivity() {
             val deepLink = deepLinkState.value
             val deepLinkVersion = deepLinkVersionState.intValue
             val appLanguageTag = if (host != null) {
-                host.appLanguageTag.collectAsState().value
+                host.appLanguageTag.collectAsStateWithLifecycle().value
             } else {
                 remember { AppLocaleController.readActiveTag(this@BubbleChatActivity) }
             }
@@ -181,13 +181,13 @@ class BubbleChatActivity : ComponentActivity() {
                 LaunchedEffect(host) {
                     host.displayPowerMonitor.refresh()
                 }
-                val paletteKey by host.palette.collectAsState()
-                val layoutKey by host.layout.collectAsState()
-                val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
-                val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
-                val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
-                val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
-                val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+                val paletteKey by host.palette.collectAsStateWithLifecycle()
+                val layoutKey by host.layout.collectAsStateWithLifecycle()
+                val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+                val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
+                val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
+                val glassEffectsEnabled by host.glassEffectsEnabled.collectAsStateWithLifecycle()
+                val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
                 val activePack = LayoutPacks.byKey(layoutKey)
                 val uiEffects = remember(
                     crtEffectsEnabled,
@@ -206,7 +206,7 @@ class BubbleChatActivity : ComponentActivity() {
                         motionProfile = activePack.motionProfile,
                     )
                 }
-                val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
+                val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
                 val uiAudioFeedback = remember(host, activePack.navChrome) {
                     { sound: UiInteractionSound ->
                         host.uiSounds.playInteraction(sound, activePack.navChrome)
