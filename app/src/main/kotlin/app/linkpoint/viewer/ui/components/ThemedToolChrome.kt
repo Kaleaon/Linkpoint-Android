@@ -1846,6 +1846,13 @@ internal fun resolveHudSurfaceBorderPolicy(
             )
         }
     }
+    if (pack.navChrome == NavChrome.LEFT_RAIL) {
+        return HudSurfaceBorderPolicy(
+            surfaceBorder = borderOverride,
+            rimBorderColor = null,
+            rimBorderWidth = 1.dp,
+        )
+    }
     val needsLcarsFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val resolvedSurfaceBorder = borderOverride
         ?: styleBorder
@@ -1877,6 +1884,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -1952,6 +1960,17 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         }
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> treatmentModifier.cyberpunkCornerTicks(color = accentColor)
+
+        SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> {
+            val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
+                metallic = null,
+                fallbackAccent = accentColor,
+            )
+            treatmentModifier.artDecoSteppedFrame(
+                style = resolvedStyle,
+                drawOuterPerimeter = drawRim,
+            )
+        }
 
         SurfaceCornerFrame.NONE -> treatmentModifier
     }
@@ -2282,6 +2301,20 @@ fun ThemedHudSurface(
                 Modifier
             },
         )
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
+    val artDecoMetallicStyle = if (pack.navChrome == NavChrome.LEFT_RAIL) {
+        remember(lp.metallic, accentColor, reducedMotion, highContrast) {
+            resolveArtDecoMetallicStyle(
+                metallic = lp.metallic,
+                fallbackAccent = accentColor,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
+            )
+        }
+    } else {
+        null
+    }
     val surfaceModifier = modifier
         .then(overlayAccessibilityModifier)
         .themedChromeSurfaceDecoration(
@@ -2294,6 +2327,7 @@ fun ThemedHudSurface(
             rimBorderWidth = borderPolicy.rimBorderWidth,
             drawRim = borderPolicy.surfaceBorder == null,
             glassEnabled = glassEnabled,
+            artDecoMetallicStyle = artDecoMetallicStyle,
         )
 
     val elevation = chromeElevationFor(
@@ -4112,7 +4146,7 @@ fun resolveArtDecoMetallicStyle(
         return ArtDecoMetallicStyle(
             useGradient = false,
             solidColor = fallbackAccent,
-            subtleColor = if (highContrast) fallbackAccent else fallbackAccent.copy(alpha = 0.55f),
+            subtleColor = if (highContrast) fallbackAccent else fallbackAccent.copy(alpha = (fallbackAccent.alpha * 0.55f).coerceIn(0f, 1f)),
             gradientStops = listOf(fallbackAccent),
             variant = null,
             intensity = 0f,
@@ -4182,6 +4216,7 @@ fun Modifier.artDecoSteppedFrame(
     stepOuterLength: Dp = 10.dp,
     stepInnerLength: Dp = 5.dp,
     stepInset: Dp = 3.dp,
+    drawOuterPerimeter: Boolean = true,
 ): Modifier = drawWithContent {
     drawContent()
     drawArtDecoSteppedFrame(
@@ -4191,6 +4226,7 @@ fun Modifier.artDecoSteppedFrame(
         stepOuterLength = stepOuterLength,
         stepInnerLength = stepInnerLength,
         stepInset = stepInset,
+        drawOuterPerimeter = drawOuterPerimeter,
     )
 }
 
@@ -4208,6 +4244,7 @@ fun Modifier.artDecoSteppedFrame(
     stepInnerLength: Dp = 5.dp,
     stepInset: Dp = 3.dp,
     isFocused: Boolean = true,
+    drawOuterPerimeter: Boolean = true,
 ): Modifier {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
@@ -4227,6 +4264,7 @@ fun Modifier.artDecoSteppedFrame(
         stepOuterLength = stepOuterLength,
         stepInnerLength = stepInnerLength,
         stepInset = stepInset,
+        drawOuterPerimeter = drawOuterPerimeter,
     )
 }
 
@@ -4237,6 +4275,7 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     stepOuterLength: Dp,
     stepInnerLength: Dp,
     stepInset: Dp,
+    drawOuterPerimeter: Boolean = true,
 ) {
     val w = size.width
     val h = size.height
@@ -4248,14 +4287,16 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     val subtleBrush = if (style.useGradient) brush else SolidColor(style.subtleColor)
 
     // 1. Thin outer hairline perimeter
-    val halfOuter = outerPx / 2f
-    drawRect(
-        brush = subtleBrush,
-        topLeft = Offset(halfOuter, halfOuter),
-        size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
-        alpha = if (style.useGradient) 0.72f else 1f,
-        style = Stroke(width = outerPx),
-    )
+    if (drawOuterPerimeter) {
+        val halfOuter = outerPx / 2f
+        drawRect(
+            brush = subtleBrush,
+            topLeft = Offset(halfOuter, halfOuter),
+            size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
+            alpha = if (style.useGradient) 0.72f else 1f,
+            style = Stroke(width = outerPx),
+        )
+    }
 
     // 2. Stepped geometric L-brackets at all 4 corners (outer + recessed inner tier)
     val maxCornerSpan = (minOf(w, h) * 0.22f).coerceAtLeast(2f)

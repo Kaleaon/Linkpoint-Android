@@ -571,7 +571,7 @@ internal fun PipBoyConsoleShell(
                                         .align(Alignment.TopCenter)
                                         .fillMaxWidth()
                                         .onSizeChanged { floatingTelemetryHeightPx = it.height }
-                                        .background(cs.hudOverlaySurface()),
+                                        .background(cs.hudOverlaySurface(LocalLinkpointLook.current)),
                                 ) {
                                     PipBoyTelemetryStrip(
                                         agentPosition = agentPosition,

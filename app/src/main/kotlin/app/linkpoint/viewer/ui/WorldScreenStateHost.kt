@@ -584,6 +584,7 @@ internal class WorldScreenState(
     var inputConfig by mutableStateOf(host.worldInput.config.value)
     var placesDrawerOpen by mutableStateOf(host.placesDrawerOpen.value)
     var worldSubView by mutableStateOf("cam")
+    var commandPaletteStartVoice by mutableStateOf(false)
     var mcpWorldToolReq by mutableStateOf(host.pendingWorldToolNavigation.value)
     var pendingBuildStudioEdit by mutableStateOf(host.pendingBuildStudioEdit.value)
     var pendingDesktopBuildCommand by mutableStateOf(host.pendingDesktopBuildCommand.value)
@@ -662,11 +663,13 @@ internal class WorldScreenState(
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
+        hudLoupeActive ||
         hudEditLayoutMode ||
         hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
         showSnapshotPreview ||
         capturing360 ||
+        pendingMacroDraftHit != null ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
         pendingRoutineTrigger != null ||

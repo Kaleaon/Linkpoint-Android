@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -372,9 +373,9 @@ internal fun HudPrecisionLoupeOverlay(
                 // 4x magnification badge anchored near top of lens.
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.hudOverlaySurface(),
+                    containerColor = cs.hudOverlaySurface(look),
                     shape = look.badgeShape,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+                    borderColor = cs.hudOverlayBorderColor(look),
                     modifier = Modifier
                         .padding(top = 8.dp)
                         .testTag("world_hud_loupe_zoom_badge"),
@@ -393,9 +394,9 @@ internal fun HudPrecisionLoupeOverlay(
             val densityTokens = look.densityTokens
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.hudOverlaySurface(),
+                containerColor = cs.hudOverlaySurface(look),
                 shape = look.chipShape,
-                borderColor = cs.outlineVariant.copy(alpha = 0.65f),
+                borderColor = cs.hudOverlayBorderColor(look),
                 modifier = Modifier
                     .padding(top = 4.dp)
                     .testTag("world_hud_loupe_action_pill"),
@@ -447,6 +448,7 @@ internal fun HudTapMacroNameDialog(
     confirmLabel: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    textFieldModifier: Modifier = Modifier,
 ) {
     var draftName by remember(initialLabel) { mutableStateOf(initialLabel) }
     val canConfirm = draftName.trim().isNotEmpty()
@@ -471,6 +473,7 @@ internal fun HudTapMacroNameDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(textFieldModifier)
                         .testTag("world_hud_macro_name_input"),
                 )
             }
