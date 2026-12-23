@@ -913,13 +913,21 @@ internal fun GroupsChat(
                         }
 
                         if (isWide && showRoster) {
+                            val rosterPaneWidth = computeAdaptiveSidePaneWidth(
+                                containerWidth = maxWidth,
+                                fraction = GROUP_ROSTER_PANE_WIDTH_FRACTION,
+                                minWidth = GROUP_ROSTER_PANE_MIN_WIDTH,
+                                maxWidth = GROUP_ROSTER_PANE_MAX_WIDTH,
+                                minPrimaryWidth = GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH,
+                            )
                             Row(Modifier.fillMaxSize()) {
-                                transcriptPane(Modifier.weight(1f).fillMaxHeight())
+                                transcriptPane(Modifier.weight(1f).fillMaxHeight().testTag("group_transcript_pane"))
                                 ThemedVerticalDivider()
                                 Box(
                                     modifier = Modifier
-                                        .width(280.dp)
+                                        .width(rosterPaneWidth)
                                         .fillMaxHeight()
+                                        .testTag("group_roster_pane")
                                         .padding(8.dp),
                                 ) {
                                     LiveGroupRosterPanel(

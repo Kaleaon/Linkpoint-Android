@@ -3848,8 +3848,24 @@ class LookTokenAndControlContractTest {
                         assertEquals(RectangleShape, chrome.actionButtonShape)
                         assertTrue(chrome.actionButtonUseBevel)
                     } else {
-                        assertEquals(0.14f, chrome.titleLetterSpacingEm, 0.0001f)
+                        val expectedLetterSpacingEm = if (pack.headerLetterSpacing <= 0f) {
+                            0.0f
+                        } else {
+                            (pack.headerLetterSpacing / 10f).coerceAtMost(0.14f)
+                        }
+                        assertEquals(
+                            "${pack.key} titleLetterSpacingEm",
+                            expectedLetterSpacingEm,
+                            chrome.titleLetterSpacingEm,
+                            0.0001f,
+                        )
                         assertFalse(chrome.actionButtonUseBevel)
+                    }
+
+                    if (pack == LayoutPacks.BRUTALIST) {
+                        assertEquals("Brutalist titleLetterSpacingEm", 0.0f, chrome.titleLetterSpacingEm, 0.0001f)
+                        assertEquals("Brutalist floater borderWidth", 1.dp, chrome.borderWidth)
+                        assertEquals("Brutalist floater shape", RectangleShape, chrome.shape)
                     }
                 }
             }
