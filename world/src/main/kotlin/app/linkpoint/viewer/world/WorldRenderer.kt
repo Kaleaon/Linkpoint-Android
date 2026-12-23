@@ -2700,10 +2700,17 @@ class WorldRenderer(
         sharedPool.applyBudgetProfile(profile)
     }
 
-    /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
-    override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) {
+    /** Configure max avatar complexity (ARC), per-avatar JellyDoll overrides, and friend exemption. */
+    override fun setAvatarComplexitySettings(
+        maxArc: Int,
+        overrides: Map<UUID, AvatarRenderOverride>,
+        alwaysShowFriends: Boolean,
+        friendIds: Set<UUID>,
+    ) {
         avatarRenderer.maxAvatarComplexity = maxArc
         avatarRenderer.avatarOverrides = overrides
+        avatarRenderer.alwaysShowFriends = alwaysShowFriends
+        avatarRenderer.friendAvatarIds = friendIds
         lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
         forceSync = true
     }

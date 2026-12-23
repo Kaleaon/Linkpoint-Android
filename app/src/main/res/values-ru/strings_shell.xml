@@ -358,6 +358,31 @@
     <string name="notif_channel_event_reminders_name">Напоминания о событиях</string>
     <string name="notif_channel_mcp_approvals_desc">Приоритетные уведомления для одобрения, отклонения или продления запросов инструментов MCP-агента в фоновом режиме или режиме «картинка в картинке»</string>
     <string name="notif_channel_mcp_approvals_name">Одобрения MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">Удалён %1$d прим</item>
+        <item quantity="few">Удалено %1$d прима</item>
+        <item quantity="many">Удалено %1$d примов</item>
+        <item quantity="other">Удалено %1$d примов</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Создание прима</string>
+    <string name="offline_build_edit_kind_delete">Удаление прима</string>
+    <string name="offline_build_edit_kind_nudge">Сдвиг</string>
+    <string name="offline_build_edit_kind_position">Позиция</string>
+    <string name="offline_build_edit_kind_prim_params">Параметры формы</string>
+    <string name="offline_build_edit_kind_rotation">Поворот</string>
+    <string name="offline_build_edit_kind_scale">Масштаб</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">Повторено: %1$s (%2$d прим)</item>
+        <item quantity="few">Повторено: %1$s (%2$d прима)</item>
+        <item quantity="many">Повторено: %1$s (%2$d примов)</item>
+        <item quantity="other">Повторено: %1$s (%2$d примов)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">Отменено: %1$s (%2$d прим)</item>
+        <item quantity="few">Отменено: %1$s (%2$d прима)</item>
+        <item quantity="many">Отменено: %1$s (%2$d примов)</item>
+        <item quantity="other">Отменено: %1$s (%2$d примов)</item>
+    </plurals>
     <string name="offline_build_shape_box">Куб</string>
     <string name="offline_build_shape_cylinder">Цилиндр</string>
     <string name="offline_build_shape_prism">Призма</string>
@@ -1152,6 +1177,12 @@
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">HUD КАМ</string>
     <string name="shell_desktop_floater_open">Открыть</string>
+    <string name="shell_desktop_menu_build">Строительство</string>
+    <string name="shell_desktop_menu_edit">Правка</string>
+    <string name="shell_desktop_menu_file">Файл</string>
+    <string name="shell_desktop_menu_help">Справка</string>
+    <string name="shell_desktop_menu_view">Вид</string>
+    <string name="shell_desktop_menu_world">Мир</string>
     <string name="shell_desktop_nearby_chat_placeholder">Чат рядом…</string>
     <string name="shell_desktop_say_button">СКАЗАТЬ</string>
     <string name="shell_desktop_theme_studio">Студия тем</string>

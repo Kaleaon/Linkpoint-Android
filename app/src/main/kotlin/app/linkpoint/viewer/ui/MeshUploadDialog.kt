@@ -663,9 +663,13 @@ fun AssetUploadScreen(
             }.onFailure { err ->
                 inspection = null
                 meshStage = MeshConversionStage.CONVERSION_FAILED
-                parseError = err.message ?: ctx.getString(
-                    R.string.commerce_upload_error_collada_conversion_failed,
-                    LocaleFormatters.directionalArrow(),
+                parseError = err.toUserFacingError(
+                    context = ctx,
+                    fallbackMessage = ctx.getString(
+                        R.string.commerce_upload_error_collada_conversion_failed,
+                        LocaleFormatters.directionalArrow(),
+                    ),
+                    logTag = "MeshUploadDialog",
                 )
             }
         }
@@ -786,7 +790,11 @@ fun AssetUploadScreen(
                     )
                 } catch (err: Exception) {
                     PickedUriIngestion.Failure(
-                        err.message ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
+                        err.toUserFacingError(
+                            context = ctx,
+                            fallbackResId = R.string.commerce_upload_error_load_selected_asset,
+                            logTag = "MeshUploadDialog",
+                        ),
                     )
                 } finally {
                     deleteFileAfterRead?.let { staged ->
@@ -853,7 +861,11 @@ fun AssetUploadScreen(
                                 }.onFailure { err ->
                                     inspection = null
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
-                                    parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_parse_gltf)
+                                    parseError = err.toUserFacingError(
+                                        context = ctx,
+                                        fallbackResId = R.string.commerce_upload_error_parse_gltf,
+                                        logTag = "MeshUploadDialog",
+                                    )
                                 }
                             }
                         }
@@ -885,7 +897,11 @@ fun AssetUploadScreen(
                             res.onSuccess { inspection = it }
                                 .onFailure { err ->
                                     inspection = null
-                                    parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_material_json)
+                                    parseError = err.toUserFacingError(
+                                        context = ctx,
+                                        fallbackResId = R.string.commerce_upload_error_invalid_material_json,
+                                        logTag = "MeshUploadDialog",
+                                    )
                                 }
                         }
 
@@ -1008,8 +1024,11 @@ fun AssetUploadScreen(
             statusNotice = ctx.getString(R.string.upload_pbr_pack_banner, pack.packName)
         } else {
             pbrPackSession = null
-            parseError = staged.exceptionOrNull()?.message
-                ?: ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+            parseError = staged.exceptionOrNull()?.toUserFacingError(
+                context = ctx,
+                fallbackResId = R.string.world_build_studio_local_texture_load_failed,
+                logTag = "MeshUploadDialog",
+            ) ?: ctx.getString(R.string.world_build_studio_local_texture_load_failed)
         }
     }
 
@@ -1092,7 +1111,11 @@ fun AssetUploadScreen(
                     AssetUploadLogic.formatByteSize(j2cSize),
                 )
             }.onFailure { err ->
-                parseError = err.message ?: ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+                parseError = err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.world_build_studio_local_texture_load_failed,
+                    logTag = "MeshUploadDialog",
+                )
                 rawBytes = null
                 inspection = null
                 imagePreviewBitmap = null
@@ -1261,7 +1284,14 @@ fun AssetUploadScreen(
             saved.onSuccess {
                 statusNotice = ctx.getString(R.string.commerce_upload_notice_saved_glb, AssetUploadLogic.formatByteSize(glb.size))
             }.onFailure { err ->
-                uploadError = ctx.getString(R.string.commerce_upload_error_save_glb, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.commerce_upload_error_write_failed))
+                uploadError = ctx.getString(
+                    R.string.commerce_upload_error_save_glb,
+                    err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.commerce_upload_error_write_failed,
+                        logTag = "MeshUploadDialog",
+                    ),
+                )
             }
         }
     }
@@ -1339,9 +1369,14 @@ fun AssetUploadScreen(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
+                    val friendlyError = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.commerce_upload_error_quote_failed,
+                        logTag = "MeshUploadDialog",
+                    )
                     quoteState = UploadQuoteState.Failed(
-                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                        reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
+                        message = friendlyError,
+                        reason = UploadQuoteFailureReason.QuoteFetchFailed(friendlyError),
                     )
                 }
             }
@@ -1393,8 +1428,14 @@ fun AssetUploadScreen(
                 quoteState = nextState
                 uploadError = when (nextState) {
                     is UploadQuoteState.Expired -> nextState.reason.formatLocalized(ctx)
+
                     is UploadQuoteState.Failed -> nextState.reason.formatLocalized(ctx)
-                    else -> UploadQuoteFailureReason.UploadFailed(e.message).formatLocalized(ctx)
+
+                    else -> e.toUserFacingError(
+                        context = ctx,
+                        fallbackMessage = UploadQuoteFailureReason.UploadFailed(null).formatLocalized(ctx),
+                        logTag = "MeshUploadDialog",
+                    )
                 }
             } finally {
                 uploading = false
@@ -2296,14 +2337,18 @@ internal suspend fun transcodeAndInspectSound(
             val fallbackInfo = withContext(Dispatchers.Default) {
                 AssetUploadLogic.inspectSound(bytes, fileName, transcoded = null)
             }
+            val friendlyError = err.toUserFacingError(
+                context = ctx,
+                fallbackResId = R.string.commerce_upload_error_audio_transcode_failed,
+                logTag = "MeshUploadDialog",
+            )
             SoundTranscodeOutcome(
                 inspection = fallbackInfo.copy(
-                    warning = err.message ?: fallbackInfo.warning,
-                    warningIssue = err.message?.takeIf { it.isNotBlank() }?.let { UploadValidationIssue.Custom(it) }
-                        ?: fallbackInfo.warningIssue,
+                    warning = friendlyError,
+                    warningIssue = UploadValidationIssue.Custom(friendlyError),
                 ),
                 statusNotice = null,
-                parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_audio_transcode_failed),
+                parseError = friendlyError,
             )
         },
     )

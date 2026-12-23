@@ -598,6 +598,11 @@
     <string name="social_chat_block_resident">Résident du bloc</string>
     <string name="social_chat_copy_message">Copier le message</string>
     <string name="social_chat_decline">Refuser</string>
+    <string name="social_chat_group_moderation_capability_unavailable">La modération de groupe n’est pas disponible dans cette région.</string>
+    <string name="social_chat_group_moderation_invalid_target">Groupe ou participant invalide.</string>
+    <string name="social_chat_group_moderation_not_connected">Non connecté à la grille.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Vous ne pouvez pas vous rendre muet dans le groupe.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">Le simulateur a refusé la mise à jour de mise en sourdine du groupe.</string>
     <string name="social_chat_group_roster">Liste des groupes</string>
     <string name="social_chat_group_roster_block_personally">Bloquer personnellement</string>
     <string name="social_chat_group_roster_block_personally_cd">Bloquer %1$s personnellement</string>
