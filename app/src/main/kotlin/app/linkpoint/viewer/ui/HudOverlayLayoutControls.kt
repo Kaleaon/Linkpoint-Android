@@ -1223,6 +1223,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     trailingDrawerClearanceDp: Dp = 0.dp,
     imeBottomInsetDp: Dp = 0.dp,
     resolvedBoundsOverride: HudRect? = null,
+    suspendCustomPositions: Boolean = false,
     onContentSizeMeasured: ((widthDp: Float, heightDp: Float) -> Unit)? = null,
     onCommitPosition: (Hud2dClusterId, Hud2dClusterPosition) -> Unit,
     onResetClusterPosition: (Hud2dClusterId) -> Unit,
@@ -1230,7 +1231,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     content: @Composable () -> Unit,
 ) {
     val customPosition = layoutSettings.clusterPositions[clusterId]
-    val useGridPositioning = editMode || customPosition != null
+    val useGridPositioning = editMode || (!suspendCustomPositions && customPosition != null)
     val density = LocalDensity.current
     val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
 
