@@ -1059,6 +1059,257 @@ internal fun stargateTacticalColors(
 }
 
 /**
+ * WCAG 2.2 AA contrast-verified color set for Cyberpunk tactical corner ticks,
+ * wireframe accents, segmented telemetry bars, dividers, and labels.
+ */
+@Immutable
+internal data class CyberpunkTacticalColors(
+    val border: Color,
+    val tick: Color,
+    val telemetryActive: Color,
+    val telemetryIdle: Color,
+    val divider: Color,
+    val labelColor: Color,
+)
+
+/**
+ * Computes WCAG 2.2 AA contrast-safe colors for Cyberpunk tactical borders,
+ * corner ticks, telemetry bars, dividers (>= 3.0:1 non-text contrast), and tactical
+ * labels (>= 4.5:1 text contrast) against [surfaceBackground].
+ */
+internal fun cyberpunkTacticalColors(
+    colorScheme: ColorScheme,
+    accentColor: Color = colorScheme.primary,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+): CyberpunkTacticalColors {
+    val bg = surfaceBackground.copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val tick = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val telemetryActive = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val telemetryIdle = ColorContrast.ensureMinContrast(
+        fg = colorScheme.secondary,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val divider = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val labelColor = ColorContrast.bestOnColor(
+        container = bg,
+        preferred = accentColor,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return CyberpunkTacticalColors(
+        border = border,
+        tick = tick,
+        telemetryActive = telemetryActive,
+        telemetryIdle = telemetryIdle,
+        divider = divider,
+        labelColor = labelColor,
+    )
+}
+
+/**
+ * Draws crisp Cyberpunk chamfered neon corner ticks and optional top-edge wireframe accent
+ * ticks around a HUD surface, cockpit container, or profile card without altering layout bounds.
+ */
+fun Modifier.cyberpunkTacticalFrame(
+    borderColor: Color,
+    tickColor: Color = borderColor,
+    cutSize: Dp = 8.dp,
+    armLength: Dp = 10.dp,
+    strokeWidth: Dp = 2.dp,
+    showTopEdgeTicks: Boolean = true,
+): Modifier = cyberpunkCornerTicks(
+    color = borderColor,
+    cutSize = cutSize,
+    armLength = armLength,
+    strokeWidth = strokeWidth,
+).drawWithCache {
+    onDrawWithContent {
+        drawContent()
+        if (!showTopEdgeTicks) return@onDrawWithContent
+        val w = size.width
+        val h = size.height
+        if (w < 64.dp.toPx() || h < 20.dp.toPx()) return@onDrawWithContent
+
+        val sw = strokeWidth.toPx().coerceAtLeast(1f)
+        val half = sw / 2f
+        val tickW = 8.dp.toPx()
+        val tickGap = 4.dp.toPx()
+        val tickCount = 3
+        val totalW = tickW * tickCount + tickGap * (tickCount - 1)
+        val startX = (w - totalW) * 0.5f
+        val dropH = 2.dp.toPx()
+        for (i in 0 until tickCount) {
+            val left = startX + i * (tickW + tickGap)
+            val right = left + tickW
+            drawLine(
+                color = tickColor,
+                start = Offset(left, half),
+                end = Offset(right, half),
+                strokeWidth = sw,
+                cap = StrokeCap.Square,
+            )
+            if (i == 1) {
+                val dropY = half + dropH
+                drawLine(
+                    color = tickColor,
+                    start = Offset(left, half),
+                    end = Offset(left, dropY),
+                    strokeWidth = sw,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = tickColor,
+                    start = Offset(right, half),
+                    end = Offset(right, dropY),
+                    strokeWidth = sw,
+                    cap = StrokeCap.Square,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Convenience overload of [cyberpunkTacticalFrame] that resolves WCAG 2.2 AA tactical border and
+ * wireframe tick colors against [containerColor] via [cyberpunkTacticalColors].
+ */
+internal fun Modifier.cyberpunkTacticalFrameForSurface(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    cutSize: Dp = 8.dp,
+    armLength: Dp = 10.dp,
+    strokeWidth: Dp = 2.dp,
+    showTopEdgeTicks: Boolean = true,
+): Modifier {
+    val tacticalColors = cyberpunkTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = containerColor,
+    )
+    return cyberpunkTacticalFrame(
+        borderColor = tacticalColors.border,
+        tickColor = tacticalColors.tick,
+        cutSize = cutSize,
+        armLength = armLength,
+        strokeWidth = strokeWidth,
+        showTopEdgeTicks = showTopEdgeTicks,
+    )
+}
+
+/**
+ * Maps a normalized `[0f, 1f]` telemetry ratio to `[0, segmentCount]` active Cyberpunk segments.
+ */
+internal fun resolveCyberpunkTelemetrySegments(
+    fraction: Float,
+    segmentCount: Int = 8,
+): Int {
+    if (segmentCount <= 0 || !fraction.isFinite() || fraction <= 0f) return 0
+    return kotlin.math.round(fraction.coerceIn(0f, 1f) * segmentCount).toInt().coerceIn(0, segmentCount)
+}
+
+/**
+ * Maps live frame rate against [targetFps] to a normalized `[0f, 1f]` Cyberpunk telemetry ratio.
+ * Unmeasured FPS (`<= 0`) returns `0f`.
+ */
+internal fun resolveCyberpunkFpsRatio(
+    fps: Int,
+    targetFps: Int,
+): Float {
+    if (fps <= 0) return 0f
+    val safeTarget = targetFps.coerceAtLeast(1)
+    return (fps.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
+}
+
+/**
+ * Compact Cyberpunk segmented neon telemetry bar for header and HUD surfaces.
+ * Uses [cyberpunkTacticalColors] so active and idle segments satisfy WCAG 2.2 AA non-text
+ * contrast (`>= 3.0:1`), respects RTL direction, and renders statically without non-essential motion.
+ */
+@Composable
+fun CyberpunkTelemetryHeaderRule(
+    modifier: Modifier = Modifier,
+    activeIndex: Int? = null,
+    fillFraction: Float? = null,
+    segmentCount: Int = 8,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tactical = cyberpunkTacticalColors(
+        colorScheme = cs,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+    )
+    Canvas(modifier = modifier.clipToBounds()) {
+        if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+        val capWidth = 2.dp.toPx()
+        val gap = 3.dp.toPx()
+        // Terminal neon end-caps
+        drawRect(
+            color = tactical.tick,
+            topLeft = Offset.Zero,
+            size = Size(capWidth, size.height),
+        )
+        drawRect(
+            color = tactical.tick,
+            topLeft = Offset(size.width - capWidth, 0f),
+            size = Size(capWidth, size.height),
+        )
+        val innerStart = capWidth + gap
+        val innerWidth = (size.width - (capWidth + gap) * 2f).coerceAtLeast(0f)
+        if (innerWidth <= 0f) return@Canvas
+
+        val segments = resolveStargateChevronSegments(
+            totalWidth = innerWidth,
+            count = segmentCount,
+            preferredGapPx = gap,
+            isRtl = layoutDirection == LayoutDirection.Rtl,
+        )
+        if (segments.isEmpty()) return@Canvas
+
+        val filledSegments = fillFraction?.let {
+            resolveCyberpunkTelemetrySegments(fraction = it, segmentCount = segmentCount)
+        }
+        val clampedActive = activeIndex?.let { ((it % segmentCount) + segmentCount) % segmentCount }
+        val idleHeight = (size.height * 0.5f).coerceAtLeast(1.5f)
+        val idleTop = (size.height - idleHeight) * 0.5f
+
+        for (segment in segments) {
+            val i = segment.logicalIndex
+            val isActive = when {
+                filledSegments != null -> i < filledSegments
+                clampedActive != null -> i == clampedActive
+                else -> i == 0
+            }
+            drawRect(
+                color = if (isActive) tactical.telemetryActive else tactical.telemetryIdle,
+                topLeft = Offset(innerStart + segment.left, if (isActive) 0f else idleTop),
+                size = Size(segment.width, if (isActive) size.height else idleHeight),
+            )
+        }
+    }
+}
+
+/**
  * Draws crisp Stargate Command chamfered tactical corner brackets and optional top-edge
  * chevron telemetry notches around a HUD surface, drawer, chat bar, or split-pane control
  * without altering layout bounds.
@@ -2511,14 +2762,11 @@ internal fun hudChipActiveBorderColor(
 
 /**
  * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]:
- * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` border for [NavChrome.BRUTALIST], and
- * `2.dp` active border for all other framed packs.
+ * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` wireframe border for [NavChrome.BRUTALIST]
+ * and [NavChrome.BOTTOM_TERMINAL], and `2.dp` active border for all other framed packs.
+ * Delegates to [LookResolver.hudChipActiveCueThicknessFor].
  */
-internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = when (navChrome) {
-    NavChrome.TOP_PIVOT -> 3.dp
-    NavChrome.BRUTALIST -> 1.dp
-    else -> 2.dp
-}
+internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipActiveCueThicknessFor(navChrome)
 
 /**
  * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all

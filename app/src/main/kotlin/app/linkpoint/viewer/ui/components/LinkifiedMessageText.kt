@@ -24,6 +24,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -415,6 +420,24 @@ fun LinkifiedMessageText(
                 color = color,
                 maxLines = maxLines,
                 overflow = overflow,
+                modifier = Modifier
+                    .onKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown &&
+                            (
+                                event.key == Key.DirectionCenter ||
+                                    event.key == Key.Enter ||
+                                    event.key == Key.NumPadEnter ||
+                                    event.key == Key.Spacebar ||
+                                    event.key == Key.Menu
+                                )
+                        ) {
+                            menuExpanded = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    .linkpointFocusable(),
             )
         } else {
             Row(
