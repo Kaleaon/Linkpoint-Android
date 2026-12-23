@@ -1,11 +1,19 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
@@ -131,6 +139,214 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             pillClearancePx = 112f,
         )
         assertTrue("Loupe near top edge must flip below finger", topY > 60f)
+    }
+
+    @Test
+    fun computeHudLoupeCenterClampsInsideSafeAreaInsetsOnAllEdges() {
+        val viewportW = 1080f
+        val viewportH = 2400f
+        val radius = 216f // 72dp at 3x
+        val offsetAbove = 288f // 96dp at 3x
+        val edgeMargin = 36f // 12dp at 3x
+        val pillClearance = 168f // 56dp at 3x
+        val insetLeft = 96f
+        val insetTop = 144f
+        val insetRight = 84f
+        val insetBottom = 180f
+
+        // Near top safe inset: flips below finger and stays below insetTop + edgeMargin.
+        val (topLeftX, topLeftY) = computeHudLoupeCenterPx(
+            fingerX = 20f,
+            fingerY = 180f,
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            safeInsetLeftPx = insetLeft,
+            safeInsetTopPx = insetTop,
+            safeInsetRightPx = insetRight,
+            safeInsetBottomPx = insetBottom,
+        )
+        assertEquals(insetLeft + radius + edgeMargin, topLeftX, 0.5f)
+        assertTrue("Lens top must stay clear of top safe inset", topLeftY - radius >= insetTop + edgeMargin - 0.5f)
+        assertTrue("Lens near top safe inset must flip below finger", topLeftY > 180f)
+
+        // Near bottom-right safe insets: clamps lens and pill clear of right and bottom insets.
+        val (bottomRightX, bottomRightY) = computeHudLoupeCenterPx(
+            fingerX = 1070f,
+            fingerY = 2380f,
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            safeInsetLeftPx = insetLeft,
+            safeInsetTopPx = insetTop,
+            safeInsetRightPx = insetRight,
+            safeInsetBottomPx = insetBottom,
+        )
+        assertEquals(viewportW - insetRight - radius - edgeMargin, bottomRightX, 0.5f)
+        assertEquals(viewportH - insetBottom - radius - pillClearance - edgeMargin, bottomRightY, 0.5f)
+        assertTrue(
+            "Pill bottom must stay clear of bottom safe inset",
+            bottomRightY + radius + pillClearance <= viewportH - insetBottom - edgeMargin + 0.5f,
+        )
+    }
+
+    @Test
+    fun computeHudLoupeProjectionNormalizesFullBleedAndProjectsAllEdgesAndCorners() {
+        val viewportW = 1080f
+        val viewportH = 1920f
+        val bmpW = 1080
+        val bmpH = 1920
+        val lensSize = 432f // 144dp at 3x -> 4x zoom samples 108x108 px (18dp half-width = 54px)
+
+        fun assertZeroAimingDrift(reticleX: Float, reticleY: Float, proj: HudLoupeProjection) {
+            val expectedBmpX = (reticleX / viewportW).coerceIn(0f, 1f) * bmpW
+            val expectedBmpY = (reticleY / viewportH).coerceIn(0f, 1f) * bmpH
+            val projectedBmpX = proj.srcOffset.x + (proj.crosshairOffset.x / lensSize) * proj.srcSize.width
+            val projectedBmpY = proj.srcOffset.y + (proj.crosshairOffset.y / lensSize) * proj.srcSize.height
+            assertEquals("X aiming drift for ($reticleX, $reticleY)", expectedBmpX, projectedBmpX, 0.01f)
+            assertEquals("Y aiming drift for ($reticleX, $reticleY)", expectedBmpY, projectedBmpY, 0.01f)
+        }
+
+        // Mid-screen: unclamped crop places crosshair at exact lens center.
+        val mid = computeHudLoupeProjection(
+            reticleX = 540f,
+            reticleY = 960f,
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            bitmapWidthPx = bmpW,
+            bitmapHeightPx = bmpH,
+            lensWidthPx = lensSize,
+            lensHeightPx = lensSize,
+        )
+        assertEquals(108, mid.srcSize.width)
+        assertEquals(108, mid.srcSize.height)
+        assertEquals(486, mid.srcOffset.x)
+        assertEquals(906, mid.srcOffset.y)
+        assertEquals(lensSize * 0.5f, mid.crosshairOffset.x, 0.01f)
+        assertEquals(lensSize * 0.5f, mid.crosshairOffset.y, 0.01f)
+        assertZeroAimingDrift(540f, 960f, mid)
+
+        // All four edges within 18 dp (54 px at 3x): crop clamps and crosshair shifts to match exact target pixel.
+        val edgeCases = listOf(
+            18f to 960f, // left edge
+            (viewportW - 18f) to 960f, // right edge
+            540f to 18f, // top edge
+            540f to (viewportH - 18f), // bottom edge
+        )
+        for ((rx, ry) in edgeCases) {
+            val proj = computeHudLoupeProjection(
+                reticleX = rx,
+                reticleY = ry,
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                bitmapWidthPx = bmpW,
+                bitmapHeightPx = bmpH,
+                lensWidthPx = lensSize,
+                lensHeightPx = lensSize,
+            )
+            assertZeroAimingDrift(rx, ry, proj)
+        }
+        val leftProj = computeHudLoupeProjection(18f, 960f, viewportW, viewportH, bmpW, bmpH, lensSize, lensSize)
+        assertEquals(0, leftProj.srcOffset.x)
+        assertTrue("Left-edge crosshair must shift left of lens center", leftProj.crosshairOffset.x < lensSize * 0.5f)
+        val rightProj = computeHudLoupeProjection(viewportW - 18f, 960f, viewportW, viewportH, bmpW, bmpH, lensSize, lensSize)
+        assertEquals(bmpW - rightProj.srcSize.width, rightProj.srcOffset.x)
+        assertTrue("Right-edge crosshair must shift right of lens center", rightProj.crosshairOffset.x > lensSize * 0.5f)
+        val topProj = computeHudLoupeProjection(540f, 18f, viewportW, viewportH, bmpW, bmpH, lensSize, lensSize)
+        assertEquals(0, topProj.srcOffset.y)
+        assertTrue("Top-edge crosshair must shift above lens center", topProj.crosshairOffset.y < lensSize * 0.5f)
+        val bottomProj = computeHudLoupeProjection(540f, viewportH - 18f, viewportW, viewportH, bmpW, bmpH, lensSize, lensSize)
+        assertEquals(bmpH - bottomProj.srcSize.height, bottomProj.srcOffset.y)
+        assertTrue("Bottom-edge crosshair must shift below lens center", bottomProj.crosshairOffset.y > lensSize * 0.5f)
+
+        // All four corners: simultaneous X/Y clamping with zero aiming drift.
+        val corners = listOf(
+            0f to 0f,
+            viewportW to 0f,
+            0f to viewportH,
+            viewportW to viewportH,
+            12f to 12f,
+            (viewportW - 12f) to (viewportH - 12f),
+        )
+        for ((cx, cy) in corners) {
+            val proj = computeHudLoupeProjection(
+                reticleX = cx,
+                reticleY = cy,
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                bitmapWidthPx = bmpW,
+                bitmapHeightPx = bmpH,
+                lensWidthPx = lensSize,
+                lensHeightPx = lensSize,
+            )
+            assertZeroAimingDrift(cx, cy, proj)
+        }
+
+        // Scaled snapshot bitmap (half-resolution capture): normalization still maps accurately.
+        val halfBmpProj = computeHudLoupeProjection(
+            reticleX = 27f,
+            reticleY = 1893f,
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            bitmapWidthPx = 540,
+            bitmapHeightPx = 960,
+            lensWidthPx = lensSize,
+            lensHeightPx = lensSize,
+        )
+        assertEquals(0, halfBmpProj.srcOffset.x)
+        assertEquals(960 - halfBmpProj.srcSize.height, halfBmpProj.srcOffset.y)
+        val halfMappedX = halfBmpProj.srcOffset.x + (halfBmpProj.crosshairOffset.x / lensSize) * halfBmpProj.srcSize.width
+        val halfMappedY = halfBmpProj.srcOffset.y + (halfBmpProj.crosshairOffset.y / lensSize) * halfBmpProj.srcSize.height
+        assertEquals(27f / viewportW * 540f, halfMappedX, 0.01f)
+        assertEquals(1893f / viewportH * 960f, halfMappedY, 0.01f)
+    }
+
+    @Test
+    fun hudPrecisionLoupeOverlayStaysFullBleedWhileClampingLensInsideSafeAreaInsets() {
+        val snapshot = Bitmap.createBitmap(200, 400, Bitmap.Config.ARGB_8888)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = snapshot,
+                            reticleX = 12f,
+                            reticleY = 16f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                            safeAreaInsets = WindowInsets(left = 24.dp, top = 48.dp, right = 16.dp, bottom = 36.dp),
+                            shellOverlayInsets = PaddingValues(start = 8.dp, top = 12.dp, end = 8.dp, bottom = 20.dp),
+                        )
+                    }
+                }
+            }
+
+            val overlayBounds = composeRule.onNodeWithTag("world_hud_loupe_overlay").getUnclippedBoundsInRoot()
+            assertEquals("Overlay must start at full-bleed left=0dp", 0f, overlayBounds.left.value, 1f)
+            assertEquals("Overlay must start at full-bleed top=0dp", 0f, overlayBounds.top.value, 1f)
+            assertEquals("Overlay must span full-bleed width", 400f, overlayBounds.right.value, 1f)
+            assertEquals("Overlay must span full-bleed height", 800f, overlayBounds.bottom.value, 1f)
+
+            val lensCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
+            // Safe insets: left = 24 + 8 = 32dp, top = 48 + 12 = 60dp, plus 12dp edge margin.
+            assertTrue(
+                "Lens circle left (${lensCircleBounds.left}) must clear safe+shell left inset (44dp)",
+                lensCircleBounds.left.value >= 43f,
+            )
+            assertTrue(
+                "Lens circle top (${lensCircleBounds.top}) must clear safe+shell top inset (72dp)",
+                lensCircleBounds.top.value >= 71f,
+            )
+            composeRule.onNodeWithTag("world_hud_loupe_action_pill").assertIsDisplayed()
+        } finally {
+            snapshot.recycle()
+        }
     }
 
     @Test

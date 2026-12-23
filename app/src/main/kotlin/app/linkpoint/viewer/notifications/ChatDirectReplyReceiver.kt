@@ -56,6 +56,7 @@ sealed interface DirectReplyTarget {
         val peerId: UUID?,
         val sessionId: UUID?,
         val peerName: String,
+        val isVipFriend: Boolean = false,
     ) : DirectReplyTarget {
         override val conversationTitle: String
             get() = resolveConversationTitle()
@@ -112,9 +113,13 @@ sealed interface DirectReplyTarget {
     }
 
     fun toNotificationChannel(): BackgroundNotificationChannel = when (this) {
-        is PrivateIm,
-        is ConferenceChat,
-        -> BackgroundNotificationChannel.PRIVATE_IM
+        is PrivateIm -> if (isVipFriend) {
+            BackgroundNotificationChannel.VIP_FRIEND_IM
+        } else {
+            BackgroundNotificationChannel.PRIVATE_IM
+        }
+
+        is ConferenceChat -> BackgroundNotificationChannel.PRIVATE_IM
 
         is GroupChat -> BackgroundNotificationChannel.GROUP_CHAT
     }
@@ -192,6 +197,7 @@ object ChatDirectReply {
     const val EXTRA_GROUP_KEY = "linkpoint_direct_reply_group_key"
     const val EXTRA_GRID_KEY = "linkpoint_direct_reply_grid_key"
     const val EXTRA_ACCOUNT_ID = "linkpoint_direct_reply_account_id"
+    const val EXTRA_IS_VIP_FRIEND = "linkpoint_direct_reply_is_vip_friend"
 
     const val TYPE_PRIVATE_IM = "private_im"
     const val TYPE_GROUP_CHAT = "group_chat"
@@ -255,6 +261,7 @@ object ChatDirectReply {
                 target.peerId?.let { put(EXTRA_PEER_ID, it.toString()) }
                 target.sessionId?.let { put(EXTRA_SESSION_ID, it.toString()) }
                 if (target.peerName.isNotBlank()) put(EXTRA_CONVERSATION_TITLE, target.peerName)
+                if (target.isVipFriend) put(EXTRA_IS_VIP_FRIEND, true)
             }
 
             is DirectReplyTarget.GroupChat -> {
@@ -284,16 +291,18 @@ object ChatDirectReply {
         rawReplyText: CharSequence?,
         gridKey: String? = null,
         accountId: String? = null,
+        isVipFriend: Boolean = false,
     ): DirectReplyRequest? {
         val replyText = sanitizeReplyText(rawReplyText) ?: return null
+        val resolvedChannel = channelId?.trim().orEmpty()
         val target = parseTarget(
             targetType = targetType,
             peerId = peerId,
             sessionId = sessionId,
             groupId = groupId,
             conversationTitle = conversationTitle,
+            isVipFriend = isVipFriend || isVipFriendChannelId(resolvedChannel),
         ) ?: return null
-        val resolvedChannel = channelId?.trim().orEmpty()
         val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() }
             ?: BackgroundNotificationManager.GROUP_KEY_MESSAGES
         val resolvedNotifId = resolveNotificationId(notificationId, target) ?: return null
@@ -332,6 +341,7 @@ object ChatDirectReply {
             rawReplyText = extractReplyText(intent),
             gridKey = intent.getStringExtra(EXTRA_GRID_KEY),
             accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID),
+            isVipFriend = intent.getBooleanExtra(EXTRA_IS_VIP_FRIEND, false),
         )
     }
 
@@ -347,15 +357,17 @@ object ChatDirectReply {
         groupKey: String?,
         gridKey: String? = null,
         accountId: String? = null,
+        isVipFriend: Boolean = false,
     ): MarkAsReadRequest? {
+        val resolvedChannel = channelId?.trim().orEmpty()
         val target = parseTarget(
             targetType = targetType,
             peerId = peerId,
             sessionId = sessionId,
             groupId = groupId,
             conversationTitle = conversationTitle,
+            isVipFriend = isVipFriend || isVipFriendChannelId(resolvedChannel),
         ) ?: return null
-        val resolvedChannel = channelId?.trim().orEmpty()
         val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() }
             ?: BackgroundNotificationManager.GROUP_KEY_MESSAGES
         val resolvedNotifId = resolveNotificationId(notificationId, target) ?: return null
@@ -383,7 +395,14 @@ object ChatDirectReply {
             groupKey = intent.getStringExtra(EXTRA_GROUP_KEY),
             gridKey = intent.getStringExtra(EXTRA_GRID_KEY),
             accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID),
+            isVipFriend = intent.getBooleanExtra(EXTRA_IS_VIP_FRIEND, false),
         )
+    }
+
+    internal fun isVipFriendChannelId(channelId: String?): Boolean {
+        val trimmed = channelId?.trim().orEmpty()
+        val vipBase = BackgroundNotificationChannel.VIP_FRIEND_IM.channelId
+        return trimmed == vipBase || trimmed.startsWith("${vipBase}_v")
     }
 
     private fun parseTarget(
@@ -392,6 +411,7 @@ object ChatDirectReply {
         sessionId: String?,
         groupId: String?,
         conversationTitle: String?,
+        isVipFriend: Boolean = false,
     ): DirectReplyTarget? = when (targetType) {
         TYPE_PRIVATE_IM -> {
             val parsedPeer = parseUuidOrNull(peerId)
@@ -403,6 +423,7 @@ object ChatDirectReply {
                     peerId = parsedPeer,
                     sessionId = parsedSession,
                     peerName = conversationTitle.orEmpty().trim(),
+                    isVipFriend = isVipFriend,
                 )
             }
         }
@@ -458,6 +479,7 @@ object ChatDirectReply {
             when (value) {
                 is String -> intent.putExtra(key, value)
                 is Int -> intent.putExtra(key, value)
+                is Boolean -> intent.putExtra(key, value)
             }
         }
         return intent
@@ -480,6 +502,7 @@ object ChatDirectReply {
             when (value) {
                 is String -> intent.putExtra(key, value)
                 is Int -> intent.putExtra(key, value)
+                is Boolean -> intent.putExtra(key, value)
             }
         }
         return intent

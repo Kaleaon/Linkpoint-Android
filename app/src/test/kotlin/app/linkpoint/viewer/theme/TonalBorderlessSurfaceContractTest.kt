@@ -10,6 +10,8 @@ import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
+import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarTonalElevation
@@ -193,6 +195,9 @@ class TonalBorderlessSurfaceContractTest {
                 glassEnabled = true,
             )
             val tonalElevation = resolveWorldChatBarTonalElevation(pack, resolved)
+            val toastBorder = resolveNearbyChatToastBorder(pack, resolved, borderAlpha = 0.55f)
+            val shellChromeTonalElevation = resolveShellChromeElevation(resolved.shadowPolicy, resolved.cardTonalElevation)
+            val shellChromeShadowElevation = resolveShellChromeElevation(resolved.shadowPolicy, resolved.cardElevation)
 
             if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
                 assertNull("M3_EXPRESSIVE WorldChatBar must be borderless when unfocused", unfocusedBorder)
@@ -200,19 +205,31 @@ class TonalBorderlessSurfaceContractTest {
                 assertNull("M3_EXPRESSIVE WorldChatBar surface config must be borderless when unfocused", unfocusedSurface.border)
                 assertNotNull("M3_EXPRESSIVE WorldChatBar surface config must preserve focus border when focused", focusedSurface.border)
                 assertEquals(
-                    "M3_EXPRESSIVE WorldChatBar must apply cardElevation as tonalElevation",
-                    resolved.cardElevation,
+                    "M3_EXPRESSIVE WorldChatBar must apply 0.dp tonalElevation to avoid double-tinting",
+                    0.dp,
                     tonalElevation,
                 )
+                assertEquals(
+                    "M3_EXPRESSIVE shell chrome tonalElevation must resolve to 0.dp",
+                    0.dp,
+                    shellChromeTonalElevation,
+                )
+                assertEquals(
+                    "M3_EXPRESSIVE shell chrome shadowElevation must preserve cardElevation",
+                    resolved.cardElevation,
+                    shellChromeShadowElevation,
+                )
                 assertTrue("M3_EXPRESSIVE cardElevation must be positive", resolved.cardElevation > 0.dp)
+                assertNull("M3_EXPRESSIVE NearbyChatOverlayStrip toast pills must be borderless", toastBorder)
             } else {
                 assertNotNull("${pack.key} WorldChatBar unfocused border must be preserved", unfocusedBorder)
                 assertNotNull("${pack.key} WorldChatBar focused border must be preserved", focusedBorder)
+                assertNotNull("${pack.key} NearbyChatOverlayStrip toast pill border must be preserved", toastBorder)
                 val expectedTonal = if (
                     pack.navChrome == NavChrome.BOTTOM_DOCK ||
                     pack.navChrome == NavChrome.SKEUOMORPH
                 ) {
-                    resolved.cardElevation
+                    resolved.cardTonalElevation
                 } else {
                     0.dp
                 }

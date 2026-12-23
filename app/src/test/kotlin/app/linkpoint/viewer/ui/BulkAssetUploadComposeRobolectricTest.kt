@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -277,5 +281,78 @@ class BulkAssetUploadComposeRobolectricTest {
         val _ = node.performClick()
         assertEquals(folderId, bulkUploadFolderId)
         assertTrue(bulkUploadFolderId == folderId)
+    }
+
+    @Test
+    fun assetUploadScreenStaysSingleColumnOnCompactHeightAndSplitsOnTallTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var widthDp by mutableStateOf(915.dp)
+        var heightDp by mutableStateOf(412.dp)
+        var layoutClass by mutableStateOf(classifyWindowLayout(915f, 412f, WindowPostureState.FLAT))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.requiredSize(widthDp, heightDp)) {
+                        AssetUploadScreen(host = app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Landscape phone (915dp x 412dp): wide enough for 820dp but compact height must keep single column.
+        assertTrue(
+            "Expected single-column upload studio on 915x412dp landscape phone",
+            composeRule.onAllNodesWithTag("upload_studio_single_column_layout", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
+        assertTrue(
+            "Expected no two-pane upload studio on 915x412dp landscape phone",
+            composeRule.onAllNodesWithTag("upload_studio_two_pane_layout", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+
+        // Short split-screen (412dp x 360dp): stays single column.
+        composeRule.runOnUiThread {
+            widthDp = 412.dp
+            heightDp = 360.dp
+            layoutClass = classifyWindowLayout(412f, 360f, WindowPostureState.FLAT)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected single-column upload studio on 412x360dp short split-screen",
+            composeRule.onAllNodesWithTag("upload_studio_single_column_layout", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
+        assertTrue(
+            "Expected no two-pane upload studio on 412x360dp short split-screen",
+            composeRule.onAllNodesWithTag("upload_studio_two_pane_layout", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+
+        // Tall tablet (915dp x 700dp): splits into side-by-side two-pane layout.
+        composeRule.runOnUiThread {
+            widthDp = 915.dp
+            heightDp = 700.dp
+            layoutClass = classifyWindowLayout(915f, 700f, WindowPostureState.FLAT)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected two-pane upload studio on 915x700dp tall tablet",
+            composeRule.onAllNodesWithTag("upload_studio_two_pane_layout", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
+        assertTrue(
+            "Expected no single-column upload studio on 915x700dp tall tablet",
+            composeRule.onAllNodesWithTag("upload_studio_single_column_layout", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
     }
 }

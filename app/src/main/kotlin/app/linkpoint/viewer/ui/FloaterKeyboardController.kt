@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.defaultMinSize
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,15 +36,17 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 
 internal const val FLOATER_KEY_STEP_DP: Float = 10f
 internal const val FLOATER_KEY_FINE_STEP_DP: Float = 1f
@@ -379,7 +378,7 @@ internal fun DesktopFloaterFrame(
                     hasOpenModal = hasOpenModal,
                 )
             }
-            .focusable()
+            .linkpointFocusable(shape = shape)
             .then(
                 if (layout.shadowPolicy == ShadowPolicy.BEVEL) {
                     Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
@@ -387,7 +386,7 @@ internal fun DesktopFloaterFrame(
                     Modifier
                 },
             )
-            .semantics { paneTitle = title }
+            .accessibleOverlayPane(title)
             .testTag("desktop_floater_frame_$id"),
         shape = shape,
         color = cs.surfaceContainerHigh,
@@ -410,14 +409,14 @@ internal fun DesktopFloaterFrame(
                             controller.focusFloater(id, FloaterKeyboardFocusTarget.RESIZE_HANDLE)
                         }
                     }
-                    .focusable()
+                    .linkpointFocusable(shape = MaterialTheme.shapes.small)
                     .padding(6.dp)
                     .semantics { contentDescription = resizeCd }
                     .testTag("desktop_floater_resize_handle_$id"),
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.DragHandle,
+                    imageVector = LinkpointIcons.Layout.DragHandle,
                     contentDescription = null,
                     tint = if (isFocused && controller.focusTarget == FloaterKeyboardFocusTarget.RESIZE_HANDLE) {
                         cs.primary

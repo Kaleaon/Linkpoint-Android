@@ -4,11 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +37,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -44,6 +45,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.qr.GroupPassSheet
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -119,6 +122,17 @@ internal fun GroupDetailView(
     var accountingSubView by remember(current.id) { mutableStateOf(GroupAccountingSubView.PLANNING) }
     var accountingInterval by remember(current.id) { mutableIntStateOf(0) }
     var landTeleportError by remember(current.id) { mutableStateOf<String?>(null) }
+    var showGroupPassSheet by remember(current.id) { mutableStateOf(false) }
+    val sharePassLabel = stringResource(R.string.qr_action_share_pass)
+    val copiedLinkMsg = stringResource(R.string.qr_copied_notice)
+    val launchGroupQrScanner = rememberQrScannerLauncher(
+        onPayloadScanned = { payload ->
+            val _ = host.handleScannedPairingPayload(payload)
+        },
+        onScanError = { message ->
+            showMemberSnackbar(message)
+        },
+    )
     fun requestGroupParcelsSafe() {
         val _ = runConnectedSessionAction(
             session = host.session,
@@ -403,7 +417,7 @@ internal fun GroupDetailView(
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
+                        LinkpointIcons.Nav.Back,
                         contentDescription = stringResource(R.string.group_back_cd),
                     )
                 }
@@ -437,6 +451,28 @@ internal fun GroupDetailView(
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = { showGroupPassSheet = true },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_share_pass_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.QrCode2,
+                        contentDescription = sharePassLabel,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = launchGroupQrScanner,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_scan_pass_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.QrCodeScanner,
+                        contentDescription = stringResource(R.string.qr_action_scan_pass),
                     )
                 }
             }
@@ -589,7 +625,7 @@ internal fun GroupDetailView(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_open_chat_${current.id}"),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.group_action_group_chat))
                 }
@@ -615,5 +651,23 @@ internal fun GroupDetailView(
                 }
             }
         }
+    }
+
+    if (showGroupPassSheet && current.id != Messages.NULL_UUID) {
+        GroupPassSheet(
+            groupId = current.id,
+            groupName = current.name,
+            onCopyPayload = { payload ->
+                val copied = copyTextToClipboard(ctx, sharePassLabel, payload)
+                if (copied) {
+                    showMemberSnackbar(copiedLinkMsg)
+                }
+            },
+            onDismiss = { showGroupPassSheet = false },
+            onScanQrClick = {
+                showGroupPassSheet = false
+                launchGroupQrScanner()
+            },
+        )
     }
 }
