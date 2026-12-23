@@ -332,6 +332,8 @@ class ViewerSession(
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
+    private val onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
+    private val onNotecardCached: ((assetId: UUID) -> Unit)? = null,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -3770,6 +3772,10 @@ class ViewerSession(
         _activeOutfitOperationFolderId.value = null
         _isOutfitMutationBusy.value = false
         resetPresenceState()
+        val snapshotBeforeReset = _inventory.value
+        if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
+            onBeforeInventoryReset?.invoke(snapshotBeforeReset)
+        }
         updateInventoryState { _, index ->
             index.clear()
             folderChildrenIndex.clear()
@@ -14251,13 +14257,16 @@ class ViewerSession(
     }
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
-        requireConnected()
         if (assetId == Messages.NULL_UUID) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-        if (cached != null) return cached
+        if (cached != null) {
+            onNotecardCached?.invoke(assetId)
+            return cached
+        }
+        requireConnected()
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
         val expectedDirGen = assetDiskCache?.dirGeneration()
@@ -14270,6 +14279,7 @@ class ViewerSession(
         withContext(Dispatchers.IO) {
             assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
         }
+        onNotecardCached?.invoke(assetId)
         return r.body
     }
 
@@ -23625,6 +23635,7 @@ class ViewerSession(
             r.body
         }
         val text = ToolsNotecardParser.parseText(bytes)
+        onNotecardCached?.invoke(assetId)
         return text to ToolsNotecardParser.extractSlurls(text)
     }
 

@@ -111,6 +111,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NotificationCategory
@@ -259,6 +260,7 @@ import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
@@ -282,6 +284,7 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NotecardDraftStore
+import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -1628,6 +1631,9 @@ class ViewerHost(
     @Volatile
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
+    @Volatile
+    private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1807,6 +1813,16 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS,
+                purgePriority = 13,
+                bytesUsedProvider = { offlineInventorySnapshotStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { offlineInventorySnapshotStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    offlineInventorySnapshotStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
@@ -2084,6 +2100,12 @@ class ViewerHost(
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
         studioLocalAssets = studioLocalAssetStore,
+        onBeforeInventoryReset = { snapshot ->
+            persistInventorySnapshotAsync(snapshot)
+        },
+        onNotecardCached = { assetId ->
+            recordCachedNotecardAsync(assetId)
+        },
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -2946,6 +2968,12 @@ class ViewerHost(
         maxDraftsPerAccount = prefs.deviceTierDefaults.notecardDraftMaxDraftsPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.notecardDraftMaxBytes,
     ).also { notecardDraftStoreRef = it }
+    val offlineInventorySnapshotStore = OfflineInventorySnapshotStore(
+        rootDir = File(app.filesDir, OfflineInventorySnapshotStore.DIRECTORY_NAME),
+        maxBytesPerAccount = prefs.deviceTierDefaults.inventorySnapshotMaxBytesPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.inventorySnapshotMaxTotalBytes,
+        maxItemsPerAccount = prefs.deviceTierDefaults.inventorySnapshotMaxItemsPerAccount,
+    ).also { offlineInventorySnapshotStoreRef = it }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
@@ -6562,6 +6590,18 @@ class ViewerHost(
                 }
         }
         scope.launch {
+            session.inventory
+                .collectLatest { inv ->
+                    if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
+                    if (inv.folders.isEmpty() && inv.items.isEmpty()) return@collectLatest
+                    delay(1_500L)
+                    val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
+                    withContext(Dispatchers.IO) {
+                        val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, inv)
+                    }
+                }
+        }
+        scope.launch {
             combine(
                 session.state,
                 session.inventory,
@@ -8146,6 +8186,45 @@ class ViewerHost(
         reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
     }
 
+    private fun resolveActiveAccountScopeOrNull(): String? {
+        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey.trim() }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+        if (gridKey.isEmpty() || residentName.isEmpty()) return null
+        return prefs.canonicalAccountScope(gridKey, residentName)
+    }
+
+    private fun persistInventorySnapshotAsync(state: InventoryState) {
+        if (state.folders.isEmpty() && state.items.isEmpty()) return
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, state)
+        }
+    }
+
+    private fun recordCachedNotecardAsync(assetId: UUID) {
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+        val inv = session.inventory.value
+        val matchingItem = inv.items.values
+            .asSequence()
+            .flatten()
+            .firstOrNull { it.assetType == 7 && it.assetId == assetId }
+        val folderPath = matchingItem?.let { item ->
+            OfflineInventorySnapshotStore.resolveFolderPath(inv, item.parentId)
+        }.orEmpty()
+        val entry = CachedNotecardIndexEntry(
+            itemId = matchingItem?.id?.toString(),
+            assetId = assetId.toString(),
+            title = matchingItem?.name?.takeIf { it.isNotBlank() } ?: "Notecard",
+            folderPath = folderPath,
+            lastReadAtMs = System.currentTimeMillis(),
+        )
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineInventorySnapshotStore.recordCachedNotecard(accountScope, entry)
+        }
+    }
+
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
         _hudTapMacros.value = emptyList()
@@ -8501,6 +8580,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
+                offlineInventorySnapshotStore.clearGrid(activeKey)
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 clearInMemoryRecentPeopleForPurgedStorage()
@@ -8538,6 +8618,7 @@ class ViewerHost(
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
+                        offlineInventorySnapshotStore.clearAllGrids()
                         parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
                         clearInMemoryRecentPeopleForPurgedStorage()
@@ -8598,6 +8679,7 @@ class ViewerHost(
             val _ = outfitLookbookStore.clearGrid(targetKey)
             val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             val _ = trackJournalStore.clearGrid(targetKey)
+            offlineInventorySnapshotStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             val _ = appSearchIndexManager.clearGrid(targetKey)
@@ -12975,6 +13057,11 @@ class ViewerHost(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
         )
+        offlineInventorySnapshotStore.updateLimits(
+            maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
+            maxTotalBytes = nextDefaults.inventorySnapshotMaxTotalBytes,
+            maxItemsPerAccount = nextDefaults.inventorySnapshotMaxItemsPerAccount,
+        )
         bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
         MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
         appSearchIndexManager.updateLimits(
@@ -13448,6 +13535,7 @@ class ViewerHost(
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
+                                    offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
                             } else {
@@ -13490,6 +13578,7 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                offlineInventorySnapshotStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
                             cacheOverview.value = caches.overview()
@@ -15951,6 +16040,7 @@ class ViewerHost(
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
+        offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
