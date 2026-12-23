@@ -146,6 +146,10 @@
     <string name="commerce_grid_search_region_dialog_title">Filter by Region</string>
     <string name="commerce_grid_search_region_input_label">Region name</string>
     <string name="commerce_grid_search_reset_filters">Reset</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s result</item>
+        <item quantity="other">%1$s results</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s role</item>
         <item quantity="other">%1$s roles</item>
@@ -263,6 +267,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Please confirm quoted L$ upload fee</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Quick Amounts</string>
     <string name="commerce_linden_payment_modal_recipient">Recipient</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">Recipient UUID</string>
     <string name="commerce_linden_payment_modal_refresh">Refresh</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Resident Transfer</string>
     <string name="commerce_linden_payment_modal_review_amount">Review %1$s</string>
@@ -273,6 +278,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">Transaction History</string>
     <string name="commerce_linden_payment_modal_upload_fee">Upload Fee</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Vendor Amounts</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">Verifying recipient…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">Waiting for simulator name verification before payment can continue.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Could not verify recipient name yet. You can retry or cancel.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_collada" translatable="false">Collada .dae</string>
     <string name="commerce_mesh_pipeline_step_gltf_glb" translatable="false">glTF 2.0 .glb</string>
