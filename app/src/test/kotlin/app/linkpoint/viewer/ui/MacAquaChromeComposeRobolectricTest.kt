@@ -202,19 +202,19 @@ class MacAquaChromeComposeRobolectricTest {
             profileBounds.right <= listBounds.right + 1.dp,
         )
 
-        val tilesNode = composeRule.onNodeWithTag("more_quick_tiles")
+        val tilesNode = composeRule.onNodeWithTag("more_section_grid_world_and_assets")
         val _ = tilesNode.assertExists().assertIsDisplayed()
         val tilesBounds = tilesNode.getBoundsInRoot()
-        assertTrue("Expected positive quick tiles width, got ${tilesBounds.width}", tilesBounds.width > 0.dp)
-        assertTrue("Expected positive quick tiles height, got ${tilesBounds.height}", tilesBounds.height > 0.dp)
+        assertTrue("Expected positive section tile grid width, got ${tilesBounds.width}", tilesBounds.width > 0.dp)
+        assertTrue("Expected positive section tile grid height, got ${tilesBounds.height}", tilesBounds.height > 0.dp)
         assertTrue(
-            "Quick tiles right edge (${tilesBounds.right}) must not overflow list right edge (${listBounds.right})",
+            "Section tile grid right edge (${tilesBounds.right}) must not overflow list right edge (${listBounds.right})",
             tilesBounds.right <= listBounds.right + 1.dp,
         )
 
-        val quickTiles = MoreScreen.entries.filter { it.isQuickTile }
-        assertTrue("Expected at least one quick tile", quickTiles.isNotEmpty())
-        for (tile in quickTiles) {
+        val worldTiles = MoreScreen.entries.filter { it.section == MoreSection.WORLD_AND_ASSETS }.take(4)
+        assertTrue("Expected at least one World and Assets tile", worldTiles.isNotEmpty())
+        for (tile in worldTiles) {
             val tileNode = composeRule.onNodeWithTag("more_item_${tile.name.lowercase()}")
             val _ = tileNode.assertExists()
             val tileBounds = tileNode.getBoundsInRoot()

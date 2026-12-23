@@ -204,12 +204,23 @@ internal class AppearanceDraftController(
         }
     }
 
+    fun onActiveLayerSelected(
+        slot: WearableType,
+        itemId: UUID?,
+        layerOrder: List<UUID?>? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onActiveLayerSelected(slot, itemId, layerOrder) }
+
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null) {
         updateLocked { it.onWearableLoading(slot, itemId) }
     }
 
-    fun onWearableLoaded(slot: WearableType, wearable: LLWearable, itemId: UUID? = null) {
-        updateLocked { it.onWearableLoaded(slot, wearable, itemId) }
+    fun onWearableLoaded(
+        slot: WearableType,
+        wearable: LLWearable,
+        itemId: UUID? = null,
+        layerOrder: List<UUID?>? = null,
+    ) {
+        updateLocked { it.onWearableLoaded(slot, wearable, itemId, layerOrder) }
     }
 
     fun onWearableLoadFailed(slot: WearableType, reason: String? = null, itemId: UUID? = null) {

@@ -131,7 +131,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Quick tiles show subtitles / live region telemetry and satisfy >= 48.dp touch targets.
+        // World & Assets tiles show subtitles / live region telemetry and satisfy >= 48.dp touch targets.
         val outfitsSubtitle = app.getString(R.string.more_outfits_subtitle)
         val _ = composeRule.onNodeWithTag("more_item_outfits")
             .assertIsDisplayed()
@@ -139,7 +139,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .assertTextContains(outfitsSubtitle, substring = true)
 
-        val _ = composeRule.onNodeWithTag("more_item_places")
+        val _ = composeRule.onNodeWithTag("more_item_teleport")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
@@ -215,10 +215,10 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val placesFallbackSubtitle = app.getString(R.string.more_places_subtitle)
-        val _ = composeRule.onNodeWithTag("more_item_places")
+        val teleportFallbackSubtitle = app.getString(R.string.more_teleport_subtitle)
+        val _ = composeRule.onNodeWithTag("more_item_teleport")
             .assertIsDisplayed()
-            .assertTextContains(placesFallbackSubtitle, substring = true)
+            .assertTextContains(teleportFallbackSubtitle, substring = true)
         composeRule.onNodeWithText("Secret Hideout", substring = true).assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_transactions"))
@@ -256,36 +256,12 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             listWidthDp > 760f,
         )
 
-        // All 4 quick tiles render in a single 4-column row (same top coordinate, strictly increasing left).
-        val quickTileTags = listOf(
-            "more_item_outfits",
-            "more_item_grid_search",
-            "more_item_places",
-            "more_item_settings",
-        )
-        val quickBounds = quickTileTags.map { tag ->
-            composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
-        }
-        val firstQuickTop = quickBounds.first().top.value
-        quickBounds.forEachIndexed { idx, bounds ->
-            assertTrue(
-                "Expected quick tile ${quickTileTags[idx]} in first row (top=${bounds.top.value}, expected ~$firstQuickTop)",
-                abs(bounds.top.value - firstQuickTop) <= 2f,
-            )
-            if (idx > 0) {
-                assertTrue(
-                    "Expected quick tile ${quickTileTags[idx]} to the right of ${quickTileTags[idx - 1]}",
-                    bounds.left.value > quickBounds[idx - 1].left.value,
-                )
-            }
-        }
-
-        // Expanded section destinations also render 4 columns per row in Metro mode.
+        // Expanded section destinations render 4 columns per row in Metro mode.
         val worldFirstRowTags = listOf(
-            "more_item_gestures",
-            "more_item_asset_upload",
-            "more_item_controls",
+            "more_item_outfits",
+            "more_item_teleport",
             "more_item_area_search",
+            "more_item_parcel",
         )
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(worldFirstRowTags.first()))
         val worldBounds = worldFirstRowTags.map { tag ->
@@ -305,18 +281,14 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             }
         }
 
-        // SYSTEM_AND_ACCOUNT starts collapsed and expands into multi-column Metro tiles when toggled.
+        // SYSTEM_AND_ACCOUNT starts expanded in 4-column Metro tiles and can be collapsed and re-expanded.
         val sysToggle = "more_section_toggle_system_and_account"
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
-        composeRule.onNodeWithTag("more_item_mcp_agent").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_mcp_agent"))
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
         val sysFirstRowTags = listOf(
-            "more_item_mcp_agent",
+            "more_item_settings",
             "more_item_cache",
             "more_item_diagnostics",
-            "more_item_help_grid_status",
+            "more_item_offline_grid",
         )
         val sysBounds = sysFirstRowTags.map { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -328,5 +300,13 @@ class MetroMoreLiveTilesComposeRobolectricTest {
                 abs(bounds.top.value - firstSysTop) <= 2f,
             )
         }
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
+        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_item_settings").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
+        val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed()
     }
 }

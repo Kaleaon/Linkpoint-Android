@@ -1,0 +1,379 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupSessionParticipant
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.isLocalGroupModerator
+import app.linkpoint.core.tools.Contact
+import app.linkpoint.viewer.ChatDraftKey
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
+import app.linkpoint.viewer.ui.components.LinkpointBadge
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.formatBadgeCount
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
+
+internal fun recordSentAndClearDraft(
+    host: ViewerHost,
+    key: ChatDraftKey,
+    outgoingText: String,
+) {
+    host.chatSentHistory.record(key, outgoingText)
+    host.chatDrafts.clear(key)
+}
+
+internal fun resolveTranslatedOutgoingPayload(
+    outgoingText: String,
+    currentDraftText: String,
+    replyTranslateEnabled: Boolean,
+    outgoingPreview: OutgoingTranslationPreviewState,
+): String = if (
+    replyTranslateEnabled &&
+    (outgoingText == currentDraftText || outgoingPreview.sourceText == outgoingText.trim()) &&
+    !outgoingPreview.isExcluded &&
+    !outgoingPreview.translatedText.isNullOrBlank()
+) {
+    outgoingPreview.translatedText
+} else {
+    outgoingText
+}
+
+@Composable
+internal fun GroupThreadSwitcherStrip(
+    displayedGroups: List<GroupInfo>,
+    openGroupId: UUID?,
+    activeSessions: Set<UUID>,
+    unreadGroups: Map<UUID, Int>,
+    unreadGroupNotices: Map<UUID, Int>,
+    onSelectGroup: (GroupInfo) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        useDefaultBorder = false,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        val activeGroupIndex = openGroupId?.let { activeId ->
+            displayedGroups.indexOfFirst { it.id == activeId }.takeIf { it >= 0 }
+        }
+        val partitionedGroups = partitionImSwitcherIndices(
+            totalCount = displayedGroups.size,
+            activeIndex = activeGroupIndex,
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("group_thread_switcher_strip"),
+        ) {
+            for (groupIndex in partitionedGroups.inline) {
+                val g = displayedGroups[groupIndex]
+                val unreadCount = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
+                val unreadCd = if (unreadCount > 0) {
+                    pluralStringResource(R.plurals.notif_unread_messages_count, unreadCount, unreadCount)
+                } else {
+                    null
+                }
+                ThemedHudChip(
+                    label = g.name.ifBlank { "—" },
+                    icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
+                    selected = g.id == openGroupId,
+                    role = Role.Tab,
+                    onClick = { onSelectGroup(g) },
+                    trailingContent = if (unreadCount > 0) {
+                        {
+                            LinkpointBadge(
+                                count = unreadCount,
+                                contentDescription = unreadCd,
+                                tag = "group_thread_chip_unread_${g.id}",
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_thread_chip_${g.id}"),
+                )
+            }
+            if (partitionedGroups.overflow.isNotEmpty()) {
+                val overflowActions = partitionedGroups.overflow.map { groupIndex ->
+                    val g = displayedGroups[groupIndex]
+                    val unreadCount = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
+                    val baseName = g.name.ifBlank { "—" }
+                    val badgeLabel = formatBadgeCount(unreadCount)
+                    val overflowLabel = if (badgeLabel != null) {
+                        "${LocaleFormatters.isolateBidi(baseName)} ($badgeLabel)"
+                    } else {
+                        baseName
+                    }
+                    OverflowMenuAction(
+                        label = overflowLabel,
+                        icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
+                        testTag = "group_thread_overflow_${g.id}",
+                        onClick = { onSelectGroup(g) },
+                    )
+                }
+                ThemedOverflowActionMenu(
+                    actions = overflowActions,
+                    contentDescription = stringResource(
+                        R.string.chat_group_switcher_more_cd,
+                        overflowActions.size,
+                    ),
+                    triggerTestTag = "group_thread_switcher_overflow_button",
+                    menuTestTag = "group_thread_switcher_overflow_menu",
+                )
+            }
+        }
+    }
+    ThemedHorizontalDivider()
+}
+
+@Composable
+internal fun GroupHeaderRosterToggle(
+    groupId: UUID,
+    rostersFlow: StateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>>,
+    isOpen: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val groupRosters by rostersFlow.collectAsStateWithLifecycle()
+    val liveParticipantCount = groupRosters[groupId]?.size ?: 0
+    val countBadgeText = formatBadgeCount(liveParticipantCount)
+    val toggleContentDescription = if (liveParticipantCount > 0) {
+        pluralStringResource(
+            R.plurals.social_chat_group_roster_toggle_cd,
+            liveParticipantCount,
+            liveParticipantCount,
+        )
+    } else {
+        stringResource(R.string.social_chat_roster)
+    }
+    val toggleStateDescription = stringResource(
+        if (isOpen) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+    )
+    ThemedHudChip(
+        label = stringResource(R.string.social_chat_roster),
+        icon = Icons.Filled.Groups,
+        selected = isOpen,
+        role = Role.Button,
+        contentDescription = toggleContentDescription,
+        stateDescription = toggleStateDescription,
+        onClick = onToggle,
+        trailingContent = if (countBadgeText != null) {
+            {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        text = countBadgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .testTag("group_roster_count_badge"),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("group_roster_toggle"),
+    )
+}
+
+@Composable
+internal fun GroupChatLiveRegionAnnouncer(
+    groupChat: Map<UUID, List<GroupChatEntry>>,
+    groups: List<GroupInfo>,
+    mutedIds: Set<UUID>,
+    chatAnnounceLabels: ChatAnnouncementLabels,
+) {
+    val groupCoalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
+    var groupLiveAnnouncement by remember { mutableStateOf("") }
+    var groupPendingVersion by remember { mutableIntStateOf(0) }
+    val groupNames = remember(groups) { groups.associate { it.id to it.name } }
+
+    LaunchedEffect(groupChat, groupNames, mutedIds) {
+        if (groupCoalescer.ingestGroupChat(groupChat, groupNames, mutedIds)) {
+            val now = System.currentTimeMillis()
+            val immediate = groupCoalescer.flush(now)
+            if (immediate != null) {
+                groupLiveAnnouncement = immediate
+            } else {
+                groupPendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(groupPendingVersion) {
+        if (groupCoalescer.hasPending) {
+            val waitMs = groupCoalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            groupCoalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                groupLiveAnnouncement = it
+            }
+        }
+    }
+
+    if (groupLiveAnnouncement.isNotBlank()) {
+        Box(
+            modifier = Modifier
+                .size(1.dp)
+                .linkpointPoliteStatus(groupLiveAnnouncement)
+                .testTag("group_chat_live_region"),
+        )
+    }
+}
+
+@Composable
+internal fun LiveGroupRosterPanel(
+    host: ViewerHost,
+    groupId: UUID,
+    groupName: String,
+    lines: List<GroupChatEntry>,
+    mutedIds: Set<UUID>,
+    onClose: () -> Unit,
+    onOpenProfile: (UUID, String) -> Unit,
+    onToggleBlock: (UUID, String, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val fallbackError = stringResource(R.string.social_chat_group_roster_moderation_failed)
+    var pendingMuteOverrides by remember(groupId) { mutableStateOf<Map<UUID, Pair<Boolean, Boolean>>>(emptyMap()) }
+    var moderationError by remember(groupId) { mutableStateOf<String?>(null) }
+
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val groupRosters by host.session.groupSessionRosters.collectAsStateWithLifecycle()
+    val liveRoster = remember(groupRosters, groupId) { groupRosters[groupId].orEmpty() }
+    val canModerate = remember(groupId, host.session.selfId, groups, liveRoster) {
+        isLocalGroupModerator(
+            groupId = groupId,
+            selfId = host.session.selfId,
+            groups = groups,
+            liveRoster = liveRoster,
+        )
+    }
+
+    GroupRosterStateCollector(
+        lines = lines,
+        friendsFlow = host.session.friends,
+        nearbyFlow = host.session.nearby,
+        contactsFlow = host.contacts,
+        mutedIds = mutedIds,
+        selfId = host.session.selfId,
+        liveParticipants = liveRoster,
+        knownNamesFlow = host.session.knownNames,
+    ) { rosterParticipants ->
+        GroupRosterPanel(
+            groupName = groupName,
+            participants = rosterParticipants,
+            onClose = onClose,
+            onOpenProfile = onOpenProfile,
+            onToggleBlock = onToggleBlock,
+            canModerate = canModerate,
+            pendingMuteOverrides = pendingMuteOverrides,
+            moderationError = moderationError,
+            onDismissError = { moderationError = null },
+            onToggleGroupMute = { targetId, nextTextMuted, nextVoiceMuted ->
+                moderationError = null
+                pendingMuteOverrides = pendingMuteOverrides + (targetId to (nextTextMuted to nextVoiceMuted))
+                scope.launch {
+                    val result = host.session.setGroupParticipantMute(
+                        groupId = groupId,
+                        targetAgentId = targetId,
+                        muteText = nextTextMuted,
+                        muteVoice = nextVoiceMuted,
+                    )
+                    pendingMuteOverrides = pendingMuteOverrides - targetId
+                    if (!result.ok) {
+                        moderationError = result.errorMessage ?: fallbackError
+                    }
+                }
+            },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+internal fun GroupRosterStateCollector(
+    lines: List<GroupChatEntry>,
+    friendsFlow: StateFlow<List<Friend>>,
+    nearbyFlow: StateFlow<List<NearbyAvatar>>,
+    contactsFlow: StateFlow<List<Contact>>,
+    mutedIds: Set<UUID>,
+    selfId: UUID?,
+    onComposed: (() -> Unit)? = null,
+    liveParticipants: Map<UUID, GroupSessionParticipant> = emptyMap(),
+    knownNamesFlow: StateFlow<Map<UUID, String>>? = null,
+    content: @Composable (List<GroupRosterParticipant>) -> Unit,
+) {
+    onComposed?.invoke()
+    val friends by friendsFlow.collectAsStateWithLifecycle()
+    val nearby by nearbyFlow.collectAsStateWithLifecycle()
+    val contacts by contactsFlow.collectAsStateWithLifecycle()
+    val knownNames = knownNamesFlow?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val defaultLocale = Locale.getDefault()
+    val rosterParticipants = remember(
+        lines,
+        friends,
+        nearby,
+        contacts,
+        mutedIds,
+        selfId,
+        liveParticipants,
+        knownNames,
+        defaultLocale,
+    ) {
+        buildGroupRosterParticipants(
+            lines = lines,
+            friends = friends,
+            nearby = nearby,
+            contacts = contacts,
+            mutedIds = mutedIds,
+            selfId = selfId,
+            liveParticipants = liveParticipants,
+            knownNames = knownNames,
+            locale = defaultLocale,
+        )
+    }
+    content(rosterParticipants)
+}

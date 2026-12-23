@@ -728,6 +728,10 @@ class FilamentRenderPolicyTest {
                 refractionPassActive = false,
                 shaderVariantsWarmed = 5,
                 shaderVariantsScheduled = 8,
+                skipFrameIdleCount = 2L,
+                skipFrameSpuriousCount = 14L,
+                skipFrameDisplayStuffedCount = 3L,
+                skipFrameReclaimMemoryCount = 1L,
             ),
         )
         val md = SceneDiagnosticsFormatter.toMarkdown(snap)
@@ -736,6 +740,14 @@ class FilamentRenderPolicyTest {
         assertTrue(md.contains("highlightClamp=`4.00`"))
         assertTrue(md.contains("**Filament View Fog:** enabled=`false`, iblColor=`false`"))
         assertTrue(md.contains("**Shader Variant Warmup:** warmed=`5/8`"))
+        assertTrue(
+            md.contains("**Skip Frame Hints:** idle=`2`, spurious=`14`, displayStuffed=`3`, reclaimMemory=`1`"),
+        )
+        val json = SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)
+        assertTrue(json.contains("\"skipFrameIdleCount\":2"))
+        assertTrue(json.contains("\"skipFrameSpuriousCount\":14"))
+        assertTrue(json.contains("\"skipFrameDisplayStuffedCount\":3"))
+        assertTrue(json.contains("\"skipFrameReclaimMemoryCount\":1"))
     }
 
     @Test
