@@ -55,6 +55,8 @@ import app.linkpoint.core.net.TerrainRawXferManager
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentReadResult
+import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -346,56 +348,66 @@ internal fun EstateTerrainTabContent(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val _ = scope.launch {
-            val readResult = try {
-                withContext(Dispatchers.IO) {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: return@withContext Result.success(null)
-                    val name = queryDisplayName(context, uri) ?: defaultRawName
-                    Result.success(name to bytes)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Result.failure(e)
+            val readResult = withContext(Dispatchers.IO) {
+                SafDocumentReader.readDocument(
+                    context = context,
+                    uri = uri,
+                    maxBytes = TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES.toLong(),
+                    fallbackDisplayName = defaultRawName,
+                )
             }
-            readResult.fold(
-                onSuccess = { loaded ->
-                    if (loaded == null) {
+            when (readResult) {
+                is SafDocumentReadResult.Success -> {
+                    val bytes = readResult.bytes
+                    if (!TerrainRawXferManager.isValidRawTerrainSize(bytes.size)) {
                         onStatus(
-                            context.getString(
-                                R.string.settings_estate_admin_terrain_status_upload_failed,
-                                context.getString(R.string.settings_estate_admin_terrain_error_read_selected_file),
+                            context.resources.getQuantityString(
+                                R.plurals.settings_estate_admin_terrain_status_invalid_raw_size,
+                                bytes.size,
+                                bytes.size,
+                                TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
                             ),
                         )
                     } else {
-                        val (name, bytes) = loaded
-                        if (!TerrainRawXferManager.isValidRawTerrainSize(bytes.size)) {
-                            onStatus(
-                                context.resources.getQuantityString(
-                                    R.plurals.settings_estate_admin_terrain_status_invalid_raw_size,
-                                    bytes.size,
-                                    bytes.size,
-                                    TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
-                                ),
-                            )
-                        } else {
-                            pendingRawUpload = PendingRawUpload(displayName = name, bytes = bytes)
-                        }
+                        pendingRawUpload = PendingRawUpload(displayName = readResult.displayName, bytes = bytes)
                     }
-                },
-                onFailure = { err ->
+                }
+
+                is SafDocumentReadResult.TooLarge -> {
+                    val reportedBytes = readResult.reportedBytes
+                    if (reportedBytes != null && reportedBytes <= Int.MAX_VALUE.toLong()) {
+                        val reportedCount = reportedBytes.toInt()
+                        onStatus(
+                            context.resources.getQuantityString(
+                                R.plurals.settings_estate_admin_terrain_status_invalid_raw_size,
+                                reportedCount,
+                                reportedCount,
+                                TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
+                            ),
+                        )
+                    } else {
+                        onStatus(
+                            context.resources.getQuantityString(
+                                R.plurals.settings_estate_admin_terrain_status_raw_too_large,
+                                TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
+                                TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
+                            ),
+                        )
+                    }
+                }
+
+                is SafDocumentReadResult.Unreadable -> {
+                    val detail = readResult.message.ifBlank {
+                        context.getString(R.string.settings_estate_admin_terrain_error_read_selected_file)
+                    }
                     onStatus(
                         context.getString(
                             R.string.settings_estate_admin_terrain_status_upload_failed,
-                            err.toUserFacingError(
-                                context = context,
-                                fallbackResId = R.string.settings_estate_admin_terrain_error_read_selected_file,
-                                logTag = "EstateTerrainTab",
-                            ),
+                            detail,
                         ),
                     )
-                },
-            )
+                }
+            }
         }
     }
 

@@ -634,10 +634,12 @@
     <string name="settings_cache_shared_notecard_drafts_label">Bozze di note</string>
     <string name="settings_cache_shared_offline_outbox_label">Coda in uscita offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniature del lookbook outfit</string>
+    <string name="settings_cache_shared_rent_leases_label">Contratti di affitto</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Indice del diario di viaggio</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s condivisi tra tutte le griglie</string>
     <string name="settings_cache_shared_storage_title">Archiviazione condivisa dell\'app</string>
+    <string name="settings_cache_shared_studio_local_textures_label">Texture locali di Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Registro delle tracce</string>
     <string name="settings_cache_shared_translation_models_label">Pacchetti lingua di traduzione offline (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Altro spazio dell\'app</string>
@@ -1056,6 +1058,11 @@
         <item quantity="other">Dimensione file RAW non valida (%1$d byte). Attesi %2$d byte per una regione 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Impossibile aggiornare i materiali PBR tramite ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">Il file terreno RAW è troppo grande. Atteso %1$d byte per una regione 256×256.</item>
+        <item quantity="many">Il file terreno RAW è troppo grande. Attesi %1$d byte per una regione 256×256.</item>
+        <item quantity="other">Il file terreno RAW è troppo grande. Attesi %1$d byte per una regione 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">Caricamento terreno RAW non riuscito: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW caricato (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Caricamento terreno RAW (%1$d%%)…</string>
@@ -2452,6 +2459,15 @@
     <string name="sound_notif_channel_world_alerts_desc">Inviti, richieste amicizia, dialoghi</string>
     <string name="sound_notif_channel_world_alerts_title">Avvisi del mondo</string>
     <string name="sound_notif_choose_tone">Scegli tono</string>
+    <string name="sound_notif_dnd_reenable_body">Il ripristino dei toni di notifica ha ruotato i canali seguenti e reimpostato Ignora Non disturbare su Android. Apri ogni canale nelle impostazioni Android per riattivarlo.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Chiudi</string>
+    <string name="sound_notif_dnd_reenable_open_channel">Apri %1$s</string>
+    <string name="sound_notif_dnd_reenable_title">Riattiva Ignora Non disturbare</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Cambiare il tono di %1$s in Linkpoint crea un nuovo canale di notifica Android e reimposta Ignora Non disturbare. Per mantenerlo, cambia il suono nelle impostazioni del canale Android.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Annulla</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Cambia tono comunque</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Apri impostazioni canale</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Ignora Non disturbare verrà reimpostato</string>
     <string name="sound_notif_os_settings">Impostazioni OS</string>
     <string name="sound_notif_panel_subtitle">5 canali Android unificati</string>
     <string name="sound_notif_panel_title">Avvisi e toni di notifica</string>
@@ -2460,6 +2476,9 @@
     <string name="sound_notif_preview_cd">Anteprima %1$s</string>
     <string name="sound_notif_tone_default">Predefinito di sistema</string>
     <string name="sound_notif_tone_silent">Silenzioso</string>
+    <string name="sound_notif_vip_dnd_open_settings">Consenti Ignora Non disturbare</string>
+    <string name="sound_notif_vip_dnd_status_off">Ignora Non disturbare: Disattivo — attiva nelle impostazioni del canale Android</string>
+    <string name="sound_notif_vip_dnd_status_on">Ignora Non disturbare: Attivo</string>
     <string name="sound_ui_categories_section">Categorie audio</string>
     <string name="sound_ui_category_camera_summary">Scatto otturatore foto 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Fotocamera e UI</string>

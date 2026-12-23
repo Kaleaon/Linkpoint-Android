@@ -600,10 +600,12 @@
     <string name="settings_cache_shared_notecard_drafts_label">노트카드 초안</string>
     <string name="settings_cache_shared_offline_outbox_label">오프라인 보낼 편지함 대기열</string>
     <string name="settings_cache_shared_outfit_lookbook_label">의상 룩북 썸네일</string>
+    <string name="settings_cache_shared_rent_leases_label">임대 계약</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
     <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
     <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
+    <string name="settings_cache_shared_studio_local_textures_label">빌드 스튜디오 로컬 텍스처</string>
     <string name="settings_cache_shared_track_journal_label">트랙 저널</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">기타 앱 저장 공간</string>
@@ -1008,6 +1010,9 @@
         <item quantity="other">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion을 통한 PBR 지형 머티리얼 업데이트에 실패했습니다.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 지형 파일이 너무 큽니다. 256×256 리전에는 %1$d바이트가 필요합니다.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 지형 업로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 지형 업로드됨 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW 지형 업로드 중 (%1$d%%)…</string>
@@ -2344,6 +2349,15 @@
     <string name="sound_notif_channel_world_alerts_desc">텔레포트 초대, 친구 요청, 대화 상자</string>
     <string name="sound_notif_channel_world_alerts_title">월드 알림</string>
     <string name="sound_notif_choose_tone">알림음 선택</string>
+    <string name="sound_notif_dnd_reenable_body">알림음 복원 과정에서 아래 채널이 재생성되어 Android 방해 금지 무시 설정이 초기화되었습니다. Android 설정에서 각 채널을 열어 방해 금지 무시를 다시 켜세요.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">닫기</string>
+    <string name="sound_notif_dnd_reenable_open_channel">%1$s 열기</string>
+    <string name="sound_notif_dnd_reenable_title">방해 금지 무시 다시 켜기</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Linkpoint에서 %1$s 알림음을 변경하면 새 Android 알림 채널이 생성되어 방해 금지 무시 설정이 초기화됩니다. 설정을 유지하려면 Android 채널 설정에서 소리를 변경하세요.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">취소</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">그래도 알림음 변경</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">채널 설정 열기</string>
+    <string name="sound_notif_dnd_rotation_guard_title">방해 금지 무시 설정이 초기화됩니다</string>
     <string name="sound_notif_os_settings">OS 설정</string>
     <string name="sound_notif_panel_subtitle">통합 Android 채널 5개</string>
     <string name="sound_notif_panel_title">알림 경고 및 알림음</string>
@@ -2352,6 +2366,9 @@
     <string name="sound_notif_preview_cd">%1$s 미리 듣기</string>
     <string name="sound_notif_tone_default">시스템 기본값</string>
     <string name="sound_notif_tone_silent">무음</string>
+    <string name="sound_notif_vip_dnd_open_settings">방해 금지 무시 허용</string>
+    <string name="sound_notif_vip_dnd_status_off">방해 금지 무시: 꺼짐 — Android 채널 설정에서 켜세요</string>
+    <string name="sound_notif_vip_dnd_status_on">방해 금지 무시: 켜짐</string>
     <string name="sound_ui_categories_section">사운드 카테고리</string>
     <string name="sound_ui_category_camera_summary">2D 및 360° 스냅샷 셔터음</string>
     <string name="sound_ui_category_camera_title">카메라 및 UI</string>
