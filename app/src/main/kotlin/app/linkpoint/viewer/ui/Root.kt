@@ -2080,6 +2080,7 @@ internal fun RootDestinationBody(
                                     Alignment.CenterEnd
                                 },
                             )
+                            .then(if (isTabletopSplit) Modifier.shellOverlayBottomPadding() else Modifier)
                             .padding(8.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("split_cockpit_expand"),
@@ -2092,47 +2093,45 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.OUTFITS -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    OutfitsAppearanceScreen(host)
-                }
+                OutfitsAppearanceScreen(host)
             }
 
             NavDestination.OBJECTS -> {
+                val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+                val densityTokens = LocalLinkpointLook.current.densityTokens
                 ResponsiveScreenContainer(
-                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withAddedBottom(
-                        LocalShellOverlayInsets.current.calculateBottomPadding(),
-                    ),
+                    contentPadding = if (hasShellOverlayBottom) {
+                        PaddingValues(
+                            start = densityTokens.screenPadding,
+                            top = densityTokens.screenPadding,
+                            end = densityTokens.screenPadding,
+                        )
+                    } else {
+                        densityTokens.screenContentPadding
+                    },
                 ) {
                     AreaSearchPanel(host = host)
                 }
             }
 
             NavDestination.PARCEL -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    ParcelAdminScreen(host)
-                }
+                ParcelAdminScreen(host)
             }
 
             NavDestination.TRANSACTIONS -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    TransactionsScreen(host)
-                }
+                TransactionsScreen(host)
             }
 
             NavDestination.MUTE_LIST -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    BlockedListScreen(host)
-                }
+                BlockedListScreen(host)
             }
 
             NavDestination.MORE -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    MoreScreen(
-                        host = host,
-                        returnDestination = returnDestination,
-                        onReturnToDestination = onReturnToDestination,
-                    )
-                }
+                MoreScreen(
+                    host = host,
+                    returnDestination = returnDestination,
+                    onReturnToDestination = onReturnToDestination,
+                )
             }
         }
     }
