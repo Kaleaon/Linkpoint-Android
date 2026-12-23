@@ -532,7 +532,7 @@ internal fun ThemedSheetDragHandle(
             )
 
             SheetDragHandleStyle.TERMINAL_RULE -> Row(
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(6.dp).height(3.dp).background(color))
