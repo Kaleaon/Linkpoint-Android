@@ -1,0 +1,814 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupParcelInfo
+import app.linkpoint.core.model.LandHoldingsState
+import app.linkpoint.core.model.LandTierSummary
+import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * Dedicated My Land overview screen (`MoreScreen.MY_LAND`) providing Second Life Viewer /
+ * Firestorm `LLFloaterLandHoldings` parity:
+ * 1. Land Tier Allowance summary card (Allowed, Current, Available m² + usage progress bar)
+ * 2. Owned Parcels list with inline filter, Teleport (respecting RLVa), and Show on Map actions
+ * 3. Group Contributions list with deep links into each group's `GroupLandAndMoneyTab`
+ */
+@Composable
+fun MyLandScreen(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val holdingsState by host.session.landHoldings.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val uiScope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val ctx = LocalContext.current
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val teleportFailedMsg = stringResource(R.string.my_land_teleport_failed)
+    var actionError by remember { mutableStateOf<String?>(null) }
+
+    val showSnackbar: (String) -> Unit = { message ->
+        val _ = uiScope.launch {
+            val _ = hostSnack?.showSnackbar(message)
+        }
+    }
+
+    fun triggerRefresh() {
+        actionError = null
+        val dispatched = runConnectedSessionAction(
+            session = host.session,
+            disconnectedMessage = disconnectedMsg,
+            onDisconnected = { msg ->
+                host.session.recordMyLandError(msg)
+                showSnackbar(msg)
+            },
+        ) {
+            val _ = runCatching { host.session.requestMyLand() }.onFailure { err ->
+                if (err is CancellationException) throw err
+                val msg = err.toUserFacingError(ctx, fallbackMessage = disconnectedMsg)
+                host.session.recordMyLandError(msg)
+                showSnackbar(msg)
+            }
+        }
+        if (!dispatched) {
+            host.session.recordMyLandError(disconnectedMsg)
+        }
+    }
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            triggerRefresh()
+        }
+    }
+
+    MyLandScreenContent(
+        state = holdingsState,
+        actionError = actionError,
+        onRefresh = ::triggerRefresh,
+        onTeleportToParcel = { parcel ->
+            actionError = null
+            val _ = uiScope.launch {
+                val ok = try {
+                    host.session.teleportToParcel(parcel)
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (_: Exception) {
+                    false
+                }
+                if (!ok) {
+                    actionError = teleportFailedMsg
+                }
+            }
+        },
+        onShowParcelOnMap = { parcel ->
+            actionError = null
+            val region = parcel.simName.trim()
+            if (region.isBlank()) {
+                val label = parcel.name.ifBlank { "—" }
+                actionError = ctx.getString(R.string.my_land_map_unavailable, label)
+            } else {
+                host.openLocationOnMap(
+                    SlurlDestination(
+                        region = region,
+                        x = parcel.localX.toInt(),
+                        y = parcel.localY.toInt(),
+                        z = parcel.localZ.toInt(),
+                    ),
+                )
+            }
+        },
+        onOpenGroupContribution = { group ->
+            host.openGroupLandAndMoney(group.id)
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun MyLandScreenContent(
+    state: LandHoldingsState,
+    onRefresh: () -> Unit,
+    onTeleportToParcel: (GroupParcelInfo) -> Unit,
+    onShowParcelOnMap: (GroupParcelInfo) -> Unit,
+    onOpenGroupContribution: (GroupInfo) -> Unit,
+    modifier: Modifier = Modifier,
+    actionError: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    var searchVisible by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    val filteredParcels = remember(state.parcels, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            state.parcels
+        } else {
+            state.parcels.filter { parcel ->
+                parcel.name.contains(q, ignoreCase = true) ||
+                    parcel.simName.contains(q, ignoreCase = true) ||
+                    parcel.landTypeLabel.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    ResponsiveScreenContainer(
+        modifier = modifier.fillMaxSize(),
+        maxWidth = 760.dp,
+        contentModifier = Modifier.testTag("my_land_screen_content"),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("my_land_list"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            item(key = "my_land_tier_section") {
+                LandTierAllowanceCard(
+                    tier = state.tier,
+                    loading = state.loading,
+                    onRefresh = onRefresh,
+                )
+            }
+
+            if (actionError != null) {
+                item(key = "my_land_action_error") {
+                    Text(
+                        text = actionError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Assertive }
+                            .testTag("my_land_action_error"),
+                    )
+                }
+            }
+
+            item(key = "my_land_parcels_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.my_land_parcels_heading),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                        )
+                        MyLandCountPill(
+                            count = filteredParcels.size,
+                            testTag = "my_land_parcels_count",
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = {
+                            searchVisible = !searchVisible
+                            if (!searchVisible) {
+                                searchQuery = ""
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("my_land_search_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = stringResource(R.string.my_land_filter_parcels_cd),
+                        )
+                    }
+                }
+            }
+
+            if (searchVisible) {
+                item(key = "my_land_parcels_search") {
+                    ThemedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text(stringResource(R.string.my_land_parcels_search_placeholder))
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                ThemedIconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("my_land_search_clear"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(R.string.my_land_clear_search_cd),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("my_land_search_input"),
+                    )
+                }
+            }
+
+            when {
+                state.loading && !state.hasReceivedReply && state.parcels.isEmpty() -> {
+                    item(key = "my_land_parcels_loading") {
+                        LinkpointStateBlock(
+                            message = stringResource(R.string.my_land_parcels_loading),
+                            kind = StateBlockKind.LOADING,
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("my_land_parcels_loading"),
+                        )
+                    }
+                }
+
+                state.error != null && state.parcels.isEmpty() -> {
+                    item(key = "my_land_parcels_error") {
+                        LinkpointStateBlock(
+                            message = state.error!!,
+                            kind = StateBlockKind.ERROR,
+                            actionLabel = stringResource(R.string.my_land_action_retry),
+                            onAction = onRefresh,
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("my_land_parcels_error"),
+                        )
+                    }
+                }
+
+                state.parcels.isEmpty() -> {
+                    item(key = "my_land_parcels_empty") {
+                        LinkpointStateBlock(
+                            message = stringResource(R.string.my_land_parcels_empty),
+                            kind = StateBlockKind.EMPTY,
+                            actionLabel = stringResource(R.string.my_land_action_refresh),
+                            onAction = onRefresh,
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("my_land_parcels_empty"),
+                        )
+                    }
+                }
+
+                filteredParcels.isEmpty() -> {
+                    item(key = "my_land_parcels_filter_empty") {
+                        LinkpointStateBlock(
+                            message = stringResource(R.string.my_land_parcels_filter_empty, searchQuery.trim()),
+                            kind = StateBlockKind.EMPTY,
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("my_land_parcels_filter_empty"),
+                        )
+                    }
+                }
+
+                else -> {
+                    itemsIndexed(
+                        items = filteredParcels,
+                        key = { index, parcel ->
+                            "${parcel.ownerId}_${parcel.simName}_${parcel.name}_${parcel.globalX}_${parcel.globalY}_$index"
+                        },
+                    ) { index, parcel ->
+                        OwnedParcelCard(
+                            parcel = parcel,
+                            index = index,
+                            onTeleport = { onTeleportToParcel(parcel) },
+                            onShowOnMap = { onShowParcelOnMap(parcel) },
+                        )
+                    }
+                }
+            }
+
+            item(key = "my_land_groups_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.my_land_group_contributions_heading),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                    MyLandCountPill(
+                        count = state.groupContributions.size,
+                        testTag = "my_land_groups_count",
+                    )
+                }
+            }
+
+            item(key = "my_land_groups_card") {
+                GroupContributionsSection(
+                    contributions = state.groupContributions,
+                    onOpenGroup = onOpenGroupContribution,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LandTierAllowanceCard(
+    tier: LandTierSummary,
+    loading: Boolean,
+    onRefresh: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val percentLabel = remember(tier) {
+        if (!tier.hasReceivedTier || tier.allowedSqm <= 0) {
+            "—"
+        } else {
+            val pct = tier.usageFraction * 100f
+            val formatted = if (pct % 1f == 0f) {
+                pct.toInt().toString()
+            } else {
+                String.format(Locale.US, "%.1f", pct)
+            }
+            formatted
+        }
+    }
+
+    ThemedToolPanel(
+        title = stringResource(R.string.my_land_tier_heading),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("my_land_tier_card"),
+        headerActions = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (tier.hasReceivedTier && tier.allowedSqm > 0) {
+                    Text(
+                        text = stringResource(R.string.my_land_tier_percent_used, percentLabel),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier.testTag("my_land_tier_percent"),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onRefresh,
+                    enabled = !loading,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("my_land_refresh_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Refresh,
+                        contentDescription = stringResource(R.string.my_land_refresh_cd),
+                    )
+                }
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val progress = if (tier.hasReceivedTier) tier.usageFraction else 0f
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(cs.surfaceContainerHigh)
+                        .semantics {
+                            progressBarRangeInfo = ProgressBarRangeInfo(
+                                current = progress,
+                                range = 0f..1f,
+                            )
+                        }
+                        .testTag("my_land_tier_progress"),
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress)
+                                .clip(CircleShape)
+                                .background(cs.primaryContainer),
+                        )
+                    }
+                }
+                val usedSubtitle = if (tier.hasReceivedTier) {
+                    stringResource(
+                        R.string.my_land_tier_used_of_total,
+                        LocaleFormatters.formatInteger(tier.committedSqm),
+                        LocaleFormatters.formatInteger(tier.allowedSqm),
+                    )
+                } else {
+                    "—"
+                }
+                Text(
+                    text = usedSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("my_land_tier_used_subtitle"),
+                )
+            }
+
+            ThemedHorizontalDivider()
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TierSummaryRow(
+                    label = stringResource(R.string.my_land_tier_allowed_label),
+                    value = if (tier.hasReceivedTier) {
+                        stringResource(R.string.my_land_sqm_format, LocaleFormatters.formatInteger(tier.allowedSqm))
+                    } else {
+                        "—"
+                    },
+                    valueColor = cs.onSurface,
+                    valueTag = "my_land_tier_allowed_value",
+                )
+                TierSummaryRow(
+                    label = stringResource(R.string.my_land_tier_current_label),
+                    value = if (tier.hasReceivedTier) {
+                        stringResource(R.string.my_land_sqm_format, LocaleFormatters.formatInteger(tier.committedSqm))
+                    } else {
+                        "—"
+                    },
+                    valueColor = cs.onSurface,
+                    valueTag = "my_land_tier_current_value",
+                )
+                TierSummaryRow(
+                    label = stringResource(R.string.my_land_tier_available_label),
+                    value = if (tier.hasReceivedTier) {
+                        stringResource(R.string.my_land_sqm_format, LocaleFormatters.formatInteger(tier.availableSqm))
+                    } else {
+                        "—"
+                    },
+                    valueColor = if (tier.hasReceivedTier) cs.secondary else cs.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    valueTag = "my_land_tier_available_value",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TierSummaryRow(
+    label: String,
+    value: String,
+    valueColor: Color,
+    valueTag: String,
+    fontWeight: FontWeight = FontWeight.Medium,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = fontWeight,
+            color = valueColor,
+            maxLines = 1,
+            modifier = Modifier.testTag(valueTag),
+        )
+    }
+}
+
+@Composable
+private fun OwnedParcelCard(
+    parcel: GroupParcelInfo,
+    index: Int,
+    onTeleport: () -> Unit,
+    onShowOnMap: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val landType = parcel.landTypeLabel
+    val displayArea = parcel.billableArea.takeIf { it > 0 } ?: parcel.actualArea.takeIf { it > 0 }
+    val areaText = if (displayArea != null) {
+        stringResource(R.string.my_land_sqm_format, LocaleFormatters.formatInteger(displayArea))
+    } else {
+        "—"
+    }
+    val regionLabel = parcel.simName.ifBlank { "—" }
+    val coordsLabel = "(${parcel.localX.toInt()}, ${parcel.localY.toInt()}, ${parcel.localZ.toInt()})"
+    val subtitleText = "$regionLabel $coordsLabel · $areaText"
+    val badgeColor = when (landType) {
+        "Mainland" -> cs.primary
+        "Estate", "Homestead", "OpenSpace" -> cs.tertiary
+        else -> cs.onSurfaceVariant
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("my_land_parcel_card_$index"),
+        shape = look.cardShape,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = parcel.name.ifBlank { "—" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Surface(
+                    shape = look.chipShape,
+                    color = cs.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("my_land_parcel_type_$index"),
+                ) {
+                    Text(
+                        text = landType,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ThemedButton(
+                    onClick = onTeleport,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("my_land_parcel_teleport_$index"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.World.TeleportZap,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.my_land_action_teleport))
+                }
+                ThemedButton(
+                    onClick = onShowOnMap,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("my_land_parcel_map_$index"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.WorldMap,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.my_land_action_map))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupContributionsSection(
+    contributions: List<GroupInfo>,
+    onOpenGroup: (GroupInfo) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    if (contributions.isEmpty()) {
+        LinkpointStateBlock(
+            message = stringResource(R.string.my_land_group_contributions_empty),
+            kind = StateBlockKind.EMPTY,
+            scrollable = false,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("my_land_groups_empty"),
+        )
+        return
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("my_land_groups_list"),
+        shape = look.cardShape,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            contributions.forEachIndexed { index, group ->
+                if (index > 0) {
+                    ThemedHorizontalDivider()
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 64.dp)
+                        .audioClickable(role = Role.Button, onClick = { onOpenGroup(group) })
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("my_land_group_row_$index"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = group.name.ifBlank { "—" },
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.my_land_group_donated_format,
+                                LocaleFormatters.formatInteger(group.contribution),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyLandCountPill(
+    count: Int,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = cs.surfaceContainerHigh,
+        modifier = Modifier
+            .semantics(mergeDescendants = true) {}
+            .testTag(testTag),
+    ) {
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}

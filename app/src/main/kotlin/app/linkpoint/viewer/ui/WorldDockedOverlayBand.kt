@@ -87,7 +87,7 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                             .widthIn(max = if (dockedBottomSheetActive) dockedHostLayout.widthDp else 480.dp)
                             .fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         if (isSeated) {
                             val standLockedState = stringResource(R.string.world_rlva_locked_state)
