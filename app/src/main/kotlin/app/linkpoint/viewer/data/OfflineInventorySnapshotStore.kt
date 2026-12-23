@@ -81,7 +81,27 @@ class OfflineInventorySnapshotStore(
     maxItemsPerAccount: Int = DeviceTierDefaults.DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
+    /**
+     * Snapshot of clear-epoch counters captured before an asynchronous write is dispatched.
+     * Passing this token back to [saveSnapshot] or [recordCachedNotecard] ensures a queued write
+     * never recreates directories deleted by [clearAccount], [clearGrid], or [clearAllGrids].
+     */
+    data class WriteEpoch(
+        val globalEpoch: Long,
+        val gridEpoch: Long,
+        val accountEpoch: Long,
+    )
+
+    private data class AccountKey(
+        val dir: File,
+        val accountKey: String,
+        val gridKey: String?,
+    )
+
     private val lock = Any()
+    private var globalClearEpoch: Long = 0L
+    private val gridClearEpochs = HashMap<String, Long>()
+    private val accountClearEpochs = HashMap<String, Long>()
 
     @Volatile
     private var effectiveMaxBytesPerAccount: Long = maxBytesPerAccount.coerceAtLeast(MIN_ACCOUNT_BYTES)
@@ -125,91 +145,149 @@ class OfflineInventorySnapshotStore(
         }
     }
 
+    /** Capture the current clear-epoch token for [accountScope] before dispatching async IO. */
+    fun currentWriteEpoch(accountScope: String): WriteEpoch {
+        val key = resolveAccountKey(accountScope) ?: return WriteEpoch(0L, 0L, 0L)
+        return synchronized(lock) {
+            WriteEpoch(
+                globalEpoch = globalClearEpoch,
+                gridEpoch = key.gridKey?.let { gridClearEpochs[it] ?: 0L } ?: 0L,
+                accountEpoch = accountClearEpochs[key.accountKey] ?: 0L,
+            )
+        }
+    }
+
     /**
-     * Atomically persist a read-only snapshot of [state] for [accountScope].
-     * Ignores empty [InventoryState] instances so disconnecting with an unloaded inventory never
-     * overwrites a previously saved snapshot.
+     * Atomically persist a read-only snapshot of [state] for [accountScope], merging with any
+     * existing snapshot so previously cached items in unloaded folders are preserved while
+     * folders in [InventoryState.loaded] or [InventoryState.items] are authoritatively replaced
+     * and deleted folders are pruned.
+     *
+     * Ignores empty [InventoryState] instances and rejects stale writes whose [expectedEpoch]
+     * predates a [clearAccount], [clearGrid], or [clearAllGrids] call.
      */
     fun saveSnapshot(
         accountScope: String,
         state: InventoryState,
         savedAtMs: Long = clockMs(),
+        expectedEpoch: WriteEpoch? = null,
     ): Boolean {
         if (state.folders.isEmpty() && state.items.isEmpty()) return false
-        val dir = resolveAccountDir(accountScope) ?: return false
-        val itemCap = effectiveMaxItemsPerAccount
+        val key = resolveAccountKey(accountScope) ?: return false
 
-        val folders = ArrayList<OfflineInventoryFolder>(state.folders.size)
-        for (folder in state.folders.values) {
-            folders += OfflineInventoryFolder(
-                id = folder.id.toString(),
-                parentId = folder.parentId?.toString(),
-                name = folder.name,
-                typeDefault = folder.typeDefault,
-            )
-        }
+        val saved = synchronized(lock) {
+            if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return false
+            val existing = loadSnapshotLocked(key.dir)
+            val itemCap = effectiveMaxItemsPerAccount
 
-        val items = ArrayList<OfflineInventoryItem>()
-        var truncated = false
-        outer@ for (folderItems in state.items.values) {
-            for (item in folderItems) {
-                if (items.size >= itemCap) {
-                    truncated = true
-                    break@outer
+            val mergedFolders = if (state.folders.isNotEmpty()) {
+                ArrayList<OfflineInventoryFolder>(state.folders.size).apply {
+                    for (folder in state.folders.values) {
+                        add(
+                            OfflineInventoryFolder(
+                                id = folder.id.toString(),
+                                parentId = folder.parentId?.toString(),
+                                name = folder.name,
+                                typeDefault = folder.typeDefault,
+                            ),
+                        )
+                    }
                 }
-                items += OfflineInventoryItem(
-                    id = item.id.toString(),
-                    parentId = item.parentId.toString(),
-                    name = item.name,
-                    assetType = item.assetType,
-                    invType = item.invType,
-                    description = item.description.take(MAX_DESCRIPTION_CHARS),
-                    assetId = item.assetId?.toString(),
-                    creationDate = item.creationDate,
-                )
+            } else {
+                existing?.folders.orEmpty()
             }
-        }
+            val mergedFolderIds = HashSet<String>(mergedFolders.size * 2)
+            for (folder in mergedFolders) {
+                val _ = mergedFolderIds.add(folder.id)
+            }
 
-        val snapshot = OfflineInventorySnapshot(
-            version = SCHEMA_VERSION,
-            savedAtMs = savedAtMs,
-            rootId = state.rootId?.toString(),
-            folders = folders,
-            items = items,
-            truncated = truncated,
-        )
-        return saveSnapshotModel(dir, snapshot)
+            val loadedOrPresentFolderIds = HashSet<String>((state.loaded.size + state.items.size) * 2)
+            for (folderId in state.loaded) {
+                val _ = loadedOrPresentFolderIds.add(folderId.toString())
+            }
+            for (folderId in state.items.keys) {
+                val _ = loadedOrPresentFolderIds.add(folderId.toString())
+            }
+
+            val items = ArrayList<OfflineInventoryItem>()
+            val seenItemIds = HashSet<String>()
+            var truncated = false
+            outer@ for (folderItems in state.items.values) {
+                for (item in folderItems) {
+                    if (items.size >= itemCap) {
+                        truncated = true
+                        break@outer
+                    }
+                    val idStr = item.id.toString()
+                    if (!seenItemIds.add(idStr)) continue
+                    items += OfflineInventoryItem(
+                        id = idStr,
+                        parentId = item.parentId.toString(),
+                        name = item.name,
+                        assetType = item.assetType,
+                        invType = item.invType,
+                        description = item.description.take(MAX_DESCRIPTION_CHARS),
+                        assetId = item.assetId?.toString(),
+                        creationDate = item.creationDate,
+                    )
+                }
+            }
+
+            if (existing != null) {
+                for (cachedItem in existing.items) {
+                    if (cachedItem.parentId in loadedOrPresentFolderIds) continue
+                    if (mergedFolderIds.isNotEmpty() && cachedItem.parentId !in mergedFolderIds) continue
+                    if (cachedItem.id in seenItemIds) continue
+                    if (items.size >= itemCap) {
+                        truncated = true
+                        break
+                    }
+                    val _ = seenItemIds.add(cachedItem.id)
+                    items += cachedItem
+                }
+            }
+
+            val snapshot = OfflineInventorySnapshot(
+                version = SCHEMA_VERSION,
+                savedAtMs = savedAtMs,
+                rootId = state.rootId?.toString() ?: existing?.rootId,
+                folders = mergedFolders,
+                items = items,
+                truncated = truncated,
+            )
+            saveSnapshotModelLocked(key.dir, snapshot)
+        }
+        if (saved) {
+            _revision.update { it + 1L }
+        }
+        return saved
     }
 
     /** Load the persisted inventory snapshot for [accountScope], or `null` if absent or corrupt. */
     fun loadSnapshot(accountScope: String): OfflineInventorySnapshot? {
         val dir = resolveAccountDir(accountScope) ?: return null
         return synchronized(lock) {
-            val file = File(dir, SNAPSHOT_FILE_NAME)
-            if (!file.isFile) return null
-            val parsed = runCatching {
-                json.decodeFromString(OfflineInventorySnapshot.serializer(), file.readText(Charsets.UTF_8))
-            }.getOrNull() ?: return null
-            if (parsed.version != SCHEMA_VERSION) return null
-            parsed
+            loadSnapshotLocked(dir)
         }
     }
 
     /**
-     * Upsert a cached notecard metadata entry for [accountScope]. Deduplicates by `assetId`
-     * (preserving the most recent `lastReadAtMs` and non-blank metadata), replaces any stale
-     * entry sharing the same non-null `itemId` under a different `assetId`, and enforces bounded
-     * per-account and total disk quotas.
+     * Upsert a cached notecard metadata entry for [accountScope]. Deduplicates by both `assetId`
+     * and non-blank `itemId` (replacing any stale entry sharing the same non-null `itemId` under a
+     * different `assetId`, while preserving the most recent `lastReadAtMs` and non-blank metadata)
+     * and enforces bounded per-account and total disk quotas.
      */
     fun recordCachedNotecard(
         accountScope: String,
         entry: CachedNotecardIndexEntry,
+        expectedEpoch: WriteEpoch? = null,
     ): Boolean {
         val cleanAssetId = entry.assetId.trim()
         if (cleanAssetId.isEmpty()) return false
-        val dir = resolveAccountDir(accountScope) ?: return false
+        val key = resolveAccountKey(accountScope) ?: return false
         val saved = synchronized(lock) {
-            val existing = loadNotecardsLocked(dir)
+            if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return false
+            val existing = loadNotecardsLocked(key.dir)
             val normalizedEntry = entry.copy(
                 itemId = entry.itemId?.trim()?.takeIf { it.isNotEmpty() },
                 assetId = cleanAssetId,
@@ -218,22 +296,31 @@ class OfflineInventorySnapshotStore(
             )
             val normalizedItemId = normalizedEntry.itemId
             val merged = LinkedHashMap<String, CachedNotecardIndexEntry>(existing.size + 1)
+            var priorByItem: CachedNotecardIndexEntry? = null
             for (item in existing) {
                 val existingItemId = item.itemId?.trim()?.takeIf { it.isNotEmpty() }
                 if (normalizedItemId != null && existingItemId == normalizedItemId && item.assetId != cleanAssetId) {
+                    if (priorByItem == null || item.lastReadAtMs > priorByItem.lastReadAtMs) {
+                        priorByItem = item
+                    }
                     continue
                 }
                 merged[item.assetId] = item
             }
-            val prior = merged[cleanAssetId]
-            merged[cleanAssetId] = if (prior != null) {
+            val priorByAsset = merged[cleanAssetId]
+            val fallbackFolderPath = priorByAsset?.folderPath?.takeIf { it.isNotBlank() }
+                ?: priorByItem?.folderPath?.takeIf { it.isNotBlank() }
+                ?: ""
+            merged[cleanAssetId] = if (priorByAsset != null) {
                 normalizedEntry.copy(
-                    itemId = normalizedEntry.itemId ?: prior.itemId,
-                    folderPath = normalizedEntry.folderPath.ifBlank { prior.folderPath },
-                    lastReadAtMs = maxOf(normalizedEntry.lastReadAtMs, prior.lastReadAtMs),
+                    itemId = normalizedEntry.itemId ?: priorByAsset.itemId,
+                    folderPath = normalizedEntry.folderPath.ifBlank { fallbackFolderPath },
+                    lastReadAtMs = maxOf(normalizedEntry.lastReadAtMs, priorByAsset.lastReadAtMs),
                 )
             } else {
-                normalizedEntry
+                normalizedEntry.copy(
+                    folderPath = normalizedEntry.folderPath.ifBlank { fallbackFolderPath },
+                )
             }
             val ordered = merged.values
                 .sortedByDescending { it.lastReadAtMs }
@@ -248,9 +335,9 @@ class OfflineInventorySnapshotStore(
             }.getOrNull() ?: return false
             val bytes = encoded.toByteArray(Charsets.UTF_8)
             if (bytes.size.toLong() > effectiveMaxBytesPerAccount) return false
-            val wrote = writeAtomicallyLocked(File(dir, NOTECARDS_FILE_NAME), bytes)
+            val wrote = writeAtomicallyLocked(File(key.dir, NOTECARDS_FILE_NAME), bytes)
             if (wrote) {
-                val _ = enforceGlobalQuotaLocked(protectedDir = dir)
+                val _ = enforceGlobalQuotaLocked(protectedDir = key.dir)
             }
             wrote
         }
@@ -270,13 +357,14 @@ class OfflineInventorySnapshotStore(
 
     /** Delete the inventory snapshot and cached notecard index for [accountScope]. */
     fun clearAccount(accountScope: String) {
-        val dir = resolveAccountDir(accountScope) ?: return
+        val key = resolveAccountKey(accountScope) ?: return
         val changed = synchronized(lock) {
-            if (!dir.exists()) {
+            accountClearEpochs[key.accountKey] = (accountClearEpochs[key.accountKey] ?: 0L) + 1L
+            if (!key.dir.exists()) {
                 false
             } else {
-                val deleted = runCatching { dir.deleteRecursively() }.getOrDefault(false)
-                pruneEmptyParents(dir.parentFile)
+                val deleted = runCatching { key.dir.deleteRecursively() }.getOrDefault(false)
+                pruneEmptyParents(key.dir.parentFile)
                 deleted
             }
         }
@@ -289,6 +377,7 @@ class OfflineInventorySnapshotStore(
     fun clearGrid(gridCacheKey: String) {
         val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         val changed = synchronized(lock) {
+            gridClearEpochs[safeGrid] = (gridClearEpochs[safeGrid] ?: 0L) + 1L
             val gridDir = File(rootDir, safeGrid)
             if (gridDir.exists()) {
                 val deleted = runCatching { gridDir.deleteRecursively() }.getOrDefault(false)
@@ -305,6 +394,7 @@ class OfflineInventorySnapshotStore(
     /** Delete all snapshots and notecard indexes across every grid and account. */
     fun clearAllGrids() {
         val changed = synchronized(lock) {
+            globalClearEpoch += 1L
             val children = rootDir.listFiles().orEmpty()
             var anyDeleted = false
             for (child in children) {
@@ -361,33 +451,113 @@ class OfflineInventorySnapshotStore(
         return result
     }
 
-    private fun saveSnapshotModel(
+    private fun saveSnapshotModelLocked(
         dir: File,
         initial: OfflineInventorySnapshot,
     ): Boolean {
-        val saved = synchronized(lock) {
-            var candidate = initial
-            var bytes = encodeSnapshotBytes(candidate) ?: return false
-            val maxBytes = effectiveMaxBytesPerAccount
-            while (bytes.size.toLong() > maxBytes && candidate.items.isNotEmpty()) {
-                val nextCount = (candidate.items.size * 3) / 4
+        var candidate = initial
+        var bytes = encodeSnapshotBytes(candidate) ?: return false
+        val maxBytes = effectiveMaxBytesPerAccount
+        while (bytes.size.toLong() > maxBytes && candidate.items.isNotEmpty()) {
+            val nextCount = (candidate.items.size * 3) / 4
+            candidate = candidate.copy(
+                items = candidate.items.take(nextCount),
+                truncated = true,
+            )
+            bytes = encodeSnapshotBytes(candidate) ?: return false
+        }
+        if (bytes.size.toLong() > maxBytes && candidate.folders.isNotEmpty()) {
+            val orderedFolders = orderFoldersShallowFirst(candidate.folders, candidate.rootId)
+            var currentFolders = orderedFolders
+            while (bytes.size.toLong() > maxBytes && currentFolders.isNotEmpty()) {
+                val nextCount = (currentFolders.size * 3) / 4
+                currentFolders = currentFolders.take(nextCount)
+                val keptIds = currentFolders.mapTo(HashSet(currentFolders.size * 2)) { it.id }
+                val prunedItems = if (candidate.items.isEmpty()) {
+                    emptyList()
+                } else {
+                    candidate.items.filter { it.parentId in keptIds }
+                }
                 candidate = candidate.copy(
-                    items = candidate.items.take(nextCount),
+                    folders = currentFolders,
+                    items = prunedItems,
                     truncated = true,
                 )
                 bytes = encodeSnapshotBytes(candidate) ?: return false
             }
-            if (bytes.size.toLong() > maxBytes) return false
-            val wrote = writeAtomicallyLocked(File(dir, SNAPSHOT_FILE_NAME), bytes)
-            if (wrote) {
-                val _ = enforceGlobalQuotaLocked(protectedDir = dir)
+        }
+        if (bytes.size.toLong() > maxBytes) return false
+        val wrote = writeAtomicallyLocked(File(dir, SNAPSHOT_FILE_NAME), bytes)
+        if (wrote) {
+            val _ = enforceGlobalQuotaLocked(protectedDir = dir)
+        }
+        return wrote
+    }
+
+    private fun orderFoldersShallowFirst(
+        folders: List<OfflineInventoryFolder>,
+        rootId: String?,
+    ): List<OfflineInventoryFolder> {
+        val byId = HashMap<String, OfflineInventoryFolder>(folders.size * 2)
+        for (folder in folders) {
+            byId[folder.id] = folder
+        }
+        val depthCache = HashMap<String, Int>(folders.size * 2)
+        fun computeDepth(folderId: String): Int {
+            depthCache[folderId]?.let { return it }
+            if (folderId == rootId) {
+                depthCache[folderId] = 0
+                return 0
             }
-            wrote
+            val visited = HashSet<String>(8)
+            var cursor: String? = folderId
+            var steps = 0
+            var reachedRootOrTop = false
+            while (cursor != null && visited.add(cursor)) {
+                if (cursor == rootId) {
+                    reachedRootOrTop = true
+                    break
+                }
+                val folder = byId[cursor] ?: break
+                val parent = folder.parentId
+                if (parent == null) {
+                    reachedRootOrTop = true
+                    steps += 1
+                    break
+                }
+                steps += 1
+                cursor = parent
+            }
+            val depth = if (reachedRootOrTop) steps else (DISCONNECTED_FOLDER_DEPTH + steps)
+            depthCache[folderId] = depth
+            return depth
         }
-        if (saved) {
-            _revision.update { it + 1L }
-        }
-        return saved
+        return folders
+            .withIndex()
+            .sortedWith(compareBy<IndexedValue<OfflineInventoryFolder>> { computeDepth(it.value.id) }.thenBy { it.index })
+            .map { it.value }
+    }
+
+    private fun loadSnapshotLocked(dir: File): OfflineInventorySnapshot? {
+        val file = File(dir, SNAPSHOT_FILE_NAME)
+        if (!file.isFile) return null
+        val parsed = runCatching {
+            json.decodeFromString(OfflineInventorySnapshot.serializer(), file.readText(Charsets.UTF_8))
+        }.getOrNull() ?: return null
+        if (parsed.version != SCHEMA_VERSION) return null
+        return parsed
+    }
+
+    private fun isWriteEpochCurrentLocked(
+        key: AccountKey,
+        expectedEpoch: WriteEpoch?,
+    ): Boolean {
+        if (expectedEpoch == null) return true
+        if (expectedEpoch.globalEpoch != globalClearEpoch) return false
+        val currentGridEpoch = key.gridKey?.let { gridClearEpochs[it] ?: 0L } ?: 0L
+        if (expectedEpoch.gridEpoch != currentGridEpoch) return false
+        val currentAccountEpoch = accountClearEpochs[key.accountKey] ?: 0L
+        return expectedEpoch.accountEpoch == currentAccountEpoch
     }
 
     private fun encodeSnapshotBytes(snapshot: OfflineInventorySnapshot): ByteArray? = runCatching {
@@ -512,14 +682,25 @@ class OfflineInventorySnapshotStore(
         return children.any { it.isDirectory }
     }
 
-    private fun resolveAccountDir(accountScope: String): File? {
+    private fun resolveAccountDir(accountScope: String): File? = resolveAccountKey(accountScope)?.dir
+
+    private fun resolveAccountKey(accountScope: String): AccountKey? {
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) return null
         val canonical = ChatLogStore.parseCanonicalAccountScope(normalized)
         return if (canonical != null) {
-            File(File(rootDir, canonical.first), canonical.second)
+            AccountKey(
+                dir = File(File(rootDir, canonical.first), canonical.second),
+                accountKey = "${canonical.first}/${canonical.second}",
+                gridKey = canonical.first,
+            )
         } else {
-            File(rootDir, fallbackAccountDirName(normalized))
+            val fallback = fallbackAccountDirName(normalized)
+            AccountKey(
+                dir = File(rootDir, fallback),
+                accountKey = fallback,
+                gridKey = null,
+            )
         }
     }
 
@@ -547,6 +728,15 @@ class OfflineInventorySnapshotStore(
         private const val MAX_TITLE_CHARS: Int = 256
         private const val MAX_PATH_CHARS: Int = 512
         private const val DEFAULT_NOTECARD_TITLE: String = "Notecard"
+        private const val DISCONNECTED_FOLDER_DEPTH: Int = 1_000_000
+
+        /** True when [accountScope] is a canonical scope belonging to [gridCacheKey]. */
+        fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
+            val normalized = accountScope.trim()
+            if (normalized.isEmpty()) return false
+            val canonical = ChatLogStore.parseCanonicalAccountScope(normalized) ?: return false
+            return canonical.first == GridCacheKey.sanitize(gridCacheKey)
+        }
 
         private val json = Json {
             ignoreUnknownKeys = true
