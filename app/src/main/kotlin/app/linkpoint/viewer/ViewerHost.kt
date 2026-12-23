@@ -15785,6 +15785,16 @@ class ViewerHost(
         _hudClusterVisibility.update { it.copy(showBottomChatBar = visible) }
     }
 
+    fun setHudInlineCamGfxOverlayVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showInlineCamGfxOverlay == visible) return
+        prefs.hudShowInlineCamGfxOverlay = visible
+        _hudClusterVisibility.update { it.copy(showInlineCamGfxOverlay = visible) }
+    }
+
+    fun toggleHudInlineCamGfxOverlayVisible() {
+        setHudInlineCamGfxOverlayVisible(!_hudClusterVisibility.value.showInlineCamGfxOverlay)
+    }
+
     fun setPerformanceOverlaysVisible(enabled: Boolean) {
         if (enabled) {
             if (!_hudClusterVisibility.value.showPerformanceOverlays) {
