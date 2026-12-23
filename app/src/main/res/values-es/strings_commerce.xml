@@ -515,6 +515,7 @@
     <string name="upload_bulk_edit_done">Listo</string>
     <string name="upload_bulk_edit_name_label">Nombre del recurso</string>
     <string name="upload_bulk_empty_queue">No hay recursos en la cola de subida</string>
+    <string name="upload_bulk_error_spool_missing">Faltan los datos en caché para subir. Vuelve a agregar el archivo.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d elemento · Saldo %2$s</item>
         <item quantity="many">%1$d elementos · Saldo %2$s</item>
@@ -529,6 +530,7 @@
     <string name="upload_bulk_mesh_not_supported">Las mallas 3D deben subirse individualmente</string>
     <string name="upload_bulk_next_owner_label">Próximo propietario</string>
     <string name="upload_bulk_preparing">Preparando…</string>
+    <string name="upload_bulk_queue_limit_reached">Límite de cola alcanzado (máx. %1$d)</string>
     <string name="upload_bulk_queue_subtitle">Cola de subida masiva</string>
     <string name="upload_bulk_queue_summary">Cola de subida · %1$d compatibles, %2$d omitidos</string>
     <string name="upload_bulk_queue_summary_compatible_only">Cola de subida · %1$d compatibles</string>
@@ -546,6 +548,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">Omitir</string>
     <string name="upload_bulk_skipped_prefix">Omitido · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Presupuesto de caché por lotes excedido (máx. %1$s)</string>
+    <string name="upload_bulk_spool_low_storage">Espacio libre insuficiente para preparar el archivo</string>
     <string name="upload_bulk_status_failed">Error · %1$s</string>
     <string name="upload_bulk_status_uploaded">Subido</string>
     <string name="upload_bulk_status_uploading">Subiendo…</string>

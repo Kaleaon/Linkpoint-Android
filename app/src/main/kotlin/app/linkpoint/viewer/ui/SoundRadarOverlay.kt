@@ -100,6 +100,11 @@ internal data class SoundRadarContrastColors(
     val stargatePrimaryTickHalo: Color = stargateChevronHalo,
     val stargateSecondaryTick: Color = stargateSecondaryChevron,
     val stargateSecondaryTickHalo: Color = stargateChevronHalo,
+    val cyberpunkPerimeter: Color = stargatePrimaryChevron,
+    val cyberpunkPerimeterHalo: Color = stargateChevronHalo,
+    val cyberpunkCardinalTick: Color = stargatePrimaryChevron,
+    val cyberpunkDiagonalTick: Color = stargateSecondaryChevron,
+    val cyberpunkTickHalo: Color = stargateChevronHalo,
 )
 
 /**
@@ -149,6 +154,21 @@ internal fun resolveSoundRadarContrastColors(
         bg = guideHalo,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val cyberpunkPerimeterBase = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = guideHalo,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val cyberpunkCardinalTickBase = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = guideHalo,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val cyberpunkDiagonalTickBase = ColorContrast.ensureMinContrast(
+        fg = colorScheme.secondary,
+        bg = guideHalo,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
 
     return SoundRadarContrastColors(
         guideRingIdle = guideBase.copy(alpha = SOUND_RADAR_GUIDE_IDLE_ALPHA),
@@ -180,6 +200,11 @@ internal fun resolveSoundRadarContrastColors(
         stargatePrimaryTickHalo = guideHalo,
         stargateSecondaryTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
         stargateSecondaryTickHalo = guideHalo,
+        cyberpunkPerimeter = cyberpunkPerimeterBase,
+        cyberpunkPerimeterHalo = guideHalo,
+        cyberpunkCardinalTick = cyberpunkCardinalTickBase,
+        cyberpunkDiagonalTick = cyberpunkDiagonalTickBase,
+        cyberpunkTickHalo = guideHalo,
     )
 }
 
@@ -329,6 +354,70 @@ private fun DrawScope.drawSoundRadarRing(
                 )
                 drawLine(
                     color = if (i == 0) colors.stargatePrimaryChevron else colors.stargateSecondaryChevron,
+                    start = tickStart,
+                    end = tickEnd,
+                    strokeWidth = tickStrokePx,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+
+        NavChrome.CYBERPUNK -> {
+            // Octagonal chamfered wireframe perimeter aligned to radius (zero Path allocations)
+            val octStrokePx = 1.6.dp.toPx()
+            for (i in 0 until 8) {
+                val a0 = (22.5 + i * 45.0) * PI / 180.0
+                val a1 = (22.5 + ((i + 1) % 8) * 45.0) * PI / 180.0
+                val p0 = Offset(
+                    center.x + cos(a0).toFloat() * radius,
+                    center.y + sin(a0).toFloat() * radius,
+                )
+                val p1 = Offset(
+                    center.x + cos(a1).toFloat() * radius,
+                    center.y + sin(a1).toFloat() * radius,
+                )
+                drawLine(
+                    color = colors.cyberpunkPerimeterHalo,
+                    start = p0,
+                    end = p1,
+                    strokeWidth = octStrokePx + guideHaloPadPx,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = colors.cyberpunkPerimeter,
+                    start = p0,
+                    end = p1,
+                    strokeWidth = octStrokePx,
+                    cap = StrokeCap.Square,
+                )
+            }
+            // 8 radial ticks at cardinal and diagonal angles with dual-layer halos
+            val cardinalInnerOffset = 6.dp.toPx()
+            val cardinalOuterOffset = 4.dp.toPx()
+            val diagonalInnerOffset = 3.5.dp.toPx()
+            val diagonalOuterOffset = 2.dp.toPx()
+            val cardinalStrokePx = 2.2.dp.toPx()
+            val diagonalStrokePx = 1.4.dp.toPx()
+            for (i in 0 until 8) {
+                val angleRad = (-90.0 + i * 45.0) * PI / 180.0
+                val isCardinal = i % 2 == 0
+                val innerR = (radius - if (isCardinal) cardinalInnerOffset else diagonalInnerOffset)
+                    .coerceAtLeast(4f)
+                val outerR = radius + if (isCardinal) cardinalOuterOffset else diagonalOuterOffset
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+                val tickStart = Offset(center.x + cosA * innerR, center.y + sinA * innerR)
+                val tickEnd = Offset(center.x + cosA * outerR, center.y + sinA * outerR)
+                val tickStrokePx = if (isCardinal) cardinalStrokePx else diagonalStrokePx
+                drawLine(
+                    color = colors.cyberpunkTickHalo,
+                    start = tickStart,
+                    end = tickEnd,
+                    strokeWidth = tickStrokePx + tickHaloPadPx,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = if (isCardinal) colors.cyberpunkCardinalTick else colors.cyberpunkDiagonalTick,
                     start = tickStart,
                     end = tickEnd,
                     strokeWidth = tickStrokePx,

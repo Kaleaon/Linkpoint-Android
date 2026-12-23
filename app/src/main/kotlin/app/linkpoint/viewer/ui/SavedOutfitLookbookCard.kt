@@ -75,6 +75,8 @@ internal fun SavedOutfitLookbookCard(
     onFindOriginalItem: (InventoryItem) -> Unit = {},
     onEditWearableItem: ((WornWearable) -> Unit)? = null,
     compactMode: Boolean = false,
+    isFailedContents: Boolean = false,
+    onRetryLoadContents: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val itemCount =
@@ -91,7 +93,7 @@ internal fun SavedOutfitLookbookCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
         border = if (isActiveOutfit) LocalLinkpointLook.current.borderStroke(cs.primary, width = 2.dp) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of outfit card
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -164,6 +166,8 @@ internal fun SavedOutfitLookbookCard(
                         onWearItem = onWearItem,
                         onTakeOffOrDetachItem = onTakeOffOrDetachItem,
                         onRemoveItemFromOutfit = onRemoveItemFromOutfit,
+                        isFailedContents = isFailedContents,
+                        onRetryLoadContents = onRetryLoadContents,
                         testTagPrefix = "outfit",
                         onFindOriginalItem = onFindOriginalItem,
                         onEditWearableItem = onEditWearableItem,
