@@ -63,9 +63,10 @@ class Prefs(
     private val baseKeepWorldSceneInBackground: Boolean = defaultKeepWorldSceneInBackground
     private val startedWithEmptyPrefs: Boolean = !LayoutPackPrefsMigration.hasLegacyPrefs(sp)
 
-    init {
-        if (startedWithEmptyPrefs) {
-            LayoutPackPrefsMigration.markFreshInstallMigrated(sp)
+    private inline fun editSentinelKey(block: SharedPreferences.Editor.() -> Unit) {
+        sp.edit {
+            LayoutPackPrefsMigration.putFreshInstallMarkersIfNeeded(this, sp, startedWithEmptyPrefs)
+            block()
         }
     }
 
@@ -119,10 +120,20 @@ class Prefs(
     fun hasPersistedKey(key: String): Boolean = sp.contains(key)
 
     var paletteKey: String
-        get() = LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs)
+        get() {
+            if (startedWithEmptyPrefs) {
+                LayoutPackPrefsMigration.markFreshInstallMigrated(sp)
+            }
+            return LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs)
+        }
         set(v) = LayoutPackPrefsMigration.writePaletteKey(sp, v)
     var layoutKey: String
-        get() = LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs)
+        get() {
+            if (startedWithEmptyPrefs) {
+                LayoutPackPrefsMigration.markFreshInstallMigrated(sp)
+            }
+            return LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs)
+        }
         set(v) = LayoutPackPrefsMigration.writeLayoutKey(sp, v)
 
     var inventoryRecentsStripCollapsed: Boolean
@@ -169,17 +180,17 @@ class Prefs(
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", deviceTierDefaults.crtEffectsEnabled && defaultUiEffectsEnabled)
-        set(v) = sp.edit { putBoolean("crt_effects_enabled", v) }
+        set(v) = editSentinelKey { putBoolean("crt_effects_enabled", v) }
 
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled && defaultUiEffectsEnabled)
-        set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
+        set(v) = editSentinelKey { putBoolean("glass_effects_enabled", v) }
 
     /** Semantic Large Type typography scale (18sp body / 14sp small labels across all layout packs). */
     var largeTypeEnabled: Boolean
         get() = sp.getBoolean("large_type_enabled", false)
-        set(v) = sp.edit { putBoolean("large_type_enabled", v) }
+        set(v) = editSentinelKey { putBoolean("large_type_enabled", v) }
 
     /**
      * Multi-window Desktop Floaters workspace on flat `>= 1440dp` displays. Defaults to enabled on
@@ -203,7 +214,7 @@ class Prefs(
             sp.edit { putString("grid", Grid.LOCAL.key) }
             return Grid.LOCAL.key
         }
-        set(v) = sp.edit { putString("grid", v) }
+        set(v) = editSentinelKey { putString("grid", v) }
 
     /**
      * Active grid cache namespace key used to isolate per-grid and per-agent cached preferences
@@ -264,13 +275,13 @@ class Prefs(
     }
     var rememberedName: String
         get() = sp.getString("name", "") ?: ""
-        set(v) = sp.edit { putString("name", v) }
+        set(v) = editSentinelKey { putString("name", v) }
     var remember: Boolean
         get() = sp.getBoolean("remember", true)
-        set(v) = sp.edit { putBoolean("remember", v) }
+        set(v) = editSentinelKey { putBoolean("remember", v) }
     var startLocation: String
         get() = sp.getString("start", "last") ?: "last"
-        set(v) = sp.edit { putString("start", v) }
+        set(v) = editSentinelKey { putString("start", v) }
     var localGridEnabled: Boolean
         get() = sp.getBoolean("local_grid_enabled", false)
         set(v) = sp.edit { putBoolean("local_grid_enabled", v) }
@@ -333,7 +344,7 @@ class Prefs(
         set(v) = sp.edit { putFloat("master_volume", v.coerceIn(0f, 1f)) }
     var soundOn: Boolean
         get() = sp.getBoolean("sound_on", true)
-        set(v) = sp.edit { putBoolean("sound_on", v) }
+        set(v) = editSentinelKey { putBoolean("sound_on", v) }
     var soundVolume: Float
         get() = sp.getFloat("sound_volume", 0.8f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("sound_volume", v.coerceIn(0f, 1f)) }
@@ -1204,6 +1215,7 @@ class Prefs(
                 remove(storedKey)
             }
             if (resetGrid) {
+                LayoutPackPrefsMigration.putFreshInstallMarkersIfNeeded(this, sp, startedWithEmptyPrefs)
                 putString("grid", Grid.AGNI.key)
             }
         }
