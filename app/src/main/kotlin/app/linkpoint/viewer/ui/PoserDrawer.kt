@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -129,11 +128,11 @@ fun PoserDrawer(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snack = LocalSnackbarHostState.current
-    val poseState by host.avatarPoseState.collectAsState()
+    val poseState by host.avatarPoseState.collectAsStateWithLifecycle()
     val timelineState by host.avatarPoseTimelineState.collectAsStateWithLifecycle()
-    val canUndoPose by host.canUndoAvatarPose.collectAsState()
-    val canRedoPose by host.canRedoAvatarPose.collectAsState()
-    val customPresets by host.customPosePresets.collectAsState()
+    val canUndoPose by host.canUndoAvatarPose.collectAsStateWithLifecycle()
+    val canRedoPose by host.canRedoAvatarPose.collectAsStateWithLifecycle()
+    val customPresets by host.customPosePresets.collectAsStateWithLifecycle()
 
     LaunchedEffect(timelineState.isPlaying) {
         if (!timelineState.isPlaying) return@LaunchedEffect

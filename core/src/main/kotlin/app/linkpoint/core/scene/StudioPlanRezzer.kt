@@ -672,7 +672,7 @@ sealed interface StudioPlanPreflightBlocker {
     data class InsufficientPrimCapacity(val required: Int, val available: Int) : StudioPlanPreflightBlocker
 }
 
-/** Result of evaluating parcel permissions, prim capacity, and wire compatibility before rezzing. */
+/** Result of evaluating parcel permissions, prim capacity, wire compatibility, and advisory Land Impact before rezzing. */
 data class StudioPlanPreflightResult(
     val parcelName: String?,
     val canCreateObjects: Boolean,
@@ -680,15 +680,26 @@ data class StudioPlanPreflightResult(
     val requiredPrims: Int,
     val blockers: List<StudioPlanPreflightBlocker>,
     val compatibility: StudioPlanCompatibilitySummary = StudioPlanCompatibilitySummary(),
+    val advisoryLandImpact: AdvisoryLandImpactEstimate = AdvisoryLandImpactEstimate.EMPTY,
+    val offlineBudgetEvaluation: ParcelBudgetEvaluation? = null,
 ) {
     val canRez: Boolean get() = blockers.isEmpty()
+
+    /** True when connected remaining parcel capacity is known and advisory estimated Land Impact exceeds it. */
+    val exceedsConnectedRemainingCapacity: Boolean
+        get() = remainingPrims != null && advisoryLandImpact.landImpact > remainingPrims
+
+    /** True when either connected remaining capacity or the optional offline target budget is exceeded. */
+    val hasAdvisoryLandImpactWarning: Boolean
+        get() = exceedsConnectedRemainingCapacity || offlineBudgetEvaluation?.isOverBudget == true
 }
 
 /**
  * Evaluate whether [project] can be rezzed or reconciled in [parcel] under standard Second Life /
  * OpenSim parcel creation permissions (`ParcelFlags.CREATE_OBJECTS`,
  * `ParcelFlags.CREATE_GROUP_OBJECTS`, direct parcel ownership, and
- * `ParcelGroupPowers.LAND_ALLOW_CREATE`) plus remaining prim capacity (`maxPrims - totalPrims`).
+ * `ParcelGroupPowers.LAND_ALLOW_CREATE`) plus remaining prim capacity (`maxPrims - totalPrims`),
+ * and attach parametric advisory Land Impact and optional offline target parcel budget evaluation.
  * Group-based creation permissions require the matching parcel group to be active (`activeGroupId`)
  * because `ObjectAdd` sends only the active group tag.
  *
@@ -705,10 +716,16 @@ fun evaluateStudioProjectPreflight(
     project: PrimforgeProject,
     requiredNewPrims: Int = project.prims.size,
     isGodlike: Boolean = false,
+    targetParcelBudget: Int? = null,
 ): StudioPlanPreflightResult {
     val blockers = ArrayList<StudioPlanPreflightBlocker>()
     val compatibility = evaluateProjectCompatibility(project)
     val requiredPrims = requiredNewPrims.coerceAtLeast(0)
+    val advisoryLandImpact = OfflineLandImpactEstimator.estimatePrimforgeProject(project)
+    val offlineBudgetEvaluation = OfflineLandImpactEstimator.evaluateBudget(
+        estimate = advisoryLandImpact,
+        targetBudget = targetParcelBudget,
+    )
 
     if (connectionState != ConnectionState.CONNECTED) {
         blockers += StudioPlanPreflightBlocker.NotConnected
@@ -729,6 +746,8 @@ fun evaluateStudioProjectPreflight(
             requiredPrims = requiredPrims,
             blockers = blockers,
             compatibility = compatibility,
+            advisoryLandImpact = advisoryLandImpact,
+            offlineBudgetEvaluation = offlineBudgetEvaluation,
         )
     }
 
@@ -762,6 +781,8 @@ fun evaluateStudioProjectPreflight(
         requiredPrims = requiredPrims,
         blockers = blockers,
         compatibility = compatibility,
+        advisoryLandImpact = advisoryLandImpact,
+        offlineBudgetEvaluation = offlineBudgetEvaluation,
     )
 }
 
@@ -775,6 +796,7 @@ fun evaluateStudioPlanPreflight(
     rlvaAllowsRez: Boolean,
     plan: StudioPlan,
     isGodlike: Boolean = false,
+    targetParcelBudget: Int? = null,
 ): StudioPlanPreflightResult = evaluateStudioProjectPreflight(
     connectionState = connectionState,
     parcel = parcel,
@@ -785,6 +807,7 @@ fun evaluateStudioPlanPreflight(
     project = plan.toPrimforgeProject(),
     requiredNewPrims = plan.prims.size,
     isGodlike = isGodlike,
+    targetParcelBudget = targetParcelBudget,
 )
 
 private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)

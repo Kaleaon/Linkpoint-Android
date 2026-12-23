@@ -351,6 +351,18 @@
     <string name="notif_channel_event_reminders_name">イベントリマインダー</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpointがバックグラウンドまたはピクチャーインピクチャーモードのときに、保留中のMCPエージェントツール要求を承認・拒否・延長するための高優先度通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP承認</string>
+    <string name="offline_build_advisory_li_note">参考推定値です。接続時はシミュレーターの GetObjectCost が正式値になります。</string>
+    <string name="offline_build_advisory_li_summary">推定ランドインパクト (参考): ~%1$d LI</string>
+    <string name="offline_build_advisory_li_summary_with_budget">推定ランドインパクト (参考): ~%1$d / %2$d LI</string>
+    <string name="offline_build_budget_apply">適用</string>
+    <string name="offline_build_budget_button">区画予算</string>
+    <string name="offline_build_budget_button_active">予算: %1$d LI</string>
+    <string name="offline_build_budget_clear">クリア</string>
+    <string name="offline_build_budget_custom_label">カスタム LI 予算</string>
+    <string name="offline_build_budget_over_warning">参考推定値 (~%1$d LI) が目標予算 (%2$d LI) を %3$d LI 超過しています。</string>
+    <string name="offline_build_budget_preset_label">%1$s m² (%2$d LI)</string>
+    <string name="offline_build_budget_remaining">参考予算の残り: %1$d LI</string>
+    <string name="offline_build_budget_title">目標区画予算 (参考)</string>
     <string name="offline_build_collada_confirm_export">エクスポート</string>
     <string name="offline_build_collada_dialog_subtitle">ローカルプリムを .dae ファイルまたは 4-LOD + 物理 .zip バンドルとして保存</string>
     <string name="offline_build_collada_dialog_title">COLLADA エクスポート</string>
@@ -392,6 +404,11 @@
     <plurals name="offline_build_history_undo_applied">
         <item quantity="other">%1$sを元に戻しました（%2$d個のプリム）</item>
     </plurals>
+    <string name="offline_build_li_breakdown_hide">ウェイトを隠す</string>
+    <string name="offline_build_li_breakdown_show">ウェイト</string>
+    <string name="offline_build_li_download">ダウンロード: %1$s</string>
+    <string name="offline_build_li_physics">物理: %1$s</string>
+    <string name="offline_build_li_server">サーバー: %1$s</string>
     <string name="offline_build_shape_box">ボックス</string>
     <string name="offline_build_shape_cylinder">シリンダー</string>
     <string name="offline_build_shape_prism">プリズム</string>
