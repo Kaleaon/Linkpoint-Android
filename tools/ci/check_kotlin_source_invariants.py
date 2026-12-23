@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """CI guardrail enforcing static Kotlin production source invariants.
 
-Runs fast static checks across app/src/main/kotlin/ that previously lived as
-source-scraping unit tests under app/src/test/kotlin/:
+Runs fast static checks across app/src/main/kotlin/ and world/src/main/kotlin/
+that previously lived as source-scraping unit tests under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
@@ -17,7 +17,8 @@ source-scraping unit tests under app/src/test/kotlin/:
      in Compose modifier chains under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
-     app/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29 baseline).
+     app/src/main/kotlin/ and world/src/main/kotlin/ (enforcing the Android 10
+     / minSdk >= 29 baseline).
   6. Direct localized enum .label/.shortLabel reads and hardcoded
      "${routine.name} Copy" suffixes under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
@@ -36,6 +37,19 @@ source-scraping unit tests under app/src/test/kotlin/:
  11. ThemedBottomSheet(...) calls under app/src/main/kotlin/ missing an
      explicit archetype argument (preventing unmapped full-width tablet bottom
      sheets).
+ 12. Non-AutoMirrored directional Material icons and non-Filled Material icon
+     families (Default, Outlined, Rounded, Sharp, TwoTone) under
+     app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing RTL mirroring and
+     single-family consistency via LinkpointIcons).
+ 13. Legacy raw Icons.* references under
+     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
+     allowlist in tools/ci/raw_material_icons_allowlist.txt, exceeding an
+     allowlisted file's site budget, or leaving stale zero-count allowlist
+     entries behind.
+ 14. compose_stability.conf hygiene and :world coverage: forbids package-level
+     wildcards, forbids excluded mutable or array-backed classes, and requires
+     every immutable :world data class referenced as a direct parameter in :app
+     @Composable functions to be allowlisted.
 """
 
 from __future__ import annotations
@@ -47,8 +61,26 @@ import sys
 from pathlib import Path
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
+WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
+MAIN_KOTLIN_REL_PATHS = (
+    MAIN_KOTLIN_REL_PATH,
+    WORLD_MAIN_KOTLIN_REL_PATH,
+)
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
+RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist.txt")
+COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
+
+EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
+    {
+        "app.linkpoint.core.model.AbuseReportRequest",
+        "app.linkpoint.core.model.InventoryState",
+        "app.linkpoint.core.model.ParcelOverlayGrid",
+        "app.linkpoint.core.model.RegionInfo",
+        "app.linkpoint.core.model.TerrainInfo",
+        "app.linkpoint.viewer.world.ReplayMicroVideoClip",
+    }
+)
 
 ALLOWED_RAW_DIALOG_FILES = frozenset(
     {
@@ -87,6 +119,53 @@ _MAX_ARG_RE = re.compile(r"\bmax\s*=")
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
+)
+
+_RAW_MATERIAL_ICON_REF_RE = re.compile(
+    r"\bIcons(?:\.(AutoMirrored))?\.(Default|Filled|Outlined|Rounded|Sharp|TwoTone)\.([A-Za-z0-9_]+)\b"
+)
+_NON_FILLED_ICON_IMPORT_RE = re.compile(
+    r"^\s*import\s+androidx\.compose\.material\.icons\.(?:automirrored\.)?"
+    r"(?:outlined|rounded|sharp|twotone)\.[A-Za-z0-9_]+\b"
+)
+# Directional Material icons that have AutoMirrored equivalents and must mirror in RTL layouts.
+# Spatial LTR-locked strafe arrows (KeyboardDoubleArrowLeft/Right) and symmetric SwapHoriz are
+# intentionally excluded so spatial movement pads preserve LayoutDirection.Ltr semantics.
+_FORBIDDEN_NON_AUTOMIRRORED_DIRECTIONAL_ICONS = frozenset(
+    {
+        "ArrowBack",
+        "ArrowForward",
+        "Backspace",
+        "ChevronLeft",
+        "ChevronRight",
+        "DriveFileMove",
+        "ExitToApp",
+        "FirstPage",
+        "FormatAlignLeft",
+        "FormatAlignRight",
+        "FormatIndentDecrease",
+        "FormatIndentIncrease",
+        "FormatListBulleted",
+        "KeyboardArrowLeft",
+        "KeyboardArrowRight",
+        "LastPage",
+        "List",
+        "Login",
+        "Logout",
+        "MenuOpen",
+        "NavigateBefore",
+        "NavigateNext",
+        "OpenInNew",
+        "Redo",
+        "Reply",
+        "ReplyAll",
+        "Send",
+        "Undo",
+        "VolumeDown",
+        "VolumeMute",
+        "VolumeOff",
+        "VolumeUp",
+    }
 )
 
 _LOCALIZED_ENUM_NAMES = (
@@ -184,6 +263,39 @@ _COLLECT_AS_STATE_CALL_RE = re.compile(r"\.\s*collectAsState\s*\(")
 _THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])ThemedBottomSheet\s*\(")
 _ARCHETYPE_ARG_RE = re.compile(r"\barchetype\s*=")
 
+_PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
+_IMPORT_DECL_RE = re.compile(
+    r"^\s*import\s+([A-Za-z_][A-Za-z0-9_.]*(?:\.\*)?)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?",
+    re.MULTILINE,
+)
+_WORLD_PUBLIC_DATA_CLASS_RE = re.compile(
+    r"^(?:public\s+)?data\s+class\s+([A-Z][A-Za-z0-9_]*)\s*(?:<[^>]+>)?\s*\(",
+    re.MULTILINE,
+)
+_WORLD_CLASS_DECL_RE = re.compile(
+    r"^(?:public\s+)?(?:(?:open|abstract|final)\s+)?class\s+([A-Z][A-Za-z0-9_]*)\b",
+    re.MULTILINE,
+)
+_MUTABLE_OR_ARRAY_MEMBER_RE = re.compile(
+    r"\b(?:"
+    r"var\s+"
+    r"|ByteArray|ShortArray|IntArray|LongArray|FloatArray|DoubleArray|BooleanArray|CharArray"
+    r"|Array\s*<"
+    r"|MutableList|MutableSet|MutableMap|MutableCollection"
+    r"|ArrayList|HashMap|HashSet|LinkedHashMap|LinkedHashSet|ConcurrentHashMap"
+    r"|ByteBuffer|FloatBuffer|IntBuffer"
+    r"|AtomicBoolean|AtomicInteger|AtomicLong|AtomicReference"
+    r"|MutableStateFlow|MutableSharedFlow"
+    r")\b"
+)
+_COMPOSABLE_FUN_HEADER_RE = re.compile(
+    r"@Composable\b"
+    r"(?:(?![{};,]).|\n){0,400}?"
+    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\("
+)
+_TYPE_IDENT_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
+_FQN_TYPE_RE = re.compile(r"\b([a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*)\b")
+
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
 
@@ -204,6 +316,23 @@ def _skip_balanced_parens(masked: str, open_idx: int) -> int:
         if ch == "(":
             depth += 1
         elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return -1
+
+
+def _skip_balanced_braces(masked: str, open_idx: int) -> int:
+    """Return index immediately after the matching '}' for masked[open_idx] == '{', or -1."""
+    depth = 0
+    i = open_idx
+    n = len(masked)
+    while i < n:
+        ch = masked[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
             depth -= 1
             if depth == 0:
                 return i + 1
@@ -616,12 +745,497 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
     return violations
 
 
+def load_compose_stability_config(config_path: Path) -> list[tuple[int, str]]:
+    """Parse compose_stability.conf into [(line_no, entry), ...] ignoring comments and blanks."""
+    entries: list[tuple[int, str]] = []
+    for line_no, raw_line in enumerate(
+        config_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("//"):
+            continue
+        entries.append((line_no, stripped))
+    return entries
+
+
+def is_package_level_wildcard(entry: str) -> bool:
+    """Return True if a compose_stability.conf entry is a forbidden package-level wildcard.
+
+    Type-level nested wildcards (e.g. ``app.linkpoint.core.model.AppearanceSyncState.*``)
+    are allowed because the segment before ``.*`` starts with an uppercase type identifier.
+    """
+    if "*" not in entry:
+        return False
+    if "**" in entry or not entry.endswith(".*"):
+        return True
+    prefix = entry[:-2]
+    last_segment = prefix.rsplit(".", 1)[-1] if "." in prefix else prefix
+    return not last_segment or not last_segment[0].isupper()
+
+
+def _extract_class_body_after(masked: str, start_idx: int) -> str:
+    """Extract the optional `{ ... }` class body immediately following a class header."""
+    n = len(masked)
+    pos = start_idx
+    while pos < n:
+        ch = masked[pos]
+        if ch == "{":
+            end_idx = _skip_balanced_braces(masked, pos)
+            return masked[pos + 1 : end_idx - 1] if end_idx > pos else masked[pos + 1 :]
+        if ch == "\n":
+            lookahead = pos + 1
+            while lookahead < n and masked[lookahead] in " \t\r\n":
+                lookahead += 1
+            if lookahead >= n:
+                return ""
+            if masked[lookahead] != "{":
+                line_end = masked.find("\n", lookahead)
+                next_line = masked[lookahead : n if line_end < 0 else line_end]
+                if re.match(
+                    r"^(?:public|internal|private|data|sealed|enum|value|open|abstract|class|interface|object|fun|val|var|typealias|@)\b",
+                    next_line,
+                ):
+                    return ""
+        pos += 1
+    return ""
+
+
+def collect_world_model_classes(world_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Scan world/src/main/kotlin for public top-level data classes and mutable classes.
+
+    Returns ``(immutable_data_classes, mutable_or_array_classes)`` mapping FQN -> relative path.
+    """
+    immutable_data_classes: dict[str, str] = {}
+    mutable_or_array_classes: dict[str, str] = {}
+
+    world_files = sorted(
+        (p for p in world_dir.rglob("*.kt") if p.is_file()),
+        key=lambda p: p.relative_to(world_dir).as_posix(),
+    )
+    for kt_file in world_files:
+        rel_path = f"{WORLD_MAIN_KOTLIN_REL_PATH.as_posix()}/{kt_file.relative_to(world_dir).as_posix()}"
+        source = kt_file.read_text(encoding="utf-8")
+        masked = mask_kotlin_strings_and_comments(source)
+        pkg_match = _PACKAGE_DECL_RE.search(masked)
+        if pkg_match is None:
+            continue
+        pkg = pkg_match.group(1)
+
+        seen_data_classes: set[str] = set()
+        for match in _WORLD_PUBLIC_DATA_CLASS_RE.finditer(masked):
+            name = match.group(1)
+            fqn = f"{pkg}.{name}"
+            seen_data_classes.add(fqn)
+            open_paren = match.end() - 1
+            close_paren = _skip_balanced_parens(masked, open_paren)
+            params = masked[open_paren + 1 : close_paren - 1] if close_paren > open_paren else ""
+            body = _extract_class_body_after(masked, close_paren) if close_paren > 0 else ""
+            if (
+                _MUTABLE_OR_ARRAY_MEMBER_RE.search(params) is not None
+                or _MUTABLE_OR_ARRAY_MEMBER_RE.search(body) is not None
+            ):
+                mutable_or_array_classes[fqn] = rel_path
+            else:
+                immutable_data_classes[fqn] = rel_path
+
+        for match in _WORLD_CLASS_DECL_RE.finditer(masked):
+            name = match.group(1)
+            fqn = f"{pkg}.{name}"
+            if fqn in seen_data_classes:
+                continue
+            body = _extract_class_body_after(masked, match.end())
+            header_slice = masked[match.end() : match.end() + 400]
+            if (
+                _MUTABLE_OR_ARRAY_MEMBER_RE.search(header_slice.split("{", 1)[0]) is not None
+                or _MUTABLE_OR_ARRAY_MEMBER_RE.search(body) is not None
+            ):
+                mutable_or_array_classes[fqn] = rel_path
+
+    return immutable_data_classes, mutable_or_array_classes
+
+
+def _split_top_level_commas(text: str) -> list[tuple[int, str]]:
+    """Split text on top-level commas, returning (start_offset, segment) pairs."""
+    segments: list[tuple[int, str]] = []
+    paren = brace = bracket = angle = 0
+    seg_start = 0
+    for idx, ch in enumerate(text):
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == "," and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
+            segments.append((seg_start, text[seg_start:idx]))
+            seg_start = idx + 1
+    if seg_start < len(text):
+        segments.append((seg_start, text[seg_start:]))
+    return segments
+
+
+def _strip_top_level_default_value(param_decl: str) -> str:
+    """Strip any top-level `= defaultExpr` from a Kotlin parameter declaration."""
+    paren = brace = bracket = angle = 0
+    for idx, ch in enumerate(param_decl):
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == "=" and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
+            return param_decl[:idx]
+    return param_decl
+
+
+def _find_top_level_colon(param_decl: str) -> int:
+    """Find the first top-level ':' separating a parameter name from its type."""
+    paren = brace = bracket = angle = 0
+    for idx, ch in enumerate(param_decl):
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == ":" and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
+            return idx
+    return -1
+
+
+def _is_function_type(type_expr: str) -> bool:
+    """Return True if type_expr is a Kotlin function type (e.g. `(T) -> Unit` or `((T) -> R)?`)."""
+    stripped = type_expr.strip()
+    while stripped.endswith("?"):
+        stripped = stripped[:-1].strip()
+    while stripped.startswith("(") and stripped.endswith(")"):
+        if _skip_balanced_parens(stripped, 0) == len(stripped):
+            stripped = stripped[1:-1].strip()
+        else:
+            break
+    paren = bracket = angle = 0
+    i = 0
+    n = len(stripped)
+    while i < n:
+        ch = stripped[i]
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == "-" and i + 1 < n and stripped[i + 1] == ">" and paren == 0 and bracket == 0 and angle == 0:
+            return True
+        i += 1
+    return False
+
+
+def _find_composable_world_param_references(
+    source: str,
+    repo_rel_path: str,
+    world_fqns: set[str],
+) -> dict[str, list[tuple[str, int]]]:
+    """Find immutable :world types referenced as direct parameters of @Composable functions."""
+    masked = mask_kotlin_strings_and_comments(source)
+    if "@Composable" not in masked:
+        return {}
+
+    pkg_match = _PACKAGE_DECL_RE.search(masked)
+    file_pkg = pkg_match.group(1) if pkg_match is not None else ""
+
+    local_to_fqn: dict[str, str] = {}
+    world_by_pkg: dict[str, dict[str, str]] = {}
+    for fqn in world_fqns:
+        pkg, simple = fqn.rsplit(".", 1)
+        world_by_pkg.setdefault(pkg, {})[simple] = fqn
+        if pkg == file_pkg:
+            local_to_fqn[simple] = fqn
+
+    for imp in _IMPORT_DECL_RE.finditer(masked):
+        target = imp.group(1)
+        alias = imp.group(2)
+        if target.endswith(".*"):
+            imp_pkg = target[:-2]
+            for simple, fqn in world_by_pkg.get(imp_pkg, {}).items():
+                local_to_fqn[simple] = fqn
+        elif target in world_fqns:
+            simple = alias if alias is not None else target.rsplit(".", 1)[-1]
+            local_to_fqn[simple] = target
+
+    refs: dict[str, list[tuple[str, int]]] = {}
+    for match in _COMPOSABLE_FUN_HEADER_RE.finditer(masked):
+        open_paren = match.end() - 1
+        close_paren = _skip_balanced_parens(masked, open_paren)
+        if close_paren <= open_paren:
+            continue
+        params_start = open_paren + 1
+        params_text = masked[params_start : close_paren - 1]
+        for seg_offset, seg in _split_top_level_commas(params_text):
+            decl = _strip_top_level_default_value(seg)
+            colon_idx = _find_top_level_colon(decl)
+            if colon_idx < 0:
+                continue
+            type_expr = decl[colon_idx + 1 :].strip()
+            if not type_expr or _is_function_type(type_expr):
+                continue
+            leading_ws = len(seg) - len(seg.lstrip())
+            param_line = source.count("\n", 0, params_start + seg_offset + leading_ws) + 1
+            matched_fqns: set[str] = set()
+            for fqn_match in _FQN_TYPE_RE.finditer(type_expr):
+                candidate_fqn = fqn_match.group(1)
+                if candidate_fqn in world_fqns:
+                    matched_fqns.add(candidate_fqn)
+            for ident_match in _TYPE_IDENT_RE.finditer(type_expr):
+                simple = ident_match.group(1)
+                fqn = local_to_fqn.get(simple)
+                if fqn is not None:
+                    matched_fqns.add(fqn)
+            for fqn in sorted(matched_fqns):
+                refs.setdefault(fqn, []).append((repo_rel_path, param_line))
+
+    return refs
+
+
+def find_compose_stability_config_violations(
+    repo_root: Path,
+    *,
+    main_sources: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Validate compose_stability.conf hygiene and coverage of immutable :world Composable models."""
+    config_path = repo_root / COMPOSE_STABILITY_CONF_REL_PATH
+    if not config_path.is_file():
+        return []
+
+    config_rel = COMPOSE_STABILITY_CONF_REL_PATH.as_posix()
+    entries = load_compose_stability_config(config_path)
+    configured_types = {entry for _, entry in entries}
+    violations: list[str] = []
+
+    world_dir = repo_root / WORLD_MAIN_KOTLIN_REL_PATH
+    immutable_world: dict[str, str] = {}
+    mutable_world: dict[str, str] = {}
+    if world_dir.is_dir():
+        immutable_world, mutable_world = collect_world_model_classes(world_dir)
+
+    excluded_mutable = EXCLUDED_STABILITY_MUTABLE_CLASSES | set(mutable_world.keys())
+
+    for line_no, entry in entries:
+        if is_package_level_wildcard(entry):
+            violations.append(
+                f"{config_rel}:{line_no}: forbidden package-level wildcard '{entry}' "
+                f"(list immutable model types explicitly instead)"
+            )
+            continue
+        base_entry = entry[:-2] if entry.endswith(".*") else entry
+        if entry in excluded_mutable or base_entry in excluded_mutable:
+            violations.append(
+                f"{config_rel}:{line_no}: excluded mutable or array-backed class '{entry}' "
+                f"must not be listed in {config_rel}"
+            )
+
+    if immutable_world:
+        sources: Mapping[str, str]
+        if main_sources is not None:
+            sources = main_sources
+        else:
+            main_dir = repo_root / MAIN_KOTLIN_REL_PATH
+            loaded: dict[str, str] = {}
+            if main_dir.is_dir():
+                for kt_file in sorted(
+                    (p for p in main_dir.rglob("*.kt") if p.is_file()),
+                    key=lambda p: p.relative_to(repo_root).as_posix(),
+                ):
+                    loaded[kt_file.relative_to(repo_root).as_posix()] = kt_file.read_text(
+                        encoding="utf-8"
+                    )
+            sources = loaded
+
+        world_fqns = set(immutable_world.keys())
+        used_world_refs: dict[str, list[tuple[str, int]]] = {}
+        for rel_repo, source in sources.items():
+            file_refs = _find_composable_world_param_references(source, rel_repo, world_fqns)
+            for fqn, sites in file_refs.items():
+                used_world_refs.setdefault(fqn, []).extend(sites)
+
+        for fqn in sorted(used_world_refs):
+            if fqn not in configured_types:
+                first_file, first_line = used_world_refs[fqn][0]
+                violations.append(
+                    f"{config_rel}: missing immutable :world model '{fqn}' referenced by "
+                    f"@Composable parameter at {first_file}:{first_line}"
+                )
+
+    return violations
+
+
+def find_material_icon_family_and_direction_violations(source: str, rel_ui_path: str) -> list[str]:
+    """Find non-Filled Material icon families and non-AutoMirrored directional icons in UI code."""
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    display_path = f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}"
+
+    for line_no, line in enumerate(masked.splitlines(), start=1):
+        if _NON_FILLED_ICON_IMPORT_RE.match(line):
+            violations.append(
+                f"{display_path}:{line_no}: forbidden non-Filled Material icon import "
+                f"(use LinkpointIcons from app.linkpoint.viewer.theme.LinkpointIcons)"
+            )
+
+    for match in _RAW_MATERIAL_ICON_REF_RE.finditer(masked):
+        is_auto_mirrored = match.group(1) is not None
+        family = match.group(2)
+        icon_name = match.group(3)
+        line = source.count("\n", 0, match.start()) + 1
+        if family != "Filled":
+            violations.append(
+                f"{display_path}:{line}: forbidden non-Filled Material icon '{match.group(0)}' "
+                f"(use canonical LinkpointIcons instead of Icons.{family}.*)"
+            )
+        elif not is_auto_mirrored and icon_name in _FORBIDDEN_NON_AUTOMIRRORED_DIRECTIONAL_ICONS:
+            violations.append(
+                f"{display_path}:{line}: forbidden non-AutoMirrored directional Material icon "
+                f"'{match.group(0)}' (use LinkpointIcons backed by Icons.AutoMirrored.Filled.* "
+                f"so directional icons mirror in RTL layouts)"
+            )
+
+    return violations
+
+
+def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
+    """Parse tools/ci/raw_material_icons_allowlist.txt into ({repo_rel_path: max_sites}, errors)."""
+    allowlist: dict[str, int] = {}
+    errors: list[str] = []
+    rel_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
+    for line_no, raw_line in enumerate(allowlist_path.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        parts = stripped.split()
+        if len(parts) != 2:
+            errors.append(
+                f"{rel_display}:{line_no}: malformed allowlist entry '{stripped}' "
+                f"(expected '<repo-relative-path> <positive-int>')"
+            )
+            continue
+        file_path, budget_str = parts
+        try:
+            budget = int(budget_str)
+        except ValueError:
+            errors.append(
+                f"{rel_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
+                f"(expected a positive integer)"
+            )
+            continue
+        if budget <= 0:
+            errors.append(
+                f"{rel_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
+                f"(got {budget}); remove zero-count entries instead"
+            )
+            continue
+        if file_path in allowlist:
+            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry '{file_path}'")
+            continue
+        allowlist[file_path] = budget
+    return allowlist, errors
+
+
+def find_raw_material_icons_violations(
+    source: str,
+    repo_rel_path: str,
+    allowlist: Mapping[str, int] | None = None,
+) -> tuple[list[str], int]:
+    """Find forbidden or over-budget raw Icons.* references in a UI Kotlin file.
+
+    Returns (violations, observed_ref_count).
+    """
+    masked = mask_kotlin_strings_and_comments(source)
+    matches = list(_RAW_MATERIAL_ICON_REF_RE.finditer(masked))
+    count = len(matches)
+    if count == 0:
+        return [], 0
+
+    budget = allowlist.get(repo_rel_path) if allowlist is not None else None
+    if budget is None:
+        violations: list[str] = []
+        for match in matches:
+            line = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
+                f"'{match.group(0)}'"
+            )
+        return violations, count
+
+    if count > budget:
+        first_line = source.count("\n", 0, matches[0].start()) + 1
+        return [
+            f"{repo_rel_path}:{first_line}: raw Icons.* reference count ({count}) exceeds "
+            f"allowlist budget ({budget}); use LinkpointIcons instead of adding raw Icons.* calls"
+        ], count
+
+    return [], count
+
+
+def find_stale_raw_material_icons_allowlist_entries(
+    observed_counts: Mapping[str, int],
+    allowlist: Mapping[str, int],
+) -> list[str]:
+    """Report allowlisted UI files that now have 0 raw Icons.* calls (or no longer exist)."""
+    violations: list[str] = []
+    allowlist_rel = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
+    for rel_path, budget in sorted(allowlist.items()):
+        observed = observed_counts.get(rel_path, 0)
+        if observed == 0:
+            violations.append(
+                f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
+                f"remove it from {allowlist_rel}"
+            )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
+    raw_material_icons_allowlist: Mapping[str, int] | None = None,
 ) -> tuple[list[str], int, int]:
-    """Run all eleven static Kotlin source invariants.
+    """Run all fourteen static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -635,6 +1249,11 @@ def check_repo(
     if not main_dir.is_dir():
         return [f"missing production Kotlin directory '{MAIN_KOTLIN_REL_PATH.as_posix()}'"], 0, 0
 
+    main_dirs = [main_dir]
+    world_main_dir = repo_root / WORLD_MAIN_KOTLIN_REL_PATH
+    if world_main_dir.is_dir():
+        main_dirs.append(world_main_dir)
+
     effective_allowlist: Mapping[str, int]
     if collect_as_state_allowlist is not None:
         effective_allowlist = collect_as_state_allowlist
@@ -647,18 +1266,41 @@ def check_repo(
         else:
             effective_allowlist = {}
 
+    effective_raw_icons_allowlist: Mapping[str, int]
+    if raw_material_icons_allowlist is not None:
+        effective_raw_icons_allowlist = raw_material_icons_allowlist
+    else:
+        raw_icons_allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+        if raw_icons_allowlist_path.is_file():
+            parsed_raw_icons, raw_icons_errors = load_raw_material_icons_allowlist(
+                raw_icons_allowlist_path
+            )
+            violations.extend(raw_icons_errors)
+            effective_raw_icons_allowlist = parsed_raw_icons
+        else:
+            effective_raw_icons_allowlist = {}
+
     ui_files = sorted(
         (p for p in ui_dir.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(ui_dir).as_posix(),
     )
+    observed_raw_icon_counts: dict[str, int] = {}
     for kt_file in ui_files:
         rel_ui = kt_file.relative_to(ui_dir).as_posix()
+        rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
         violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
+        violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
+        raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
+            source, rel_repo, effective_raw_icons_allowlist
+        )
+        violations.extend(raw_icon_violations)
+        if raw_icon_count > 0:
+            observed_raw_icon_counts[rel_repo] = raw_icon_count
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
                 f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui}:{line}: "
@@ -666,14 +1308,22 @@ def check_repo(
                 f"(place widthIn(max = ...) first or use ResponsiveScreenContainer): {snippet}"
             )
 
+    violations.extend(
+        find_stale_raw_material_icons_allowlist_entries(
+            observed_raw_icon_counts, effective_raw_icons_allowlist
+        )
+    )
+
     main_files = sorted(
-        (p for p in main_dir.rglob("*.kt") if p.is_file()),
+        (p for d in main_dirs for p in d.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
     observed_collect_as_state_counts: dict[str, int] = {}
+    main_sources: dict[str, str] = {}
     for kt_file in main_files:
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
+        main_sources[rel_repo] = source
         violations.extend(find_android10_version_code_violations(source, rel_repo))
         violations.extend(find_dialog_properties_insets_violations(source, rel_repo))
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
@@ -689,6 +1339,9 @@ def check_repo(
         find_stale_collect_as_state_allowlist_entries(
             observed_collect_as_state_counts, effective_allowlist
         )
+    )
+    violations.extend(
+        find_compose_stability_config_violations(repo_root, main_sources=main_sources)
     )
 
     return violations, len(ui_files), len(main_files)
@@ -714,7 +1367,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 11 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 14 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
