@@ -4061,6 +4061,8 @@ private fun TerminalWireframeShell(
     }
 }
 
+internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp
+
 /**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
@@ -4115,6 +4117,12 @@ private fun LcarsSplitFrameShell(
             )
 
         val compactPolicy = rememberShellCompactHeightPolicy(state)
+        val mergeHeaderIntoRail = compactPolicy.useStartRail && compactPolicy.isCompactHeight
+        val frameHorizontalPadding = if (isWorldMode) {
+            lcars.worldHeaderHorizontalPadding
+        } else {
+            lcars.headerHorizontalPadding
+        }
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         Scaffold(
             containerColor = cs.background,
@@ -4220,15 +4228,15 @@ private fun LcarsSplitFrameShell(
                     .consumeWindowInsets(lcarsInsets)
                     .testTag("shell_lcars_frame"),
             ) {
-                ShellTopBarFrame(
-                    host = state.host,
-                    applyStatusBarsPadding = false,
-                ) {
-                    if (!compactPolicy.mergeHeaderIntoRail) {
+                if (!mergeHeaderIntoRail) {
+                    ShellTopBarFrame(
+                        host = state.host,
+                        applyStatusBarsPadding = false,
+                    ) {
                         if (compactPolicy.collapseHeaderToSingleLine) {
                             ShellHeaderRow(
                                 state = state,
-                                modifier = Modifier.padding(horizontal = 4.dp),
+                                modifier = Modifier.padding(horizontal = frameHorizontalPadding),
                                 titleText = state.title.uppercase(),
                                 subtitleText = "",
                                 titleStyle = MaterialTheme.typography.titleSmall,
@@ -4252,10 +4260,12 @@ private fun LcarsSplitFrameShell(
                                 endCapWidth = lcars.sweepEndCapWidth,
                                 endCapShape = look.navIndicatorShape,
                                 showSweepBar = !isWorldMode,
-                                modifier = Modifier.padding(
-                                    horizontal = if (isWorldMode) lcars.worldHeaderHorizontalPadding else lcars.headerHorizontalPadding,
-                                    vertical = if (isWorldMode) 0.dp else lcars.headerVerticalPadding,
-                                ),
+                                modifier = Modifier
+                                    .padding(
+                                        horizontal = frameHorizontalPadding,
+                                        vertical = if (isWorldMode) 0.dp else lcars.headerVerticalPadding,
+                                    )
+                                    .testTag("shell_lcars_elbow_header"),
                             ) {
                                 ShellHeaderRow(
                                     state = state,
@@ -4301,7 +4311,7 @@ private fun LcarsSplitFrameShell(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 0.dp),
+                                        .padding(horizontal = frameHorizontalPadding, vertical = 0.dp),
                                 ) {
                                     compactHeaderContent()
                                 }
@@ -4320,7 +4330,12 @@ private fun LcarsSplitFrameShell(
                                     endCapWidth = lcars.sweepEndCapWidth,
                                     endCapShape = look.navIndicatorShape,
                                     showLeadingElbow = !state.isUltraCompactWidth,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier
+                                        .padding(
+                                            horizontal = frameHorizontalPadding,
+                                            vertical = lcars.headerVerticalPadding,
+                                        )
+                                        .testTag("shell_lcars_elbow_header"),
                                     headerContent = compactHeaderContent,
                                 )
                             }
@@ -4366,8 +4381,8 @@ private fun LcarsSplitFrameShell(
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(
-                            start = if (isWorldMode) 2.dp else 4.dp,
-                            end = if (isWorldMode) 2.dp else 4.dp,
+                            start = frameHorizontalPadding,
+                            end = frameHorizontalPadding,
                             bottom = if (isWorldMode || compactPolicy.isCompactHeight) {
                                 0.dp
                             } else if (state.isWide) {
@@ -4381,6 +4396,7 @@ private fun LcarsSplitFrameShell(
                         val activeSubEntries = resolvedRailSubViews?.entries.orEmpty()
                         val hasInlineSubViews = activeSubEntries.isNotEmpty()
                         val activePrimaryCount = NavDestination.ALL_ITEMS.count { state.isDestinationActive(it) }
+                        val lcarsBaseHeaderHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail)
                         ScrollableShellRail(
                             modifier =
                             Modifier
@@ -4393,8 +4409,14 @@ private fun LcarsSplitFrameShell(
                             subItemCount = activeSubEntries.size,
                             baseItemHeight = 58.dp,
                             baseSubItemHeight = 48.dp,
+                            baseHeaderHeight = lcarsBaseHeaderHeight,
                             primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                             primarySubItemMinHeight = 36.dp,
+                            minHeaderHeight = if (mergeHeaderIntoRail) {
+                                SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+                            } else {
+                                SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
+                            },
                             secondaryItemMinHeight = if (hasInlineSubViews) SHELL_FIT_RAIL_DENSE_MIN_HEIGHT else SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                             secondarySubItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
                             extraFixedHeight = if (hasInlineSubViews) 8.dp else 0.dp,
@@ -4405,8 +4427,30 @@ private fun LcarsSplitFrameShell(
                             val isCompressed = fitMetrics.compressionPass > 0
                             val itemVerticalPadding = if (isCompressed) 1.dp else 5.dp
                             val solvedSubItemHeight = subItemHeight
-                            if (compactPolicy.mergeHeaderIntoRail) {
-                                ShellCompactRailHeaderSection(state = state)
+                            if (mergeHeaderIntoRail) {
+                                val badgeFg = ColorContrast.bestOnColor(
+                                    container = cs.primary,
+                                    preferred = cs.onPrimary,
+                                    alternate = cs.scrim,
+                                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                                )
+                                ShellCompactRailHeaderSection(
+                                    state = state,
+                                    leadingContent = {
+                                        LcarsCodeBadge(
+                                            label = stringResource(R.string.shell_root_lcars_47),
+                                            modifier = Modifier
+                                                .weight(1f, fill = false)
+                                                .testTag("shell_lcars_rail_badge"),
+                                            containerColor = cs.primary,
+                                            contentColor = badgeFg,
+                                            tokens = lcars.copy(
+                                                worldBadgeHorizontalPadding = (lcars.worldBadgeHorizontalPadding * 0.5f).coerceAtMost(4.dp),
+                                                worldBadgeVerticalPadding = (lcars.worldBadgeVerticalPadding * 0.5f).coerceAtMost(2.dp),
+                                            ),
+                                        )
+                                    },
+                                )
                             }
                             NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
                                 val isPrimaryActive = state.selectedDestination == dest
@@ -4662,7 +4706,11 @@ private fun LcarsSplitFrameShell(
                         shadowElevation = chromeElevation,
                     ) {
                         CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides resolvedRailSubViews?.screenKey) {
-                            content()
+                            ShellCompactMergedHeaderContent(
+                                host = state.host,
+                                merged = mergeHeaderIntoRail,
+                                content = content,
+                            )
                         }
                     }
                 }
