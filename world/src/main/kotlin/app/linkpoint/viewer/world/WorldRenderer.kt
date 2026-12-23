@@ -5309,7 +5309,8 @@ class WorldRenderer(
                     near = CAMERA_NEAR.toDouble(),
                     far = CAMERA_FAR.toDouble(),
                     deviceTier = deviceTier,
-                    gpuOverloadedOrConserve = lowBudgetOrOverloaded,
+                    gpuOverloadedOrConserve = framePacing.isGpuOverloaded ||
+                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                     postProcessingSupported = postProcessingSupported,
                 )
             },
