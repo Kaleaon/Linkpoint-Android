@@ -5134,6 +5134,76 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun indexedDirectChildrenUnloadedLibraryCountAndTabContextMatchUnindexedScans() {
+        val rootId = UUID(0, 1)
+        val libRootId = UUID(0, 2)
+        val trashId = UUID(0, 14)
+        val lostAndFoundId = UUID(0, 16)
+        val visibleId = UUID(0, 50)
+        val folders = LinkedHashMap<UUID, InventoryFolder>(200)
+        folders[rootId] = InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1)
+        folders[trashId] = InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1)
+        folders[lostAndFoundId] = InventoryFolder(lostAndFoundId, rootId, "Lost And Found", typeDefault = 16, version = 1)
+        folders[visibleId] = InventoryFolder(visibleId, rootId, "Visible", typeDefault = -1, version = 1)
+        folders[libRootId] = InventoryFolder(libRootId, null, "Library", typeDefault = 8, version = 1)
+
+        val deLocale = java.util.Locale.forLanguageTag("de")
+        val visibleChildNames = listOf("Zebra", "Äpfel", "Alpha", "beta", "Öl")
+        visibleChildNames.forEachIndexed { idx, name ->
+            val cid = UUID(50, idx.toLong())
+            folders[cid] = InventoryFolder(cid, visibleId, name, typeDefault = -1, version = 1)
+        }
+        val libChildIds = ArrayList<UUID>()
+        for (i in 0 until 25) {
+            val lid = UUID(60, i.toLong())
+            folders[lid] = InventoryFolder(lid, libRootId, "Lib_$i", typeDefault = -1, version = 1)
+            val _ = libChildIds.add(lid)
+        }
+        for (i in 0 until 100) {
+            val pid = UUID(70, i.toLong())
+            folders[pid] = InventoryFolder(pid, rootId, "Personal_$i", typeDefault = -1, version = 1)
+        }
+
+        val loaded = linkedSetOf(rootId, trashId, libRootId, libChildIds[0], libChildIds[1])
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = folders,
+            loaded = loaded,
+        )
+
+        val expectedDirect = state.folders.values
+            .filter { it.parentId == visibleId }
+            .sortedWith(InventoryActionLogic.folderNameComparator(locale = deLocale))
+        assertEquals(expectedDirect, InventoryActionLogic.directChildren(state, visibleId, locale = deLocale))
+
+        val expectedUnloadedLib = state.folders.keys.count { state.isLibraryFolder(it) && it !in state.loaded }
+        assertEquals(expectedUnloadedLib, InventoryActionLogic.unloadedLibraryFolderCount(state))
+        assertEquals(23, InventoryActionLogic.unloadedLibraryFolderCount(state))
+
+        val expectedFirstPersonal = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
+        val expectedFirstLib = state.folders.keys.firstOrNull { state.isLibraryFolder(it) && it !in state.loaded }
+        val emptyVisible = InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
+
+        val recentContext = InventoryActionLogic.resolveTabFolderContext(
+            state = state,
+            tab = InventoryTab.RECENT,
+            allTabFolderId = rootId,
+            visible = emptyVisible.copy(isRecentView = true),
+        )
+        assertEquals(expectedFirstPersonal, recentContext.manualRefreshFolderId)
+        assertEquals(expectedFirstPersonal, recentContext.unloadedRefreshFolderId)
+
+        val libraryContext = InventoryActionLogic.resolveTabFolderContext(
+            state = state,
+            tab = InventoryTab.LIBRARY,
+            allTabFolderId = libRootId,
+            visible = emptyVisible,
+        )
+        assertEquals(expectedFirstLib, libraryContext.unloadedRefreshFolderId)
+    }
+
+    @Test
     fun activeWornItemIdsAndWornDescendantPreserveIsItemInCurrentOutfitForWornOriginals() {
         val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
         val nestedDemoFolderId = UUID.fromString("00000000-0000-4000-8000-000000000299")
@@ -5451,5 +5521,47 @@ class InventoryActionLogicTest {
             wornWearables = wornWearables,
         )
         assertTrue(unwornBulk.canDeletePermanently)
+    }
+
+    @Test
+    fun isBrowseModeRequiresClearingAllNonQueryFiltersAfterOpeningFolderFromNonAllTab() {
+        // Clearing only query while non-query filters remain active keeps isBrowseMode false.
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = true),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, assetFilter = InventoryAssetFilter.CLOTHING),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.ALL,
+                    permissionFilters = setOf(InventoryPermissionFilter.COPYABLE),
+                ),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL),
+                selectedAssetTypes = setOf(InventoryActionLogic.ASSET_SCRIPT),
+            ),
+        )
+
+        // Clearing all search and item filters restores direct-folder browse mode on ALL tab.
+        assertTrue(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL),
+                selectedAssetTypes = emptySet(),
+            ),
+        )
     }
 }
