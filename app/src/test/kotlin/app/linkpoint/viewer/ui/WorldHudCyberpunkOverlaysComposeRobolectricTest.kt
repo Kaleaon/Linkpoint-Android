@@ -90,6 +90,33 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val polishedStyle = resolveViewportHoverTooltipFrameStyle(LayoutPacks.POLISHED, polishedLook, polishedScheme)
         assertEquals(HudOverlayCornerStyle.ROUNDED, polishedStyle.cornerStyle)
         assertEquals(8.dp, polishedStyle.cornerSizeDp)
+
+        val win95Scheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val win95Extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95)
+        val win95Look = LookResolver.resolve(LayoutPacks.WIN95, win95Scheme, win95Extra)
+        val win95Style = resolveViewportHoverTooltipFrameStyle(LayoutPacks.WIN95, win95Look, win95Scheme)
+        assertEquals(HudOverlayCornerStyle.SHARP, win95Style.cornerStyle)
+        assertEquals(0.dp, win95Style.cornerSizeDp)
+        assertEquals(1f, win95Style.fillColor.alpha, 0.001f)
+        assertEquals(win95Look.cardSurface.copy(alpha = 1f), win95Style.fillColor)
+        assertEquals(win95Look.controlBorder, win95Style.borderColor)
+        assertEquals(win95Look.controlBorderWidth, win95Style.borderWidthDp)
+        assertEquals(win95Look.cardContentColor, win95Style.textColor)
+        assertTrue(
+            "WIN95 hover tooltip text contrast must meet WCAG AA",
+            ColorContrast.contrastRatio(win95Style.textColor, win95Style.fillColor) >= ColorContrast.WCAG_AA_TEXT,
+        )
+
+        val skeuoScheme = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, skeuoScheme, skeuoExtra)
+        val skeuoStyle = resolveViewportHoverTooltipFrameStyle(LayoutPacks.SKEUOMORPH, skeuoLook, skeuoScheme)
+        assertEquals(HudOverlayCornerStyle.ROUNDED, skeuoStyle.cornerStyle)
+        assertEquals(8.dp, skeuoStyle.cornerSizeDp)
+        assertEquals(1f, skeuoStyle.fillColor.alpha, 0.001f)
+        assertEquals(skeuoLook.controlBorder, skeuoStyle.borderColor)
+        assertEquals(skeuoLook.controlBorderWidth, skeuoStyle.borderWidthDp)
+        assertEquals(skeuoLook.cardContentColor, skeuoStyle.textColor)
     }
 
     @Test
@@ -249,6 +276,11 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
 
         composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
         hoverFlow.value = ViewportHoverTarget(label = "Polished Lantern", screenX = 220f, screenY = 320f)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.WIN95 }
+        hoverFlow.value = ViewportHoverTarget(label = "Retro Dialog", screenX = 240f, screenY = 340f)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
 

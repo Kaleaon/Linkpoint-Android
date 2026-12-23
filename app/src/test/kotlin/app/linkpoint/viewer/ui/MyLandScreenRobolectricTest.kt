@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.LandHoldingsState
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -216,7 +217,7 @@ class MyLandScreenRobolectricTest {
                 MyLandScreenContent(
                     state = LandHoldingsState(
                         loading = false,
-                        error = "Timed out waiting for land holdings data from the simulator",
+                        error = LandRequestError.TimedOut,
                     ),
                     onRefresh = { retried = true },
                     onTeleportToParcel = {},

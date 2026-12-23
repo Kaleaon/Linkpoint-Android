@@ -587,6 +587,13 @@
     <string name="group_filter_role_all">Todos os papéis.</string>
     <string name="group_filter_roles_cd">Filtrar membros por papel.</string>
     <string name="group_filter_roles_state_active">Filtrado por %1$s</string>
+    <string name="group_insignia_choose">Escolher</string>
+    <string name="group_insignia_clear">Limpar</string>
+    <string name="group_insignia_manual_uuid_hide">Ocultar UUID de textura manual</string>
+    <string name="group_insignia_manual_uuid_show">Inserir UUID de textura manualmente</string>
+    <string name="group_insignia_not_set">Nenhuma insígnia selecionada</string>
+    <string name="group_insignia_picker_title">Escolher insígnia do grupo</string>
+    <string name="group_insignia_title">Insígnia do grupo</string>
     <string name="group_invite_candidates_empty">Escolha um amigo, avatar próximo, ou procure pelo nome.</string>
     <string name="group_invite_failed">Falha ao enviar o convite do grupo.</string>
     <string name="group_invite_role_everyone">Todo mundo.</string>
@@ -629,6 +636,7 @@
     <string name="group_land_parcels_panel_title">Terrenos do grupo</string>
     <string name="group_land_parcels_panel_title_count">Terrenos do grupo (%1$d)</string>
     <string name="group_land_refresh_button">Atualizar</string>
+    <string name="group_land_request_timeout_error">A solicitação atingiu o tempo limite.</string>
     <string name="group_land_teleport_button">Teleportar</string>
     <string name="group_land_teleport_failed">Não foi possível teleportar para este terreno.</string>
     <string name="group_land_tier_panel_title">Terreno e contribuição de cota</string>
@@ -1063,12 +1071,17 @@
         <item quantity="many">Itens %1$d</item>
         <item quantity="other">Itens %1$d</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Pasta · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Biblioteca (somente leitura) · %1$s</string>
+    <string name="inventory_folder_meta_system">Pasta do sistema · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">O item %1$d indexado.</item>
         <item quantity="many">Itens %1$d indexados</item>
         <item quantity="other">Itens %1$d indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexando pastas (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Anexado · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Usado · camada %1$s</string>
     <string name="inventory_layout_switch_to_grid">Alternar para visualização em grade</string>
     <string name="inventory_layout_switch_to_list">Alternar para visualização em lista</string>
     <string name="inventory_load_failed">Não foi possível carregar esta pasta</string>
@@ -1880,6 +1893,11 @@
     <string name="radar_alerts_section_delivery">Entrega</string>
     <string name="radar_alerts_section_zones">Zonas de alerta</string>
     <string name="radar_alerts_sheet_title">Alertas de presença do radar</string>
+    <string name="relative_age_days_ago">há %1$s d</string>
+    <string name="relative_age_hours_ago">há %1$s h</string>
+    <string name="relative_age_just_now">Agora mesmo</string>
+    <string name="relative_age_minutes_ago">há %1$s min</string>
+    <string name="relative_age_months_ago">há %1$s meses</string>
     <string name="render_engine_status_gpu">GPU Detectado: %1$s · Activo: %2$s</string>
     <string name="render_fallback_dismiss_cd">Dispensar o aviso de retirada.</string>
     <string name="render_fallback_settings_action">Configurações gráficas</string>

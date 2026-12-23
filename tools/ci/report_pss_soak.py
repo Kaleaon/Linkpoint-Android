@@ -478,6 +478,7 @@ def compare_against_baseline(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    fail_on_new: bool = False,
 ) -> dict[str, Any]:
     """Compare measured soak metrics per backend against a baseline with soft and hard thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -615,6 +616,18 @@ def compare_against_baseline(
             actual = float(report["metrics"][metric_key])
 
             if not has_base_val:
+                new_status = STATUS_NEW
+                if fail_on_new:
+                    new_status = STATUS_FAIL
+                    failures.append({
+                        "key": key,
+                        "kind": "unbaselined",
+                        "message": (
+                            f"Unbaselined PSS soak metric {key} "
+                            f"(actual={_fmt_num(actual, unit)}) is missing from the baseline file; "
+                            "add a calibrated baseline entry before merging."
+                        ),
+                    })
                 rows.append({
                     "key": key,
                     "backend": report_id,
@@ -625,7 +638,7 @@ def compare_against_baseline(
                     "actual": actual,
                     "deltaPct": None,
                     "regressionPct": None,
-                    "status": STATUS_NEW,
+                    "status": new_status,
                     "softThresholdPct": metric_soft,
                     "hardThresholdPct": metric_hard,
                 })
@@ -1147,6 +1160,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="When used with --validate-baseline, require provenance.workflow and provenance.runId.",
     )
     ap.add_argument(
+        "--fail-on-new",
+        action="store_true",
+        help=(
+            "Treat reported PSS soak metrics absent from the baseline file as hard failures "
+            "instead of non-failing STATUS_NEW."
+        ),
+    )
+    ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help="Do not exit non-zero on baseline comparison regressions (evaluation failures and parse errors still fail).",
@@ -1210,6 +1231,7 @@ def main(argv: list[str] | None = None) -> int:
         baseline_data,
         soft_threshold_pct=args.soft_threshold_pct,
         hard_threshold_pct=args.hard_threshold_pct,
+        fail_on_new=args.fail_on_new,
     )
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
