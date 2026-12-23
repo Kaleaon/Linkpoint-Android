@@ -586,6 +586,13 @@ data class ResolvedLook(
         get() = cardShadowElevation
 
     /**
+     * Whether this look uses command-prompt terminal chrome (`>` prefixes, wireframe log rows,
+     * and monospace chat inputs), shared by `NavChrome.BOTTOM_TERMINAL` and `NavChrome.PIP_BOY`.
+     */
+    val isCommandPromptChrome: Boolean
+        get() = chromeProfile == ChromeProfile.TERMINAL_CRT
+
+    /**
      * Effective [ShadowPolicy] for modal and floating overlay chrome. Flat wireframe
      * `CardStyle.BOX` packs whose card elevation resolves to `0.dp` (e.g. `TERMINAL`)
      * suppress overlay tonal/drop-shadow elevation to [ShadowPolicy.NONE].

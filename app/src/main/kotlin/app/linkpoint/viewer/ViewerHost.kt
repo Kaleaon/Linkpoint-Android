@@ -3672,6 +3672,8 @@ class ViewerHost(
         },
     )
 
+    val dndOverrideLostChannelIds = MutableStateFlow(prefs.dndOverrideLostChannelIds())
+
     private val _notificationPermissionVersion = MutableStateFlow(0)
     private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
@@ -3809,6 +3811,45 @@ class ViewerHost(
     }
 
     /**
+     * Extracts only the [ObjectPropertiesInfo] entries belonging to the local avatar's currently
+     * attached body and HUD objects from [allProperties]. Used to scope UI observation and
+     * complexity evaluation so unrelated region object metadata flushes do not trigger work.
+     */
+    internal fun filterLocalAttachmentObjectProperties(
+        allProperties: Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value,
+    ): Map<UUID, ObjectPropertiesInfo> {
+        if (allProperties.isEmpty()) return emptyMap()
+        val selfAvatar = session.selfId?.let { session.scene.findByFullId(it) } ?: return emptyMap()
+        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
+        val hudAttachments = session.scene.wornHudCandidates(selfAvatar.localId)
+        if (bodyAttachments.isEmpty() && hudAttachments.isEmpty()) return emptyMap()
+        val filtered = LinkedHashMap<UUID, ObjectPropertiesInfo>(bodyAttachments.size + hudAttachments.size)
+        for (obj in bodyAttachments) {
+            val fullId = obj.fullId ?: continue
+            allProperties[fullId]?.let { filtered[fullId] = it }
+        }
+        for (obj in hudAttachments) {
+            val fullId = obj.fullId ?: continue
+            allProperties[fullId]?.let { filtered[fullId] = it }
+        }
+        return filtered
+    }
+
+    /**
+     * Scoped flow of [ObjectPropertiesInfo] containing only entries for the local avatar's live
+     * body and HUD attachments. Emits only when the local avatar's attachments or their metadata
+     * actually change, ignoring unrelated region object metadata flushes.
+     */
+    val localAttachmentObjectProperties: Flow<Map<UUID, ObjectPropertiesInfo>> by lazy {
+        combine(
+            session.scene.selfAttachmentRevision,
+            session.objectProperties,
+        ) { _, allProps ->
+            filterLocalAttachmentObjectProperties(allProps)
+        }.distinctUntilChanged()
+    }
+
+    /**
      * Resolves the local resident's [AvatarComplexityReport], preferring the live renderer report
      * when it matches the current scene's body attachments and falling back to evaluating
      * [AvatarComplexity.evaluate] directly against `session.scene` (using any cached decoded mesh
@@ -3817,6 +3858,7 @@ class ViewerHost(
      */
     fun resolveSelfAvatarComplexity(
         rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
+        localAttachmentProps: Map<UUID, ObjectPropertiesInfo>? = null,
     ): AvatarComplexityReport? {
         val selfId = session.selfId
         val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
@@ -3830,6 +3872,7 @@ class ViewerHost(
         ) {
             return rendererReport
         }
+        val resolvedProps = localAttachmentProps ?: filterLocalAttachmentObjectProperties()
         return AvatarComplexity.evaluate(
             avatar = selfAvatar,
             bodyAttachments = bodyAttachments,
@@ -3843,7 +3886,10 @@ class ViewerHost(
             },
             maxComplexity = maxAvatarComplexity.value,
             isSelf = true,
-            nameLookup = { obj -> session.objectPropertiesFor(obj.localId, obj.fullId)?.name },
+            nameLookup = { obj ->
+                obj.fullId?.let { resolvedProps[it]?.name }
+                    ?: session.objectPropertiesFor(obj.localId, obj.fullId)?.name
+            },
         )
     }
 
@@ -12076,6 +12122,81 @@ class ViewerHost(
                 job.join()
             }
         }
+    }
+
+    internal fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = runCatching {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching false
+        nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
+    }.getOrDefault(false)
+
+    /**
+     * Returns whether the active OS `NotificationChannel` for [channel] currently has Android's
+     * Override Do Not Disturb enabled (`NotificationChannel.canBypassDnd()`).
+     */
+    fun activeChannelCanBypassDnd(channel: BackgroundNotificationChannel): Boolean {
+        val revision = (
+            notificationChannelRevisions.value[channel]
+                ?: prefs.notificationChannelRevision(channel.channelId)
+            ).coerceAtLeast(1)
+        return queryVersionedChannelCanBypassDnd(channel.versionedChannelId(revision))
+    }
+
+    /** Returns whether the active incoming voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeIncomingVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = incomingVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision))
+    }
+
+    /** Returns whether the active missed voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeMissedVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = missedVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision))
+    }
+
+    /** Returns whether the active app updates OS channel currently bypasses Do Not Disturb. */
+    fun activeAppUpdatesChannelCanBypassDnd(): Boolean {
+        val revision = appUpdatesChannelRevision.value
+            .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(UpdateNotifications.channelId(revision))
+    }
+
+    /** Returns whether the active OS channel for logical [channelKey] currently bypasses Do Not Disturb. */
+    fun activeChannelKeyCanBypassDnd(channelKey: String): Boolean = when (channelKey) {
+        Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> activeIncomingVoiceCallChannelCanBypassDnd()
+
+        Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> activeMissedVoiceCallChannelCanBypassDnd()
+
+        Prefs.APP_UPDATES_TONE_CHANNEL_ID -> activeAppUpdatesChannelCanBypassDnd()
+
+        else ->
+            BackgroundNotificationChannel.entries
+                .firstOrNull { it.channelId == channelKey }
+                ?.let(::activeChannelCanBypassDnd)
+                ?: false
+    }
+
+    /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
+    fun refreshDndOverrideLostChannels() {
+        val persisted = prefs.dndOverrideLostChannelIds()
+        if (persisted.isEmpty()) {
+            dndOverrideLostChannelIds.value = emptySet()
+            return
+        }
+        val remaining = persisted.filterNotTo(LinkedHashSet()) { channelKey ->
+            activeChannelKeyCanBypassDnd(channelKey)
+        }
+        if (remaining != persisted) {
+            prefs.setDndOverrideLostChannelIds(remaining)
+        }
+        dndOverrideLostChannelIds.value = remaining
+    }
+
+    /** Dismisses the persisted Do Not Disturb override re-enable prompt. */
+    fun dismissDndOverrideLostNotice() {
+        prefs.setDndOverrideLostChannelIds(emptySet())
+        dndOverrideLostChannelIds.value = emptySet()
     }
 
     /**

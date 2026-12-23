@@ -163,8 +163,16 @@ class NotificationChannelSoundReconcilerRobolectricTest {
             UpdateNotifications.DEFAULT_CHANNEL_REVISION + 1,
             firstResult.rotatedAppUpdatesRevision,
         )
+        val expectedDndLostIds = buildSet {
+            BackgroundNotificationChannel.entries.forEach { add(it.channelId) }
+            add(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID)
+            add(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID)
+            add(Prefs.APP_UPDATES_TONE_CHANNEL_ID)
+        }
+        assertEquals(expectedDndLostIds, firstResult.dndOverrideLostChannelIds)
+        assertEquals(expectedDndLostIds, prefs.dndOverrideLostChannelIds())
 
-        // Verify all 9 background channels rotated v1 -> v2, deleted v1, set silent sound, and kept OS customizations
+        // Verify all background channels rotated v1 -> v2, deleted v1, set silent sound, and kept OS customizations
         for (channel in BackgroundNotificationChannel.entries) {
             assertEquals(2, prefs.notificationChannelRevision(channel.channelId))
             assertNull(nm.getNotificationChannel(channel.versionedChannelId(1)))
@@ -178,7 +186,6 @@ class NotificationChannelSoundReconcilerRobolectricTest {
             assertTrue(rotated.shouldShowLights())
             assertEquals(Notification.VISIBILITY_PRIVATE, rotated.lockscreenVisibility)
             assertFalse(rotated.canShowBadge())
-            assertTrue(rotated.canBypassDnd())
             assertFalse(rotated.canBubble())
         }
 
@@ -192,7 +199,6 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, rotatedIncoming.importance)
         assertArrayEquals(customPattern, rotatedIncoming.vibrationPattern)
         assertEquals(Color.BLUE, rotatedIncoming.lightColor)
-        assertTrue(rotatedIncoming.canBypassDnd())
 
         // Verify missed voice call rotated v1 -> v2
         val expectedMissedRev = VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION + 1
@@ -203,7 +209,6 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         assertNull(rotatedMissed!!.sound)
         assertEquals(NotificationManager.IMPORTANCE_LOW, rotatedMissed.importance)
         assertEquals(Color.CYAN, rotatedMissed.lightColor)
-        assertTrue(rotatedMissed.canBypassDnd())
 
         // Verify app updates rotated v1 -> v2
         val expectedUpdatesRev = UpdateNotifications.DEFAULT_CHANNEL_REVISION + 1
@@ -215,7 +220,6 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, rotatedUpdates.importance)
         assertArrayEquals(customPattern, rotatedUpdates.vibrationPattern)
         assertFalse(rotatedUpdates.canShowBadge())
-        assertTrue(rotatedUpdates.canBypassDnd())
 
         // Calling reconcileAll a second time performs zero rotations and zero revision increments
         val secondResult = NotificationChannelSoundReconciler.reconcileAll(
@@ -223,6 +227,7 @@ class NotificationChannelSoundReconcilerRobolectricTest {
             prefs = prefs,
         )
         assertEquals(0, secondResult.totalRotated)
+        assertTrue(secondResult.dndOverrideLostChannelIds.isEmpty())
         for (channel in BackgroundNotificationChannel.entries) {
             assertEquals(2, prefs.notificationChannelRevision(channel.channelId))
             assertNotNull(nm.getNotificationChannel(channel.versionedChannelId(2)))
@@ -231,6 +236,46 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         assertEquals(expectedIncomingRev, prefs.incomingVoiceCallChannelRevision)
         assertEquals(expectedMissedRev, prefs.missedVoiceCallChannelRevision)
         assertEquals(expectedUpdatesRev, prefs.appUpdatesChannelRevision)
+    }
+
+    @Test
+    fun reconcileAllReportsOnlyRotatedChannelsThatPreviouslyHadDndOverrideEnabled() {
+        val prefs = Prefs(app)
+        val defaultNotifUri = defaultNotificationUri()
+        val notifAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        // VIP_FRIEND_IM has DND override enabled and sound mismatch -> should be reported.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(1),
+                "VIP Friend IMs",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setBypassDnd(true)
+                setSound(defaultNotifUri, notifAttrs)
+            },
+        )
+        prefs.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId, Prefs.NOTIFICATION_TONE_SILENT)
+
+        // PRIVATE_IM has NO DND override and sound mismatch -> rotated, but NOT reported as DND-override lost.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1),
+                "Private IMs",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(defaultNotifUri, notifAttrs)
+            },
+        )
+        prefs.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId, Prefs.NOTIFICATION_TONE_SILENT)
+
+        val result = NotificationChannelSoundReconciler.reconcileAll(context = app, prefs = prefs)
+        assertEquals(2, result.totalRotated)
+        assertEquals(setOf(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId), result.dndOverrideLostChannelIds)
+        assertEquals(setOf(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId), prefs.dndOverrideLostChannelIds())
     }
 
     @Test

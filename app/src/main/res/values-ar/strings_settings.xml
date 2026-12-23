@@ -1128,6 +1128,14 @@
         <item quantity="other">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">فشل تحديث مواد التضاريس PBR عبر ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="zero">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة 256×256.</item>
+        <item quantity="one">ملف تضاريس RAW كبير جدًا. المتوقع بايت واحد (%1$d) لمنطقة 256×256.</item>
+        <item quantity="two">ملف تضاريس RAW كبير جدًا. المتوقع بايتان (%1$d) لمنطقة 256×256.</item>
+        <item quantity="few">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتات لمنطقة 256×256.</item>
+        <item quantity="many">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتًا لمنطقة 256×256.</item>
+        <item quantity="other">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">فشل رفع ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">تم رفع تضاريس RAW (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">جارٍ رفع تضاريس RAW (%1$d%%)…</string>
@@ -2614,6 +2622,15 @@
     <string name="sound_notif_channel_world_alerts_desc">الدعوات وطلبات الصداقة ومربعات الحوار</string>
     <string name="sound_notif_channel_world_alerts_title">تنبيهات العالم</string>
     <string name="sound_notif_choose_tone">اختر نغمة</string>
+    <string name="sound_notif_dnd_reenable_body">أدت استعادة نغمات الإشعارات إلى تدوير القنوات أدناه وإعادة تعيين تجاوز وضع عدم الإزعاج في Android. افتح كل قناة في إعدادات Android لإعادة تشغيل تجاوز وضع عدم الإزعاج.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">تجاهل</string>
+    <string name="sound_notif_dnd_reenable_open_channel">فتح %1$s</string>
+    <string name="sound_notif_dnd_reenable_title">أعد تفعيل تجاوز وضع عدم الإزعاج</string>
+    <string name="sound_notif_dnd_rotation_guard_body">يؤدي تغيير نغمة %1$s في Linkpoint إلى إنشاء قناة إشعارات جديدة في Android وإعادة تعيين إعداد تجاوز وضع عدم الإزعاج. للاحتفاظ بتجاوز وضع عدم الإزعاج، غيّر الصوت من إعدادات قناة Android بدلاً من ذلك.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">إلغاء</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">تغيير النغمة على أي حال</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">فتح إعدادات القناة</string>
+    <string name="sound_notif_dnd_rotation_guard_title">سيتم إعادة تعيين تجاوز وضع عدم الإزعاج</string>
     <string name="sound_notif_os_settings">إعدادات النظام</string>
     <string name="sound_notif_panel_subtitle">5 قنوات Android موحدة</string>
     <string name="sound_notif_panel_title">تنبيهات الإشعارات والنغمات</string>
@@ -2622,6 +2639,9 @@
     <string name="sound_notif_preview_cd">معاينة %1$s</string>
     <string name="sound_notif_tone_default">افتراضي النظام</string>
     <string name="sound_notif_tone_silent">صامت</string>
+    <string name="sound_notif_vip_dnd_open_settings">السماح بتجاوز عدم الإزعاج</string>
+    <string name="sound_notif_vip_dnd_status_off">تجاوز وضع عدم الإزعاج: متوقف — فعّله في إعدادات قناة Android</string>
+    <string name="sound_notif_vip_dnd_status_on">تجاوز وضع عدم الإزعاج: مفعّل</string>
     <string name="sound_ui_categories_section">فئات الصوت</string>
     <string name="sound_ui_category_camera_summary">أصوات الغالق للقطات 2D و360°</string>
     <string name="sound_ui_category_camera_title">الكاميرا والواجهة</string>
