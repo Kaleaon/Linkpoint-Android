@@ -100,6 +100,22 @@ class UnlitPbrMaterialTest {
     }
 
     @Test
+    fun unlitShadersFlipBackfaceNormalsWithGlFrontFacing() {
+        for (name in unlitMatNames) {
+            val expanded = expandedMat(name)
+            val normLine = "vec3 n = normalize(variable_worldNrm.xyz);"
+            val flipLine = "if (!gl_FrontFacing) n = -n;"
+            val diffLine = "float diff = max(dot(n, normalize(materialParams.uLightDir)), 0.0);"
+            val normIdx = expanded.indexOf(normLine)
+            val flipIdx = expanded.indexOf(flipLine)
+            val diffIdx = expanded.indexOf(diffLine)
+            assertTrue("$name: must normalize variable_worldNrm.xyz", normIdx >= 0)
+            assertTrue("$name: must flip backface normals using !gl_FrontFacing after normalizing", flipIdx > normIdx)
+            assertTrue("$name: must compute diffuse lighting after flipping backface normals", diffIdx > flipIdx)
+        }
+    }
+
+    @Test
     fun unlitMaterialKeyDefaultsMatchIdentityPbrAndDifferentiateOnBaseColorAndKhr() {
         val face = FaceAppearance(
             textureId = UUID.fromString("22222222-2222-2222-2222-222222222222"),
