@@ -21,6 +21,7 @@ import app.linkpoint.core.net.WireReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -887,6 +888,243 @@ class InventoryPermissionsAndPropertiesTest {
             session.logout()
         } finally {
             scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun updateInventoryPermissionsBulkAsyncSkipsReadOnlyClampsMasksReportsProgressAndRetainsFailedIds(): Unit = runBlocking {
+        val sim = FakeSim()
+        val executor = java.util.concurrent.Executors.newCachedThreadPool()
+        val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
+        val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+        val cofFolderId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val fullPermItemId = UUID.fromString("10000000-0000-4000-8000-000000000110")
+        val copyOnlyItemId = UUID.fromString("10000000-0000-4000-8000-000000000111")
+        val linkItemId = UUID.fromString("10000000-0000-4000-8000-000000000112")
+        val trashedItemId = UUID.fromString("10000000-0000-4000-8000-000000000113")
+        val cofItemId = UUID.fromString("10000000-0000-4000-8000-000000000114")
+        val missingItemId = UUID.fromString("10000000-0000-4000-8000-000000000115")
+        try {
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://fake.grid/fetch")).toByteArray(),
+                    )
+
+                    url.endsWith("/fetch") -> {
+                        val reply = mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to userFolderId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to fullPermItemId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Full Perm Coat",
+                                            "type" to 5,
+                                            "inv_type" to 18,
+                                            "desc" to "",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "next_owner_mask" to (InventoryPermissions.PERM_MOVE or InventoryPermissions.PERM_COPY),
+                                                "group_mask" to 0L,
+                                                "everyone_mask" to 0L,
+                                            ),
+                                        ),
+                                        mapOf(
+                                            "item_id" to copyOnlyItemId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Copy Only Script",
+                                            "type" to 10,
+                                            "inv_type" to 10,
+                                            "desc" to "",
+                                            "permissions" to mapOf(
+                                                "base_mask" to (InventoryPermissions.PERM_MOVE or InventoryPermissions.PERM_COPY),
+                                                "owner_mask" to (InventoryPermissions.PERM_MOVE or InventoryPermissions.PERM_COPY),
+                                                "next_owner_mask" to (InventoryPermissions.PERM_MOVE or InventoryPermissions.PERM_COPY),
+                                                "group_mask" to 0L,
+                                                "everyone_mask" to 0L,
+                                            ),
+                                        ),
+                                        mapOf(
+                                            "item_id" to linkItemId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Linked Coat",
+                                            "type" to 24,
+                                            "inv_type" to 18,
+                                            "asset_id" to fullPermItemId,
+                                            "desc" to "",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "next_owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "group_mask" to 0L,
+                                                "everyone_mask" to 0L,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                                mapOf(
+                                    "folder_id" to trashFolderId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to trashedItemId,
+                                            "parent_id" to trashFolderId,
+                                            "name" to "Trashed Coat",
+                                            "type" to 5,
+                                            "inv_type" to 18,
+                                            "desc" to "",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "next_owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "group_mask" to 0L,
+                                                "everyone_mask" to 0L,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                                mapOf(
+                                    "folder_id" to cofFolderId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to cofItemId,
+                                            "parent_id" to cofFolderId,
+                                            "name" to "Worn Coat",
+                                            "type" to 5,
+                                            "inv_type" to 18,
+                                            "desc" to "",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "next_owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "group_mask" to 0L,
+                                                "everyone_mask" to 0L,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(reply).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val skeleton = listOf(
+                InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                InventoryFolder(userFolderId, rootId, "Fatpack", -1, 1),
+                InventoryFolder(trashFolderId, rootId, "Trash", 14, 1),
+                InventoryFolder(cofFolderId, rootId, "Current Outfit", 46, 1),
+            )
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 45,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://fake.grid/seed",
+                firstName = "Bulk",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = skeleton,
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                it["FetchInventoryDescendents2"] != null
+            }
+            session.fetchInventoryFolder(userFolderId)
+
+            val progressUpdates = mutableListOf<Pair<Int, Int>>()
+            val updatedIds = mutableListOf<UUID>()
+
+            val result = session.updateInventoryPermissionsBulkAsync(
+                itemIds = listOf(
+                    fullPermItemId,
+                    copyOnlyItemId,
+                    linkItemId,
+                    trashedItemId,
+                    cofItemId,
+                    missingItemId,
+                ),
+                nextOwnerMask = InventoryPermissions.PERM_TRANSFER,
+                groupMask = InventoryPermissions.PERM_COPY,
+                everyoneMask = InventoryPermissions.PERM_COPY,
+                onProgress = { done, total -> progressUpdates.add(done to total) },
+                onItemUpdated = { id -> updatedIds.add(id) },
+            )
+
+            assertEquals(2, result.succeeded)
+            assertEquals(1, result.failed)
+            assertEquals(setOf(missingItemId), result.failedIds)
+            assertEquals(setOf(fullPermItemId, copyOnlyItemId), updatedIds.toSet())
+            assertEquals(3, progressUpdates.size)
+            assertEquals(3 to 3, progressUpdates.last())
+
+            val invAfter = session.inventory.value
+            val updatedFull = invAfter.findItem(fullPermItemId)!!
+            assertFalse(updatedFull.canNextOwnerCopy)
+            assertTrue(updatedFull.canNextOwnerTransfer)
+            assertTrue((updatedFull.nextOwnerMask and InventoryPermissions.PERM_MOVE) != 0L)
+            assertTrue((updatedFull.groupMask and InventoryPermissions.PERM_COPY) != 0L)
+            assertTrue((updatedFull.everyoneMask and InventoryPermissions.PERM_COPY) != 0L)
+
+            val updatedCopyOnly = invAfter.findItem(copyOnlyItemId)!!
+            assertTrue("Copy-only item must keep Copy to satisfy Copy-or-Transfer invariant", updatedCopyOnly.canNextOwnerCopy)
+            assertFalse("Copy-only item must not gain Transfer bit", updatedCopyOnly.canNextOwnerTransfer)
+            assertTrue((updatedCopyOnly.groupMask and InventoryPermissions.PERM_COPY) != 0L)
+            assertTrue((updatedCopyOnly.everyoneMask and InventoryPermissions.PERM_COPY) != 0L)
+
+            // Read-only items must remain completely untouched
+            assertEquals(0L, invAfter.findItem(linkItemId)!!.groupMask)
+            assertEquals(0L, invAfter.findItem(trashedItemId)!!.groupMask)
+            assertEquals(0L, invAfter.findItem(cofItemId)!!.groupMask)
+
+            // Read-only-only batch returns 0 succeeded / 0 failed cleanly
+            val readOnlyResult = session.updateInventoryPermissionsBulkAsync(
+                itemIds = listOf(linkItemId, trashedItemId, cofItemId),
+                nextOwnerMask = InventoryPermissions.PERM_COPY,
+            )
+            assertEquals(0, readOnlyResult.succeeded)
+            assertEquals(0, readOnlyResult.failed)
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            executor.shutdownNow()
             sim.close()
         }
     }
