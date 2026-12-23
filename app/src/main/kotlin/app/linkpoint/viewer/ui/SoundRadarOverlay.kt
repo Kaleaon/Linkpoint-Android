@@ -476,8 +476,12 @@ internal fun SoundRadarOverlayContent(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val colors = resolveSoundRadarContrastColors(cs, lp)
     val pillColors = remember(cs, lp) { resolveSoundRadarCaptionPillContrastColors(cs, lp) }
+    val pillFrameStyle = remember(pack, look, cs) {
+        resolveViewportHoverTooltipFrameStyle(pack, look, cs)
+    }
     val redactedSpeakerLabel = stringResource(R.string.social_voice_captions_speaker_redacted)
     val captionPills = remember(
         blips,
@@ -511,6 +515,7 @@ internal fun SoundRadarOverlayContent(
         typography.bodySmall
     }
     val chevronPath = remember { Path() }
+    val pillPath = remember { Path() }
 
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
@@ -555,6 +560,9 @@ internal fun SoundRadarOverlayContent(
                     distanceStyle = distanceStyle,
                     captionStyle = captionStyle,
                     chevronPath = chevronPath,
+                    pillPath = pillPath,
+                    cornerStyle = pillFrameStyle.cornerStyle,
+                    chamferCutDp = pillFrameStyle.cornerSizeDp,
                 )
             }
         }
@@ -569,6 +577,9 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
     distanceStyle: TextStyle,
     captionStyle: TextStyle,
     chevronPath: Path,
+    pillPath: Path,
+    cornerStyle: HudOverlayCornerStyle,
+    chamferCutDp: Dp,
 ) {
     if (pills.isEmpty() || size.width <= 0f || size.height <= 0f) return
     val edgeMarginPx = 6.dp.toPx()
@@ -580,6 +591,7 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
     val chevronSizePx = 10.dp.toPx()
     val borderWidthPx = 1.25.dp.toPx()
     val cornerRadiusPx = 12.dp.toPx()
+    val chamferCutPx = chamferCutDp.toPx()
     val maxPillWidthPx = minOf(228.dp.toPx(), size.width * 0.44f).coerceAtLeast(112.dp.toPx())
     val maxContentWidthPx = (maxPillWidthPx - padHPx * 2f).roundToInt().coerceAtLeast(64)
 
@@ -680,20 +692,57 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
                 (size.width - edgeMarginPx - item.widthPx).coerceAtLeast(edgeMarginPx)
             }
             val borderColor = if (item.pill.isLive) colors.borderLive else colors.borderRecent
-            val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
-            drawRoundRect(
-                color = colors.fill,
-                topLeft = Offset(left, top),
-                size = Size(item.widthPx, item.heightPx),
-                cornerRadius = corner,
-            )
-            drawRoundRect(
-                color = borderColor,
-                topLeft = Offset(left, top),
-                size = Size(item.widthPx, item.heightPx),
-                cornerRadius = corner,
-                style = Stroke(width = borderWidthPx),
-            )
+            val pillTopLeft = Offset(left, top)
+            val pillSize = Size(item.widthPx, item.heightPx)
+            when (cornerStyle) {
+                HudOverlayCornerStyle.CHAMFER -> {
+                    buildChamferedRectPath(
+                        path = pillPath,
+                        left = left,
+                        top = top,
+                        width = item.widthPx,
+                        height = item.heightPx,
+                        cutPx = chamferCutPx,
+                    )
+                    drawPath(path = pillPath, color = colors.fill)
+                    drawPath(
+                        path = pillPath,
+                        color = borderColor,
+                        style = Stroke(width = borderWidthPx),
+                    )
+                }
+
+                HudOverlayCornerStyle.SHARP -> {
+                    drawRect(
+                        color = colors.fill,
+                        topLeft = pillTopLeft,
+                        size = pillSize,
+                    )
+                    drawRect(
+                        color = borderColor,
+                        topLeft = pillTopLeft,
+                        size = pillSize,
+                        style = Stroke(width = borderWidthPx),
+                    )
+                }
+
+                HudOverlayCornerStyle.ROUNDED -> {
+                    val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                    drawRoundRect(
+                        color = colors.fill,
+                        topLeft = pillTopLeft,
+                        size = pillSize,
+                        cornerRadius = corner,
+                    )
+                    drawRoundRect(
+                        color = borderColor,
+                        topLeft = pillTopLeft,
+                        size = pillSize,
+                        cornerRadius = corner,
+                        style = Stroke(width = borderWidthPx),
+                    )
+                }
+            }
 
             val headerTop = top + padVPx
             val headerH = maxOf(

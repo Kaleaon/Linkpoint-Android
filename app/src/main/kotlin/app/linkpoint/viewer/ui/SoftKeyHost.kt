@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +33,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -323,7 +323,7 @@ internal fun SoftKeyBar(
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_bar")
@@ -332,7 +332,7 @@ internal fun SoftKeyBar(
                     .filter { it.isNotBlank() }
                     .joinToString(" | ")
             },
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = foregroundColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
