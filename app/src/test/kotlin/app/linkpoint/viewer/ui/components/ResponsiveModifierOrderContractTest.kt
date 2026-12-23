@@ -22,9 +22,12 @@ import app.linkpoint.viewer.ui.OfflineHubWidthMode
 import app.linkpoint.viewer.ui.PersistentSidePaneMode
 import app.linkpoint.viewer.ui.SplitCockpitMode
 import app.linkpoint.viewer.ui.WindowPostureState
+import app.linkpoint.viewer.ui.allowedSidePaneModesFor
 import app.linkpoint.viewer.ui.complementaryDefaultSidePaneModeFor
+import app.linkpoint.viewer.ui.formatHeadingReadout
 import app.linkpoint.viewer.ui.isDetailSplitDestination
 import app.linkpoint.viewer.ui.isSwitchableSecondaryPaneVisible
+import app.linkpoint.viewer.ui.nextAllowedSidePaneMode
 import app.linkpoint.viewer.ui.resolveEffectiveSidePaneMode
 import app.linkpoint.viewer.ui.resolveNonWorldSplitMode
 import app.linkpoint.viewer.ui.shouldCyclePersistentPaneOnKeyEvent
@@ -58,16 +61,36 @@ class ResponsiveModifierOrderContractTest {
     @Test
     fun effectiveResponsiveMaxWidthBypassesLookMeasureWhenOptedOut() {
         assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, respectLookMeasure = true),
+        )
+        assertEquals(
             760.dp,
             effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = 520.dp, respectLookMeasure = false),
         )
         assertEquals(
-            Dp.Unspecified,
-            effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, respectLookMeasure = false),
+            840.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1100.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1120.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1120.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1160.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1160.dp, lookMeasure = 520.dp, respectLookMeasure = false),
         )
         assertEquals(
             1200.dp,
             effectiveResponsiveMaxWidth(maxWidth = 1200.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, respectLookMeasure = false),
         )
     }
 
@@ -426,12 +449,10 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(720f, tabletopPosture))
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(960f, tabletopPosture))
 
-        // Detail destinations
+        // Detail destinations (RADAR and MAP route directly through PersistentRadarMapPane)
         val expectedDetail = setOf(
             NavDestination.CHAT,
             NavDestination.INVENTORY,
-            NavDestination.RADAR,
-            NavDestination.MAP,
             NavDestination.OUTFITS,
             NavDestination.OBJECTS,
             NavDestination.PARCEL,
@@ -567,7 +588,18 @@ class ResponsiveModifierOrderContractTest {
             }
         }
 
-        // Effective mode applies complementary default until explicit user selection
+        // Allowed modes filter out duplicate primary screens on RADAR and MAP
+        assertEquals(listOf(PersistentSidePaneMode.MAP), allowedSidePaneModesFor(NavDestination.RADAR))
+        assertEquals(listOf(PersistentSidePaneMode.RADAR), allowedSidePaneModesFor(NavDestination.MAP))
+        assertEquals(
+            listOf(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.RADAR, PersistentSidePaneMode.MAP),
+            allowedSidePaneModesFor(NavDestination.FRIENDS),
+        )
+        assertEquals(PersistentSidePaneMode.MAP, nextAllowedSidePaneMode(NavDestination.RADAR, PersistentSidePaneMode.MAP))
+        assertEquals(PersistentSidePaneMode.RADAR, nextAllowedSidePaneMode(NavDestination.MAP, PersistentSidePaneMode.RADAR))
+        assertEquals(PersistentSidePaneMode.RADAR, nextAllowedSidePaneMode(NavDestination.FRIENDS, PersistentSidePaneMode.BOTH))
+
+        // Effective mode applies complementary default and never duplicates RADAR or MAP
         assertEquals(
             PersistentSidePaneMode.MAP,
             resolveEffectiveSidePaneMode(
@@ -577,7 +609,7 @@ class ResponsiveModifierOrderContractTest {
             ),
         )
         assertEquals(
-            PersistentSidePaneMode.BOTH,
+            PersistentSidePaneMode.MAP,
             resolveEffectiveSidePaneMode(
                 destination = NavDestination.RADAR,
                 paneMode = PersistentSidePaneMode.BOTH,
@@ -593,7 +625,7 @@ class ResponsiveModifierOrderContractTest {
             ),
         )
         assertEquals(
-            PersistentSidePaneMode.MAP,
+            PersistentSidePaneMode.RADAR,
             resolveEffectiveSidePaneMode(
                 destination = NavDestination.MAP,
                 paneMode = PersistentSidePaneMode.MAP,
@@ -608,5 +640,70 @@ class ResponsiveModifierOrderContractTest {
                 hasExplicitModeForDestination = false,
             ),
         )
+
+        // North-up heading formatting from Second Life bodyYawRadians (0 = East, PI/2 = North)
+        assertEquals("90° East", formatHeadingReadout(0f, "East"))
+        assertEquals("0° North", formatHeadingReadout((Math.PI / 2.0).toFloat(), "North"))
+        assertEquals("270° West", formatHeadingReadout(Math.PI.toFloat(), "West"))
+        assertEquals("180° South", formatHeadingReadout((-Math.PI / 2.0).toFloat(), "South"))
+        assertEquals("—", formatHeadingReadout(Float.NaN, "North"))
+    }
+
+    @Test
+    fun compactSidePaneAllowedModesDetailDestinationsAndHeadingContract() {
+        val expectedDetail = setOf(
+            NavDestination.CHAT,
+            NavDestination.INVENTORY,
+            NavDestination.OUTFITS,
+            NavDestination.OBJECTS,
+            NavDestination.PARCEL,
+            NavDestination.TRANSACTIONS,
+            NavDestination.MUTE_LIST,
+        )
+        for (dest in NavDestination.entries) {
+            assertEquals(dest in expectedDetail, dest.isDetailSplitDestination())
+        }
+        assertFalse(NavDestination.RADAR.isDetailSplitDestination())
+        assertFalse(NavDestination.MAP.isDetailSplitDestination())
+
+        assertEquals(listOf(PersistentSidePaneMode.MAP), allowedSidePaneModesFor(NavDestination.RADAR))
+        assertEquals(listOf(PersistentSidePaneMode.RADAR), allowedSidePaneModesFor(NavDestination.MAP))
+        assertEquals(
+            listOf(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.RADAR, PersistentSidePaneMode.MAP),
+            allowedSidePaneModesFor(NavDestination.FRIENDS),
+        )
+        assertEquals(
+            PersistentSidePaneMode.MAP,
+            nextAllowedSidePaneMode(NavDestination.RADAR, PersistentSidePaneMode.BOTH),
+        )
+        assertEquals(
+            PersistentSidePaneMode.RADAR,
+            nextAllowedSidePaneMode(NavDestination.MAP, PersistentSidePaneMode.MAP),
+        )
+        assertEquals(
+            PersistentSidePaneMode.RADAR,
+            nextAllowedSidePaneMode(NavDestination.FRIENDS, PersistentSidePaneMode.BOTH),
+        )
+        assertEquals(
+            PersistentSidePaneMode.MAP,
+            resolveEffectiveSidePaneMode(
+                destination = NavDestination.RADAR,
+                paneMode = PersistentSidePaneMode.BOTH,
+                hasExplicitModeForDestination = true,
+            ),
+        )
+        assertEquals(
+            PersistentSidePaneMode.RADAR,
+            resolveEffectiveSidePaneMode(
+                destination = NavDestination.MAP,
+                paneMode = PersistentSidePaneMode.MAP,
+                hasExplicitModeForDestination = true,
+            ),
+        )
+        assertEquals("90° East", formatHeadingReadout(0f, "East"))
+        assertEquals("0° North", formatHeadingReadout((Math.PI / 2.0).toFloat(), "North"))
+        assertEquals("270° West", formatHeadingReadout(Math.PI.toFloat(), "West"))
+        assertEquals("180° South", formatHeadingReadout((-Math.PI / 2.0).toFloat(), "South"))
+        assertEquals("—", formatHeadingReadout(Float.NaN, "North"))
     }
 }

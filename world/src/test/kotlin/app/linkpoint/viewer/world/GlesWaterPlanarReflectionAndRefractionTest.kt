@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesOffscreenGlHooks
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
@@ -328,9 +329,11 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         val calls = mutableListOf<String>()
         val es2Pass = GlesWaterPlanarReflectionPass(
             isEs3 = false,
-            glBindFramebuffer = { _, fbo -> calls += "bind:$fbo" },
-            glViewport = { x, y, w, h -> calls += "vp:$x,$y,$w,$h" },
-            glInvalidateFramebuffer = { _, att -> calls += "inv:${att.joinToString(",")}" },
+            gl = GlesOffscreenGlHooks(
+                glBindFramebuffer = { _, fbo -> calls += "bind:$fbo" },
+                glViewport = { x, y, w, h -> calls += "vp:$x,$y,$w,$h" },
+                glInvalidateFramebuffer = { _, att -> calls += "inv:${att.joinToString(",")}" },
+            ),
         )
         assertFalse(es2Pass.beginPass(1080, 1920, wantHdrColorTarget = false))
         assertFalse(es2Pass.hasAllocatedTargets)
@@ -368,33 +371,35 @@ class GlesWaterPlanarReflectionAndRefractionTest {
 
             val pass = GlesWaterPlanarReflectionPass(
                 isEs3 = true,
-                glBindFramebuffer = { _, fbo -> boundFbos += fbo },
-                glViewport = { _, _, _, _ -> },
-                glInvalidateFramebuffer = { _, _ -> },
-                glGenFramebuffers = { _, out, off -> out[off] = genFboId },
-                glDeleteFramebuffers = { _, ids, off -> deleted += "fbo:${ids[off]}" },
-                glGenTextures = { _, out, off ->
-                    out[off] = if (genTexId == 0) 0 else nextTexId++
-                },
-                glDeleteTextures = { _, ids, off -> deleted += "tex:${ids[off]}" },
-                glGenRenderbuffers = { _, out, off -> out[off] = genRbId },
-                glDeleteRenderbuffers = { _, ids, off -> deleted += "rb:${ids[off]}" },
-                glFramebufferTexture2D = { _, _, _, texture, _ -> colorAttached = texture != 0 },
-                glCheckFramebufferStatus = {
-                    when {
-                        depthAttached -> if (depthFboComplete) glFramebufferComplete else glFramebufferIncompleteAttachment
-                        colorAttached -> if (colorFboComplete) glFramebufferComplete else glFramebufferIncompleteAttachment
-                        else -> glFramebufferIncompleteAttachment
-                    }
-                },
-                glGetError = { 0 },
-                glBindRenderbuffer = { _, _ -> },
-                glRenderbufferStorage = { _, _, _, _ -> },
-                glFramebufferRenderbuffer = { _, _, _, rb -> depthAttached = rb != 0 },
-                glActiveTexture = { },
-                glBindTexture = { _, _ -> },
-                glTexParameteri = { _, _, _ -> },
-                glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+                gl = GlesOffscreenGlHooks(
+                    glBindFramebuffer = { _, fbo -> boundFbos += fbo },
+                    glViewport = { _, _, _, _ -> },
+                    glInvalidateFramebuffer = { _, _ -> },
+                    glGenFramebuffers = { _, out, off -> out[off] = genFboId },
+                    glDeleteFramebuffers = { _, ids, off -> deleted += "fbo:${ids[off]}" },
+                    glGenTextures = { _, out, off ->
+                        out[off] = if (genTexId == 0) 0 else nextTexId++
+                    },
+                    glDeleteTextures = { _, ids, off -> deleted += "tex:${ids[off]}" },
+                    glGenRenderbuffers = { _, out, off -> out[off] = genRbId },
+                    glDeleteRenderbuffers = { _, ids, off -> deleted += "rb:${ids[off]}" },
+                    glFramebufferTexture2D = { _, _, _, texture, _ -> colorAttached = texture != 0 },
+                    glCheckFramebufferStatus = {
+                        when {
+                            depthAttached -> if (depthFboComplete) glFramebufferComplete else glFramebufferIncompleteAttachment
+                            colorAttached -> if (colorFboComplete) glFramebufferComplete else glFramebufferIncompleteAttachment
+                            else -> glFramebufferIncompleteAttachment
+                        }
+                    },
+                    glGetError = { 0 },
+                    glBindRenderbuffer = { _, _ -> },
+                    glRenderbufferStorage = { _, _, _, _ -> },
+                    glFramebufferRenderbuffer = { _, _, _, rb -> depthAttached = rb != 0 },
+                    glActiveTexture = { },
+                    glBindTexture = { _, _ -> },
+                    glTexParameteri = { _, _, _ -> },
+                    glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+                ),
             )
 
             assertFalse(

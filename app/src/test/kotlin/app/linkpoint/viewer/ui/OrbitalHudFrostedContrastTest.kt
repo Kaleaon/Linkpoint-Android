@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -9,11 +10,15 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
+import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,6 +30,7 @@ class OrbitalHudFrostedContrastTest {
 
     private companion object {
         const val ORBITAL_GLASS_ALPHA = 0.82f
+        const val ORBITAL_MODAL_GLASS_ALPHA = 0.88f
         const val ORBITAL_GLASS_REFRACTION = 0.95f
         const val LOGIN_CARD_GLASS_ALPHA = 0.84f
         const val LOGIN_CARD_GLASS_REFRACTION = 1.0f
@@ -247,6 +253,112 @@ class OrbitalHudFrostedContrastTest {
     }
 
     @Test
+    fun orbitalHudFrostedModalsAndSheets_meetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val regressionPalettes = setOf(
+            "liquid_glass_dark",
+            "stargate_atlantis",
+            "emerald",
+            "aurora",
+            "noir",
+        )
+        val typography = Typography()
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL, scheme)
+            val look = LookResolver.resolve(
+                LayoutPacks.ORBITAL,
+                scheme,
+                extra,
+                palette.effects,
+                palette.desktopAdaptation,
+            )
+
+            val frostedTokens = modalChromeTokens(
+                pack = LayoutPacks.ORBITAL,
+                accentColor = scheme.primary,
+                colorScheme = scheme,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+                glassEnabled = true,
+            )
+            assertEquals("${palette.key} frosted Orbital modal surfaceColor must be Transparent", Color.Transparent, frostedTokens.surfaceColor)
+            assertNull("${palette.key} frosted Orbital modal border must be null", frostedTokens.border)
+
+            val rawBaseTint = if (look.paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = frostedTokens.opaqueSurfaceRef,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+            } else {
+                frostedTokens.opaqueSurfaceRef
+            }
+            val modalTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = rawBaseTint,
+                alpha = ORBITAL_MODAL_GLASS_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ORBITAL_GLASS_REFRACTION,
+            )
+            val bodyEnvelope = listOf(frostedTokens.opaqueSurfaceRef) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = modalTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ORBITAL_GLASS_REFRACTION,
+            )
+            val orbitalHeaderOverlay = frostedTokens.panelStyle.headerBackground
+            assertTrue(
+                "${palette.key} Orbital modal headerBackground must remain translucent (<= 10% tint), was ${orbitalHeaderOverlay.alpha}",
+                orbitalHeaderOverlay.alpha in 0f..0.105f,
+            )
+            val headerEnvelope = bodyEnvelope.map { bg -> ColorContrast.compositeOver(orbitalHeaderOverlay, bg) }
+
+            bodyEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast("${palette.key} Orbital modal contentColor vs body[$idx]", frostedTokens.contentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("${palette.key} Orbital modal dismissContent vs body[$idx]", frostedTokens.dismissContent, bg, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("${palette.key} Orbital modal borderColor vs body[$idx]", frostedTokens.borderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("${palette.key} Orbital sheet dragHandleColor vs body[$idx]", frostedTokens.dragHandleColor, bg, ColorContrast.WCAG_AA_CHROME)
+            }
+            headerEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast("${palette.key} Orbital modal headerForeground vs header[$idx]", frostedTokens.headerForeground, bg, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("${palette.key} Orbital modal panelStyle.titleColor vs header[$idx]", frostedTokens.panelStyle.titleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("${palette.key} Orbital modal subtitleColor vs header[$idx]", frostedTokens.subtitleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("${palette.key} Orbital modal panelStyle.headerSubtitleColor vs header[$idx]", frostedTokens.panelStyle.headerSubtitleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("${palette.key} Orbital modal panelStyle.closeIconTint vs header[$idx]", frostedTokens.panelStyle.closeIconTint, bg, ColorContrast.WCAG_AA_CHROME)
+            }
+
+            // Opaque fallback when glassEnabled = false
+            val opaqueTokens = modalChromeTokens(
+                pack = LayoutPacks.ORBITAL,
+                accentColor = scheme.primary,
+                colorScheme = scheme,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+                glassEnabled = false,
+            )
+            assertEquals("${palette.key} opaque Orbital modal surfaceColor must match opaqueSurfaceRef", opaqueTokens.opaqueSurfaceRef, opaqueTokens.surfaceColor)
+            assertMinContrast("${palette.key} opaque Orbital modal contentColor vs surface", opaqueTokens.contentColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast("${palette.key} opaque Orbital modal headerForeground vs headerBg", opaqueTokens.headerForeground, opaqueTokens.headerBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast("${palette.key} opaque Orbital modal subtitleColor vs subtitleBg", opaqueTokens.subtitleColor, opaqueTokens.subtitleBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast("${palette.key} opaque Orbital modal dismissContent vs surface", opaqueTokens.dismissContent, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast("${palette.key} opaque Orbital modal borderColor vs surface", opaqueTokens.borderColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("${palette.key} opaque Orbital sheet dragHandleColor vs surface", opaqueTokens.dragHandleColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
+
+            if (palette.key in regressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(regressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
     fun orbitalLoginBeaconColor_meetsWcagAaInFrostedAndOpaqueModesAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
         val auditRegressionPalettes = setOf("stargate_atlantis", "noir", "liquid_glass")
@@ -306,6 +418,101 @@ class OrbitalHudFrostedContrastTest {
                     bg,
                     ColorContrast.WCAG_AA_TEXT,
                 )
+            }
+
+            if (palette.key in auditRegressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(auditRegressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun orbitalSnackbarStyle_meetsWcagAaInFrostedAndOpaqueModesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val auditRegressionPalettes = setOf(
+            "retro_os",
+            "metro_zune",
+            "liquid_glass_dark",
+            "liquid_glass",
+            "metro_magenta",
+            "lcars_picard",
+            "aurora",
+        )
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val style = resolveLinkpointSnackbarStyle(look, scheme)
+
+            val opaqueContainer = style.containerColor.copy(alpha = 1f)
+            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
+            val highlight = ColorContrast.defaultLiquidGlassHighlight(scheme.onSurface, isLightBackdrop)
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = opaqueContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedTint,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            assertEquals(4, envelope.size)
+
+            // Opaque inverseSurface contrast
+            assertMinContrast(
+                "${palette.key} snackbar message vs opaque inverseSurface",
+                style.contentColor,
+                style.containerColor,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(
+                "${palette.key} snackbar action vs opaque inverseSurface",
+                style.actionContentColor,
+                style.containerColor,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // Frosted composite envelope contrast
+            envelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} snackbar message vs frosted envelope[$idx]",
+                    style.contentColor,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} snackbar action vs frosted envelope[$idx]",
+                    style.actionContentColor,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            // Border contrast (when present) against opaque container and frosted envelope
+            val borderColor = (style.border?.brush as? SolidColor)?.value
+            if (borderColor != null) {
+                assertMinContrast(
+                    "${palette.key} snackbar border vs opaque inverseSurface",
+                    borderColor,
+                    style.containerColor,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                envelope.forEachIndexed { idx, bg ->
+                    assertMinContrast(
+                        "${palette.key} snackbar border vs frosted envelope[$idx]",
+                        borderColor,
+                        bg,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
 
             if (palette.key in auditRegressionPalettes) {

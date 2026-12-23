@@ -1,0 +1,336 @@
+package app.linkpoint.wear.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.AutoCenteringParams
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CardDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TitleCard
+import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearOfferKind
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.wear.R
+
+@Composable
+internal fun WearOffersScreen(
+    isConnected: Boolean,
+    offersSnapshot: WearOffersSnapshot,
+    listState: ScalingLazyListState,
+    isSending: Boolean,
+    feedbackBanner: @Composable () -> Unit,
+    onRespondToOffer: (WearCommand.RespondToOffer) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val norm = offersSnapshot.normalized()
+    val effectiveConnected = isConnected && norm.connected
+    val canMutate = effectiveConnected && !isSending
+    var pendingConfirmOfferId by rememberSaveable { mutableStateOf<String?>(null) }
+    val confirmOffer = pendingConfirmOfferId?.let { id ->
+        norm.offers.firstOrNull { it.id == id }
+    }
+
+    ScalingLazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(WearCompanionTestTags.OFFERS_LIST),
+        state = listState,
+        autoCentering = AutoCenteringParams(itemIndex = 0),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item {
+            ListHeader {
+                Text(
+                    text = stringResource(R.string.wear_offers_title),
+                    color = WearStatusPalette.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        item { feedbackBanner() }
+
+        if (!effectiveConnected) {
+            item {
+                Text(
+                    text = stringResource(R.string.wear_status_disconnected_hint),
+                    color = WearStatusPalette.TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.OFFERS_OFFLINE_TEXT),
+                )
+            }
+        }
+
+        if (norm.offers.isEmpty()) {
+            if (effectiveConnected) {
+                item {
+                    Text(
+                        text = stringResource(R.string.wear_offers_empty),
+                        color = WearStatusPalette.TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(WearCompanionTestTags.OFFERS_EMPTY_TEXT),
+                    )
+                }
+            }
+        } else {
+            items(norm.offers, key = { it.id }) { offer ->
+                val kindLabel = when (offer.kind) {
+                    WearOfferKind.LURE -> stringResource(R.string.wear_offer_kind_lure)
+                    WearOfferKind.FRIEND -> stringResource(R.string.wear_offer_kind_friend)
+                    WearOfferKind.INVENTORY -> stringResource(R.string.wear_offer_kind_inventory)
+                    WearOfferKind.GROUP_INVITE -> stringResource(R.string.wear_offer_kind_group)
+                    WearOfferKind.TELEPORT_REQUEST -> stringResource(R.string.wear_offer_kind_tp_request)
+                    WearOfferKind.CONFERENCE_INVITE -> stringResource(R.string.wear_offer_kind_conference)
+                }
+                val badgeColor = if (offer.requiresAcceptConfirmation) {
+                    WearStatusPalette.Away
+                } else {
+                    WearStatusPalette.Online
+                }
+                TitleCard(
+                    onClick = {},
+                    enabled = false,
+                    colors = CardDefaults.cardColors(
+                        containerColor = WearStatusPalette.CardSurface,
+                        contentColor = WearStatusPalette.TextSecondary,
+                        titleColor = WearStatusPalette.TextPrimary,
+                        timeColor = badgeColor,
+                    ),
+                    title = {
+                        Text(
+                            text = isolateWearDynamicName(offer.fromName),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    time = {
+                        Text(
+                            text = kindLabel,
+                            color = badgeColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("${WearCompanionTestTags.OFFER_ITEM_PREFIX}${offer.id}"),
+                ) {
+                    val detailLabel = offer.detailLabel
+                    if (offer.membershipFee > 0) {
+                        Text(
+                            text = stringResource(R.string.wear_offers_fee_linden, offer.membershipFee),
+                            color = WearStatusPalette.Away,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else if (detailLabel != null) {
+                        Text(
+                            text = isolateWearDynamicName(detailLabel),
+                            color = WearStatusPalette.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (offer.messagePreview.isNotEmpty()) {
+                        Text(
+                            text = offer.messagePreview,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    CompactButton(
+                        onClick = {
+                            if (offer.requiresAcceptConfirmation) {
+                                pendingConfirmOfferId = offer.id
+                            } else {
+                                onRespondToOffer(
+                                    WearCommand.RespondToOffer(
+                                        offerId = offer.id,
+                                        accept = true,
+                                    ),
+                                )
+                            }
+                        },
+                        enabled = canMutate,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.VoiceLive,
+                            contentColor = WearStatusPalette.TextPrimary,
+                        ),
+                        label = {
+                            Text(
+                                text = stringResource(R.string.wear_action_accept),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}${offer.id}"),
+                    )
+                    CompactButton(
+                        onClick = {
+                            onRespondToOffer(
+                                WearCommand.RespondToOffer(
+                                    offerId = offer.id,
+                                    accept = false,
+                                ),
+                            )
+                        },
+                        enabled = canMutate,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.Danger,
+                            contentColor = WearStatusPalette.TextPrimary,
+                        ),
+                        label = {
+                            Text(
+                                text = stringResource(R.string.wear_action_decline),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}${offer.id}"),
+                    )
+                }
+            }
+        }
+
+        item {
+            CompactButton(
+                onClick = onBack,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                label = {
+                    Text(
+                        text = stringResource(R.string.wear_action_back),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(WearCompanionTestTags.BACK_CHIP),
+            )
+        }
+    }
+
+    val offer = confirmOffer
+    AlertDialog(
+        visible = offer != null,
+        onDismissRequest = { pendingConfirmOfferId = null },
+        modifier = Modifier.testTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG),
+        title = {
+            if (offer != null) {
+                val confirmTitle = if (offer.kind == WearOfferKind.LURE) {
+                    stringResource(R.string.wear_offer_confirm_lure_title)
+                } else {
+                    stringResource(R.string.wear_offer_confirm_group_fee_title)
+                }
+                Text(
+                    text = confirmTitle,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+        text = {
+            if (offer != null) {
+                val confirmBody = if (offer.kind == WearOfferKind.LURE) {
+                    stringResource(
+                        R.string.wear_offer_confirm_lure_body,
+                        isolateWearDynamicName(offer.fromName),
+                    )
+                } else {
+                    stringResource(
+                        R.string.wear_offer_confirm_group_fee_body,
+                        isolateWearDynamicName(offer.fromName),
+                        offer.membershipFee,
+                    )
+                }
+                Text(
+                    text = confirmBody,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+    ) {
+        if (offer != null) {
+            item {
+                CompactButton(
+                    onClick = {
+                        pendingConfirmOfferId = null
+                        onRespondToOffer(
+                            WearCommand.RespondToOffer(
+                                offerId = offer.id,
+                                accept = true,
+                            ),
+                        )
+                    },
+                    enabled = canMutate,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WearStatusPalette.VoiceLive,
+                        contentColor = WearStatusPalette.TextPrimary,
+                    ),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_action_accept),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.OFFER_CONFIRM_YES),
+                )
+            }
+            item {
+                CompactButton(
+                    onClick = { pendingConfirmOfferId = null },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_action_cancel),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.OFFER_CONFIRM_CANCEL),
+                )
+            }
+        }
+    }
+}

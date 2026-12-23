@@ -130,6 +130,16 @@ class StargateTacticalFramingComposeRobolectricTest {
                     "Idle chevron contrast < 3.0:1 for palette=${palette.key}",
                     ColorContrast.contrastRatio(tactical.chevronIdle, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
                 )
+                assertEquals(
+                    "Unengaged chevron must be opaque for palette=${palette.key}",
+                    1f,
+                    tactical.chevronUnengaged.alpha,
+                    0f,
+                )
+                assertTrue(
+                    "Unengaged chevron contrast < 3.0:1 for palette=${palette.key}",
+                    ColorContrast.contrastRatio(tactical.chevronUnengaged, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
                 assertTrue(
                     "Divider contrast < 3.0:1 for palette=${palette.key}",
                     ColorContrast.contrastRatio(tactical.divider, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
@@ -387,12 +397,8 @@ class StargateTacticalFramingComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("non_world_split_host").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_split_primary_pane").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
-            val accentBounds = composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent", useUnmergedTree = true)
-                .fetchSemanticsNode().boundsInRoot
-            assertTrue(
-                "Expected non_world_split_stargate_chevron_accent visible bounds for ${targetPalette.key}, got $accentBounds",
-                accentBounds.width > 0f && accentBounds.height > 0f,
-            )
+            // Expanded WIDE_HORIZONTAL folds collapse into the header and omits the 48dp side rail
+            composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent").assertDoesNotExist()
             val toggleNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
@@ -401,6 +407,24 @@ class StargateTacticalFramingComposeRobolectricTest {
             pumpFrames()
             expectedClicks++
             assertEquals("Side pane toggle callback must fire for ${targetPalette.key}/stargate", expectedClicks, toggleClicks)
+
+            // Collapsed WIDE_HORIZONTAL mounts the 48dp restore rail with Stargate chevron accent
+            composeRule.runOnUiThread { sidePaneVisible = false }
+            pumpFrames()
+            val accentBounds = composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Expected non_world_split_stargate_chevron_accent visible bounds for ${targetPalette.key}, got $accentBounds",
+                accentBounds.width > 0f && accentBounds.height > 0f,
+            )
+            val restoreNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = restoreNode.performClick()
+            pumpFrames()
+            expectedClicks++
+            assertEquals("Side pane restore callback must fire for ${targetPalette.key}/stargate", expectedClicks, toggleClicks)
 
             // Tabletop hinge spacer renders Stargate chevron accent while side pane is visible
             composeRule.runOnUiThread {
@@ -856,198 +880,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    fun loginCardShellAppliesStargateTacticalFramingAndSuppressesDuplicateBorder() {
-        for (targetPalette in stargatePalettes) {
-            val stargateCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
-            val stargateLook = LookResolver.resolve(
-                LayoutPacks.STARGATE,
-                stargateCs,
-                buildLinkpointExtraColors(targetPalette, LayoutPacks.STARGATE),
-            )
-            assertNull(
-                "STARGATE_COMMAND LoginCardShell must suppress look.cardBorder (${targetPalette.key})",
-                resolveLoginCardShellBorder(LayoutPacks.STARGATE, stargateLook),
-            )
-            val cardTactical = stargateTacticalColors(
-                colorScheme = stargateCs,
-                accentColor = stargateCs.primary,
-                surfaceBackground = stargateLook.cardSurface,
-            )
-            val opaqueCardBg = stargateLook.cardSurface.copy(alpha = 1f)
-            assertTrue(
-                "LoginCardShell border contrast < 3.0:1 for ${targetPalette.key}",
-                ColorContrast.contrastRatio(cardTactical.border, opaqueCardBg) >= ColorContrast.WCAG_AA_CHROME,
-            )
-            assertTrue(
-                "LoginCardShell active chevron contrast < 3.0:1 for ${targetPalette.key}",
-                ColorContrast.contrastRatio(cardTactical.chevronActive, opaqueCardBg) >= ColorContrast.WCAG_AA_CHROME,
-            )
-
-            val cyberpunkCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.CYBERPUNK)
-            val cyberpunkLook = LookResolver.resolve(
-                LayoutPacks.CYBERPUNK,
-                cyberpunkCs,
-                buildLinkpointExtraColors(targetPalette, LayoutPacks.CYBERPUNK),
-            )
-            assertNotNull(
-                "CYBERPUNK LoginCardShell must preserve look.cardBorder (${targetPalette.key})",
-                resolveLoginCardShellBorder(LayoutPacks.CYBERPUNK, cyberpunkLook),
-            )
-        }
-
-        var palette by mutableStateOf(stargatePalettes.first())
-        var pack by mutableStateOf(LayoutPacks.STARGATE)
-
-        composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = pack) {
-                LoginCardShell(
-                    layout = LocalLinkpointLayout.current,
-                    look = LocalLinkpointLook.current,
-                    glassEnabled = false,
-                    modifier = Modifier.testTag("stargate_login_card_shell_test"),
-                ) {
-                    Text("Gate Address Credentials")
-                }
-            }
-        }
-
-        for (targetPalette in stargatePalettes) {
-            for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.DEFAULT, LayoutPacks.CYBERPUNK)) {
-                composeRule.runOnIdle {
-                    palette = targetPalette
-                    pack = targetPack
-                }
-                composeRule.waitForIdle()
-                val _ = composeRule.onNodeWithTag("stargate_login_card_shell_test").assertIsDisplayed()
-            }
-        }
-    }
-
-    @Test
-    fun worldChatMiniFeedSuppressesBorderAndRendersUnderStargateAndDefaultPacks() {
-        for (targetPalette in stargatePalettes) {
-            val stargateCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
-            val stargateLook = LookResolver.resolve(
-                LayoutPacks.STARGATE,
-                stargateCs,
-                buildLinkpointExtraColors(targetPalette, LayoutPacks.STARGATE),
-            )
-            assertNull(
-                "STARGATE_COMMAND resolveWorldChatBarBorder must be null when unfocused (${targetPalette.key})",
-                resolveWorldChatBarBorder(LayoutPacks.STARGATE, stargateLook, inputFocused = false),
-            )
-            assertNull(
-                "STARGATE_COMMAND resolveWorldChatBarBorder must be null when focused (${targetPalette.key})",
-                resolveWorldChatBarBorder(LayoutPacks.STARGATE, stargateLook, inputFocused = true),
-            )
-        }
-
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var palette by mutableStateOf(stargatePalettes.first())
-        var layout by mutableStateOf(LayoutPacks.STARGATE)
-
-        composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = layout) {
-                WorldChatBar(
-                    host = app.host,
-                    focusRequester = remember { FocusRequester() },
-                    onOpenFullChat = {},
-                )
-            }
-        }
-
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("world_chat_history_toggle").performClick()
-        composeRule.waitForIdle()
-
-        for (targetPalette in stargatePalettes) {
-            for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.DEFAULT)) {
-                composeRule.runOnIdle {
-                    palette = targetPalette
-                    layout = targetPack
-                }
-                composeRule.waitForIdle()
-                val _ = composeRule.onNodeWithTag("world_chat_feed").assertIsDisplayed()
-                val _ = composeRule.onNodeWithTag("world_chat_open_full")
-                    .assertIsDisplayed()
-                    .assertHeightIsAtLeast(48.dp)
-            }
-        }
-    }
-
-    @Test
-    fun worldRenderStatsBadgeAndLagMeterRenderStargateFramingAndChevronAccent() {
-        assertEquals(0, resolveStargateLagChevronActiveIndex(LagSeverity.NORMAL, isLive = false))
-        assertEquals(0, resolveStargateLagChevronActiveIndex(LagSeverity.UNKNOWN, isLive = true))
-        assertEquals(1, resolveStargateLagChevronActiveIndex(LagSeverity.CRITICAL, isLive = true))
-        assertEquals(3, resolveStargateLagChevronActiveIndex(LagSeverity.WARNING, isLive = true))
-        assertEquals(6, resolveStargateLagChevronActiveIndex(LagSeverity.NORMAL, isLive = true))
-
-        val statsFlow = MutableStateFlow(WorldStats(fps = 60, targetFps = 60, drawn = 120, objectsInRegion = 240, vramUsedMb = 128))
-        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
-        val simTelemetry = SimTelemetry(
-            simFps = 45f,
-            timeDilation = 1f,
-            updatedAtMs = 10_000L,
-        )
-
-        var palette by mutableStateOf(stargatePalettes.first())
-        var layout by mutableStateOf(LayoutPacks.STARGATE)
-        var overlayScale by mutableStateOf(1f)
-
-        composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = layout) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    WorldStatsAndPerformanceOverlay(
-                        perfMonitorEnabled = false,
-                        showRenderStats = true,
-                        latestWorldStatsFlow = statsFlow,
-                        preloadTelemetryFlow = preloadFlow,
-                        vramBudgetMb = 512,
-                        developerMode = false,
-                        onDisablePerfMonitor = {},
-                        perfOverlayScale = overlayScale,
-                    )
-                    WorldLagMeterOverlay(
-                        worldStats = statsFlow.value,
-                        simTelemetry = simTelemetry,
-                        regionName = "Cheyenne Mountain",
-                        vramBudgetMb = 512,
-                        onDisableOverlay = {},
-                        nowMsOverride = 11_000L,
-                        circuitPingRttMs = 42L,
-                        circuitPacketLossRatio = 0f,
-                        scale = overlayScale,
-                    )
-                }
-            }
-        }
-
-        for (targetPalette in stargatePalettes) {
-            for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.DEFAULT, LayoutPacks.PIP_BOY)) {
-                composeRule.runOnIdle {
-                    palette = targetPalette
-                    layout = targetPack
-                    overlayScale = 1.25f
-                }
-                composeRule.waitForIdle()
-                val _ = composeRule.onNodeWithTag("world_render_stats_overlay").assertIsDisplayed()
-                val _ = composeRule.onNodeWithTag("world_lag_meter_overlay").assertIsDisplayed()
-                if (targetPack == LayoutPacks.STARGATE) {
-                    val _ = composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertIsDisplayed()
-                    composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
-                } else if (targetPack == LayoutPacks.PIP_BOY) {
-                    composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
-                    val _ = composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertIsDisplayed()
-                } else {
-                    composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
-                    composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
-                }
-            }
-        }
-    }
-
-    @Test
     fun stargateFloaterFrameOmitsOuterBorderAndMeetsTopNotchContrastAcrossAllPalettes() {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
@@ -1255,5 +1087,197 @@ class StargateTacticalFramingComposeRobolectricTest {
         assertEquals(RectangleShape, defaultStyle.shape)
         assertEquals(fallbackBorder, defaultStyle.border)
         assertEquals(0.dp, defaultStyle.chamferSize)
+    }
+
+    @Test
+    fun loginCardShellAppliesStargateTacticalFramingAndSuppressesDuplicateBorder() {
+        for (targetPalette in stargatePalettes) {
+            val stargateCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
+            val stargateLook = LookResolver.resolve(
+                LayoutPacks.STARGATE,
+                stargateCs,
+                buildLinkpointExtraColors(targetPalette, LayoutPacks.STARGATE),
+            )
+            assertNull(
+                "STARGATE_COMMAND LoginCardShell must suppress look.cardBorder (${targetPalette.key})",
+                resolveLoginCardShellBorder(LayoutPacks.STARGATE, stargateLook),
+            )
+            val cardTactical = stargateTacticalColors(
+                colorScheme = stargateCs,
+                accentColor = stargateCs.primary,
+                surfaceBackground = stargateLook.cardSurface,
+            )
+            val opaqueCardBg = stargateLook.cardSurface.copy(alpha = 1f)
+            assertTrue(
+                "LoginCardShell border contrast < 3.0:1 for ${targetPalette.key}",
+                ColorContrast.contrastRatio(cardTactical.border, opaqueCardBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "LoginCardShell active chevron contrast < 3.0:1 for ${targetPalette.key}",
+                ColorContrast.contrastRatio(cardTactical.chevronActive, opaqueCardBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val cyberpunkCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.CYBERPUNK)
+            val cyberpunkLook = LookResolver.resolve(
+                LayoutPacks.CYBERPUNK,
+                cyberpunkCs,
+                buildLinkpointExtraColors(targetPalette, LayoutPacks.CYBERPUNK),
+            )
+            assertNotNull(
+                "CYBERPUNK LoginCardShell must preserve look.cardBorder (${targetPalette.key})",
+                resolveLoginCardShellBorder(LayoutPacks.CYBERPUNK, cyberpunkLook),
+            )
+        }
+
+        var palette by mutableStateOf(stargatePalettes.first())
+        var pack by mutableStateOf(LayoutPacks.STARGATE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                LoginCardShell(
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    glassEnabled = false,
+                    modifier = Modifier.testTag("stargate_login_card_shell_test"),
+                ) {
+                    Text("Gate Address Credentials")
+                }
+            }
+        }
+
+        for (targetPalette in stargatePalettes) {
+            for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.DEFAULT, LayoutPacks.CYBERPUNK)) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    pack = targetPack
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("stargate_login_card_shell_test").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun worldChatMiniFeedSuppressesBorderAndRendersUnderStargateAndDefaultPacks() {
+        for (targetPalette in stargatePalettes) {
+            val stargateCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
+            val stargateLook = LookResolver.resolve(
+                LayoutPacks.STARGATE,
+                stargateCs,
+                buildLinkpointExtraColors(targetPalette, LayoutPacks.STARGATE),
+            )
+            assertNull(
+                "STARGATE_COMMAND resolveWorldChatBarBorder must be null when unfocused (${targetPalette.key})",
+                resolveWorldChatBarBorder(LayoutPacks.STARGATE, stargateLook, inputFocused = false),
+            )
+            assertNull(
+                "STARGATE_COMMAND resolveWorldChatBarBorder must be null when focused (${targetPalette.key})",
+                resolveWorldChatBarBorder(LayoutPacks.STARGATE, stargateLook, inputFocused = true),
+            )
+        }
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var palette by mutableStateOf(stargatePalettes.first())
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_history_toggle").performClick()
+        composeRule.waitForIdle()
+
+        for (targetPalette in stargatePalettes) {
+            for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.DEFAULT)) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    layout = targetPack
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("world_chat_feed").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("world_chat_open_full")
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
+    }
+
+    @Test
+    fun worldRenderStatsBadgeAndLagMeterRenderStargateFramingAndChevronAccent() {
+        assertEquals(0, resolveStargateLagChevronActiveIndex(LagSeverity.NORMAL, isLive = false))
+        assertEquals(0, resolveStargateLagChevronActiveIndex(LagSeverity.UNKNOWN, isLive = true))
+        assertEquals(1, resolveStargateLagChevronActiveIndex(LagSeverity.CRITICAL, isLive = true))
+        assertEquals(3, resolveStargateLagChevronActiveIndex(LagSeverity.WARNING, isLive = true))
+        assertEquals(6, resolveStargateLagChevronActiveIndex(LagSeverity.NORMAL, isLive = true))
+
+        val statsFlow = MutableStateFlow(WorldStats(fps = 60, targetFps = 60, drawn = 120, objectsInRegion = 240, vramUsedMb = 128))
+        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetry = SimTelemetry(
+            simFps = 45f,
+            timeDilation = 1f,
+            updatedAtMs = 10_000L,
+        )
+
+        var palette by mutableStateOf(stargatePalettes.first())
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var overlayScale by mutableStateOf(1f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = false,
+                        showRenderStats = true,
+                        latestWorldStatsFlow = statsFlow,
+                        preloadTelemetryFlow = preloadFlow,
+                        vramBudgetMb = 512,
+                        developerMode = false,
+                        onDisablePerfMonitor = {},
+                        perfOverlayScale = overlayScale,
+                    )
+                    WorldLagMeterOverlay(
+                        worldStats = statsFlow.value,
+                        simTelemetry = simTelemetry,
+                        regionName = "Cheyenne Mountain",
+                        vramBudgetMb = 512,
+                        onDisableOverlay = {},
+                        nowMsOverride = 11_000L,
+                        circuitPingRttMs = 42L,
+                        circuitPacketLossRatio = 0f,
+                        scale = overlayScale,
+                    )
+                }
+            }
+        }
+
+        for (targetPalette in stargatePalettes) {
+            for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.DEFAULT, LayoutPacks.PIP_BOY)) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    layout = targetPack
+                    overlayScale = 1.25f
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("world_render_stats_overlay").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("world_lag_meter_overlay").assertIsDisplayed()
+                if (targetPack == LayoutPacks.STARGATE) {
+                    val _ = composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertIsDisplayed()
+                    composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
+                } else if (targetPack == LayoutPacks.PIP_BOY) {
+                    composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
+                    val _ = composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertIsDisplayed()
+                } else {
+                    composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
+                    composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
+                }
+            }
+        }
     }
 }

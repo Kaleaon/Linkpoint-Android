@@ -18,6 +18,8 @@ import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.RlvaEffect
+import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1017,6 +1019,375 @@ class GroundSitTest {
 
                 session.logout()
             } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rlvaEngineParsesSitGroundForceAndPreservesRestrictions() {
+        val objectId = UUID.randomUUID()
+
+        val disabled = RlvaEngine(enabled = false)
+        assertTrue(disabled.processCommand(objectId, "Collar", "@sitground=force").isEmpty())
+
+        val engine = RlvaEngine(enabled = true)
+        assertEquals(
+            listOf(RlvaEffect.ForceSitGround),
+            engine.processCommand(objectId, "Collar", "@sitground=force"),
+        )
+        assertTrue("Force command must not add a sitground restriction", engine.canSitGround())
+
+        assertEquals(
+            listOf(RlvaEffect.ForceSitGround),
+            engine.processCommand(objectId, "Collar", "@SitGround=FORCE"),
+        )
+
+        assertTrue(engine.processCommand(objectId, "Collar", "@sitground=n").isEmpty())
+        assertFalse(engine.canSitGround())
+        assertTrue(engine.processCommand(objectId, "Collar", "@sitground=y").isEmpty())
+        assertTrue(engine.canSitGround())
+
+        assertTrue(engine.processCommand(objectId, "Collar", "@sitground=add").isEmpty())
+        assertFalse(engine.canSitGround())
+        assertTrue(engine.processCommand(objectId, "Collar", "@sitground=rem").isEmpty())
+        assertTrue(engine.canSitGround())
+
+        assertEquals(
+            listOf(RlvaEffect.ForceSitGround),
+            engine.processCommand(objectId, "Collar", "@sit=n,sitground=n,sitground=force"),
+        )
+        assertFalse(engine.canSit())
+        assertFalse(engine.canSitGround())
+    }
+
+    @Test
+    fun rlvaForceSitGroundSeatsStandingAvatarUnderSitAndSitGroundRestrictionsWithoutNotice() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Force Ground", "pw", deviceId = "rlva-force-ground"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val controllerId = UUID.randomUUID()
+                val strangerId = UUID.randomUUID()
+
+                // 1. Disabled RLVa ignores @sitground=force (falls through to ordinary object chat).
+                grid.sendOwnerSay(controllerId, "Collar", "@sitground=force")
+                val _ = session.chat.awaitState(what = "disabled RLVa command fell through to chat") { list ->
+                    list.any { it.text == "@sitground=force" }
+                }
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                // 2. Enabled RLVa ignores @sitground=force from an unauthorized owner.
+                session.setRlvaEnabled(true)
+                grid.sendOwnerSay(controllerId, "Unauthorized", "@sitground=force", ownerId = strangerId)
+                val _ = session.chat.awaitState(what = "unauthorized RLVa command fell through to chat") { list ->
+                    list.any { it.fromName == "Unauthorized" && it.text == "@sitground=force" }
+                }
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                // 3. Apply @sit=n and @sitground=n; user sitOnGround() stays blocked with an error notice.
+                grid.sendOwnerSay(controllerId, "Collar", "@sit=n,sitground=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "sit and sitground active") {
+                    !session.rlva.canSit() && !session.rlva.canSitGround()
+                }
+                assertFalse(session.sitOnGround())
+                val _ = notices.awaitStateValue(what = "user sit restriction error notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.text == "Sitting is restricted by RLVa"
+                    }
+                }
+                val noticeCountBeforeForce = notices.value.size
+
+                // 4. @sitground=force bypasses both @sit=n and @sitground=n without emitting an error notice.
+                grid.sendOwnerSay(controllerId, "Collar", "@SitGround=FORCE")
+                grid.awaitCondition(what = "forced SIT_ON_GROUND sent") { it.sitOnGroundCount.get() >= 1 }
+                val _ = session.isGroundSitting.awaitState(what = "forced ground sitting active") { it }
+                assertTrue(session.isSeated.value)
+                assertEquals(
+                    "Forced ground sit must not emit RLVa error notices",
+                    noticeCountBeforeForce,
+                    notices.value.size,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rlvaForceSitGroundFromObjectBypassesUnsitAndSitGroundRestrictions() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Force Ground Seated", "pw", deviceId = "rlva-force-ground-seated"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val selfAgentId = UUID.fromString(login.agentId)
+                val _ = session.scene.awaitObject(40L)
+
+                val benchId = UUID(0x1234, 1L)
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@unsit=n,sit=n,sitground=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "unsit, sit, sitground active") {
+                    !session.rlva.canUnsit() && !session.rlva.canSit() && !session.rlva.canSitGround()
+                }
+                val noticeCountBeforeForce = notices.value.size
+
+                // Delay STAND_UP so the ground sit must complete via the deferred unparent path.
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                grid.sendOwnerSay(controllerId, "Collar", "@sitground=force")
+                // Barrier packet ensures dispatchRlvaEffects() for @sitground=force has completed.
+                grid.sendOwnerSay(controllerId, "Collar", "@recvchat=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "forced sitground dispatched") {
+                    !session.rlva.canReceiveChat()
+                }
+                assertEquals("Ground sit must wait until unparent completes", 0, grid.sitOnGroundCount.get())
+
+                grid.dropInitialStandUpPackets = 0
+                grid.awaitCondition(what = "deferred forced SIT_ON_GROUND sent") { it.sitOnGroundCount.get() >= 1 }
+                val _ = session.isGroundSitting.awaitState(what = "deferred forced ground sit active") { it }
+                val _ = session.scene.awaitSceneValue(what = "unparented ground-sit animation confirmed") { scene ->
+                    val me = scene.get(40L)
+                    val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                    if (me != null && me.parentId == 0L && AvatarAnimations.isGroundSitting(anims)) true else null
+                }
+                assertTrue(session.isSeated.value)
+                assertTrue(session.isGroundSitting.value)
+                assertEquals(
+                    "Forced object-to-ground sit must not emit RLVa error notices",
+                    noticeCountBeforeForce,
+                    notices.value.size,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rlvaForceSitGroundIgnoredWhenAirborne() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Force Ground Airborne", "pw", deviceId = "rlva-force-ground-air"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+
+                // 1. Flying
+                grid.sendAvatarAnimations(listOf(AvatarAnimations.FLY_ID))
+                val _ = session.isFlying.awaitState(what = "flying active") { it }
+                grid.sendOwnerSay(controllerId, "Collar", "@sitground=force")
+                grid.sendOwnerSay(controllerId, "Collar", "@recvchat=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "flying force command processed") {
+                    !session.rlva.canReceiveChat()
+                }
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+                assertFalse(session.isGroundSitting.value)
+                assertTrue(session.isFlying.value)
+
+                // 2. Falling
+                grid.sendAvatarAnimations(listOf(AvatarAnimations.FALL_ID))
+                val _ = session.locomotion.awaitState(what = "falling active") { it.isFalling && !it.isFlying }
+                grid.sendOwnerSay(controllerId, "Collar", "@sitground=force")
+                grid.sendOwnerSay(controllerId, "Collar", "@recvchat=y")
+                val _ = session.rlvaRestrictions.awaitState(what = "falling force command processed") {
+                    session.rlva.canReceiveChat()
+                }
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+                assertFalse(session.isGroundSitting.value)
+
+                // 3. Jumping
+                grid.sendAvatarAnimations(listOf(AvatarAnimations.JUMP_ID))
+                val _ = session.locomotion.awaitState(what = "jumping active") { it.isJumping }
+                grid.sendOwnerSay(controllerId, "Collar", "@sitground=force")
+                grid.sendOwnerSay(controllerId, "Collar", "@recvchat=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "jumping force command processed") {
+                    !session.rlva.canReceiveChat()
+                }
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+                assertFalse(session.isGroundSitting.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun staleForcedPendingGroundSitFlagClearedByStandUpAndDoesNotLeakToUserDeferredSit() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Stale Flag", "pw", deviceId = "rlva-stale-flag"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+                val benchId = UUID(0x1234, 1L)
+
+                // Sit on bench and queue a forced deferred ground sit while STAND_UP is delayed.
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "seated on bench 1") { it }
+                val _ = session.scene.awaitSceneValue(what = "parented to bench 1") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                grid.sendOwnerSay(controllerId, "Collar", "@sitground=force")
+                // Barrier packet ensures dispatchRlvaEffects() for @sitground=force has completed
+                // before standUp() cancels the queued deferred ground sit.
+                grid.sendOwnerSay(controllerId, "Collar", "@recvchat=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "forced sitground queued") {
+                    !session.rlva.canReceiveChat()
+                }
+
+                // Cancel the forced deferred ground sit via standUp() before unparent completes.
+                assertTrue(session.standUp())
+                grid.dropInitialStandUpPackets = 0
+                val _ = session.scene.awaitSceneValue(what = "unparented after standUp cancel") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                session.followOwnAvatar()
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+
+                // Now sit again, queue a user-initiated deferred ground sit, and apply @sitground=n before unparent.
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "seated on bench 2") { it }
+                val _ = session.scene.awaitSceneValue(what = "parented to bench 2") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                grid.sendOwnerSay(controllerId, "Collar", "@sitground=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "sitground restriction active") {
+                    !session.rlva.canSitGround()
+                }
+                grid.dropInitialStandUpPackets = 0
+                val _ = session.scene.awaitSceneValue(what = "unparented after user sitOnGround") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                session.followOwnAvatar()
+                assertEquals("User deferred ground sit must still honor @sitground=n", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun concurrentSitOnGroundQueueingAndMovementCancellationPreservesConsistentState() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val executor = java.util.concurrent.Executors.newFixedThreadPool(3)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Race Cancel", "pw", deviceId = "ground-race-cancel"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val benchId = UUID(0x1234, 1L)
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                // Keep STAND_UP unacknowledged during the concurrent queueing/cancellation rounds.
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+
+                repeat(25) {
+                    val barrier = java.util.concurrent.CyclicBarrier(3)
+                    val groundSitFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        val _ = session.sitOnGround()
+                    }
+                    val moveFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        session.setMovement(forward = 1, strafe = 0)
+                        session.setMovement(forward = 0, strafe = 0)
+                    }
+                    val followFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        session.followOwnAvatar()
+                    }
+                    val _ = groundSitFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                    val _ = moveFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                    val _ = followFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+
+                    // A subsequent directional input must always clear any queued ground sit cleanly.
+                    session.setMovement(forward = 1, strafe = 0)
+                    session.setMovement(forward = 0, strafe = 0)
+                    assertFalse(
+                        "Directional movement must clear pendingGroundSitAfterStand",
+                        session.hasPendingGroundSitAfterStandForTest(),
+                    )
+                }
+
+                // Allow stand-up to complete and verify no stale queued ground-sit fires.
+                grid.dropInitialStandUpPackets = 0
+                assertTrue(session.standUp())
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented after stand-up") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                session.followOwnAvatar()
+                assertEquals("Cancelled queued ground-sit must not send SIT_ON_GROUND", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                session.logout()
+            } finally {
+                val _ = executor.shutdownNow()
                 scope.cancel()
             }
         }

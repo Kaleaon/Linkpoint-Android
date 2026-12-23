@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -20,8 +25,10 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.FrameRateCap
@@ -79,9 +86,25 @@ class WorldInlineSubViewOverlayTest {
     }
 
     @Test
-    fun visibilityGateHidesInZenPipImeModalAndDockedStates() {
+    fun visibilityGateHidesByDefaultAndInZenPipImeModalDockedOneHandedAndMacroStates() {
+        // Default first-launch state (showInlineCamGfxOverlay = false) hides the overlay.
+        assertFalse(
+            shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = false,
+                zenMode = false,
+                isInPip = false,
+                imeVisible = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+                hasSelectedPick = false,
+                hasQuickTouchBanner = false,
+                hud2dEditLayoutMode = false,
+            ),
+        )
+        // Opted-in state shows when no blocking condition is active.
         assertTrue(
             shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
                 zenMode = false,
                 isInPip = false,
                 imeVisible = false,
@@ -94,6 +117,7 @@ class WorldInlineSubViewOverlayTest {
         )
         assertFalse(
             shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
                 zenMode = true,
                 isInPip = false,
                 imeVisible = false,
@@ -106,6 +130,7 @@ class WorldInlineSubViewOverlayTest {
         )
         assertFalse(
             shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
                 zenMode = false,
                 isInPip = true,
                 imeVisible = false,
@@ -118,6 +143,7 @@ class WorldInlineSubViewOverlayTest {
         )
         assertFalse(
             shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
                 zenMode = false,
                 isInPip = false,
                 imeVisible = true,
@@ -130,6 +156,7 @@ class WorldInlineSubViewOverlayTest {
         )
         assertFalse(
             shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
                 zenMode = false,
                 isInPip = false,
                 imeVisible = false,
@@ -142,6 +169,7 @@ class WorldInlineSubViewOverlayTest {
         )
         assertFalse(
             shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
                 zenMode = false,
                 isInPip = false,
                 imeVisible = false,
@@ -152,8 +180,63 @@ class WorldInlineSubViewOverlayTest {
                 hud2dEditLayoutMode = false,
             ),
         )
+        // One-handed mode hides the inline strip so it cannot collide with thumb stack or utility rail.
+        assertFalse(
+            shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
+                zenMode = false,
+                isInPip = false,
+                imeVisible = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+                hasSelectedPick = false,
+                hasQuickTouchBanner = false,
+                hud2dEditLayoutMode = false,
+                isOneHandedActive = true,
+            ),
+        )
+        // Macro strip without clearance hides the inline strip; with clearance it can stack above.
+        assertFalse(
+            shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
+                zenMode = false,
+                isInPip = false,
+                imeVisible = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+                hasSelectedPick = false,
+                hasQuickTouchBanner = false,
+                hud2dEditLayoutMode = false,
+                hudMacroStripVisible = true,
+                hasMacroStripClearance = false,
+            ),
+        )
+        assertTrue(
+            shouldShowWorldInlineSubViewOverlay(
+                showInlineCamGfxOverlay = true,
+                zenMode = false,
+                isInPip = false,
+                imeVisible = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+                hasSelectedPick = false,
+                hasQuickTouchBanner = false,
+                hud2dEditLayoutMode = false,
+                hudMacroStripVisible = true,
+                hasMacroStripClearance = true,
+            ),
+        )
         assertEquals(156.dp, resolveWorldInlineSubViewBottomPadding(100.dp, isSeated = true))
         assertEquals(100.dp, resolveWorldInlineSubViewBottomPadding(100.dp, isSeated = false))
+        assertEquals(
+            150.dp,
+            resolveWorldInlineSubViewBottomPadding(
+                baseBottomCenterPadding = 100.dp,
+                isSeated = false,
+                hudMacroStripVisible = true,
+                macroStripBottomPadding = 86.dp,
+            ),
+        )
     }
 
     @Test
@@ -315,5 +398,148 @@ class WorldInlineSubViewOverlayTest {
         val _ = fpsNode.assertTextContains("60 FPS")
         val _ = shadowsNode.assertTextContains("OFF")
         val _ = batteryNode.assertTextContains("FULL")
+    }
+
+    @Test
+    fun compactLandscapeClampsGfxReadoutStripWhenVerticalClearanceIsTight() {
+        val host = createTestHost("inline_gfx_compact_landscape_test")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
+
+        // 720x360dp landscape with top bar + top-center banner (126dp) and 78dp bottom clearance leaves 148dp (< 176dp).
+        val availableClearance = computeWorldInlineAvailableVerticalClearance(
+            viewportHeightDp = 360.dp,
+            topClearanceDp = 126.dp,
+            inlineBottomPaddingDp = 78.dp,
+        )
+        assertTrue(hasWorldInlineOverlayVerticalClearance(availableClearance))
+        assertFalse(canShowWorldInlineGfxReadoutStrip(availableClearance))
+
+        composeRule.setContent {
+            val selections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+            val worldSubView = selections[ScreenSubViewRegistry.SCREEN_WORLD] ?: "cam"
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldInlineSubViewOverlayHost(
+                    host = host,
+                    worldSubView = worldSubView,
+                    camMode = CameraMode.ORBIT,
+                    onSnapFront = {},
+                    onSelectOrbit = {},
+                    onSelectMouselook = {},
+                    showGfxReadoutStrip = canShowWorldInlineGfxReadoutStrip(availableClearance),
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_inline_subview_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_inline_subview_gfx").assertIsSelected()
+        composeRule.onNodeWithTag("world_inline_gfx_strip").assertDoesNotExist()
+    }
+
+    @Test
+    fun hudClusterVisibilityTogglePersistsInlineCamGfxAndPreservesSubViewSelection() {
+        val host = createTestHost("inline_visibility_toggle_test")
+        assertFalse(host.hudClusterVisibility.value.showInlineCamGfxOverlay)
+        assertFalse(host.prefs.hudShowInlineCamGfxOverlay)
+
+        // Select GFX sub-view before toggling visibility off and on.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
+
+        composeRule.setContent {
+            val visibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    HudOverlayLayoutControls(
+                        settings = HudOverlayLayoutSettings.DEFAULT,
+                        onGlobalScaleChange = {},
+                        onHorizontalPaddingChange = {},
+                        onTopPaddingChange = {},
+                        onBottomPaddingChange = {},
+                        onSelectPreset = {},
+                        onReset = {},
+                        tagPrefix = "test_hud",
+                        visibility = visibility,
+                        onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+                        onMovementPadVisibleChange = host::setHudMovementPadVisible,
+                        onActionClusterVisibleChange = host::setHudActionClusterVisible,
+                        onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+                        onMiniMapVisibleChange = host::setMiniMapVisible,
+                        onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+                        onInlineCamGfxOverlayVisibleChange = host::setHudInlineCamGfxOverlayVisible,
+                        onShowAllClusters = host::showAllHudClusters,
+                    )
+                }
+            }
+        }
+
+        val toggle = composeRule.onNodeWithTag("test_hud_toggle_inline_cam_gfx")
+        val _ = toggle.performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(host.hudClusterVisibility.value.showInlineCamGfxOverlay)
+        assertTrue(host.prefs.hudShowInlineCamGfxOverlay)
+        assertEquals("gfx", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_WORLD))
+
+        val _ = toggle.performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(host.hudClusterVisibility.value.showInlineCamGfxOverlay)
+        assertFalse(host.prefs.hudShowInlineCamGfxOverlay)
+        assertEquals("gfx", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_WORLD))
+    }
+
+    @Test
+    fun lcarsGfxReadoutTilesMeetTouchTargetsAndTriggerCallbacks() {
+        var drawClicks = 0
+        var qualityClicks = 0
+        var fpsClicks = 0
+        var shadowClicks = 0
+        var batteryClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                WorldInlineSubViewOverlay(
+                    worldSubView = "gfx",
+                    camMode = CameraMode.ORBIT,
+                    drawDistanceMeters = 128f,
+                    qualityPreset = GraphicsPreset.MID,
+                    frameRateCap = FrameRateCap.AUTO,
+                    shadowDetail = 1,
+                    batterySaverEnabled = false,
+                    onSelectSubView = {},
+                    onSnapFront = {},
+                    onSelectOrbit = {},
+                    onSelectMouselook = {},
+                    onCycleDrawDistance = { drawClicks++ },
+                    onCycleQuality = { qualityClicks++ },
+                    onCycleFrameRateCap = { fpsClicks++ },
+                    onCycleShadowDetail = { shadowClicks++ },
+                    onToggleBatterySaver = { batteryClicks++ },
+                )
+            }
+        }
+
+        val drawNode = composeRule.onNodeWithTag("world_inline_gfx_draw")
+        val qualityNode = composeRule.onNodeWithTag("world_inline_gfx_quality")
+        val fpsNode = composeRule.onNodeWithTag("world_inline_gfx_fps")
+        val shadowsNode = composeRule.onNodeWithTag("world_inline_gfx_shadows")
+        val batteryNode = composeRule.onNodeWithTag("world_inline_gfx_battery")
+
+        for (node in listOf(drawNode, qualityNode, fpsNode, shadowsNode, batteryNode)) {
+            val _ = node
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .performClick()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, drawClicks)
+        assertEquals(1, qualityClicks)
+        assertEquals(1, fpsClicks)
+        assertEquals(1, shadowClicks)
+        assertEquals(1, batteryClicks)
     }
 }

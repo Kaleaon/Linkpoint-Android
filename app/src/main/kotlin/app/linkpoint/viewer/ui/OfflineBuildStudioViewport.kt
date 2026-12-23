@@ -41,6 +41,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.ViewerHost
@@ -101,6 +102,7 @@ internal fun OfflineBuildStudioViewport(
     viewportContentDescription: String,
     modifier: Modifier = Modifier,
     assetCacheManager: AssetCacheManager? = null,
+    localAssetStore: StudioLocalAssetStore? = null,
     gridKey: String = GridCacheKey.DEFAULT,
     lightingPreset: DressingRoomLightingPreset = DressingRoomLightingPreset.SOFT_STUDIO,
     sceneGeometryVersion: Int = 0,
@@ -135,6 +137,7 @@ internal fun OfflineBuildStudioViewport(
         session,
         memoryBudgetProfile,
         assetCacheManager,
+        localAssetStore,
         gridKey,
         preFlight,
         filamentApiPreference,
@@ -154,6 +157,7 @@ internal fun OfflineBuildStudioViewport(
                         deviceTier = deviceTier,
                         memoryBudgetProfile = memoryBudgetProfile,
                         assetCacheManager = assetCacheManager,
+                        localAssetStore = localAssetStore,
                         gridKey = gridKey,
                         requestedFilamentApi = preFlight.activeFilamentApi,
                         filamentApiPreference = filamentApiPreference,
