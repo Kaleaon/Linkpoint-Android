@@ -3,10 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +23,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 
 @Composable
 internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
-    val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+    val hudInsetModifier = Modifier.worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
     if (isActive && !isInPip) {
         if (theaterCockpitActive) {
             DisposableEffect(Unit) {
