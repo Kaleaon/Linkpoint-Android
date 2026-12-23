@@ -7,6 +7,7 @@ import java.util.UUID
 internal enum class IncomingCallAlertMode {
     NONE,
     FOREGROUND_RINGTONE,
+    FOREGROUND_VIP_DND_NOTIFICATION,
     PENDING_POLICY_WARMUP,
     BACKGROUND_NOTIFICATION,
 }
@@ -22,6 +23,7 @@ internal data class IncomingCallAlertSnapshot(
         revision = 0L,
     ),
     val isVipCaller: Boolean = false,
+    val systemDndActive: Boolean = false,
 )
 
 /**
@@ -45,6 +47,7 @@ internal fun incomingCallAlertSnapshots(
     silencedIncomingCallId: kotlinx.coroutines.flow.Flow<String?>,
     audioPolicyState: kotlinx.coroutines.flow.Flow<SystemAudioPolicyGate.PolicyState>,
     vipFriendIds: kotlinx.coroutines.flow.Flow<Set<UUID>> = kotlinx.coroutines.flow.flowOf(emptySet()),
+    systemDndActive: kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false),
 ): kotlinx.coroutines.flow.Flow<IncomingCallAlertSnapshot> {
     val base = kotlinx.coroutines.flow.combine(
         incomingCall,
@@ -61,10 +64,16 @@ internal fun incomingCallAlertSnapshots(
             silencedCallId = silencedId,
         )
     }
-    return kotlinx.coroutines.flow.combine(base, audioPolicyState, vipFriendIds) { snap, policyState, vips ->
+    return kotlinx.coroutines.flow.combine(
+        base,
+        audioPolicyState,
+        vipFriendIds,
+        systemDndActive,
+    ) { snap, policyState, vips, osDnd ->
         snap.copy(
             audioPolicyState = policyState,
             isVipCaller = isVipIncomingVoiceCall(snap.incoming, vips),
+            systemDndActive = osDnd,
         )
     }
 }
@@ -114,6 +123,8 @@ internal fun resolveIncomingCallAlertMode(
     silencedCallId: String?,
     audioPolicyWarm: Boolean = true,
     isVipCaller: Boolean = false,
+    systemDndActive: Boolean = false,
+    vipChannelCanBypassDnd: Boolean = false,
 ): IncomingCallAlertMode {
     if (
         !shouldShowIncomingVoiceCallNotification(
@@ -127,10 +138,16 @@ internal fun resolveIncomingCallAlertMode(
     }
     if (silencedCallId != null && silencedCallId == incoming?.callId) return IncomingCallAlertMode.NONE
     return if (appInForeground) {
-        if (audioPolicyWarm) {
-            IncomingCallAlertMode.FOREGROUND_RINGTONE
-        } else {
+        if (!audioPolicyWarm) {
             IncomingCallAlertMode.PENDING_POLICY_WARMUP
+        } else if (isVipCaller && systemDndActive) {
+            if (vipChannelCanBypassDnd) {
+                IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION
+            } else {
+                IncomingCallAlertMode.NONE
+            }
+        } else {
+            IncomingCallAlertMode.FOREGROUND_RINGTONE
         }
     } else {
         IncomingCallAlertMode.BACKGROUND_NOTIFICATION

@@ -337,13 +337,17 @@ class GesturesScreenComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Tapping active or inventory rows outside selection mode is a no-op and stays silent.
+        // Tapping active or inventory rows outside selection mode plays the gesture and emits BUTTON_TAP.
         val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performClick()
         val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
         composeRule.waitForIdle()
-        assertEquals(emptyList<UiInteractionSound>(), captured)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP),
+            captured,
+        )
 
         // Long-pressing an active row enters selection mode and emits SELECTION_TICK.
+        captured.clear()
         val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performTouchInput { longClick() }
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)

@@ -27,7 +27,6 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -36,10 +35,10 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,6 +119,8 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
             onSurface = terminalCs.onSurface,
         )
 
+        val expectedTokens = resolvePipBoyRuntimeContrastTokens(colorScheme = terminalCs)
+
         val incoming = resolveChatTranscriptRowVisuals(
             look = terminalLook,
             colorScheme = terminalCs,
@@ -129,11 +130,11 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
             isOutgoing = false,
             isActiveSearchMessage = false,
         )
-        assertEquals(terminalCs.background, incoming.surfaceStyle.containerColor)
+        assertEquals(expectedTokens.incomingLiveRowFill, incoming.surfaceStyle.containerColor)
         val incomingBorder = requireNotNull(incoming.surfaceStyle.border)
         assertEquals(1.dp, incomingBorder.width)
         assertEquals(
-            terminalCs.primary.copy(alpha = 0.22f),
+            expectedTokens.incomingRowBorder,
             (incomingBorder.brush as SolidColor).value,
         )
 
@@ -147,13 +148,13 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
             isActiveSearchMessage = false,
         )
         assertEquals(
-            terminalCs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f),
+            expectedTokens.outgoingLiveRowFill,
             outgoing.surfaceStyle.containerColor,
         )
         val outgoingBorder = requireNotNull(outgoing.surfaceStyle.border)
         assertEquals(1.dp, outgoingBorder.width)
         assertEquals(
-            terminalCs.primary.copy(alpha = 0.65f),
+            expectedTokens.outgoingLiveRowBorder,
             (outgoingBorder.brush as SolidColor).value,
         )
 
