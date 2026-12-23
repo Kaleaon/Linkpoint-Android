@@ -39,6 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -93,6 +96,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 
@@ -322,6 +326,7 @@ internal fun DesktopMenuBar(
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
+                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                 barContentColor = barColors.primaryText,
                 barExpandedContentColor = barColors.expandedContent,
                 triggerMinHeight = triggerMinHeight,
@@ -344,6 +349,7 @@ internal fun DesktopMenuBar(
 internal fun DesktopMenuButtonsRow(
     desktopChrome: DesktopChromeState,
     modifier: Modifier = Modifier,
+    isDesktopFloatersMode: Boolean = false,
     barContentColor: Color? = null,
     barExpandedContentColor: Color? = null,
     triggerMinHeight: Dp = 28.dp,
@@ -352,6 +358,7 @@ internal fun DesktopMenuButtonsRow(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val layout = LocalLinkpointLayout.current
+    val performUiAudio = rememberUiAudioPerformer()
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
     val menus = DesktopMenuId.entries
@@ -391,7 +398,17 @@ internal fun DesktopMenuButtonsRow(
                     if (navState.openMenu == null && navState.focusedMenuIndex != prevFocused) {
                         val _ = runCatching { headerFocusRequesters[navState.focusedMenuIndex].requestFocus() }
                     }
-                    result.invokedAction?.let(dispatchAction)
+                    val action = result.invokedAction
+                    if (action != null) {
+                        resolveDesktopMenuActionSound(
+                            action = action,
+                            floaters = desktopChrome.floaters,
+                            isDesktopFloatersMode = isDesktopFloatersMode,
+                        )?.let(performUiAudio)
+                        dispatchAction(action)
+                    } else {
+                        result.sound?.let(performUiAudio)
+                    }
                     true
                 } else {
                     false
@@ -504,10 +521,51 @@ internal fun DesktopMenuButtonsRow(
                             )
                             if (result.consumed) {
                                 navState = result.state
-                                result.invokedAction?.let(dispatchAction)
+                                val action = result.invokedAction
+                                if (action != null) {
+                                    resolveDesktopMenuActionSound(
+                                        action = action,
+                                        floaters = desktopChrome.floaters,
+                                        isDesktopFloatersMode = isDesktopFloatersMode,
+                                    )?.let(performUiAudio)
+                                    dispatchAction(action)
+                                } else {
+                                    result.sound?.let(performUiAudio)
+                                }
                                 true
                             } else {
-                                false
+                                val forwarded = desktopChrome.onPreviewShortcutKeyEvent
+                                if (forwarded != null) {
+                                    if (forwarded(keyEvent)) {
+                                        navState = DesktopMenuNavigationReducer.closeMenu(
+                                            navState,
+                                            restoreFocus = false,
+                                        )
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                } else {
+                                    val shortcut = resolveDesktopShortcutAction(
+                                        key = keyEvent.key,
+                                        type = keyEvent.type,
+                                        isCtrlPressed = keyEvent.isCtrlPressed,
+                                        isShiftPressed = keyEvent.isShiftPressed,
+                                        isAltPressed = keyEvent.isAltPressed,
+                                        textInputFocused = false,
+                                        hasOpenModal = false,
+                                    )
+                                    if (shortcut != null) {
+                                        navState = DesktopMenuNavigationReducer.closeMenu(
+                                            navState,
+                                            restoreFocus = false,
+                                        )
+                                        dispatchAction(shortcut)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
                             }
                         }
                         .testTag("desktop_menu_dropdown_${menuId.testTagKey}"),
@@ -1083,6 +1141,38 @@ private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when
     else -> false
 }
 
+/**
+ * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
+ * staying aligned with pointer deduplication rules so destination-backed actions routed through
+ * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) do not double-fire.
+ */
+internal fun resolveDesktopMenuActionSound(
+    action: DesktopMenuAction,
+    floaters: List<DesktopFloaterEntry>,
+    isDesktopFloatersMode: Boolean,
+): UiInteractionSound? = when (action) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    -> null
+
+    is DesktopMenuAction.ToggleFloater -> {
+        val isCurrentlyOpen = floaters
+            .firstOrNull { it.id == action.floaterId }
+            ?.isVisibleInViewMenu
+            ?: false
+        if (isCurrentlyOpen) {
+            UiInteractionSound.TOGGLE_OFF
+        } else if (!isDesktopFloatersMode && isDestinationBackedDesktopFloater(action.floaterId)) {
+            null
+        } else {
+            UiInteractionSound.TOGGLE_ON
+        }
+    }
+
+    else -> UiInteractionSound.BUTTON_TAP
+}
+
 internal fun navigateForDesktopFloater(
     floaterId: String,
     host: ViewerHost,
@@ -1240,6 +1330,7 @@ internal fun executeDesktopMenuAction(
     onOpenAppearance: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onToggleFloater: (String) -> Unit,
+    onCycleWindowOrPane: (reverse: Boolean) -> Unit = {},
     isDesktopFloatersMode: Boolean = false,
     onOpenFloater: (String) -> Unit = { floaterId ->
         openDesktopFloaterInWorkspace(
@@ -1388,5 +1479,9 @@ internal fun executeDesktopMenuAction(
                 val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CACHE")
             }
         }
+
+        DesktopMenuAction.CycleWindowOrPaneForward -> onCycleWindowOrPane(false)
+
+        DesktopMenuAction.CycleWindowOrPaneBackward -> onCycleWindowOrPane(true)
     }
 }

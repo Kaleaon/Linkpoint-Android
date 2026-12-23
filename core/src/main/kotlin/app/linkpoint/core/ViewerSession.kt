@@ -12721,39 +12721,70 @@ class ViewerSession(
         wornAttachmentIds = wornAttachmentIds.value,
     )
 
-    private fun requireItemNotActivelyWornForTrash(itemId: UUID, item: InventoryItem?) {
+    private fun requireItemNotActivelyWorn(
+        itemId: UUID,
+        item: InventoryItem?,
+        action: WornItemBlockedAction,
+    ) {
         val state = _inventory.value
         if (itemId in activeWornItemIds(state)) {
-            val msg = if (item != null && item.name.isNotBlank()) {
-                "\"${item.name}\" is currently worn and cannot be moved to Trash. Take off or detach it first."
-            } else {
-                "Worn items cannot be moved to Trash. Take off or detach the worn item first."
+            val cleanName = item?.name?.takeIf { it.isNotBlank() }
+            val (msg, typedReason) = when (action) {
+                WornItemBlockedAction.TRASH -> {
+                    val text = if (cleanName != null) {
+                        "\"$cleanName\" is currently worn and cannot be moved to Trash. Take off or detach it first."
+                    } else {
+                        "Worn items cannot be moved to Trash. Take off or detach the worn item first."
+                    }
+                    text to SessionNoticeReason.WornItemCannotTrash(cleanName)
+                }
+
+                WornItemBlockedAction.DELETE,
+                WornItemBlockedAction.EMPTY,
+                -> {
+                    val text = if (cleanName != null) {
+                        "\"$cleanName\" is currently worn and cannot be deleted. Take off or detach it first."
+                    } else {
+                        "Worn items cannot be deleted. Take off or detach the worn item first."
+                    }
+                    text to SessionNoticeReason.WornItemCannotDelete(cleanName)
+                }
             }
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
-                    typedReason = SessionNoticeReason.WornItemCannotTrash(item?.name?.takeIf { it.isNotBlank() }),
+                    typedReason = typedReason,
                 ),
             )
-            throw IllegalArgumentException(msg)
+            throw InventoryGuardException(typedReason, msg)
         }
     }
 
-    private fun requireFolderHasNoWornDescendantForTrash(folder: InventoryFolder) {
+    private fun requireFolderHasNoWornDescendant(
+        folder: InventoryFolder,
+        action: WornItemBlockedAction,
+    ) {
         val state = _inventory.value
         val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
         if (wornDescendant != null) {
-            val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be moved to Trash. Take off or detach it first."
+            val verb = when (action) {
+                WornItemBlockedAction.TRASH -> "moved to Trash"
+                WornItemBlockedAction.DELETE -> "deleted"
+                WornItemBlockedAction.EMPTY -> "emptied"
+            }
+            val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
+            val typedReason = SessionNoticeReason.AncestorContainsWornItem(
+                folderName = folder.name,
+                wornItemName = wornDescendant.name,
+                action = action,
+            )
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
-                    typedReason = SessionNoticeReason.AncestorContainsWornItem(
-                        folderName = folder.name,
-                        wornItemName = wornDescendant.name,
-                    ),
+                    typedReason = typedReason,
                 ),
             )
-            throw IllegalArgumentException(msg)
+            throw InventoryGuardException(typedReason, msg)
         }
     }
 
@@ -13152,7 +13183,7 @@ class ViewerSession(
         requireConnected()
         val existing = requireMutableFolder(folderId)
         if (allowTrash) {
-            requireFolderHasNoWornDescendantForTrash(existing)
+            requireFolderHasNoWornDescendant(existing, WornItemBlockedAction.TRASH)
         }
         requireValidInventoryDestination(
             destinationFolderId = newParentId,
@@ -13210,6 +13241,7 @@ class ViewerSession(
     ): Set<UUID> {
         requireConnected()
         val existing = requireMutableFolder(folderId)
+        requireFolderHasNoWornDescendant(existing, WornItemBlockedAction.DELETE)
         inventoryRepository().deleteFolder(
             folderId = folderId.toString(),
             parentFolderId = existing.parentId.toString(),
@@ -13241,6 +13273,8 @@ class ViewerSession(
                 removeInventoryFolderAsync(folderId)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: InventoryGuardException) {
+                // Guard already emitted a typed error notice.
             } catch (e: Exception) {
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
@@ -13577,7 +13611,7 @@ class ViewerSession(
             )
         }
         if (allowTrash) {
-            requireItemNotActivelyWornForTrash(itemId, source)
+            requireItemNotActivelyWorn(itemId, source, WornItemBlockedAction.TRASH)
         }
         requireValidInventoryDestination(
             destinationFolderId = newFolderId,
@@ -14674,6 +14708,7 @@ class ViewerSession(
                 SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.DELETE),
             )
         }
+        requireItemNotActivelyWorn(itemId, source, WornItemBlockedAction.DELETE)
         inventoryRepository().deleteItem(
             itemId = itemId.toString(),
             parentFolderId = source?.parentId?.toString(),
@@ -14691,6 +14726,8 @@ class ViewerSession(
                 removeInventoryItemAsync(itemId)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: InventoryGuardException) {
+                // Guard already emitted a typed error notice.
             } catch (e: Exception) {
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_ITEM, e.message?.takeIf { it.isNotBlank() })))
             }
@@ -15322,6 +15359,13 @@ class ViewerSession(
     }
 
     suspend fun purgeInventoryFolderAsync(folderId: UUID) {
+        purgeInventoryFolderInternal(folderId, WornItemBlockedAction.EMPTY)
+    }
+
+    private suspend fun purgeInventoryFolderInternal(
+        folderId: UUID,
+        wornAction: WornItemBlockedAction,
+    ) {
         requireConnected()
         val state = _inventory.value
         val existing = state.folders[folderId]
@@ -15330,6 +15374,17 @@ class ViewerSession(
             val msg = "Library folder \"${existing.name}\" is read-only and cannot be emptied."
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LibraryFolderCannotEmpty(existing.name)))
             throw IllegalArgumentException(msg)
+        }
+        if (state.isCurrentOutfitFolder(folderId)) {
+            val msg = "Folders inside Current Outfit cannot be emptied."
+            val typedReason = SessionNoticeReason.CurrentOutfitFoldersProtected
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = typedReason,
+                ),
+            )
+            throw InventoryGuardException(typedReason, msg)
         }
         val isPurgeableSystemFolder = existing.typeDefault == 14 || existing.typeDefault == 16
         if (state.isSystemProtectedFolder(folderId) && !isPurgeableSystemFolder) {
@@ -15356,6 +15411,7 @@ class ViewerSession(
             )
             throw IllegalArgumentException(msg)
         }
+        requireFolderHasNoWornDescendant(existing, wornAction)
         inventoryRepository().purgeFolder(folderId.toString())
         var descendantFolderIds: Set<UUID> = emptySet()
         updateInventoryState { st, index ->
@@ -15387,6 +15443,8 @@ class ViewerSession(
                 purgeInventoryFolderAsync(folderId)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: InventoryGuardException) {
+                // Guard already emitted a typed error notice.
             } catch (e: Exception) {
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not empty folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.EMPTY_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
@@ -18324,11 +18382,14 @@ class ViewerSession(
                 return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
             try {
-                purgeInventoryFolderAsync(folderId)
+                purgeInventoryFolderInternal(folderId, WornItemBlockedAction.DELETE)
                 removeInventoryFolderAsync(folderId)
                 OutfitActionResult.Success(detail = "Deleted folder")
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: InventoryGuardException) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
+                OutfitActionResult.Failed(msg)
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
                 _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
@@ -20010,9 +20071,8 @@ class ViewerSession(
         val repo = inventoryRepository()
         val beforeIds = _inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
         val confirmedIds = HashSet<UUID>()
-        val unconfirmedUdpLinks = ArrayList<AisLinkRequest>()
+        val unconfirmedLinks = ArrayList<AisLinkRequest>()
         var confirmedCount = 0
-        var unconfirmedCount = 0
         var failedCount = 0
         var needsFolderRefresh = false
         var firstError: Throwable? = null
@@ -20028,7 +20088,7 @@ class ViewerSession(
                 e.partialResult
             } catch (e: AisHttpException) {
                 if (e.statusCode in 200..299) {
-                    unconfirmedCount += chunk.size
+                    unconfirmedLinks += chunk
                     needsFolderRefresh = true
                     continue
                 }
@@ -20053,16 +20113,12 @@ class ViewerSession(
             }
 
             var chunkConfirmed = 0
-            var chunkNull = 0
             var chunkInvalid = 0
             for (index in 0 until createdCount) {
                 val rawId = batchResult.value.getOrNull(index)?.trim().orEmpty()
                 if (rawId.isEmpty()) {
-                    if (batchResult.usedAis) {
-                        chunkNull++
-                    } else {
-                        unconfirmedUdpLinks += chunk[index]
-                    }
+                    unconfirmedLinks += chunk[index]
+                    needsFolderRefresh = true
                     continue
                 }
                 val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()
@@ -20079,30 +20135,14 @@ class ViewerSession(
                         firstError = IllegalStateException("Inventory service returned invalid outfit link UUID: '$rawId'")
                     }
                 } else {
-                    unconfirmedUdpLinks += chunk[index]
+                    unconfirmedLinks += chunk[index]
+                    needsFolderRefresh = true
                 }
             }
 
             if (createdCount > 0) {
-                if (!batchResult.usedAis) {
-                    confirmedCount += chunkConfirmed
-                    failedCount += chunkInvalid
-                } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
-                    // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
-                    unconfirmedCount += createdCount
-                    needsFolderRefresh = true
-                } else {
-                    confirmedCount += chunkConfirmed
-                    val chunkFailed = chunkNull + chunkInvalid
-                    if (chunkFailed > 0) {
-                        failedCount += chunkFailed
-                        if (firstError == null) {
-                            firstError = IllegalStateException(
-                                "Inventory service confirmed $chunkConfirmed of $createdCount outfit links",
-                            )
-                        }
-                    }
-                }
+                confirmedCount += chunkConfirmed
+                failedCount += chunkInvalid
             }
 
             if (partialException != null) {
@@ -20114,7 +20154,9 @@ class ViewerSession(
                 }
                 val cause = partialException.firstError
                 if (cause is AisHttpException && cause.statusCode in 200..299) {
-                    unconfirmedCount += remainingCount
+                    if (remainingCount > 0) {
+                        unconfirmedLinks += chunk.subList(createdCount, createdCount + remainingCount)
+                    }
                     needsFolderRefresh = true
                 } else {
                     failedCount += remainingCount
@@ -20124,7 +20166,7 @@ class ViewerSession(
             }
         }
 
-        if (unconfirmedUdpLinks.isNotEmpty()) {
+        if (unconfirmedLinks.isNotEmpty()) {
             var refreshError: Throwable? = null
             val refreshed = try {
                 fetchInventoryFolder(folderId, force = true)
@@ -20136,11 +20178,11 @@ class ViewerSession(
                 false
             }
             if (!refreshed) {
-                failedCount += unconfirmedUdpLinks.size
+                failedCount += unconfirmedLinks.size
                 needsFolderRefresh = true
                 if (firstError == null) {
                     firstError = java.io.IOException(
-                        "Failed to verify ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s) via folder refresh.",
+                        "Failed to verify ${unconfirmedLinks.size} unconfirmed inventory link(s) via folder refresh.",
                         refreshError,
                     )
                 }
@@ -20148,7 +20190,7 @@ class ViewerSession(
                 val refreshedItems = _inventory.value.items[folderId].orEmpty()
                 val matchedIds = HashSet<UUID>()
                 var missingCount = 0
-                for (req in unconfirmedUdpLinks) {
+                for (req in unconfirmedLinks) {
                     val targetUuid = runCatching { UUID.fromString(req.targetId) }.getOrNull()
                     val candidates = if (targetUuid != null) {
                         refreshedItems.filter { candidate ->
@@ -20178,7 +20220,7 @@ class ViewerSession(
                     needsFolderRefresh = true
                     if (firstError == null) {
                         firstError = java.io.IOException(
-                            "Server did not confirm $missingCount of ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s).",
+                            "Server did not confirm $missingCount of ${unconfirmedLinks.size} unconfirmed inventory link(s).",
                         )
                     }
                 }
@@ -20187,7 +20229,7 @@ class ViewerSession(
 
         return BatchedLinkCreationOutcome(
             confirmedCount = confirmedCount,
-            unconfirmedCount = unconfirmedCount,
+            unconfirmedCount = 0,
             failedCount = failedCount,
             needsFolderRefresh = needsFolderRefresh,
             firstError = firstError,

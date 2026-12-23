@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,20 +36,29 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.MacAquaCheckboxColors
+import app.linkpoint.viewer.ui.components.MacAquaRadioColors
+import app.linkpoint.viewer.ui.components.MacAquaSwitchColors
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveMacAquaCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaRadioColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaSwitchColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -572,15 +582,41 @@ class MacAquaChromeComposeRobolectricTest {
 
     @Test
     fun skinNativeControlsRenderAquaGelIndicatorsAndSliderWithAquaPinstripe() {
-        val palette = aquaPinstripePalette()
+        val paletteKeys = listOf("aqua_pinstripe", "paper")
+        var activePaletteKey by mutableStateOf(paletteKeys.first())
         var checked by mutableStateOf(true)
         var enabled by mutableStateOf(true)
         var glassEnabled by mutableStateOf(true)
         var sliderValue by mutableFloatStateOf(0.5f)
+        var capturedSwitch by mutableStateOf<MacAquaSwitchColors?>(null)
+        var capturedCheckbox by mutableStateOf<MacAquaCheckboxColors?>(null)
+        var capturedRadio by mutableStateOf<MacAquaRadioColors?>(null)
 
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+            LinkpointTheme(palette = Palettes.requireByKey(activePaletteKey), layout = LayoutPacks.MAC_AQUA) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val lp = LocalLinkpoint.current
+                    val stateTokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+                    capturedSwitch = resolveMacAquaSwitchColors(
+                        resolved = look,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
+                        checked = checked,
+                        glassEnabled = glassEnabled,
+                    )
+                    capturedCheckbox = resolveMacAquaCheckboxColors(
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        glassEnabled = glassEnabled,
+                    )
+                    capturedRadio = resolveMacAquaRadioColors(
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        glassEnabled = glassEnabled,
+                    )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -606,28 +642,55 @@ class MacAquaChromeComposeRobolectricTest {
             "aqua_skin_slider",
         )
 
-        for (effectsEnabled in listOf(true, false)) {
-            for (isChecked in listOf(true, false)) {
-                for (isEnabled in listOf(true, false)) {
-                    composeRule.runOnUiThread {
-                        glassEnabled = effectsEnabled
-                        checked = isChecked
-                        enabled = isEnabled
-                    }
-                    composeRule.waitForIdle()
+        for (paletteKey in paletteKeys) {
+            for (effectsEnabled in listOf(true, false)) {
+                for (isChecked in listOf(true, false)) {
+                    for (isEnabled in listOf(true, false)) {
+                        composeRule.runOnUiThread {
+                            activePaletteKey = paletteKey
+                            glassEnabled = effectsEnabled
+                            checked = isChecked
+                            enabled = isEnabled
+                        }
+                        composeRule.waitForIdle()
 
-                    for (tag in controlTags) {
-                        val node = composeRule.onNodeWithTag(tag)
-                        val _ = node.assertExists()
-                        val bounds = node.getBoundsInRoot()
+                        for (tag in controlTags) {
+                            val node = composeRule.onNodeWithTag(tag)
+                            val _ = node.assertExists()
+                            val bounds = node.getBoundsInRoot()
+                            assertTrue(
+                                "Expected positive width for $tag ($paletteKey, glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
+                                bounds.width > 0.dp,
+                            )
+                            assertTrue(
+                                "Expected positive height for $tag ($paletteKey, glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
+                                bounds.height > 0.dp,
+                            )
+                        }
+
+                        val sw = requireNotNull(capturedSwitch)
+                        val cb = requireNotNull(capturedCheckbox)
+                        val radio = requireNotNull(capturedRadio)
+                        val trackBg = if (isChecked) sw.checkedTrackGel.base.copy(alpha = 1f) else sw.uncheckedTrackFill.copy(alpha = 1f)
                         assertTrue(
-                            "Expected positive width for $tag (glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
-                            bounds.width > 0.dp,
+                            "Switch thumb contrast < 3.0 ($paletteKey, glass=$effectsEnabled, checked=$isChecked)",
+                            ColorContrast.contrastRatio(sw.thumbTopFill, trackBg) >= ColorContrast.WCAG_AA_CHROME,
                         )
                         assertTrue(
-                            "Expected positive height for $tag (glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
-                            bounds.height > 0.dp,
+                            "Checkbox check contrast < 3.0 ($paletteKey, glass=$effectsEnabled)",
+                            ColorContrast.contrastRatio(cb.checkTint, cb.checkedGel.specularPeakSurface) >= ColorContrast.WCAG_AA_CHROME,
                         )
+                        assertTrue(
+                            "Radio dot contrast < 3.0 ($paletteKey, glass=$effectsEnabled)",
+                            ColorContrast.contrastRatio(radio.dotColor, radio.selectedGel.specularPeakSurface) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        if (!effectsEnabled) {
+                            assertEquals(1f, sw.uncheckedTrackFill.alpha, 1e-6f)
+                            assertEquals(1f, sw.thumbTopFill.alpha, 1e-6f)
+                            assertEquals(1f, sw.thumbBorder.alpha, 1e-6f)
+                            assertEquals(1f, cb.uncheckedFill.alpha, 1e-6f)
+                            assertEquals(1f, radio.unselectedFill.alpha, 1e-6f)
+                        }
                     }
                 }
             }
