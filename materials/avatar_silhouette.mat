@@ -1,6 +1,6 @@
 // Avatar loading Fresnel silhouette & feet-up reveal sweep material.
 // Unlit transparent shader with depthWrite : false and GPU skinning enabled
-// (variantFilter strips unused shadowReceiver, vsm, and stereo variants).
+// (variantFilter strips unused shadowReceiver and stereo variants; depth moments remain).
 // Renders a glowing 3D Fresnel rim outline while avatar assets download, then
 // sweeps cleanly upward from feet to head via uRevealHeight without Z-fighting.
 // When uLightweightMode > 0.5 (Battery Saver, CONSERVE tier, or Simple Silhouette),
@@ -11,7 +11,8 @@ material {
     blending : transparent,
     depthWrite : false,
     doubleSided : false,
-    variantFilter : [ shadowReceiver, vsm, stereo ],
+    // Keep VSM depth moments: unlit faces can still participate in shadow-map rendering.
+    variantFilter : [ shadowReceiver, stereo ],
     variables : [
         worldNrm
     ],
