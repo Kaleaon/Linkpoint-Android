@@ -632,11 +632,16 @@ internal fun Main(
     val layout = LocalLinkpointLayout.current
     val windowClass = currentLinkpointWindowClass()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
-    val initialSplitEligible =
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val initialSplitMode =
         resolveSplitCockpitMode(
             windowClass = windowClass,
             desktopFloatersEnabled = desktopFloatersEnabled,
-        ) != SplitCockpitMode.NONE
+        )
+    val initialSplitEligible = initialSplitMode != SplitCockpitMode.NONE
+    val initialDesktopTaskbarActive = !keypadActive &&
+        windowClass.useWideRail &&
+        initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
@@ -645,6 +650,7 @@ internal fun Main(
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
+    var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
@@ -883,6 +889,7 @@ internal fun Main(
                         viewportFocusReturnNonce = viewportFocusReturnNonce,
                         onFirstViewportFrameReady = onFirstViewportFrameReady,
                         desktopCameraHudVisible = desktopCameraHudVisible,
+                        hasDesktopTaskbar = !isZen && desktopTaskbarActive,
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
                     )
@@ -923,7 +930,6 @@ internal fun Main(
         }
     }
 
-    var desktopCamHudActive by rememberSaveable { mutableStateOf(false) }
     var activeShellWindowClass by remember { mutableStateOf(windowClass) }
     SideEffect {
         if (zenMode && destination == NavDestination.WORLD) {
@@ -1001,7 +1007,6 @@ internal fun Main(
             cyclePersistentSidePane(destination, reverse)
         }
     }
-
     val isDesktopFloatersMode: () -> Boolean = {
         resolveSplitCockpitMode(
             windowClass = windowClass,
@@ -1497,6 +1502,8 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
+                    val shellHasDesktopTaskbar = !keypadActive && isWide && desktopModeEnabled
+                    SideEffect { desktopTaskbarActive = shellHasDesktopTaskbar }
                     val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
                     val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
                     var desktopClockText by remember {
@@ -1540,7 +1547,7 @@ internal fun Main(
                         enabled = desktopModeEnabled,
                         floaters = desktopFloaters,
                         dockButtons = desktopDockButtons,
-                        camHudActive = desktopCamHudActive,
+                        camHudActive = desktopCameraHudVisible,
                         canUndoBuild = buildUndoRedoNow.canUndo,
                         canRedoBuild = buildUndoRedoNow.canRedo,
                         clockText = desktopClockText,
@@ -1555,8 +1562,8 @@ internal fun Main(
                             }
                         },
                         onToggleCamHud = {
-                            desktopCamHudActive = !desktopCamHudActive
-                            if (desktopCamHudActive) {
+                            host.toggleDesktopCameraHudVisible()
+                            if (host.desktopCameraHudVisible.value) {
                                 val _ = host.requestAppNavigation(tab = "WORLD")
                             }
                         },
@@ -1603,15 +1610,6 @@ internal fun Main(
                             desktopChrome = desktopChrome,
                             splitMode = if (isSplitCockpitOpen || desktopModeEnabled) shellSplitMode else SplitCockpitMode.NONE,
                             viewportWidthDp = maxWidth,
-                            desktopCameraHudVisible = desktopCameraHudVisible,
-                            onToggleDesktopCameraHud = if (
-                                destination == NavDestination.WORLD &&
-                                isDesktopHudViewport(maxWidth, shellHeight)
-                            ) {
-                                host::toggleDesktopCameraHudVisible
-                            } else {
-                                null
-                            },
                             subscreenHeader = if (hostMoreHeaderInShell && destination == NavDestination.MORE) {
                                 moreSubscreenHeader
                             } else {
@@ -5409,6 +5407,7 @@ private fun RuleAndRailShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                val allowCompressedTwoLines = fitMetrics.itemHeight >= 58.dp
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -5490,7 +5489,7 @@ private fun RuleAndRailShell(
                                 .weight(1f)
                                 .padding(
                                     vertical = if (isCompressed) 2.dp else 8.dp,
-                                    horizontal = 4.dp,
+                                    horizontal = if (isCompressed) 2.dp else 4.dp,
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -5510,27 +5509,40 @@ private fun RuleAndRailShell(
                                 useRailLabel = true,
                             )
                             val railTabColor = if (active) cs.onSurface else cs.onSurfaceVariant
-                            if (isCompressed) {
+                            val baseLabelStyle = MaterialTheme.typography.labelSmall
+                            val railTabStyle = if (isCompressed) {
+                                baseLabelStyle.copy(
+                                    letterSpacing = 0.2.sp,
+                                    lineHeight = if (allowCompressedTwoLines) 13.sp else baseLabelStyle.lineHeight,
+                                )
+                            } else {
+                                baseLabelStyle
+                            }
+                            if (isCompressed && !allowCompressedTwoLines) {
                                 Text(
                                     text = railTabLabel,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = railTabStyle,
                                     color = railTabColor,
                                     maxLines = 1,
                                     softWrap = true,
                                     textAlign = TextAlign.Center,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
                             } else {
                                 Text(
                                     text = railTabLabel,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = railTabStyle,
                                     color = railTabColor,
                                     maxLines = 2,
                                     softWrap = true,
                                     textAlign = TextAlign.Center,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
                             }
                         }
