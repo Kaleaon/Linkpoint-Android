@@ -155,6 +155,9 @@ data class DeviceTierDefaults(
     val notecardDraftMaxBytes: Long = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
     val offlineOutboxMaxCachedPeersPerAccount: Int = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
     val offlineOutboxMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+    val inventorySnapshotMaxBytesPerAccount: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
+    val inventorySnapshotMaxTotalBytes: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
+    val inventorySnapshotMaxItemsPerAccount: Int = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
     val chatLogGlobalMaxBytes: Long = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
     val systemSearchIndexingEnabled: Boolean = true,
     val appSearchMaxLandmarks: Int = STANDARD_APPSEARCH_MAX_LANDMARKS,
@@ -166,6 +169,8 @@ data class DeviceTierDefaults(
     val buildStudioJournalMaxEntries: Int = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
     val buildStudioMaxTrackedUndoObjects: Int = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
     val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
+    val environmentAcousticsEnabled: Boolean = true,
+    val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -295,6 +300,12 @@ data class DeviceTierDefaults(
         const val DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT: Int = 200
         const val CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES: Long = 2L * 1024L * 1024L
         const val DEFAULT_OFFLINE_OUTBOX_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 2L * 1024L * 1024L
+        const val DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 8L * 1024L * 1024L
+        const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
+        const val DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES: Long = 32L * 1024L * 1024L
+        const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT: Int = 10_000
+        const val DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT: Int = 25_000
         const val CONSTRAINED_MAX_CHAT_ENTRIES: Int = 300
         const val DEFAULT_MAX_CHAT_ENTRIES: Int = 1_000
         const val CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION: Int = 150
@@ -389,6 +400,9 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 12
         const val STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 32
         const val HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 64
+        const val CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES: Int = 8
+        const val STANDARD_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
+        const val HIGH_END_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -515,6 +529,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES,
+            inventorySnapshotMaxBytesPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
+            inventorySnapshotMaxTotalBytes = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
+            inventorySnapshotMaxItemsPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
             chatLogGlobalMaxBytes = CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES,
             systemSearchIndexingEnabled = false,
             appSearchMaxLandmarks = CONSTRAINED_APPSEARCH_MAX_LANDMARKS,
@@ -526,6 +543,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = false,
+            maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -632,6 +651,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
+            inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
+            inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
             chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
             systemSearchIndexingEnabled = true,
             appSearchMaxLandmarks = STANDARD_APPSEARCH_MAX_LANDMARKS,
@@ -643,6 +665,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = STANDARD_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = true,
+            maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -749,6 +773,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
+            inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
+            inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
             chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
             systemSearchIndexingEnabled = true,
             appSearchMaxLandmarks = HIGH_END_APPSEARCH_MAX_LANDMARKS,
@@ -760,6 +787,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = HIGH_END_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = true,
+            maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

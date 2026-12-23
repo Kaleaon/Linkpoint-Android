@@ -640,6 +640,84 @@ class ForegroundServicePersistenceTest {
     }
 
     @Test
+    fun powerAndWifiLockManagerGuardsAcquireFailuresAndClearsExpiredReconnectWithoutWipingOtherReasons() = runBlocking {
+        class FakeWakeLock : WakeLockHandle {
+            override var isHeld: Boolean = false
+            var failAcquire: Boolean = false
+            var acquireCalls = 0
+            var releaseCalls = 0
+            override fun acquire(timeoutMs: Long) {
+                acquireCalls++
+                if (failAcquire) throw IllegalStateException("wake lock acquire failed")
+                isHeld = true
+            }
+            override fun release() {
+                releaseCalls++
+                isHeld = false
+            }
+        }
+
+        val fakeWake = FakeWakeLock()
+        var nowMs = 1_000L
+        val manager = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { fakeWake },
+            clockMs = { nowMs },
+        )
+
+        // Failed acquire does not leak activeWakeLockReasons.
+        fakeWake.failAcquire = true
+        manager.acquireHandshakeWakeLock("login_handshake")
+        assertFalse(manager.isWakeLockHeld)
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+
+        // Releasing an absent reason returns early without disturbing subsequent acquires.
+        manager.releaseHandshakeWakeLock("missing_reason")
+        assertEquals(0, fakeWake.releaseCalls)
+
+        // Recovering acquire allows withWakeLock to acquire and release early cleanly.
+        fakeWake.failAcquire = false
+        manager.withWakeLock("doze_exit_probe", timeoutMs = 15_000L) {
+            assertTrue(manager.isWakeLockHeld)
+            assertEquals(setOf("doze_exit_probe"), manager.activeWakeLockReasons)
+        }
+        assertFalse(manager.isWakeLockHeld)
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+        assertEquals(1, fakeWake.releaseCalls)
+
+        // Clearing an expired reconnect reason does not wipe unrelated active reasons.
+        nowMs += 1_000L
+        val reconnectHeld = syncReconnectWakeLockForState(
+            state = ConnectionState.RECONNECTING,
+            isOnline = true,
+            currentlyHeld = manager.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+            locks = manager,
+        )
+        assertTrue(reconnectHeld)
+        nowMs += 1_000L
+        manager.acquireHandshakeWakeLock("network_handover", timeoutMs = 60_000L)
+        assertEquals(
+            setOf(SESSION_RECONNECTING_WAKE_LOCK_REASON, "network_handover"),
+            manager.activeWakeLockReasons,
+        )
+
+        // Simulate OS timeout expiry; leaving RECONNECTING clears only session_reconnecting.
+        fakeWake.isHeld = false
+        val afterLeave = syncReconnectWakeLockForState(
+            state = ConnectionState.CONNECTED,
+            isOnline = true,
+            currentlyHeld = manager.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+            locks = manager,
+        )
+        assertFalse(afterLeave)
+        assertEquals(setOf("network_handover"), manager.activeWakeLockReasons)
+
+        // Releasing the remaining unrelated reason empties the map cleanly.
+        manager.releaseHandshakeWakeLock("network_handover")
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+    }
+
+    @Test
     fun connectivityObserverRegistersAndUnregistersIdempotentlyAndSignalsHandovers() {
         var registerCount = 0
         var unregisterCount = 0
