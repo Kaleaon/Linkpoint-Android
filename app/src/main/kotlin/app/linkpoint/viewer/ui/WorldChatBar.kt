@@ -3,12 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,8 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -114,7 +105,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -2623,21 +2613,11 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillBorder: BorderStroke = when (pack.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
-                    look.borderStroke(Color.Transparent, width = 0.5.dp)
-
-                NavChrome.SKEUOMORPH ->
-                    look.borderStroke(
-                        color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
-                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                    )
-
-                else ->
-                    look.borderStroke(
-                        color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
-                    )
-            }
+            val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
+                pack = pack,
+                look = look,
+                borderAlpha = borderAlpha,
+            )
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (pack.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
@@ -2681,6 +2661,7 @@ private fun NearbyChatOverlayStrip(
                 containerColor = look.panelSurface.copy(alpha = pillContainerAlpha),
                 contentColor = cs.onSurface,
                 border = pillBorder,
+                useDefaultBorder = false,
                 tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
