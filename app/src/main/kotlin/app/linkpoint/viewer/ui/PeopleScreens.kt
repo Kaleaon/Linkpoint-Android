@@ -297,7 +297,7 @@ fun AutoPilotStatusBanner(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -925,11 +925,11 @@ private fun FriendsHeaderSection(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
         ) {
             Text(
                 text = host.session.selfName?.takeIf { it.isNotBlank() }
@@ -1092,7 +1092,7 @@ private fun PendingFriendRequestsBanner(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(
                 title = pluralStringResource(
@@ -1120,7 +1120,7 @@ private fun PendingFriendRequestsBanner(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("friends_pending_request_${offer.id}"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = senderName,
@@ -1238,8 +1238,8 @@ private fun FriendListCard(
                 },
                 supportingContent = {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedStatusBadge(
                             label = presenceLabel,
@@ -1338,8 +1338,8 @@ private fun FriendListCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_people_perm_short_online),
@@ -2215,7 +2215,7 @@ private fun RadarPlotPanel(
             pulseAlphaState = null
         }
 
-        Column(mod.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(mod.padding(10.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             if (!isObjectMode) {
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -2308,7 +2308,7 @@ private fun RadarPlotPanel(
                         Column(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                         ) {
                             RadarRingLegendRow(
                                 label = stringResource(R.string.radar_ring_whisper_label),
@@ -2968,7 +2968,7 @@ private fun RadarNearbyFilterHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = censusText,
@@ -3261,7 +3261,7 @@ private fun RadarNearbyFilterHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("radar_filter_chip_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     items(chipItems.size) { index ->
@@ -3313,7 +3313,7 @@ private fun ColumnScope.RadarObjectListSection(
                 if (hasActiveObjectFilter) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         modifier = Modifier.testTag("radar_filtered_empty"),
                     ) {
                         Text(
@@ -3353,7 +3353,7 @@ private fun ColumnScope.RadarObjectListSection(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 items(displayedObjects, key = { it.localId }) { obj ->
                     val isSelectedObj = selectedObjectLocalId == obj.localId
@@ -3429,7 +3429,7 @@ private fun ColumnScope.RadarObjectListSection(
                                 trailingContent = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
                                         RadarElevationBadge(
                                             deltaMeters = zDelta,
@@ -3471,7 +3471,7 @@ private fun ColumnScope.RadarObjectListSection(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     ThemedFlowActionRow(
                                         horizontalSpacing = 6.dp,
@@ -3743,7 +3743,7 @@ private fun ColumnScope.RadarAvatarListSection(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     modifier = Modifier.testTag("radar_filtered_empty"),
                 ) {
                     Text(
@@ -3775,7 +3775,7 @@ private fun ColumnScope.RadarAvatarListSection(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 items(displayedNearby, key = { it.id }) { a ->
                     RadarAvatarCard(
@@ -3944,7 +3944,7 @@ private fun RadarAvatarCard(
                         )
                     },
                     supportingContent = {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                             Text(
                                 text = detail,
                                 style = MaterialTheme.typography.bodySmall,
@@ -3955,8 +3955,8 @@ private fun RadarAvatarCard(
                             val showComplexityControls = complexityReport != null && a.id != host.session.selfId
                             if (isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls) {
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     if (isFriend) {
                                         val friendLabel = stringResource(R.string.social_people_badge_friend)
@@ -4006,7 +4006,7 @@ private fun RadarAvatarCard(
                     trailingContent = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             RadarElevationBadge(
                                 deltaMeters = avatarZDelta,
@@ -4062,7 +4062,7 @@ private fun RadarAvatarCard(
                             .fillMaxWidth()
                             .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
                             .testTag("radar_selected_action_bar"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),

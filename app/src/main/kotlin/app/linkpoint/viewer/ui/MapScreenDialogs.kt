@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -212,7 +213,7 @@ internal fun MapScreenDialogs(
                     }
                 },
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     ThemedTextField(
                         value = jumpGridXInput,
                         onValueChange = { onJumpGridXInputChange(it.filter { ch -> ch.isDigit() }) },

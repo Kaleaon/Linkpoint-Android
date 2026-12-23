@@ -8484,6 +8484,7 @@ class ViewerSession(
                                 null,
                                 false,
                                 nowMs,
+                                ownerId = ownerUuid.takeIf { m.sourceType != 0 },
                             ),
                         )
                     }
@@ -8524,6 +8525,7 @@ class ViewerSession(
                         null,
                         false,
                         chatTimestampMs,
+                        ownerId = m.ownerId.takeIf { m.sourceType != 0 && it != MuteListCodec.NULL_UUID },
                     ),
                 )
             }
@@ -26498,6 +26500,16 @@ class ViewerSession(
         val _ = scope.launch(Dispatchers.IO) {
             fetchUncachedExperienceSummaries(listOf(prompt.experienceId))
         }
+    }
+
+    /**
+     * Fetches and caches metadata for a single Second Life Experience via `GetExperienceInfo`,
+     * returning the cached [ExperienceSummary] when already known.
+     */
+    suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary? {
+        experienceSummaryCache[experienceId]?.let { return it }
+        fetchUncachedExperienceSummaries(listOf(experienceId))
+        return experienceSummaryCache[experienceId]
     }
 
     private suspend fun fetchUncachedExperienceSummaries(experienceIds: Collection<UUID>) {
