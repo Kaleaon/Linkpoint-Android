@@ -327,6 +327,15 @@ class LitShaderContractTest {
                 replacementRequiresShaderSrgbDecode = true,
             ),
         )
+        assertEquals(
+            2f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = true,
+                useFlagParam = "uUseSpecularMap",
+                replacementRequiresShaderSrgbDecode = true,
+            ),
+        )
         // Replacement with hardware-decoded SRGB8_A8 sets flag back to 1f.
         assertEquals(
             1f,
@@ -337,6 +346,15 @@ class LitShaderContractTest {
                 replacementRequiresShaderSrgbDecode = false,
             ),
         )
+        assertEquals(
+            1f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = true,
+                useFlagParam = "uUseSpecularMap",
+                replacementRequiresShaderSrgbDecode = false,
+            ),
+        )
         // Eviction (no replacement) zeroes out the use flag on all slots.
         assertEquals(
             0f,
@@ -344,6 +362,15 @@ class LitShaderContractTest {
                 hasReplacement = false,
                 isLitMaterial = true,
                 useFlagParam = "uUseTexture",
+                replacementRequiresShaderSrgbDecode = true,
+            ),
+        )
+        assertEquals(
+            0f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = false,
+                isLitMaterial = true,
+                useFlagParam = "uUseSpecularMap",
                 replacementRequiresShaderSrgbDecode = true,
             ),
         )

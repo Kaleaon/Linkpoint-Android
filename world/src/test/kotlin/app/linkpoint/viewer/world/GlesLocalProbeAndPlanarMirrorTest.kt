@@ -23,6 +23,7 @@ import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCapturePass
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCrossFade
 import app.linkpoint.viewer.world.gles.GlesLocalProbeGgxPrefilterShaders
+import app.linkpoint.viewer.world.gles.GlesOffscreenGlHooks
 import app.linkpoint.viewer.world.gles.GlesPlanarMirrorPass
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesReflectionCaptureColorPolicy
@@ -228,13 +229,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
             generatedMipmapTargets += target
         }
 
-        fun createProbePass(
-            isEs3: Boolean = true,
-            enableGgxPrefilter: Boolean = false,
-            prefilterRenderer: GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer? = null,
-        ): GlesLocalProbeCapturePass = GlesLocalProbeCapturePass(
-            isEs3 = isEs3,
-            enableGgxPrefilter = enableGgxPrefilter,
+        private fun createGlHooks(): GlesOffscreenGlHooks = GlesOffscreenGlHooks(
             glBindFramebuffer = ::glBindFramebuffer,
             glViewport = ::glViewport,
             glInvalidateFramebuffer = ::glInvalidateFramebuffer,
@@ -255,6 +250,16 @@ class GlesLocalProbeAndPlanarMirrorTest {
             glTexParameteri = ::glTexParameteri,
             glTexImage2D = ::glTexImage2D,
             glGenerateMipmap = ::glGenerateMipmap,
+        )
+
+        fun createProbePass(
+            isEs3: Boolean = true,
+            enableGgxPrefilter: Boolean = false,
+            prefilterRenderer: GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer? = null,
+        ): GlesLocalProbeCapturePass = GlesLocalProbeCapturePass(
+            isEs3 = isEs3,
+            enableGgxPrefilter = enableGgxPrefilter,
+            gl = createGlHooks(),
             prefilterRenderer = prefilterRenderer,
         )
 
@@ -264,26 +269,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
         ): GlesPlanarMirrorPass = GlesPlanarMirrorPass(
             isEs3 = isEs3,
             gpuMipmapsSupported = gpuMipmapsSupported,
-            glBindFramebuffer = ::glBindFramebuffer,
-            glViewport = ::glViewport,
-            glInvalidateFramebuffer = ::glInvalidateFramebuffer,
-            glGenFramebuffers = ::glGenFramebuffers,
-            glDeleteFramebuffers = ::glDeleteFramebuffers,
-            glGenTextures = ::glGenTextures,
-            glDeleteTextures = ::glDeleteTextures,
-            glGenRenderbuffers = ::glGenRenderbuffers,
-            glDeleteRenderbuffers = ::glDeleteRenderbuffers,
-            glFramebufferTexture2D = ::glFramebufferTexture2D,
-            glCheckFramebufferStatus = ::glCheckFramebufferStatus,
-            glGetError = ::glGetError,
-            glBindRenderbuffer = ::glBindRenderbuffer,
-            glRenderbufferStorage = ::glRenderbufferStorage,
-            glFramebufferRenderbuffer = ::glFramebufferRenderbuffer,
-            glActiveTexture = ::glActiveTexture,
-            glBindTexture = ::glBindTexture,
-            glTexParameteri = ::glTexParameteri,
-            glTexImage2D = ::glTexImage2D,
-            glGenerateMipmap = ::glGenerateMipmap,
+            gl = createGlHooks(),
         )
     }
 
@@ -1709,14 +1695,118 @@ class GlesLocalProbeAndPlanarMirrorTest {
     @Test
     fun reflectionCaptureAlwaysUsesLinearOutputEvenUnderRgba8DirectToneMapFallback() {
         val rgba8FallbackMode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = true)
+        assertTrue(rgba8FallbackMode.wantHdrColorTarget)
         assertEquals(0f, rgba8FallbackMode.toneMapEnabled, 0f)
         assertFalse(rgba8FallbackMode.directToneMap)
         assertTrue(rgba8FallbackMode.linearOutput)
 
         val hdrMainMode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = false)
+        assertTrue(hdrMainMode.wantHdrColorTarget)
         assertEquals(0f, hdrMainMode.toneMapEnabled, 0f)
         assertFalse(hdrMainMode.directToneMap)
         assertTrue(hdrMainMode.linearOutput)
+    }
+
+    @Test
+    fun hdrAndSdrMainPassToggleDoesNotForceLocalProbeOrPlanarMirrorTargetReallocation() {
+        val gl = FakeGlHarness()
+        val probePass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val mirrorPass = gl.createMirrorPass(isEs3 = true, gpuMipmapsSupported = true)
+        val probe = testProbe()
+        val center = Vec3(128f, 128f, 25f)
+        val mirror = testMirror()
+
+        // Frame 1: HDR main pass (directToneMap = false)
+        val hdrPolicy = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = false)
+        val _ = probePass.stepAndRender(
+            probeLocalId = 901L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = hdrPolicy.wantHdrColorTarget,
+            restoreFbo = 7,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        ) { _, _, _ -> }
+        assertTrue(
+            mirrorPass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                wantHdrColorTarget = hdrPolicy.wantHdrColorTarget,
+                restoreFbo = 7,
+            ),
+        )
+        mirrorPass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 7,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        )
+        assertTrue("Local probe must use HDR target", probePass.isHdrColorTargetActive)
+        assertTrue("Planar mirror must use HDR target", mirrorPass.isHdrColorTargetActive)
+        assertTrue(
+            "Both reflection targets must allocate GL_R11F_G11F_B10F",
+            gl.texInternalFormats.isNotEmpty() &&
+                gl.texInternalFormats.values.all { it == GLES30.GL_R11F_G11F_B10F },
+        )
+        val deletedFbosBeforeToggle = gl.deletedFbos.size
+        val deletedTexturesBeforeToggle = gl.deletedTextures.size
+        val deletedRenderbuffersBeforeToggle = gl.deletedRenderbuffers.size
+
+        // Frame 2: Toggle to SDR main pass (directToneMap = true) -> policy keeps wantHdrColorTarget = true
+        val sdrPolicy = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = true)
+        val _ = probePass.stepAndRender(
+            probeLocalId = 901L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = sdrPolicy.wantHdrColorTarget,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        ) { _, _, _ -> }
+        assertTrue(
+            mirrorPass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                wantHdrColorTarget = sdrPolicy.wantHdrColorTarget,
+                restoreFbo = 0,
+            ),
+        )
+        mirrorPass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        )
+
+        assertEquals("HDR->SDR toggle must not reallocate FBOs", deletedFbosBeforeToggle, gl.deletedFbos.size)
+        assertEquals("HDR->SDR toggle must not reallocate textures", deletedTexturesBeforeToggle, gl.deletedTextures.size)
+        assertEquals(
+            "HDR->SDR toggle must not reallocate renderbuffers",
+            deletedRenderbuffersBeforeToggle,
+            gl.deletedRenderbuffers.size,
+        )
+        assertTrue("Local probe must keep HDR target after SDR toggle", probePass.isHdrColorTargetActive)
+        assertTrue("Planar mirror must keep HDR target after SDR toggle", mirrorPass.isHdrColorTargetActive)
     }
 
     @Test
