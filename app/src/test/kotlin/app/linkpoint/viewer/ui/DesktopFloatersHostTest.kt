@@ -225,6 +225,50 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun showMinimisedTrayFalseHidesMinimisedTrayWhilePreservingMinimisedState() {
+        host.floatLayoutPanel("radar", LpRect(360, 80, 320, 280))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    showMinimisedTray = false,
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+
+        // Minimising radar hides the floater window and suppresses the floating restore tray.
+        composeRule.onNodeWithTag("floater_minimise_radar").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(host.layoutState.value.panels["radar"]?.open == true)
+        assertTrue(host.layoutState.value.panels["radar"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_minimised_tray").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_restore_radar").assertDoesNotExist()
+
+        // Restoring via ViewerHost (as DesktopTaskbar does) brings radar back on canvas.
+        composeRule.runOnIdle { host.unminimiseLayoutPanel("radar") }
+        composeRule.waitForIdle()
+        assertFalse(host.layoutState.value.panels["radar"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_minimised_tray").assertDoesNotExist()
+    }
+
+    @Test
     fun resolveDesktopScreenModeClassifiesBaseModalAndFloaters() {
         assertEquals(DesktopScreenMode.BASE_WORLD, resolveDesktopScreenMode("world_3d"))
         assertEquals(DesktopScreenMode.MODAL_OVERLAY, resolveDesktopScreenMode("login"))
