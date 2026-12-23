@@ -140,8 +140,11 @@ class OutboundChatQueueIntegrationTest {
 
     @Test
     fun chatScreenRendersQueuedBubblesWithTapToCancelAndQueuesWhileReconnecting() {
-        val chatSrc = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" +
-            readAppSource("app/linkpoint/viewer/ui/ChatRichContent.kt")
+        val chatSrc = listOf(
+            "app/linkpoint/viewer/ui/ChatScreen.kt",
+            "app/linkpoint/viewer/ui/ChatRichContent.kt",
+            "app/linkpoint/viewer/ui/GroupsChat.kt",
+        ).joinToString("\n") { readAppSource(it) }
 
         assertTrue(
             "ChatScreen must collect host.outboundChatQueue.pendingMessages",
