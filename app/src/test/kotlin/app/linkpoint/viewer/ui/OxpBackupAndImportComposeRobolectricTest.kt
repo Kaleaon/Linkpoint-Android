@@ -1,8 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -12,6 +23,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
@@ -46,20 +58,27 @@ import app.linkpoint.core.scene.OxpPermissionsMetadata
 import app.linkpoint.core.scene.OxpPrim
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -267,7 +286,7 @@ class OxpBackupAndImportComposeRobolectricTest {
                 matId to OxpBundledAsset(matId, OxpArchiveCodec.ASSET_TYPE_MATERIAL, "gold.gltf", bytes = "{\"asset\":{\"version\":\"2.0\"}}".toByteArray()),
                 scriptId to OxpBundledAsset(scriptId, OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, "Main.lsl", bytes = "default{}".toByteArray()),
                 notecardId to OxpBundledAsset(notecardId, OxpArchiveCodec.ASSET_TYPE_NOTECARD, "Readme", bytes = "Hello".toByteArray()),
-                soundId to OxpBundledAsset(soundId, OxpArchiveCodec.ASSET_TYPE_SOUND, "Chime.wav", bytes = byteArrayOf(3, 4)),
+                soundId to OxpBundledAsset(soundId, OxpArchiveCodec.ASSET_TYPE_SOUND, "Chime.ogg", bytes = minimalValidOggVorbisBytes()),
             ),
         )
 
@@ -362,6 +381,333 @@ class OxpBackupAndImportComposeRobolectricTest {
         assertTrue(importClicked)
     }
 
+    @Test
+    fun loadOxpArchiveFromUriLoadsValidArchiveWithinByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val archive = OxpArchive(
+            name = "BoundedBuild",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Bounded Root",
+                ),
+            ),
+        )
+        val file = File(app.cacheDir, "bounded-valid-${UUID.randomUUID()}.oxp")
+        try {
+            file.outputStream().use { out ->
+                val _ = OxpArchiveCodec.write(archive, out)
+            }
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+            )
+            assertTrue(result is OxpUriLoadResult.Success)
+            val success = result as OxpUriLoadResult.Success
+            assertEquals("BoundedBuild", success.archive.name)
+            assertEquals(1, success.archive.linkset.size)
+        } finally {
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun loadOxpArchiveFromUriRejectsFileExceedingByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val file = File(app.cacheDir, "bounded-oversized-${UUID.randomUUID()}.oxp")
+        try {
+            file.writeBytes(ByteArray(2048) { 0x5A })
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+                maxBytes = 512L,
+            )
+            assertTrue(result is OxpUriLoadResult.Error)
+            val error = result as OxpUriLoadResult.Error
+            assertEquals(
+                app.getString(
+                    R.string.world_oxp_import_load_error,
+                    app.getString(R.string.settings_backup_restore_too_large, 1L),
+                ),
+                error.message,
+            )
+        } finally {
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun importDialogRejectsOversizedFileWithoutOomAndShowsLoadError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.randomUUID()
+        val authority = "app.linkpoint.test.oxp.oversized"
+        val _ = Robolectric.buildContentProvider(OversizedOxpContentProvider::class.java)
+            .create(authority)
+        val oversizedUri = Uri.parse("content://$authority/huge.oxp")
+
+        val fakeRegistryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    val _ = dispatchResult(requestCode, oversizedUri)
+                }
+            }
+        }
+
+        val fakeSession = FakeUiImportSession(selfId = selfId, pricePerAsset = 10)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeRegistryOwner) {
+                    OxpImportWizardDialog(
+                        importSession = fakeSession,
+                        rlvaAllowsRez = true,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_pick_file_button")
+            .assertIsDisplayed()
+            .performClick()
+
+        val expectedMaxMb = (OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES / (1024L * 1024L)).coerceAtLeast(1L)
+        val expectedDetail = app.getString(R.string.settings_backup_restore_too_large, expectedMaxMb)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("oxp_import_load_error").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("oxp_import_load_error")
+            .assertIsDisplayed()
+            .assertTextContains(expectedDetail, substring = true)
+        val _ = composeRule.onNodeWithTag("oxp_import_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun backupDialogCatchesExportStreamIOExceptionAndSecurityExceptionAndReenablesDismissal() {
+        val selfId = UUID.randomUUID()
+        val rootFullId = UUID.randomUUID()
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 303L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 25f),
+                    ),
+                ),
+            ),
+        )
+        val fakeSession = FakeUiExportSession(
+            selfId = selfId,
+            scene = scene,
+            properties = mapOf(
+                rootFullId to ObjectInspectInfo(
+                    objectId = rootFullId,
+                    name = "Storage Failure Box",
+                    creatorId = selfId,
+                    ownerId = selfId,
+                    baseMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                    ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                ),
+            ),
+        )
+
+        var attempt = 0
+        var dismissed = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectBackupExportDialog(
+                    exportSession = fakeSession,
+                    targetLocalId = 303L,
+                    fallbackName = "Storage Failure Box",
+                    onDismiss = { dismissed = true },
+                    exportSinkOverride = {
+                        attempt++
+                        if (attempt == 1) {
+                            object : OutputStream() {
+                                override fun write(b: Int): Unit = throw IOException("No space left on device")
+
+                                override fun write(b: ByteArray, off: Int, len: Int): Unit = throw IOException("No space left on device")
+                            }
+                        } else {
+                            throw SecurityException("SAF write permission revoked")
+                        }
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Attempt 1: IOException during OutputStream.write
+        val _ = composeRule.onNodeWithTag("oxp_backup_export_button")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("oxp_backup_write_error").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("oxp_backup_close_button").assertIsDisplayed().assertIsEnabled()
+
+        // Attempt 2: SecurityException during openStream
+        val _ = composeRule.onNodeWithTag("oxp_backup_export_button")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            attempt >= 2 &&
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("oxp_backup_write_error").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("oxp_backup_close_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertTrue("Dialog dismissal must be re-enabled after stream failure", dismissed)
+    }
+
+    @Test
+    fun importDialogCancelsSlowManualQuoteOnToggleChangeAndIgnoresStaleResult() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.randomUUID()
+        val texId = UUID.randomUUID()
+        val scriptId = UUID.randomUUID()
+
+        val archive = OxpArchive(
+            name = "ToggleRaceArchive",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = scriptId,
+                            name = "Main.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                texId to OxpBundledAsset(texId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "stone.j2c", bytes = byteArrayOf(1, 2)),
+                scriptId to OxpBundledAsset(scriptId, OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, "Main.lsl", bytes = "default{}".toByteArray()),
+            ),
+        )
+
+        val slowQuoteGate = CompletableDeferred<Unit>()
+        var slowQuoteStarted = false
+        val fakeSession = FakeUiImportSession(
+            selfId = selfId,
+            pricePerAsset = 10,
+            onQuoteRequest = { callIndex ->
+                // Initial quote runs calls 1..2 (tex + script = 20 L$).
+                // Manual refresh triggers call 3 which blocks on slowQuoteGate with a stale 500 L$ price.
+                if (callIndex == 3) {
+                    slowQuoteStarted = true
+                    slowQuoteGate.await()
+                    500
+                } else {
+                    10
+                }
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = archive,
+                    initialFileName = "ToggleRaceArchive.oxp",
+                    rezObjectTimeoutMs = 2_000L,
+                )
+            }
+        }
+
+        // Wait for initial automatic quote (2 assets * 10 L$ = 20 L$).
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            fakeSession.quoteCallCount >= 2
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_estimated_fee_value")
+            .assertTextContains(app.getString(R.string.world_oxp_import_estimated_fee_value, 20))
+
+        // Scroll the cross-grid section into view while idle (before CrystalLoader animates).
+        val _ = composeRule.onNodeWithTag("oxp_import_refresh_quote_button")
+            .performScrollTo()
+            .assertIsEnabled()
+
+        // Disable autoAdvance only while the in-flight slow quote renders CrystalLoader.
+        composeRule.mainClock.autoAdvance = false
+        try {
+            val _ = composeRule.onNodeWithTag("oxp_import_refresh_quote_button").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            assertTrue("Expected slow manual quote to start", slowQuoteStarted)
+
+            // Toggle restoreScriptsAndNotecards off while manual refresh is in flight.
+            // This must cancel the slow manual quote and re-quote only the texture (10 L$).
+            val _ = composeRule.onNodeWithTag("oxp_import_restore_scripts_toggle").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+
+            // Release the slow quote gate so any uncancelled coroutine would attempt to overwrite quoteSummary.
+            val _ = slowQuoteGate.complete(Unit)
+            composeRule.mainClock.advanceTimeByFrame()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("oxp_import_estimated_fee_value")
+                    .assertTextContains(app.getString(R.string.world_oxp_import_estimated_fee_value, 10))
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.waitForIdle()
+
+        // Stale 500 L$ quote must NOT overwrite quoteSummary or trigger unconfirmed upload.
+        val _ = composeRule.onNodeWithTag("oxp_import_estimated_fee_value")
+            .assertTextContains(app.getString(R.string.world_oxp_import_estimated_fee_value, 10))
+        assertEquals(0, fakeSession.uploadCallCount)
+    }
+
+    class OversizedOxpContentProvider : ContentProvider() {
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+            addRow(arrayOf<Any>("huge.oxp", OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES + 1L))
+        }
+
+        override fun getType(uri: Uri): String = "application/octet-stream"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    }
+
     private class FakeUiExportSession(
         override val selfId: UUID?,
         override val scene: SceneStore,
@@ -395,6 +741,7 @@ class OxpBackupAndImportComposeRobolectricTest {
     private class FakeUiImportSession(
         override val selfId: UUID,
         private val pricePerAsset: Int,
+        private val onQuoteRequest: (suspend (callIndex: Int) -> Int)? = null,
     ) : OxpImportSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
         override val parcel = MutableStateFlow<ParcelInfo?>(
@@ -418,14 +765,17 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez = true
         override val scene = SceneStore()
+        override val inventory = MutableStateFlow(InventoryState())
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
 
         var quoteCallCount = 0
         var uploadCallCount = 0
         val linkedCalls = mutableListOf<List<Long>>()
         private var nextLocalId = 7000L
 
-        private fun makeQuote(name: String, type: Int): AssetUploadQuote {
-            quoteCallCount++
+        private suspend fun makeQuote(name: String, type: Int): AssetUploadQuote {
+            val callIndex = ++quoteCallCount
+            val price = onQuoteRequest?.invoke(callIndex) ?: pricePerAsset
             return AssetUploadQuote(
                 assetType = "asset",
                 inventoryType = "asset",
@@ -436,7 +786,7 @@ class OxpBackupAndImportComposeRobolectricTest {
                 description = "",
                 nextOwnerMask = 581632,
                 uploaderUrl = "https://sim.example/upload/${UUID.randomUUID()}",
-                uploadPrice = pricePerAsset,
+                uploadPrice = price,
             )
         }
 
@@ -463,8 +813,9 @@ class OxpBackupAndImportComposeRobolectricTest {
         override suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
         override suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
 
-        override fun rezPrim(preset: PrimPreset): Boolean {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3 {
             val id = nextLocalId++
+            val spawnPos = Vec3(128f, 128f, 25f)
             scene.process(
                 Received(
                     Msg.ObjectUpdate,
@@ -472,27 +823,64 @@ class OxpBackupAndImportComposeRobolectricTest {
                         ObjectSpec(
                             localId = id,
                             fullId = UUID.randomUUID(),
-                            position = Vec3(128f, 128f, 25f),
+                            position = spawnPos,
                         ),
                     ),
                 ),
             )
-            return true
+            scene.updateObjectLocal(id) {
+                it.copy(
+                    ownerId = selfId,
+                    updateFlags = it.updateFlags or addFlags,
+                    params = it.params.copy(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
+                )
+            }
+            return spawnPos
         }
 
+        override fun inspectObject(localId: Long) = Unit
+        override fun deselectObject(localId: Long) = Unit
         override fun updateObjectShape(localId: Long, params: PrimParams) = Unit
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) = Unit
         override fun renameObject(localId: Long, name: String, description: String) = Unit
         override fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean) = Unit
+        override fun updateObjectClickAction(localId: Long, clickAction: Int) = Unit
+        override fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) = Unit
         override fun updateObjectLight(localId: Long, params: LightParams?) = Unit
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) = Unit
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = Unit
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = Unit
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = Unit
-        override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial) = true
+        override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = true
+        override suspend fun flushMaterialUpdates(): Boolean = true
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) = Unit
         override fun linkObjects(localIds: List<Long>) {
             linkedCalls.add(localIds)
         }
+    }
+
+    private fun minimalValidOggVorbisBytes(sampleRate: Int = 44_100, totalSamples: Long = 44_100L): ByteArray {
+        val bytes = ByteArray(27 + 1 + 30)
+        // OggS capture pattern
+        bytes[0] = 'O'.code.toByte()
+        bytes[1] = 'g'.code.toByte()
+        bytes[2] = 'g'.code.toByte()
+        bytes[3] = 'S'.code.toByte()
+        // Granule position (little-endian 64-bit at offset 6)
+        for (i in 0..7) {
+            bytes[6 + i] = ((totalSamples ushr (i * 8)) and 0xFF).toByte()
+        }
+        // 1 segment of length 30
+        bytes[26] = 1
+        bytes[27] = 30
+        // Vorbis identification header at offset 28
+        val bodyAt = 28
+        bytes[bodyAt] = 1
+        "vorbis".toByteArray(Charsets.ISO_8859_1).copyInto(bytes, destinationOffset = bodyAt + 1)
+        bytes[bodyAt + 11] = 1 // channels
+        for (i in 0..3) {
+            bytes[bodyAt + 12 + i] = ((sampleRate ushr (i * 8)) and 0xFF).toByte()
+        }
+        return bytes
     }
 }

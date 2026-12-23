@@ -96,6 +96,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -1814,95 +1815,96 @@ private fun RoutineBuilderSheet(
                             .fillMaxWidth()
                             .testTag("routine_step_card_$idx"),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = "${idx + 1}. ${step.localizedLabel(initialRoutine?.id, idx)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isEditingThis) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isEditingThis) cs.primary else cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            ThemedIconButton(
-                                onClick = { loadStepIntoComposer(idx, step) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("routine_step_edit_$idx"),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Action.Edit,
-                                    contentDescription = stringResource(R.string.automation_edit_step_cd),
+                        AdaptiveContentActionRow(
+                            horizontalSpacing = 4.dp,
+                            content = {
+                                Text(
+                                    text = "${idx + 1}. ${step.localizedLabel(initialRoutine?.id, idx)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isEditingThis) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isEditingThis) cs.primary else cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                            }
-                            ThemedIconButton(
-                                onClick = {
-                                    if (idx > 0) {
-                                        val mutable = steps.toMutableList()
-                                        val moved = mutable.removeAt(idx)
-                                        mutable.add(idx - 1, moved)
-                                        steps = mutable
-                                        editingStepIndex = when (editingStepIndex) {
-                                            idx -> idx - 1
-                                            idx - 1 -> idx
-                                            else -> editingStepIndex
+                            },
+                            actions = {
+                                ThemedIconButton(
+                                    onClick = { loadStepIntoComposer(idx, step) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("routine_step_edit_$idx"),
+                                ) {
+                                    Icon(
+                                        LinkpointIcons.Action.Edit,
+                                        contentDescription = stringResource(R.string.automation_edit_step_cd),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val mutable = steps.toMutableList()
+                                            val moved = mutable.removeAt(idx)
+                                            mutable.add(idx - 1, moved)
+                                            steps = mutable
+                                            editingStepIndex = when (editingStepIndex) {
+                                                idx -> idx - 1
+                                                idx - 1 -> idx
+                                                else -> editingStepIndex
+                                            }
                                         }
-                                    }
-                                },
-                                enabled = idx > 0,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(
-                                    Icons.Filled.ArrowUpward,
-                                    contentDescription = stringResource(R.string.automation_move_up_cd),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = {
-                                    if (idx < steps.lastIndex) {
-                                        val mutable = steps.toMutableList()
-                                        val moved = mutable.removeAt(idx)
-                                        mutable.add(idx + 1, moved)
-                                        steps = mutable
-                                        editingStepIndex = when (editingStepIndex) {
-                                            idx -> idx + 1
-                                            idx + 1 -> idx
-                                            else -> editingStepIndex
+                                    },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ArrowUpward,
+                                        contentDescription = stringResource(R.string.automation_move_up_cd),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = {
+                                        if (idx < steps.lastIndex) {
+                                            val mutable = steps.toMutableList()
+                                            val moved = mutable.removeAt(idx)
+                                            mutable.add(idx + 1, moved)
+                                            steps = mutable
+                                            editingStepIndex = when (editingStepIndex) {
+                                                idx -> idx + 1
+                                                idx + 1 -> idx
+                                                else -> editingStepIndex
+                                            }
                                         }
-                                    }
-                                },
-                                enabled = idx < steps.lastIndex,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(
-                                    Icons.Filled.ArrowDownward,
-                                    contentDescription = stringResource(R.string.automation_move_down_cd),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = {
-                                    steps = steps.filterIndexed { i, _ -> i != idx }
-                                    val currentEdit = editingStepIndex
-                                    if (currentEdit == idx) {
-                                        editingStepIndex = null
-                                        resetComposerInputs(selectedStepKind)
-                                    } else if (currentEdit != null && currentEdit > idx) {
-                                        editingStepIndex = currentEdit - 1
-                                    }
-                                },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Action.Trash,
-                                    contentDescription = stringResource(R.string.automation_delete_button),
-                                    tint = cs.error,
-                                )
-                            }
-                        }
+                                    },
+                                    enabled = idx < steps.lastIndex,
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ArrowDownward,
+                                        contentDescription = stringResource(R.string.automation_move_down_cd),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = {
+                                        steps = steps.filterIndexed { i, _ -> i != idx }
+                                        val currentEdit = editingStepIndex
+                                        if (currentEdit == idx) {
+                                            editingStepIndex = null
+                                            resetComposerInputs(selectedStepKind)
+                                        } else if (currentEdit != null && currentEdit > idx) {
+                                            editingStepIndex = currentEdit - 1
+                                        }
+                                    },
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                ) {
+                                    Icon(
+                                        LinkpointIcons.Action.Trash,
+                                        contentDescription = stringResource(R.string.automation_delete_button),
+                                        tint = cs.error,
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }

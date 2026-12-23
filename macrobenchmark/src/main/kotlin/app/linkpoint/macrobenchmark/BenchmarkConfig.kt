@@ -1,7 +1,10 @@
 package app.linkpoint.macrobenchmark
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Point
+import android.os.Build
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -9,19 +12,51 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import app.linkpoint.core.DeviceTierThresholds
 import java.io.ByteArrayOutputStream
 
-internal enum class BenchmarkBackend(val argValue: String) {
-    FILAMENT("filament"),
-    OPENGL_ES("opengl_es"),
+internal enum class BenchmarkBackend(
+    val argValue: String,
+    val renderEngineKey: String,
+    val filamentApiKey: String? = null,
+) {
+    FILAMENT("filament", renderEngineKey = "filament", filamentApiKey = "opengl_es"),
+    FILAMENT_VULKAN("filament_vulkan", renderEngineKey = "filament", filamentApiKey = "vulkan"),
+    OPENGL_ES("opengl_es", renderEngineKey = "opengl_es"),
     ;
 
     companion object {
         fun parseOrNull(raw: String?): BenchmarkBackend? {
+            val normalized = raw?.trim()?.lowercase()?.replace('-', '_')?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull { it.argValue == normalized }
+        }
+    }
+}
+
+internal enum class BenchmarkFilamentApi(val argValue: String) {
+    AUTO("auto"),
+    VULKAN("vulkan"),
+    OPENGL_ES("opengl_es"),
+    ;
+
+    companion object {
+        fun parseOrNull(raw: String?): BenchmarkFilamentApi? {
             val normalized = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
             return entries.firstOrNull { it.argValue == normalized }
         }
     }
+}
+
+internal data class VulkanHardwareProbeResult(
+    val isSoftwareEmulator: Boolean,
+    val isVulkan11OrHigher: Boolean,
+    val hardwareLevel: Int,
+    val isDenylisted: Boolean,
+    val deviceModel: String,
+    val board: String,
+) {
+    val isHardwareVulkan11Supported: Boolean
+        get() = !isSoftwareEmulator && isVulkan11OrHigher && hardwareLevel >= 0 && !isDenylisted
 }
 
 internal enum class BenchmarkWorkload(val argValue: String) {
@@ -79,6 +114,7 @@ internal object BenchmarkConfig {
 
     const val EXTRA_BENCHMARK_MODE = "benchmark_mode"
     const val EXTRA_BENCHMARK_BACKEND = "benchmark_backend"
+    const val EXTRA_BENCHMARK_FILAMENT_API = "benchmark_filament_api"
     const val EXTRA_BENCHMARK_WORKLOAD = "benchmark_workload"
     const val EXTRA_BENCHMARK_TAB = "benchmark_tab"
     const val EXTRA_BENCHMARK_LOGIN_URL = "benchmark_login_url"
@@ -90,8 +126,45 @@ internal object BenchmarkConfig {
     private const val ARG_AVATAR_NAME = "linkpoint.benchmark.avatarName"
     private const val ARG_AVATAR_PASSWORD = "linkpoint.benchmark.avatarPassword"
     private const val ARG_BACKEND = "linkpoint.benchmark.backend"
+    private const val ARG_FILAMENT_API = "linkpoint.benchmark.filamentApi"
     private const val ARG_WORKLOAD = "linkpoint.benchmark.workload"
     private const val ARG_SUITE_TIER = "linkpoint.benchmark.suiteTier"
+    private const val ARG_REQUIRE_HARDWARE_VULKAN = "linkpoint.requireHardwareVulkan"
+
+    private const val VULKAN_1_1_VERSION: Int = (1 shl 22) or (1 shl 12)
+    private const val VULKAN_1_2_VERSION: Int = (1 shl 22) or (2 shl 12)
+
+    private val EMULATOR_HARDWARE_TOKENS = listOf(
+        "goldfish",
+        "ranchu",
+        "cutf_cvm",
+        "vbox86",
+    )
+    private val EMULATOR_PRODUCT_TOKENS = listOf(
+        "sdk_gphone",
+        "sdk_slim",
+        "sdk_x86",
+        "sdk_google",
+        "google_sdk",
+        "emulator64",
+        "emulator",
+        "vbox86p",
+        "simulator",
+    )
+    private val EMULATOR_MODEL_TOKENS = listOf(
+        "google_sdk",
+        "emulator64",
+        "emulator",
+        "android sdk built for",
+        "sdk_gphone",
+        "sdk_slim",
+    )
+    private val EMULATOR_FINGERPRINT_TOKENS = listOf(
+        "sdk_gphone",
+        "sdk_slim",
+        "emulator64",
+        "emulator",
+    )
 
     const val DEFAULT_STARTUP_ITERATIONS = 5
     const val DEFAULT_FRAME_ITERATIONS = 5
@@ -121,6 +194,10 @@ internal object BenchmarkConfig {
         InstrumentationRegistry.getArguments().getString(ARG_BACKEND),
     )
 
+    fun resolveFilamentApiFilter(): BenchmarkFilamentApi? = BenchmarkFilamentApi.parseOrNull(
+        InstrumentationRegistry.getArguments().getString(ARG_FILAMENT_API),
+    )
+
     fun resolveWorkloadFilter(): BenchmarkWorkload? = BenchmarkWorkload.parseOrNull(
         InstrumentationRegistry.getArguments().getString(ARG_WORKLOAD),
     )
@@ -129,28 +206,136 @@ internal object BenchmarkConfig {
         InstrumentationRegistry.getArguments().getString(ARG_SUITE_TIER),
     )
 
+    fun resolveRequireHardwareVulkan(): Boolean = InstrumentationRegistry.getArguments()
+        .getString(ARG_REQUIRE_HARDWARE_VULKAN)
+        ?.trim()
+        .equals("true", ignoreCase = true)
+
+    /**
+     * Returns true when running on an Android emulator / SwiftShader build rather than
+     * physical device hardware, mirroring `ThermalStabilityInstrumentationTest`.
+     */
+    fun isSoftwareEmulatorBuild(
+        fingerprint: String = Build.FINGERPRINT.orEmpty(),
+        model: String = Build.MODEL.orEmpty(),
+        hardware: String = Build.HARDWARE.orEmpty(),
+        product: String = Build.PRODUCT.orEmpty(),
+        brand: String = Build.BRAND.orEmpty(),
+        device: String = Build.DEVICE.orEmpty(),
+    ): Boolean {
+        val fp = fingerprint.lowercase()
+        val mdl = model.lowercase()
+        val hw = hardware.lowercase()
+        val prod = product.lowercase()
+        val br = brand.lowercase()
+        val dev = device.lowercase()
+        return fp.startsWith("generic") ||
+            fp.startsWith("unknown") ||
+            EMULATOR_FINGERPRINT_TOKENS.any { fp.contains(it) } ||
+            EMULATOR_HARDWARE_TOKENS.any { hw.contains(it) } ||
+            EMULATOR_PRODUCT_TOKENS.any { prod.contains(it) } ||
+            EMULATOR_MODEL_TOKENS.any { mdl.contains(it) } ||
+            (br.startsWith("generic") && dev.startsWith("generic"))
+    }
+
+    /**
+     * Probes whether the device supports non-emulated hardware Vulkan 1.1+ using Android
+     * [PackageManager] feature flags and [Build] properties without depending on `:world`.
+     */
+    fun probeHardwareVulkan11Support(context: Context): VulkanHardwareProbeResult {
+        val isSoftwareEmulator = isSoftwareEmulatorBuild()
+        val deviceModel = Build.MODEL.orEmpty()
+        val board = Build.BOARD.orEmpty()
+        val hardware = Build.HARDWARE.orEmpty()
+        val denylistHaystack = listOf(deviceModel, board, hardware)
+            .joinToString(" ")
+            .lowercase()
+        val isDenylisted = denylistHaystack.isNotBlank() &&
+            DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token ->
+                denylistHaystack.contains(token)
+            }
+        val (isVulkan11OrHigher, hardwareLevel) = runCatching {
+            val pm = context.packageManager
+            val features = pm.systemAvailableFeatures.orEmpty()
+            val versionFeature = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }
+            val levelFeature = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL }
+            val hasVersionFeature = versionFeature != null ||
+                pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)
+            val versionRaw = when {
+                versionFeature != null && versionFeature.version > 0 -> versionFeature.version
+                pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_2_VERSION) -> VULKAN_1_2_VERSION
+                pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_1_VERSION) -> VULKAN_1_1_VERSION
+                hasVersionFeature -> 1 shl 22
+                else -> 0
+            }
+            val major = if (versionRaw > 0) (versionRaw ushr 22) and 0x3FF else 0
+            val minor = if (versionRaw > 0) (versionRaw ushr 12) and 0x3FF else 0
+            val vulkan11 = hasVersionFeature && (major > 1 || (major == 1 && minor >= 1))
+            val hwLevel = when {
+                levelFeature != null -> levelFeature.version
+                pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL, 1) -> 1
+                pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL, 0) -> 0
+                else -> -1
+            }
+            vulkan11 to hwLevel
+        }.getOrDefault(false to -1)
+        return VulkanHardwareProbeResult(
+            isSoftwareEmulator = isSoftwareEmulator,
+            isVulkan11OrHigher = isVulkan11OrHigher,
+            hardwareLevel = hardwareLevel,
+            isDenylisted = isDenylisted,
+            deviceModel = deviceModel,
+            board = board,
+        )
+    }
+
     /**
      * Determines whether a benchmark case should execute given the active
-     * `linkpoint.benchmark.suiteTier`, `linkpoint.benchmark.backend`, and
-     * `linkpoint.benchmark.workload` instrumentation arguments.
+     * `linkpoint.benchmark.suiteTier`, `linkpoint.benchmark.backend`,
+     * `linkpoint.benchmark.filamentApi`, and `linkpoint.benchmark.workload`
+     * instrumentation arguments.
      */
     fun shouldRunCase(
         backend: BenchmarkBackend? = null,
         workload: BenchmarkWorkload? = null,
         tier: BenchmarkSuiteTier = BenchmarkSuiteTier.PR,
+        filamentApi: BenchmarkFilamentApi? = null,
     ): Boolean {
         val activeTier = resolveSuiteTier()
         val backendFilter = resolveBackendFilter()
+        val filamentApiFilter = resolveFilamentApiFilter()
         val workloadFilter = resolveWorkloadFilter()
-        if (backendFilter != null && backend != null && backend != backendFilter) {
+        if (backendFilter != null && backend != null) {
+            val matchesBackend = when (backendFilter) {
+                BenchmarkBackend.FILAMENT_VULKAN ->
+                    backend == BenchmarkBackend.FILAMENT_VULKAN ||
+                        (backend == BenchmarkBackend.FILAMENT && filamentApi == BenchmarkFilamentApi.VULKAN)
+
+                else -> backend == backendFilter
+            }
+            if (!matchesBackend) {
+                return false
+            }
+        }
+        val effectiveFilamentApi = when {
+            filamentApi != null -> filamentApi
+            backend == BenchmarkBackend.FILAMENT_VULKAN -> BenchmarkFilamentApi.VULKAN
+            else -> null
+        }
+        if (filamentApiFilter != null && effectiveFilamentApi != filamentApiFilter) {
             return false
         }
         if (workloadFilter != null && workload != null && workload != workloadFilter) {
             return false
         }
-        // Explicit backend/workload filters override the PR tier cap so engineers can
+        // Explicit backend/filamentApi/workload filters override the PR tier cap so engineers can
         // run any specific case directly on hardware or emulator.
-        if (backendFilter == null && workloadFilter == null && activeTier == BenchmarkSuiteTier.PR && tier == BenchmarkSuiteTier.FULL) {
+        if (backendFilter == null &&
+            filamentApiFilter == null &&
+            workloadFilter == null &&
+            activeTier == BenchmarkSuiteTier.PR &&
+            tier == BenchmarkSuiteTier.FULL
+        ) {
             return false
         }
         return true
@@ -173,9 +358,18 @@ internal object BenchmarkConfig {
         backend: BenchmarkBackend,
         workload: BenchmarkWorkload,
         loginUrl: String? = null,
+        filamentApi: BenchmarkFilamentApi = BenchmarkFilamentApi.AUTO,
     ) {
         applyBenchmarkModeExtras(intent)
         val _ = intent.putExtra(EXTRA_BENCHMARK_BACKEND, backend.argValue)
+        val resolvedFilamentApiKey = when (backend) {
+            BenchmarkBackend.FILAMENT_VULKAN -> BenchmarkFilamentApi.VULKAN.argValue
+            BenchmarkBackend.FILAMENT -> filamentApi.argValue
+            BenchmarkBackend.OPENGL_ES -> null
+        }
+        resolvedFilamentApiKey?.let { apiKey ->
+            val _ = intent.putExtra(EXTRA_BENCHMARK_FILAMENT_API, apiKey)
+        }
         val _ = intent.putExtra(EXTRA_BENCHMARK_WORKLOAD, workload.argValue)
         val _ = intent.putExtra(EXTRA_BENCHMARK_TAB, "WORLD")
         if (!loginUrl.isNullOrBlank()) {
@@ -592,18 +786,44 @@ internal object BenchmarkConfig {
 
     /**
      * Delivers a single-top benchmark teleport intent to `MainActivity` so
-     * `teleport-churn` workloads exercise cross-region asset/cache turnover.
+     * `teleport-churn` workloads exercise cross-region asset/cache turnover,
+     * failing immediately if `am start` reports an error or if [waitForTransition]
+     * does not observe the region switch and initial asset streaming in time.
      */
-    fun triggerBenchmarkTeleport(device: UiDevice, regionName: String) {
+    fun triggerBenchmarkTeleport(
+        device: UiDevice,
+        regionName: String,
+        waitForTransition: (() -> Boolean)? = null,
+    ) {
         val escapedRegion = regionName.replace("\"", "\\\"")
-        val _ = runCatching {
+        val output = try {
             device.executeShellCommand(
                 "am start -n $TARGET_PACKAGE/$TARGET_ACTIVITY " +
                     "-f 0x20000000 " +
                     "--es $EXTRA_BENCHMARK_TELEPORT_REGION \"$escapedRegion\"",
+            ).trim()
+        } catch (t: Throwable) {
+            throw AssertionError(
+                "Failed to dispatch benchmark teleport intent to region '$regionName' " +
+                    "(${captureDiagnosticSummary(device, extraContext = "teleport=$regionName")})",
+                t,
+            )
+        }
+        if (output.contains("Error:", ignoreCase = true) ||
+            output.contains("Exception", ignoreCase = true)
+        ) {
+            throw AssertionError(
+                "Benchmark teleport intent for region '$regionName' failed via am start: $output " +
+                    "(${captureDiagnosticSummary(device, extraContext = "teleport=$regionName")})",
             )
         }
         device.waitForIdle()
+        if (waitForTransition != null && !waitForTransition()) {
+            throw AssertionError(
+                "Timed out waiting for benchmark teleport transition and initial asset streaming " +
+                    "for region '$regionName' (${captureDiagnosticSummary(device, extraContext = "teleport=$regionName")})",
+            )
+        }
     }
 
     /**

@@ -1,8 +1,15 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
+import com.google.ar.core.Config
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -111,6 +118,109 @@ class ArCorePassthroughMathTest {
     }
 
     @Test
+    fun resolveAvatarFootPositionSubtractsSoleToPelvisOffset() {
+        val avatarCenter = Vec3(128.5f, 64.25f, 26.09f)
+        val footPos = ArCoreCoordinateBridge.resolveAvatarFootPosition(avatarCenter)
+        assertEquals(avatarCenter.x, footPos.x, 1e-5f)
+        assertEquals(avatarCenter.y, footPos.y, 1e-5f)
+        assertEquals(avatarCenter.z - AvatarRig.SOLE_TO_PELVIS, footPos.z, 1e-5f)
+        assertEquals(25.0f, footPos.z, 1e-4f)
+    }
+
+    @Test
+    fun adaptCameraQuadUvsForAspectMatchesProjectionAcrossOrientations() {
+        // Standard upright quad UVs: (-1,-1)->(0,1), (+1,-1)->(1,1), (-1,+1)->(0,0), (+1,+1)->(1,0)
+        val uprightUvs = floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
+        val scratch = FloatArray(8)
+
+        // Recording 16:9 video from a wider 20:9 display crops horizontally to 16/20 = 0.8 around center U=0.5.
+        val cropped = ArCoreCoordinateBridge.adaptCameraQuadUvsForAspect(
+            displayUvs = uprightUvs,
+            displayAspect = 20.0 / 9.0,
+            targetAspect = 16.0 / 9.0,
+            out = scratch,
+        )
+        assertSame("Expected in-place write into caller scratch buffer", scratch, cropped)
+        assertEquals(0.1f, cropped[0], 1e-5f)
+        assertEquals(1.0f, cropped[1], 1e-5f)
+        assertEquals(0.9f, cropped[2], 1e-5f)
+        assertEquals(1.0f, cropped[3], 1e-5f)
+        assertEquals(0.1f, cropped[4], 1e-5f)
+        assertEquals(0.0f, cropped[5], 1e-5f)
+        assertEquals(0.9f, cropped[6], 1e-5f)
+        assertEquals(0.0f, cropped[7], 1e-5f)
+
+        // Rotated 90° portrait sensor UVs where display X runs along texture V:
+        // (-1,-1)->(1,1), (+1,-1)->(1,0), (-1,+1)->(0,1), (+1,+1)->(0,0)
+        val rotatedUvs = floatArrayOf(1f, 1f, 1f, 0f, 0f, 1f, 0f, 0f)
+        val portraitToLandscape = ArCoreCoordinateBridge.adaptCameraQuadUvsForAspect(
+            displayUvs = rotatedUvs,
+            displayAspect = 0.5, // 1:2 portrait
+            targetAspect = 1.0, // 1:1 square (scaleX = 2.0)
+            out = scratch,
+        )
+        // U (vertical axis on display) stays unchanged; V (horizontal axis) scales 2x about midpoint 0.5 -> [-0.5, 1.5].
+        assertEquals(1.0f, portraitToLandscape[0], 1e-5f)
+        assertEquals(1.5f, portraitToLandscape[1], 1e-5f)
+        assertEquals(1.0f, portraitToLandscape[2], 1e-5f)
+        assertEquals(-0.5f, portraitToLandscape[3], 1e-5f)
+        assertEquals(0.0f, portraitToLandscape[4], 1e-5f)
+        assertEquals(1.5f, portraitToLandscape[5], 1e-5f)
+        assertEquals(0.0f, portraitToLandscape[6], 1e-5f)
+        assertEquals(-0.5f, portraitToLandscape[7], 1e-5f)
+
+        // Matching aspects leave UVs untouched.
+        val unchanged = ArCoreCoordinateBridge.adaptCameraQuadUvsForAspect(
+            displayUvs = uprightUvs,
+            displayAspect = 16.0 / 9.0,
+            targetAspect = 16.0 / 9.0,
+            out = scratch,
+        )
+        for (i in 0 until 8) {
+            assertEquals(uprightUvs[i], unchanged[i], 1e-5f)
+        }
+    }
+
+    @Test
+    fun executeUpdateFrameStepClosesSessionAndTriggersCameraXFallbackOnRuntimeFailure() {
+        var closedCount = 0
+        var reportedError: String? = null
+
+        val result = ArCorePassthroughSession.executeUpdateFrameStep(
+            onFailureClose = { closedCount++ },
+        ) {
+            throw IllegalStateException("Camera disconnected mid-session")
+        }
+
+        assertEquals(1, closedCount)
+        assertTrue(result is ArCoreFrameUpdateResult.Failed)
+        val failed = result as ArCoreFrameUpdateResult.Failed
+        assertEquals("Camera disconnected mid-session", failed.message)
+        val onError: (String) -> Unit = { err -> reportedError = err }
+        onError(failed.message)
+        assertEquals("Camera disconnected mid-session", reportedError)
+
+        val policyState = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreSessionFailed = reportedError != null,
+        )
+        assertTrue(policyState.isCameraXActive)
+        assertFalse(policyState.isArCoreActive)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, policyState.backend)
+        assertEquals(ArCoreFallbackReason.ARCORE_SESSION_FAILED, policyState.arCoreFallbackReason)
+    }
+
+    @Test
     fun hdrLightSmootherSmoothsTransitionsClampsDownwardShadowsAndConvertsSh() {
         val smoother = ArCoreHdrLightSmoother()
         val sh = FloatArray(27) { i -> if (i < 3) 0.4f else 0.05f }
@@ -149,5 +259,225 @@ class ArCorePassthroughMathTest {
             dtSeconds = 0.016f,
         )
         assertFalse(afterReset.shCoefficients.any { !it.isFinite() })
+    }
+
+    @Test
+    fun lightEstimationModeHelperDeduplicatesAndPreservesStateOnDriverError() {
+        assertEquals(
+            Config.LightEstimationMode.ENVIRONMENTAL_HDR,
+            ArCorePassthroughSession.resolveLightEstimationMode(enabled = true),
+        )
+        assertEquals(
+            Config.LightEstimationMode.DISABLED,
+            ArCorePassthroughSession.resolveLightEstimationMode(enabled = false),
+        )
+
+        val configuredModes = mutableListOf<Config.LightEstimationMode>()
+        var mode: Config.LightEstimationMode? = null
+
+        // Initial false -> configures DISABLED once.
+        mode = ArCorePassthroughSession.applyLightEstimationModeIfChanged(mode, enabled = false) {
+            configuredModes.add(it)
+        }
+        assertEquals(Config.LightEstimationMode.DISABLED, mode)
+        assertEquals(listOf(Config.LightEstimationMode.DISABLED), configuredModes)
+
+        // Repeated false -> no-op, no redundant Session.configure call.
+        mode = ArCorePassthroughSession.applyLightEstimationModeIfChanged(mode, enabled = false) {
+            configuredModes.add(it)
+        }
+        assertEquals(Config.LightEstimationMode.DISABLED, mode)
+        assertEquals(1, configuredModes.size)
+
+        // Toggle to true -> configures ENVIRONMENTAL_HDR once.
+        mode = ArCorePassthroughSession.applyLightEstimationModeIfChanged(mode, enabled = true) {
+            configuredModes.add(it)
+        }
+        assertEquals(Config.LightEstimationMode.ENVIRONMENTAL_HDR, mode)
+        assertEquals(
+            listOf(Config.LightEstimationMode.DISABLED, Config.LightEstimationMode.ENVIRONMENTAL_HDR),
+            configuredModes,
+        )
+
+        // Driver error while switching back to false -> preserves previous applied mode.
+        mode = ArCorePassthroughSession.applyLightEstimationModeIfChanged(mode, enabled = false) {
+            throw IllegalStateException("Session busy")
+        }
+        assertEquals(Config.LightEstimationMode.ENVIRONMENTAL_HDR, mode)
+
+        // CancellationException is always rethrown.
+        var cancellationRethrown = false
+        try {
+            val _ = ArCorePassthroughSession.applyLightEstimationModeIfChanged(mode, enabled = false) {
+                throw CancellationException("Cancelled")
+            }
+        } catch (_: CancellationException) {
+            cancellationRethrown = true
+        }
+        assertTrue(cancellationRethrown)
+    }
+
+    @Test
+    fun trimArCorePassthroughResourcesDestroysInactiveLayerAndDeactivatesActiveOnAggressiveTrim() {
+        // Normal trim with inactive ARCore session destroys retained scene layer without deactivating.
+        var deactivateCalls = 0
+        var destroyCalls = 0
+        assertTrue(
+            trimArCorePassthroughResources(
+                tier = MemoryTrimTier.NORMAL,
+                arCoreSessionActive = false,
+                hasSceneLayer = true,
+                deactivateActiveSession = { deactivateCalls++ },
+                destroySceneLayer = { destroyCalls++ },
+            ),
+        )
+        assertEquals(0, deactivateCalls)
+        assertEquals(1, destroyCalls)
+
+        // Normal trim with active ARCore session preserves active session and layer.
+        deactivateCalls = 0
+        destroyCalls = 0
+        assertFalse(
+            trimArCorePassthroughResources(
+                tier = MemoryTrimTier.NORMAL,
+                arCoreSessionActive = true,
+                hasSceneLayer = true,
+                deactivateActiveSession = { deactivateCalls++ },
+                destroySceneLayer = { destroyCalls++ },
+            ),
+        )
+        assertEquals(0, deactivateCalls)
+        assertEquals(0, destroyCalls)
+
+        // Aggressive trim with active ARCore session deactivates first, then destroys scene layer.
+        val order = mutableListOf<String>()
+        assertTrue(
+            trimArCorePassthroughResources(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                arCoreSessionActive = true,
+                hasSceneLayer = true,
+                deactivateActiveSession = { order.add("deactivate") },
+                destroySceneLayer = { order.add("destroy") },
+            ),
+        )
+        assertEquals(listOf("deactivate", "destroy"), order)
+
+        // No-op when no scene layer is allocated and session is inactive.
+        deactivateCalls = 0
+        destroyCalls = 0
+        assertFalse(
+            trimArCorePassthroughResources(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                arCoreSessionActive = false,
+                hasSceneLayer = false,
+                deactivateActiveSession = { deactivateCalls++ },
+                destroySceneLayer = { destroyCalls++ },
+            ),
+        )
+        assertEquals(0, deactivateCalls)
+        assertEquals(0, destroyCalls)
+    }
+
+    @Test
+    fun cameraPassthroughPolicyGatesConstrainedTierBatterySaverAndModerateThermal() {
+        val constrained = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            liveLightMatchRequested = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertTrue(constrained.isCameraXActive)
+        assertFalse(constrained.isArCoreActive)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, constrained.backend)
+        assertEquals(ArCoreFallbackReason.CONSTRAINED_DEVICE_TIER, constrained.arCoreFallbackReason)
+        assertFalse(constrained.liveLightMatchEnabled)
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = CameraPassthroughPolicy.resolveState(
+                backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                rendererSupportsPassthrough = true,
+                hasCameraHardware = true,
+                hasCameraPermission = true,
+                permissionDenied = false,
+                isWorldResumed = true,
+                isSevereThermal = false,
+                isInPip = false,
+                externalDisplayOnlyMode = false,
+                lens = CameraPassthroughLens.REAR,
+                arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                liveLightMatchRequested = true,
+                deviceTier = tier,
+            )
+            assertTrue(normal.isArCoreActive)
+            assertTrue(normal.liveLightMatchEnabled)
+
+            val batterySaver = CameraPassthroughPolicy.resolveState(
+                backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                rendererSupportsPassthrough = true,
+                hasCameraHardware = true,
+                hasCameraPermission = true,
+                permissionDenied = false,
+                isWorldResumed = true,
+                isSevereThermal = false,
+                isInPip = false,
+                externalDisplayOnlyMode = false,
+                lens = CameraPassthroughLens.REAR,
+                arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                liveLightMatchRequested = true,
+                deviceTier = tier,
+                batterySaver = true,
+            )
+            assertTrue(batterySaver.isArCoreActive)
+            assertFalse(batterySaver.liveLightMatchEnabled)
+
+            val moderateThermal = CameraPassthroughPolicy.resolveState(
+                backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                rendererSupportsPassthrough = true,
+                hasCameraHardware = true,
+                hasCameraPermission = true,
+                permissionDenied = false,
+                isWorldResumed = true,
+                isSevereThermal = false,
+                isInPip = false,
+                externalDisplayOnlyMode = false,
+                lens = CameraPassthroughLens.REAR,
+                arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                liveLightMatchRequested = true,
+                deviceTier = tier,
+                isThermalThrottling = true,
+            )
+            assertTrue(moderateThermal.isArCoreActive)
+            assertFalse(moderateThermal.liveLightMatchEnabled)
+
+            val severeThermal = CameraPassthroughPolicy.resolveState(
+                backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                rendererSupportsPassthrough = true,
+                hasCameraHardware = true,
+                hasCameraPermission = true,
+                permissionDenied = false,
+                isWorldResumed = true,
+                isSevereThermal = true,
+                isInPip = false,
+                externalDisplayOnlyMode = false,
+                lens = CameraPassthroughLens.REAR,
+                arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                liveLightMatchRequested = true,
+                deviceTier = tier,
+                isThermalThrottling = true,
+            )
+            assertFalse(severeThermal.active)
+            assertEquals(CameraPassthroughBackend.NONE, severeThermal.backend)
+            assertEquals(CameraPassthroughUnavailableReason.THERMAL_THROTTLED, severeThermal.unavailableReason)
+            assertFalse(severeThermal.liveLightMatchEnabled)
+        }
     }
 }

@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
@@ -60,7 +61,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
+import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
@@ -196,6 +199,7 @@ internal fun WorldPerformanceMonitorOverlay(
     val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -207,6 +211,15 @@ internal fun WorldPerformanceMonitorOverlay(
     }
     val pipBoyColors = if (isPipBoy) {
         pipBoyTelemetryColors(
+            colorScheme = cs,
+            accentColor = fpsColor,
+            surfaceBackground = look.viewportOverlaySurface,
+        )
+    } else {
+        null
+    }
+    val cyberpunkColors = if (isCyberpunk) {
+        cyberpunkTacticalColors(
             colorScheme = cs,
             accentColor = fpsColor,
             surfaceBackground = look.viewportOverlaySurface,
@@ -277,6 +290,19 @@ internal fun WorldPerformanceMonitorOverlay(
                         .height((4f * clampedScale).dp)
                         .testTag("world_perf_overlay_pipboy_fps_gauge"),
                 )
+            } else if (isCyberpunk) {
+                CyberpunkTelemetryHeaderRule(
+                    fillFraction = resolveCyberpunkFpsRatio(
+                        fps = stats.fps,
+                        targetFps = stats.targetFps,
+                    ),
+                    accentColor = fpsColor,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height((4f * clampedScale).dp)
+                        .testTag("world_perf_overlay_cyberpunk_telemetry_rule"),
+                )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -313,7 +339,7 @@ internal fun WorldPerformanceMonitorOverlay(
 
             ThemedHorizontalDivider(
                 style = ThemedDividerStyle.SUBTLE,
-                color = stargateColors?.divider ?: pipBoyColors?.border ?: Color.Unspecified,
+                color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
             )
 
             Text(

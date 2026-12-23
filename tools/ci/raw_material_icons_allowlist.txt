@@ -105,7 +105,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceListingsView.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt 3
@@ -130,8 +130,9 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 3
+app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelSearchListingCard.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 28
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 16

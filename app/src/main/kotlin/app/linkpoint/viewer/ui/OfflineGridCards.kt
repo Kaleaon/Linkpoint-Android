@@ -405,7 +405,7 @@ internal fun OfflineGridServerHeroCard(
                     .testTag("offline_grid_hero_account_setup_button"),
             ) {
                 Icon(
-                    imageVector = LinkpointIcons.Avatar.ResidentRound,
+                    imageVector = LinkpointIcons.Avatar.Profile,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

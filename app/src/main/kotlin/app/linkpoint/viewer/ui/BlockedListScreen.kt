@@ -385,7 +385,8 @@ internal fun BlockedListScreen(host: ViewerHost) {
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("blocked_list_lazy_column"),
-            contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+            contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
+                .withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             item(key = "blocked_summary_card") {

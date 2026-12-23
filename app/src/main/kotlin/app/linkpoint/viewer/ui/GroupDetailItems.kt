@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -760,7 +761,7 @@ internal fun LazyListScope.groupDetailMembersItems(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
-                                LinkpointIcons.System.SlidersHorizontal,
+                                LinkpointIcons.System.Sliders,
                                 contentDescription = stringResource(R.string.group_filter_roles_cd),
                                 tint = if (activeRoleFilter != null) cs.primary else cs.onSurfaceVariant,
                             )

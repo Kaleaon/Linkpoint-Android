@@ -5,6 +5,7 @@ import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.MeshSkinner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,30 +25,35 @@ class AvatarBodyMeshSkinningBenchmarkTest {
             AvatarRig.computePose(1.8f, idx * 0.3f, motion, phase)
         }
 
+        val scratch = MeshSkinner.CpuSkinScratch()
+
         // Verify bind faces and skinned output sanity before timing.
         val expectedFaceCount = AvatarBodyMesh.FACES.size
-        val sanityFaces = AvatarBodyMesh.skinFor(poses.first())
+        val sanityFaces = AvatarBodyMesh.skinFor(poses.first(), scratch)
         assertEquals(expectedFaceCount, sanityFaces.size)
         assertTrue(sanityFaces.all { it.vertexCount > 20 })
 
-        // Warmup JIT
-        repeat(10) {
+        val blackhole = BenchmarkBlackhole()
+
+        // Warmup JIT thoroughly on the exact timed skinFor(pose, scratch) path so HotSpot C2
+        // compilation finishes before timed measurement.
+        repeat(300) {
             for (pose in poses) {
-                val skinned = AvatarBodyMesh.skinFor(pose)
+                val skinned = AvatarBodyMesh.skinFor(pose, scratch)
                 assertEquals(expectedFaceCount, skinned.size)
+                blackhole.consume(skinned[0].positions[0])
             }
         }
 
-        val samples = 60
+        val samples = 100
         val batchSamplesNs = LongArray(samples)
         var checksum = 0f
-        val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
 
         for (s in 0 until samples) {
             val t0 = System.nanoTime()
             for (pose in poses) {
-                val skinned = AvatarBodyMesh.skinFor(pose)
+                val skinned = AvatarBodyMesh.skinFor(pose, scratch)
                 val firstPos = skinned[0].positions[0]
                 checksum += firstPos
                 blackhole.consume(firstPos)

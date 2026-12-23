@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -17,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
@@ -40,8 +42,14 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
@@ -88,6 +96,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -700,6 +709,163 @@ class BrutalistLayoutContractRobolectricTest {
             assertEquals(0.0.em, pttLayouts.first().layoutInput.style.letterSpacing)
         } finally {
             setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(
+        session: ViewerSession,
+        fieldName: String,
+        value: T,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as kotlinx.coroutines.flow.MutableStateFlow<T>).value = value
+    }
+
+    private fun assertRenderedZeroTracking(
+        label: String,
+        text: String,
+        useUnmergedTree: Boolean = false,
+    ) {
+        val node = composeRule.onNodeWithText(text, useUnmergedTree = useUnmergedTree)
+        val _ = node.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue("Expected GetTextLayoutResult on $label", action.action?.invoke(layouts) == true)
+        assertTrue("Expected non-empty TextLayoutResult on $label", layouts.isNotEmpty())
+        assertEquals("$label must render at 0.sp tracking in Brutalist mode", 0.sp, layouts.first().layoutInput.style.letterSpacing)
+    }
+
+    @Test
+    fun brutalistDisplayAndLabelRolesRenderZeroTrackingInStandardAndLargeType() {
+        var largeType by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = brutalistPack,
+                largeTypeEnabled = largeType,
+            ) {
+                Column {
+                    Text(text = "DISPLAY_LARGE_PROBE", style = MaterialTheme.typography.displayLarge)
+                    Text(text = "LABEL_LARGE_PROBE", style = MaterialTheme.typography.labelLarge)
+                    Text(text = "LABEL_MEDIUM_PROBE", style = MaterialTheme.typography.labelMedium)
+                    Text(text = "LABEL_SMALL_PROBE", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertRenderedZeroTracking("Brutalist standard displayLarge", "DISPLAY_LARGE_PROBE")
+        assertRenderedZeroTracking("Brutalist standard labelLarge", "LABEL_LARGE_PROBE")
+        assertRenderedZeroTracking("Brutalist standard labelMedium", "LABEL_MEDIUM_PROBE")
+        assertRenderedZeroTracking("Brutalist standard labelSmall", "LABEL_SMALL_PROBE")
+
+        composeRule.runOnUiThread { largeType = true }
+        composeRule.waitForIdle()
+
+        assertRenderedZeroTracking("Brutalist largeType displayLarge", "DISPLAY_LARGE_PROBE")
+        assertRenderedZeroTracking("Brutalist largeType labelLarge", "LABEL_LARGE_PROBE")
+        assertRenderedZeroTracking("Brutalist largeType labelMedium", "LABEL_MEDIUM_PROBE")
+        assertRenderedZeroTracking("Brutalist largeType labelSmall", "LABEL_SMALL_PROBE")
+    }
+
+    @Test
+    fun brutalistSharedOverlaysInheritZeroTracking() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val alert = NotificationRecord(
+            id = "brutalist-alert:${UUID.randomUUID()}",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = "Brutalist Alert",
+            subtitle = "Estate",
+            body = "Verify dialog category header zero tracking.",
+            timestampMs = 1_000L,
+            status = NotificationStatus.UNREAD,
+            modal = true,
+        )
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+        val expectedDialogCategory = app.getString(R.string.system_dialog_category_simulator_alert)
+            .uppercase(Locale.getDefault())
+        val expectedCancelLabel = app.getString(R.string.world_radial_pie_cancel)
+        val expectedFeeQuoteHeader = app.getString(R.string.commerce_upload_server_fee_quote)
+        val expectedTouchSliceLabel = slices.first { it.action == RadialPieAction.TOUCH }.label
+
+        setSessionFlow(session, "_notifications", listOf(alert))
+        setSessionFlow(session, "_offers", emptyList<PendingOffer>())
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = brutalistPack,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.align(Alignment.TopCenter)) {
+                            ServerFeeQuoteTray(
+                                quoteState = UploadQuoteState.Idle,
+                                balanceLinden = 250,
+                                payloadReadyForQuote = true,
+                                canConfirmUpload = false,
+                                hasUploadCap = true,
+                                uploading = false,
+                                onRequestQuote = {},
+                                onConfirmUpload = {},
+                                onRefreshBalance = {},
+                            )
+                            Box(modifier = Modifier.size(360.dp, 360.dp)) {
+                                WorldRadialPieMenuContent(
+                                    targetName = "Brutalist Crate",
+                                    anchorXPx = 180f,
+                                    anchorYPx = 180f,
+                                    slices = slices,
+                                    onSelectAction = {},
+                                    onMoreActions = {},
+                                    onDismiss = {},
+                                )
+                            }
+                        }
+                        SystemDialogSheetHost(
+                            host = host,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertRenderedZeroTracking(
+                label = "SystemDialogSheetHost category header",
+                text = expectedDialogCategory,
+            )
+            assertRenderedZeroTracking(
+                label = "WorldRadialPieMenu radial slice label",
+                text = expectedTouchSliceLabel,
+                useUnmergedTree = true,
+            )
+            assertRenderedZeroTracking(
+                label = "WorldRadialPieMenu cancel hub label",
+                text = expectedCancelLabel,
+                useUnmergedTree = true,
+            )
+            assertRenderedZeroTracking(
+                label = "ServerFeeQuoteTray fee quote header",
+                text = expectedFeeQuoteHeader,
+            )
+        } finally {
+            setSessionFlow(session, "_notifications", emptyList<NotificationRecord>())
+            setSessionFlow(session, "_offers", emptyList<PendingOffer>())
         }
     }
 }

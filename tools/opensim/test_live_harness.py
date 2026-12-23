@@ -508,6 +508,75 @@ class ReportJunitTest(unittest.TestCase):
             self.assertIn("OpenSim Console Log (tail)", summary)
             self.assertIn("ERROR: sample simulator error", summary)
 
+    def test_forwards_fail_on_new_and_handles_unsupported_ais3_cof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = os.path.join(tmp, "results")
+            latency = os.path.join(tmp, "live-latency")
+            os.makedirs(results)
+            os.makedirs(latency)
+            with open(os.path.join(results, "TEST-live.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveTest" tests="1" skipped="0" failures="0" errors="0">\n'
+                    '  <testcase name="streamsAndDecodesRegionContent" classname="app.linkpoint.core.OpenSimLiveTest"/>\n'
+                    '</testsuite>\n'
+                )
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},\n'
+                    '  "metrics": {"OpenSimLiveTest.streamsAndDecodesRegionContent::login": {"elapsedMs": 80.0}}\n'
+                    '}\n'
+                )
+            report_path = os.path.join(latency, "live.json")
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "streamsAndDecodesRegionContent",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 82},\n'
+                    '    {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED"}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            summary_path = os.path.join(tmp, "summary.md")
+            rc_ok = report_junit.main([
+                "--results-dir", results,
+                "--latency-dir", latency,
+                "--latency-baseline", baseline_path,
+                "--fail-on-latency-regression",
+                "--fail-on-new",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc_ok, 0)
+
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "streamsAndDecodesRegionContent",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 82},\n'
+                    '    {"name": "new_supported_op", "elapsedMs": 15}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                rc_fail = report_junit.main([
+                    "--results-dir", results,
+                    "--latency-dir", latency,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("new_supported_op", out.getvalue())
+
 
 class WorkloadProfileHarnessTest(unittest.TestCase):
     def test_resolve_profile_spec_for_all_canonical_profiles(self):
@@ -823,6 +892,57 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             ],
         )
         self.assertIn("capabilities=15, get_texture=120 (p50=40, p95=95), ais3_cof=UNSUPPORTED", md)
+
+    def test_run_workload_profile_multi_sample_reuses_single_opensim_boot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            args = live.build_arg_parser().parse_args([
+                "--profile", "dense-pbr",
+                "--samples", "3",
+                "--report-dir", report_dir,
+            ])
+            self.assertEqual(args.samples, 3)
+
+            gradle_calls = []
+
+            def fake_gradle(*gargs, env=None):
+                gradle_calls.append((gargs, env))
+                if env and "OPENSIM_WORKLOAD_REPORT" in env:
+                    idx = len([c for c in gradle_calls if c[1] and "OPENSIM_WORKLOAD_REPORT" in c[1]])
+                    with open(env["OPENSIM_WORKLOAD_REPORT"], "w", encoding="utf-8") as fh:
+                        fh.write(f'{{"profile":"dense-pbr","materialDecodeTotalMs":{100 + idx * 10}}}\n')
+                return 0
+
+            fake_sim = mock.MagicMock()
+            fake_sim.logfile = os.path.join(tmp, "opensim.log")
+            with mock.patch.object(live, "WORK", os.path.join(tmp, "work")), \
+                 mock.patch.object(live, "gradle", side_effect=fake_gradle), \
+                 mock.patch.object(live, "OpenSim", return_value=fake_sim) as mock_sim_cls:
+                rc, report_path, report_data = live.run_workload_profile("dense-pbr", args)
+
+            self.assertEqual(rc, 0)
+            mock_sim_cls.assert_called_once()
+            fake_sim.boot.assert_called_once()
+            fake_sim.load_oar.assert_called_once()
+            fake_sim.stop.assert_called_once()
+
+            live_test_calls = [c for c in gradle_calls if c[1] and "OPENSIM_WORKLOAD_REPORT" in c[1]]
+            self.assertEqual(len(live_test_calls), 3)
+            expected_dir = os.path.abspath(os.path.join(report_dir, "dense-pbr"))
+            expected_paths = [
+                os.path.join(expected_dir, f"sample-{idx}.json")
+                for idx in range(1, 4)
+            ]
+            self.assertEqual([c[1]["OPENSIM_WORKLOAD_REPORT"] for c in live_test_calls], expected_paths)
+            for path in expected_paths:
+                self.assertTrue(os.path.isfile(path))
+            self.assertEqual(report_path, expected_dir)
+            self.assertEqual([item["materialDecodeTotalMs"] for item in report_data], [110, 120, 130])
+
+        invalid_args = live.build_arg_parser().parse_args(["--profile", "dense-pbr", "--samples", "0"])
+        with self.assertRaises(SystemExit) as ctx:
+            live.run_workload_profile("dense-pbr", invalid_args)
+        self.assertIn("--samples must be >= 1", str(ctx.exception))
 
 
 if __name__ == "__main__":

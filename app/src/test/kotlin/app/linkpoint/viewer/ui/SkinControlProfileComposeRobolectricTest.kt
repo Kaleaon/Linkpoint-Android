@@ -75,13 +75,19 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
+import app.linkpoint.viewer.ui.components.resolveStargateCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveStargateRadioColors
+import app.linkpoint.viewer.ui.components.resolveStargateSliderThumbColors
+import app.linkpoint.viewer.ui.components.resolveStargateSwitchColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1282,5 +1288,145 @@ class SkinControlProfileComposeRobolectricTest {
                 resolvedStyle.letterSpacing,
             )
         }
+    }
+
+    @Test
+    fun stargateControlsMeetWcagContrastAcrossAllPalettesAndExposeSliderThumbTag() {
+        assertTrue("Expected at least 64 palettes", Palettes.ALL.size >= 64)
+        for (palette in Palettes.ALL) {
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+            val resolved = LookResolver.resolve(LayoutPacks.STARGATE, colorScheme, extra)
+            val stateTokens = ThemedControlStateTokens.resolve(resolved, colorScheme, extra.trackFill)
+            val surface = colorScheme.surface.copy(alpha = 1f)
+
+            for (checked in listOf(true, false)) {
+                val sw = resolveStargateSwitchColors(colorScheme, stateTokens, checked)
+                assertTrue(
+                    "Stargate switch border contrast < 3.0 for ${palette.key} (checked=$checked)",
+                    ColorContrast.contrastRatio(sw.border, sw.trackFill) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Stargate switch thumb contrast < 3.0 for ${palette.key} (checked=$checked)",
+                    ColorContrast.contrastRatio(sw.thumb, sw.trackFill) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val cb = resolveStargateCheckboxColors(colorScheme, stateTokens, checked)
+                if (checked) {
+                    assertTrue(
+                        "Stargate checkbox fill contrast < 3.0 for ${palette.key}",
+                        ColorContrast.contrastRatio(cb.boxFill, surface) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "Stargate checkbox check tint contrast < 4.5 for ${palette.key}",
+                        ColorContrast.contrastRatio(cb.checkTint, cb.boxFill) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                } else {
+                    assertTrue(
+                        "Stargate unchecked checkbox border contrast < 3.0 for ${palette.key}",
+                        ColorContrast.contrastRatio(cb.border, cb.boxFill) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                val radio = resolveStargateRadioColors(colorScheme, stateTokens, selected = checked)
+                assertTrue(
+                    "Stargate radio ring border contrast < 3.0 for ${palette.key} (selected=$checked)",
+                    ColorContrast.contrastRatio(radio.ringBorder, surface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Stargate radio dot fill contrast < 3.0 for ${palette.key}",
+                    ColorContrast.contrastRatio(radio.dotFill, surface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
+            val thumb = resolveStargateSliderThumbColors(colorScheme)
+            assertTrue(
+                "Stargate slider thumb fill contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(thumb.fill, surface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate slider thumb border contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(thumb.border, thumb.fill) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        var isEnabled by mutableStateOf(true)
+        var isChecked by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.STARGATE) {
+                Column(modifier = Modifier.width(240.dp)) {
+                    SkinSwitchIndicator(checked = isChecked, enabled = isEnabled)
+                    SkinCheckboxIndicator(checked = isChecked, enabled = isEnabled)
+                    SkinRadioIndicator(selected = isChecked, enabled = isEnabled)
+                    SkinSlider(value = 0.5f, onValueChange = {}, enabled = isEnabled)
+                }
+            }
+        }
+
+        for (enabledState in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                isEnabled = enabledState
+                isChecked = enabledState
+            }
+            composeRule.waitForIdle()
+            val expectedTags = listOf(
+                "skin_switch_stargate",
+                "skin_checkbox_stargate",
+                "skin_radio_stargate",
+                "skin_slider_thumb_stargate",
+            )
+            for (tag in expectedTags) {
+                val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertExists().getBoundsInRoot()
+                assertTrue("Expected positive width for $tag (enabled=$enabledState)", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("Expected positive height for $tag (enabled=$enabledState)", (bounds.bottom - bounds.top) > 0.dp)
+            }
+        }
+    }
+
+    @Test
+    fun pspXmbPanelHeaderUsesSingle8DpGapBetweenLeadingDotAndTitle() {
+        val palette = Palettes.ALL.first()
+        val panelTitle = "Cross Media Bar"
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.PSP_XMB) {
+                ThemedToolPanel(
+                    title = panelTitle,
+                    modifier = Modifier.width(320.dp),
+                ) {}
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dotNode = composeRule.onNodeWithTag("panel_leading_psp_dot", useUnmergedTree = true)
+        val dotBounds = dotNode.assertExists().getBoundsInRoot()
+        assertTrue(
+            "PSP leading dot must clear semantics for screen readers",
+            dotNode.fetchSemanticsNode().config.isClearingSemantics,
+        )
+        assertEquals(
+            "PSP leading dot width must be 8.dp",
+            8f,
+            (dotBounds.right - dotBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "PSP leading dot height must be 8.dp",
+            8f,
+            (dotBounds.bottom - dotBounds.top).value,
+            0.5f,
+        )
+
+        val titleBounds = composeRule
+            .onNodeWithText(panelTitle, useUnmergedTree = true)
+            .assertExists()
+            .getBoundsInRoot()
+        val gapDp = (titleBounds.left - dotBounds.right).value
+        assertEquals(
+            "PSP_XMB panel header must have a single 8.dp gap between PSP_DOT and title (not 24.dp)",
+            8f,
+            gapDp,
+            0.5f,
+        )
     }
 }

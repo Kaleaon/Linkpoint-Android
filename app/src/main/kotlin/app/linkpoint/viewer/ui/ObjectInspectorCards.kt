@@ -775,7 +775,7 @@ internal fun ObjectInspectorHeroCard(
                             .testTag("area_search_inspect_owner_profile"),
                     ) {
                         Icon(
-                            imageVector = LinkpointIcons.Avatar.ResidentRound,
+                            imageVector = LinkpointIcons.Avatar.Profile,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

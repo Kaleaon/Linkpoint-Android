@@ -92,6 +92,139 @@ internal data class XmbSliderOrbColors(
     val border: Color,
 )
 
+internal data class StargateSwitchColors(
+    val trackFill: Color,
+    val border: Color,
+    val thumb: Color,
+)
+
+internal data class StargateCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class StargateRadioColors(
+    val ringBorder: Color,
+    val dotFill: Color,
+)
+
+internal data class StargateSliderThumbColors(
+    val fill: Color,
+    val border: Color,
+)
+
+internal fun resolveStargateSwitchColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    checked: Boolean,
+): StargateSwitchColors {
+    val trackFill = (if (checked) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh).copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrast(
+        fg = if (checked) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
+        bg = trackFill,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val thumb = if (checked) {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = trackFill,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = trackFill,
+            preferred = colorScheme.onSurfaceVariant,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    return StargateSwitchColors(
+        trackFill = trackFill,
+        border = border,
+        thumb = thumb,
+    )
+}
+
+internal fun resolveStargateCheckboxColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    checked: Boolean,
+): StargateCheckboxColors {
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val boxFill = if (checked) {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = surfaceOpaque,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        colorScheme.surfaceContainerLow.copy(alpha = 1f)
+    }
+    val border = if (checked) {
+        boxFill
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = stateTokens.switchUncheckedOutlineColor,
+            bg = boxFill,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val checkTint = ColorContrast.bestOnColor(
+        container = boxFill,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return StargateCheckboxColors(
+        boxFill = boxFill,
+        border = border,
+        checkTint = checkTint,
+    )
+}
+
+internal fun resolveStargateRadioColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    selected: Boolean,
+): StargateRadioColors {
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val ringBorder = ColorContrast.ensureMinContrast(
+        fg = if (selected) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
+        bg = surfaceOpaque,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val dotFill = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = surfaceOpaque,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateRadioColors(
+        ringBorder = ringBorder,
+        dotFill = dotFill,
+    )
+}
+
+internal fun resolveStargateSliderThumbColors(
+    colorScheme: ColorScheme,
+): StargateSliderThumbColors {
+    val fill = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = colorScheme.surface.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val border = ColorContrast.bestOnColor(
+        container = fill,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateSliderThumbColors(
+        fill = fill,
+        border = border,
+    )
+}
+
 internal fun resolveXmbSwitchColors(resolved: ResolvedLook, checked: Boolean): XmbSwitchColors = XmbSwitchColors(
     trackLine = if (checked) resolved.controlTrackOn else resolved.controlBorder,
     thumbFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
@@ -293,13 +426,14 @@ fun SkinSwitchIndicator(
 
         SwitchControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(4.dp)
+            val stargateSwitchColors = resolveStargateSwitchColors(cs, stateTokens, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 24.dp)
                     .clip(shape)
-                    .background(if (checked) cs.primaryContainer else cs.surfaceContainerHigh)
-                    .border(1.25.dp, if (checked) cs.primary else cs.outlineVariant, shape)
+                    .background(stargateSwitchColors.trackFill)
+                    .border(1.25.dp, stargateSwitchColors.border, shape)
                     .padding(3.dp)
                     .testTag("skin_switch_stargate"),
             ) {
@@ -308,7 +442,7 @@ fun SkinSwitchIndicator(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(width = 18.dp, height = 16.dp)
                         .clip(ChamferedCornerShape(3.dp))
-                        .background(if (checked) cs.primary else cs.onSurfaceVariant),
+                        .background(stargateSwitchColors.thumb),
                 )
             }
         }
@@ -896,6 +1030,9 @@ fun SkinCheckboxIndicator(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
@@ -953,18 +1090,24 @@ fun SkinCheckboxIndicator(
 
         CheckboxControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(4.dp)
+            val stargateCheckboxColors = resolveStargateCheckboxColors(cs, stateTokens, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(shape)
-                    .background(if (checked) cs.primary else cs.surfaceContainerLow)
-                    .border(1.25.dp, if (checked) cs.primary else cs.outlineVariant, shape)
+                    .background(stargateCheckboxColors.boxFill)
+                    .border(1.25.dp, stargateCheckboxColors.border, shape)
                     .testTag("skin_checkbox_stargate"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(13.dp))
+                    Icon(
+                        LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = stargateCheckboxColors.checkTint,
+                        modifier = Modifier.size(13.dp),
+                    )
                 }
             }
         }
@@ -1436,17 +1579,18 @@ fun SkinRadioIndicator(
 
         RadioControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(5.dp)
+            val stargateRadioColors = resolveStargateRadioColors(cs, stateTokens, selected)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(shape)
-                    .border(1.5.dp, if (selected) cs.primary else cs.outlineVariant, shape)
+                    .border(1.5.dp, stargateRadioColors.ringBorder, shape)
                     .testTag("skin_radio_stargate"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(9.dp).clip(ChamferedCornerShape(2.dp)).background(cs.primary))
+                    Box(Modifier.size(9.dp).clip(ChamferedCornerShape(2.dp)).background(stargateRadioColors.dotFill))
                 }
             }
         }
@@ -1929,7 +2073,8 @@ fun SkinSlider(
                                     .size(width = 12.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .background(cs.primary, shape)
-                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape),
+                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape)
+                                    .testTag("skin_slider_thumb_terminal"),
                             )
                         }
 
@@ -1957,13 +2102,15 @@ fun SkinSlider(
 
                         SliderThumbStyle.STARGATE_CHAMFER -> {
                             val shape = ChamferedCornerShape(3.dp)
+                            val stargateThumbColors = resolveStargateSliderThumbColors(cs)
                             Box(
                                 modifier = Modifier
                                     .size(width = 14.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
-                                    .background(cs.primary)
-                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), shape),
+                                    .background(stargateThumbColors.fill)
+                                    .border(1.dp, stargateThumbColors.border, shape)
+                                    .testTag("skin_slider_thumb_stargate"),
                             )
                         }
 

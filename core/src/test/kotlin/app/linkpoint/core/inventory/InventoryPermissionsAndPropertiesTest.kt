@@ -1128,4 +1128,157 @@ class InventoryPermissionsAndPropertiesTest {
             sim.close()
         }
     }
+
+    @Test
+    fun updateInventoryPermissionsBulkAsyncPreservesUnshownGroupAndEveryoneModifyTransferBitsWhenScopedToCopy(): Unit = runBlocking {
+        val sim = FakeSim()
+        val executor = java.util.concurrent.Executors.newCachedThreadPool()
+        val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
+        val scopedItemId = UUID.fromString("10000000-0000-4000-8000-000000000120")
+        try {
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://fake.grid/fetch")).toByteArray(),
+                    )
+
+                    url.endsWith("/fetch") -> {
+                        val reply = mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to userFolderId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to scopedItemId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Shared Builder Kit",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "desc" to "",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "next_owner_mask" to (InventoryPermissions.PERM_MOVE or InventoryPermissions.PERM_COPY),
+                                                "group_mask" to (InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER),
+                                                "everyone_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(reply).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val skeleton = listOf(
+                InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                InventoryFolder(userFolderId, rootId, "Builder Kits", -1, 1),
+            )
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 46,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://fake.grid/seed",
+                firstName = "Scope",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = skeleton,
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                it["FetchInventoryDescendents2"] != null
+            }
+            session.fetchInventoryFolder(userFolderId)
+
+            // Enable Group Copy and disable Everyone Copy while scoping editable bits to PERM_COPY
+            val firstResult = session.updateInventoryPermissionsBulkAsync(
+                itemIds = listOf(scopedItemId),
+                nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+                groupMask = InventoryPermissions.PERM_COPY,
+                everyoneMask = 0L,
+                groupEditableBits = InventoryPermissions.PERM_COPY,
+                everyoneEditableBits = InventoryPermissions.PERM_COPY,
+            )
+            assertEquals(1, firstResult.succeeded)
+            assertEquals(0, firstResult.failed)
+
+            val afterFirst = session.inventory.value.findItem(scopedItemId)!!
+            assertTrue("Group Copy must be enabled", afterFirst.canGroupCopy)
+            assertTrue("Group Modify must be preserved", afterFirst.canGroupModify)
+            assertTrue("Group Transfer must be preserved", afterFirst.canGroupTransfer)
+            assertFalse("Everyone Copy must be disabled", afterFirst.canEveryoneCopy)
+            assertTrue(
+                "Everyone Modify must be preserved",
+                (afterFirst.everyoneMask and InventoryPermissions.PERM_MODIFY) != 0L,
+            )
+            assertTrue(
+                "Everyone Transfer must be preserved",
+                (afterFirst.everyoneMask and InventoryPermissions.PERM_TRANSFER) != 0L,
+            )
+
+            // Now disable Group Copy while keeping Group Modify and Transfer intact
+            val secondResult = session.updateInventoryPermissionsBulkAsync(
+                itemIds = listOf(scopedItemId),
+                groupMask = 0L,
+                everyoneMask = InventoryPermissions.PERM_COPY,
+                groupEditableBits = InventoryPermissions.PERM_COPY,
+                everyoneEditableBits = InventoryPermissions.PERM_COPY,
+            )
+            assertEquals(1, secondResult.succeeded)
+            assertEquals(0, secondResult.failed)
+
+            val afterSecond = session.inventory.value.findItem(scopedItemId)!!
+            assertFalse("Group Copy must be disabled", afterSecond.canGroupCopy)
+            assertTrue("Group Modify must remain preserved", afterSecond.canGroupModify)
+            assertTrue("Group Transfer must remain preserved", afterSecond.canGroupTransfer)
+            assertTrue("Everyone Copy must be re-enabled", afterSecond.canEveryoneCopy)
+            assertTrue(
+                "Everyone Modify must remain preserved",
+                (afterSecond.everyoneMask and InventoryPermissions.PERM_MODIFY) != 0L,
+            )
+            assertTrue(
+                "Everyone Transfer must remain preserved",
+                (afterSecond.everyoneMask and InventoryPermissions.PERM_TRANSFER) != 0L,
+            )
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            executor.shutdownNow()
+            sim.close()
+        }
+    }
 }

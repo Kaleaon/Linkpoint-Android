@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.poser
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
@@ -32,7 +33,7 @@ import kotlin.coroutines.resumeWithException
  */
 object PoseCaptureBridge {
 
-    internal const val MAX_PHOTO_POSE_EDGE_PX = 1024
+    internal const val MAX_PHOTO_POSE_EDGE_PX = LiveCaptureBudget.STANDARD_MAX_PHOTO_EDGE_PX
 
     private val MLKIT_TO_BODY_LANDMARK: Map<Int, BodyLandmarkType> = mapOf(
         PoseLandmark.NOSE to BodyLandmarkType.NOSE,
@@ -154,37 +155,30 @@ object PoseCaptureBridge {
     suspend fun detectPoseFromUri(
         context: Context,
         uri: Uri,
+        maxEdgePx: Int = MAX_PHOTO_POSE_EDGE_PX,
+    ): Result<Map<BodyLandmarkType, BodyLandmark3D>> = detectPoseFromUriInternal(
+        context = context,
+        uri = uri,
+        maxEdgePx = maxEdgePx,
+    )
+
+    internal suspend fun detectPoseFromUriInternal(
+        context: Context,
+        uri: Uri,
+        maxEdgePx: Int = MAX_PHOTO_POSE_EDGE_PX,
+        detectBitmap: suspend (bitmap: Bitmap, rotationDegrees: Int) -> Map<BodyLandmarkType, BodyLandmark3D> = { bitmap, rotationDegrees ->
+            detectWithSingleImageDetector(bitmap, rotationDegrees)
+        },
     ): Result<Map<BodyLandmarkType, BodyLandmark3D>> = withContext(Dispatchers.IO) {
         try {
             val bitmap = BoundedBitmapDecoder.decodeUri(
                 contentResolver = context.contentResolver,
                 uri = uri,
-                maxEdgePx = MAX_PHOTO_POSE_EDGE_PX,
+                maxEdgePx = maxEdgePx,
             ) ?: return@withContext Result.failure(IOException())
             try {
                 val rotationDegrees = readExifRotationDegrees(context.contentResolver, uri)
-                val inputImage = InputImage.fromBitmap(bitmap, rotationDegrees)
-                val options = PoseDetectorOptions.Builder()
-                    .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
-                    .build()
-                val detector = PoseDetection.getClient(options)
-                try {
-                    val pose = suspendCancellableCoroutine<Pose> { cont ->
-                        val task = detector.process(inputImage)
-                        val _ = task.addOnSuccessListener { result ->
-                            if (cont.isActive) cont.resume(result)
-                        }
-                        val _ = task.addOnFailureListener { err ->
-                            if (cont.isActive) cont.resumeWithException(err)
-                        }
-                        val _ = task.addOnCanceledListener {
-                            if (cont.isActive) cont.cancel()
-                        }
-                    }
-                    Result.success(mapMlKitPose(pose))
-                } finally {
-                    detector.close()
-                }
+                Result.success(detectBitmap(bitmap, rotationDegrees))
             } finally {
                 if (!bitmap.isRecycled) {
                     bitmap.recycle()
@@ -194,6 +188,34 @@ object PoseCaptureBridge {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private suspend fun detectWithSingleImageDetector(
+        bitmap: Bitmap,
+        rotationDegrees: Int,
+    ): Map<BodyLandmarkType, BodyLandmark3D> {
+        val inputImage = InputImage.fromBitmap(bitmap, rotationDegrees)
+        val options = PoseDetectorOptions.Builder()
+            .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
+            .build()
+        val detector = PoseDetection.getClient(options)
+        try {
+            val pose = suspendCancellableCoroutine<Pose> { cont ->
+                val task = detector.process(inputImage)
+                val _ = task.addOnSuccessListener { result ->
+                    if (cont.isActive) cont.resume(result)
+                }
+                val _ = task.addOnFailureListener { err ->
+                    if (cont.isActive) cont.resumeWithException(err)
+                }
+                val _ = task.addOnCanceledListener {
+                    if (cont.isActive) cont.cancel()
+                }
+            }
+            return mapMlKitPose(pose)
+        } finally {
+            detector.close()
         }
     }
 }

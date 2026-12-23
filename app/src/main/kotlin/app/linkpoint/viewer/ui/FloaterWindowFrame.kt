@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -48,6 +49,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -86,6 +88,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -98,6 +101,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
+import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -143,6 +147,22 @@ internal fun handleFloaterKeyEvent(
         onRectChange(clamped)
     }
     return true
+}
+
+/**
+ * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
+ * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw
+ * chamfered corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and
+ * Art Deco geometric stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ */
+internal fun resolveFloaterSurfaceBorder(
+    chrome: ResolvedFloaterChrome,
+    isGlossChrome: Boolean,
+    isGeometricSteppedChrome: Boolean = false,
+): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+    null
+} else {
+    chrome.border
 }
 
 /**
@@ -252,6 +272,7 @@ internal fun FloaterWindowFrame(
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
     val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     Box(
         modifier = modifier
@@ -278,7 +299,10 @@ internal fun FloaterWindowFrame(
                     canClose = canClose,
                     isCaptured = false,
                     onRectChange = currentOnRectChange,
-                    onClose = currentOnClose,
+                    onClose = {
+                        currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        currentOnClose()
+                    },
                 )
             }
             .pointerInput(panelId) {
@@ -309,12 +333,18 @@ internal fun FloaterWindowFrame(
         }
         val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
+        val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
+            ?: if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = if (isGlossChrome) null else chrome.border,
+            border = resolveFloaterSurfaceBorder(
+                chrome = chrome,
+                isGlossChrome = isGlossChrome,
+                isGeometricSteppedChrome = isGeometricSteppedChrome,
+            ),
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
@@ -325,17 +355,34 @@ internal fun FloaterWindowFrame(
                         chrome.isStargateTacticalFrame -> {
                             Modifier.stargateTacticalFrameForSurface(
                                 accentColor = stargateAccentColor,
-                                containerColor = chrome.windowSurface,
+                                containerColor = if (shaded) titleBarBackground else chrome.windowSurface,
+                                topSurfaceColor = titleBarBackground,
                                 colorScheme = cs,
                                 chamferSize = if (shaded) 4.dp else 6.dp,
                                 showChevronNotches = !shaded && clampedRect.widthDp >= 240,
                             )
                         }
 
+                        chrome.isCyberpunkCornerTicksFrame -> {
+                            val cyberpunkTickColor = ColorContrast.ensureMinContrast(
+                                fg = if (isFocused) cs.primary else cs.outlineVariant,
+                                bg = chrome.windowSurface,
+                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            )
+                            Modifier
+                                .cyberpunkCornerTicks(
+                                    color = cyberpunkTickColor,
+                                    cutSize = if (shaded) 4.dp else 6.dp,
+                                )
+                                .testTag("floater_cyberpunk_frame_$panelId")
+                        }
+
                         isGeometricSteppedChrome -> {
                             Modifier
                                 .artDecoSteppedFrame(
+                                    fallbackAccent = artDecoAccentColor,
                                     outerStrokeWidth = chrome.borderWidth,
+                                    isFocused = isFocused,
                                 )
                                 .testTag("floater_art_deco_frame_$panelId")
                         }
@@ -481,6 +528,7 @@ internal fun FloaterWindowFrame(
                                                 (nowMs - lastTitlebarTapUptimeMs) in 1L..viewConfiguration.doubleTapTimeoutMillis
                                             if (isDoubleTap) {
                                                 lastTitlebarTapUptimeMs = 0L
+                                                currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
                                                 currentOnToggleShade()
                                             } else {
                                                 lastTitlebarTapUptimeMs = nowMs
@@ -653,6 +701,8 @@ internal fun FloaterWindowFrame(
                     if (isGeometricSteppedChrome) {
                         ArtDecoRuleHeaderDivider(
                             modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
+                            fallbackAccent = artDecoAccentColor,
+                            isFocused = isFocused,
                         )
                     } else if (chrome.headerStyle != DesktopHeaderStyle.FLAT &&
                         chrome.headerStyle != DesktopHeaderStyle.RULE &&
@@ -802,8 +852,7 @@ private fun FloaterCaptionButton(
         14.dp
     }
 
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
 
     Box(
         modifier = modifier

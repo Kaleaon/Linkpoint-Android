@@ -22,7 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -46,12 +46,13 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -187,6 +188,7 @@ internal fun DesktopCameraHud(
     onAction: (DesktopCameraHudAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -206,9 +208,8 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
-    val density = LocalDensity.current
     val minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
-    val panelWidthModifier = if (density.fontScale > 1.0f) {
+    val panelWidthModifier = if (currentEffectiveFontScale() > 1.0f) {
         Modifier
             .widthIn(min = minHudWidth)
             .width(IntrinsicSize.Max)
@@ -217,6 +218,15 @@ internal fun DesktopCameraHud(
     }
     val panelModifier = modifier
         .then(panelWidthModifier)
+        .then(
+            if (onSizeMeasured != null) {
+                Modifier.onSizeChanged { size ->
+                    onSizeMeasured(size.width, size.height)
+                }
+            } else {
+                Modifier
+            },
+        )
         .then(
             if (isBevel || look.flatOverlayChrome) {
                 Modifier
@@ -427,45 +437,28 @@ internal fun DesktopCameraHudTaskbarToggle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     testTag: String = "desktop_taskbar_cam_hud_toggle",
+    onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
-    val layout = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
-    val performHaptic = rememberHapticPerformer()
-    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
-    val buttonShape = LookResolver.resolveDesktopCameraHudChrome(
-        desktopAdaptation = look.desktopAdaptation,
-        isBevel = isBevel,
-    ).buttonShape
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 
-    ThemedChip(
+    ThemedHudChip(
+        label = label,
+        onClick = onToggle,
+        icon = LinkpointIcons.Media.Video,
         selected = visible,
-        onClick = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            onToggle()
-        },
-        shape = buttonShape,
-        leadingIcon = {
-            Icon(
-                imageVector = LinkpointIcons.Media.Video,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-        },
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        },
+        contentDescription = toggleCd,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-            .semantics { contentDescription = toggleCd }
+            .then(
+                if (onSizeMeasured != null) {
+                    Modifier.onSizeChanged { size ->
+                        onSizeMeasured(size.width, size.height)
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .testTag(testTag),
     )
 }

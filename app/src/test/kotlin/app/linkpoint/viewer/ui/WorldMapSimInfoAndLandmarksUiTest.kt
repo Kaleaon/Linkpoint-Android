@@ -15,6 +15,14 @@ import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -391,5 +399,55 @@ class WorldMapSimInfoAndLandmarksUiTest {
             assertEquals(SettingsCategory.GRIDS_NAVIGATION, resolved!!.category)
             assertEquals(PrefValueType.BOOLEAN, resolved.valueType)
         }
+    }
+
+    @Test
+    fun worldMapSimInfoCardAndBadgeResolveAeroCardAndChipShapesWithoutHardcodedBorderOverride() {
+        val aero = LayoutPacks.FRUTIGER_AERO
+        val palette = Palettes.ALL.first { it.key == "aero" }
+        val cs = buildLinkpointColorScheme(palette, aero)
+        val extra = buildLinkpointExtraColors(palette, aero)
+        val look = LookResolver.resolve(aero, cs, extra)
+
+        assertEquals(SurfaceTreatment.GLOSS, look.surfaceTreatment)
+
+        val (cardStyle, cardPolicy) = resolveThemedSurfacePolicy(
+            look = look,
+            colorScheme = cs,
+            glassEnabled = true,
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = cs.surfaceContainer,
+            contentColor = null,
+            border = null,
+            borderColor = null,
+            useDefaultBorder = true,
+            tonalElevation = null,
+            shadowElevation = null,
+            allowSurfaceTreatment = true,
+        )
+        assertEquals(look.cardShape, cardStyle.shape)
+        assertTrue(
+            "WorldMapSimInfoCard under Frutiger Aero should use shader backdrop when glass is enabled",
+            cardPolicy.useShaderBackdrop,
+        )
+
+        val (badgeStyle, badgePolicy) = resolveThemedSurfacePolicy(
+            look = look,
+            colorScheme = cs,
+            glassEnabled = true,
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.chipShape,
+            containerColor = cs.secondaryContainer,
+            contentColor = cs.onSecondaryContainer,
+            border = null,
+            borderColor = null,
+            useDefaultBorder = false,
+            tonalElevation = null,
+            shadowElevation = null,
+            allowSurfaceTreatment = true,
+        )
+        assertEquals(look.chipShape, badgeStyle.shape)
+        assertEquals(null, badgePolicy.surfaceBorder)
     }
 }

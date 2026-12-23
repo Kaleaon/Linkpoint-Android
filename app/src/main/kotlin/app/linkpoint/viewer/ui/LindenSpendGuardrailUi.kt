@@ -663,7 +663,7 @@ internal fun TransactionLedgerCard(
                             .testTag("transactions_profile_button_${notice.id}"),
                     ) {
                         Icon(
-                            imageVector = LinkpointIcons.Avatar.ResidentRound,
+                            imageVector = LinkpointIcons.Avatar.Profile,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

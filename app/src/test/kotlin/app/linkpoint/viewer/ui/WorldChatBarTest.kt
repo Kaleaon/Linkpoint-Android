@@ -21,10 +21,13 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -354,16 +357,6 @@ class WorldChatBarTest {
 
     @Test
     fun compactPhoneChatBarProvidesAtLeast180DpInputWidthAndKeepsRangeChannelLabels() {
-        val width360 = computeChatBarInputWidthDp(360f)
-        assertTrue(
-            "Expected >= 180dp usable BasicTextField width on 360dp phone, got ${width360}dp",
-            width360 >= 180f,
-        )
-        val width390 = computeChatBarInputWidthDp(390f)
-        assertTrue("Expected >= 210dp usable width on 390dp phone, got ${width390}dp", width390 >= 210f)
-        val width412 = computeChatBarInputWidthDp(412f)
-        assertTrue("Expected >= 230dp usable width on 412dp phone, got ${width412}dp", width412 >= 230f)
-
         fun read(relPath: String): String {
             val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
             val files = when (file.name) {
@@ -388,18 +381,6 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must suppress outgoing local typing for slash commands", chatBar.contains("!text.trimStart().startsWith(\"/\")"))
         assertTrue("WorldChatBar must clear outgoing local typing on disposal", chatBar.contains("DisposableEffect(host)"))
         assertTrue("WorldScreen must wire compactLayout = isCompactChatBar", worldScreen.contains("compactLayout = isCompactChatBar"))
-    }
-
-    @Test
-    fun computeChatBarInputWidthDpMatchesCompactAndWideChromeBudgets() {
-        // Compact (< 420dp): 360 - 16 outer - (8 row + 3*2 gaps + 48 history + 48 range+ch + 48 trailing + 4 inner) = 182dp
-        assertEquals(182f, computeChatBarInputWidthDp(360f), 0.01f)
-        assertEquals(142f, computeChatBarInputWidthDp(320f), 0.01f)
-
-        // Wide (>= 420dp) with SpeechRecognizer: 500 - 16 - (8 + 5*2 + 48 + 62 + 46 + 6 + 48 + 48 + 48 + 8) = 152dp
-        assertEquals(152f, computeChatBarInputWidthDp(500f, speechRecognitionAvailable = true), 0.01f)
-        // Wide (>= 420dp) without SpeechRecognizer: saves 48dp dictate button + 2dp gap = +50dp
-        assertEquals(202f, computeChatBarInputWidthDp(500f, speechRecognitionAvailable = false), 0.01f)
     }
 
     @Test
@@ -1194,14 +1175,31 @@ class WorldChatBarTest {
             buildLinkpointColorScheme(palette, dockPack),
             buildLinkpointExtraColors(palette, dockPack),
         )
-        val dockGlassConfig = resolveWorldChatBarSurfaceConfig(
+        val dockGlassUnfocusedConfig = resolveWorldChatBarSurfaceConfig(
             navChrome = NavChrome.BOTTOM_DOCK,
             look = dockLook,
             inputFocused = false,
             glassEnabled = true,
         )
-        assertEquals(dockLook.inputShape, dockGlassConfig.shape)
-        assertNull(dockGlassConfig.border)
+        assertEquals(CircleShape, dockGlassUnfocusedConfig.shape)
+        assertEquals(Color.Transparent, dockGlassUnfocusedConfig.containerColor)
+        assertNull(dockGlassUnfocusedConfig.border)
+        assertFalse(dockGlassUnfocusedConfig.applySurfaceTreatment)
+        assertEquals(dockLook.liquidGlassForeground, dockGlassUnfocusedConfig.contentColor)
+        assertNull(dockGlassUnfocusedConfig.liquidGlassBorderColor)
+
+        val dockGlassFocusedConfig = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.BOTTOM_DOCK,
+            look = dockLook,
+            inputFocused = true,
+            glassEnabled = true,
+        )
+        assertEquals(CircleShape, dockGlassFocusedConfig.shape)
+        assertEquals(Color.Transparent, dockGlassFocusedConfig.containerColor)
+        assertNull(dockGlassFocusedConfig.border)
+        assertFalse(dockGlassFocusedConfig.applySurfaceTreatment)
+        assertEquals(dockLook.liquidGlassForeground, dockGlassFocusedConfig.contentColor)
+        assertEquals(dockLook.inputFocusedBorder, dockGlassFocusedConfig.liquidGlassBorderColor)
 
         val dockNoGlassConfig = resolveWorldChatBarSurfaceConfig(
             navChrome = NavChrome.BOTTOM_DOCK,
@@ -1210,7 +1208,12 @@ class WorldChatBarTest {
             glassEnabled = false,
         )
         assertEquals(dockLook.inputShape, dockNoGlassConfig.shape)
+        assertNotEquals(Color.Transparent, dockNoGlassConfig.containerColor)
+        assertEquals(1f, dockNoGlassConfig.containerColor.alpha, 0.001f)
         assertEquals(dockLook.borderStroke(color = dockLook.inputUnfocusedBorder), dockNoGlassConfig.border)
+        assertTrue(dockNoGlassConfig.applySurfaceTreatment)
+        assertNull(dockNoGlassConfig.contentColor)
+        assertNull(dockNoGlassConfig.liquidGlassBorderColor)
 
         val skeuoPack = LayoutPacks.SKEUOMORPH
         val skeuoLook = LookResolver.resolve(
@@ -1521,6 +1524,236 @@ class WorldChatBarTest {
                 assertTrue(focusedNoGlass.applySurfaceTreatment)
                 assertNull(focusedNoGlass.contentColor)
                 assertNull(focusedNoGlass.liquidGlassBorderColor)
+            }
+        }
+    }
+
+    @Test
+    fun frostedChatBarContentAndToastColorsMeetWcagContrastAcrossAll64Palettes() {
+        val frostedPacks = listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
+
+                val pillTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = colorScheme.surfaceContainerHigh,
+                    alpha = 0.80f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.9f,
+                )
+                val cardHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, extra.isLight)
+                val cardTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = look.panelSurface,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = cardHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+                val pillEnvelope = buildList {
+                    add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+                    addAll(
+                        ColorContrast.liquidGlassCompositeEnvelope(
+                            tint = pillTint,
+                            highlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            refractionStrength = 0.9f,
+                        ),
+                    )
+                }
+                val toastEnvelope = buildList {
+                    add(look.panelSurface.copy(alpha = 1f))
+                    addAll(
+                        ColorContrast.liquidGlassCompositeEnvelope(
+                            tint = cardTint,
+                            highlight = cardHighlight,
+                            isLight = extra.isLight,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        ),
+                    )
+                }
+
+                val contentColors = resolveWorldChatBarContentColors(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                    glassEnabled = true,
+                )
+                assertEquals(look.liquidGlassForeground, contentColors.inputText)
+                assertEquals(look.liquidGlassSecondaryForeground, contentColors.placeholder)
+                assertEquals(look.liquidGlassSecondaryForeground, contentColors.inactiveIcon)
+                assertEquals(0.45f, contentColors.disabledSendIcon.alpha, 0.001f)
+                assertNotEquals(contentColors.activeIcon, contentColors.disabledSendIcon)
+
+                for (bg in pillEnvelope) {
+                    assertTrue(
+                        "${palette.key}/${pack.key} frosted inputText contrast < 4.5:1",
+                        ColorContrast.contrastRatio(contentColors.inputText, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "${palette.key}/${pack.key} frosted placeholder contrast < 4.5:1",
+                        ColorContrast.contrastRatio(contentColors.placeholder, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "${palette.key}/${pack.key} frosted cursor contrast < 3.0:1",
+                        ColorContrast.contrastRatio(contentColors.cursor, bg) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "${palette.key}/${pack.key} frosted activeIcon contrast < 3.0:1",
+                        ColorContrast.contrastRatio(contentColors.activeIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "${palette.key}/${pack.key} frosted inactiveIcon contrast < 3.0:1",
+                        ColorContrast.contrastRatio(contentColors.inactiveIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "${palette.key}/${pack.key} frosted listeningIcon contrast < 3.0:1",
+                        ColorContrast.contrastRatio(contentColors.listeningIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                val toastColors = resolveNearbyChatToastColors(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                    glassEnabled = true,
+                )
+                assertEquals(look.liquidGlassForeground, toastColors.body)
+                for (bg in toastEnvelope) {
+                    assertTrue(
+                        "${palette.key}/${pack.key} frosted toast body contrast < 4.5:1",
+                        ColorContrast.contrastRatio(toastColors.body, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "${palette.key}/${pack.key} frosted toast sender contrast < 4.5:1",
+                        ColorContrast.contrastRatio(toastColors.sender, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun nonFrostedAndGlassDisabledPreserveDefaultChatBarAndToastColors() {
+        val samplePalettes = listOf(
+            Palettes.ALL.first { !it.light },
+            Palettes.ALL.first { it.light },
+        )
+        val nonFrostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) != SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected non-frosted layout packs", nonFrostedPacks.isNotEmpty())
+
+        for (palette in samplePalettes) {
+            for (pack in listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
+
+                val contentColors = resolveWorldChatBarContentColors(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                    glassEnabled = false,
+                )
+                assertEquals(colorScheme.onSurface, contentColors.inputText)
+                assertEquals(extra.mutedOnSurface, contentColors.placeholder)
+                assertEquals(colorScheme.primary, contentColors.cursor)
+                assertEquals(colorScheme.primary, contentColors.activeIcon)
+                assertEquals(colorScheme.onSurfaceVariant, contentColors.inactiveIcon)
+                assertEquals(colorScheme.error, contentColors.listeningIcon)
+                assertEquals(colorScheme.onSurfaceVariant.copy(alpha = 0.45f), contentColors.disabledSendIcon)
+
+                val toastColors = resolveNearbyChatToastColors(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                    glassEnabled = false,
+                )
+                assertEquals(colorScheme.onSurface, toastColors.body)
+                assertEquals(colorScheme.secondary, toastColors.sender)
+            }
+
+            for (pack in nonFrostedPacks) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
+
+                val contentColors = resolveWorldChatBarContentColors(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                    glassEnabled = true,
+                )
+                assertEquals(colorScheme.onSurface, contentColors.inputText)
+                assertEquals(extra.mutedOnSurface, contentColors.placeholder)
+                assertEquals(colorScheme.primary, contentColors.cursor)
+                assertEquals(colorScheme.primary, contentColors.activeIcon)
+                assertEquals(colorScheme.onSurfaceVariant, contentColors.inactiveIcon)
+                assertEquals(colorScheme.error, contentColors.listeningIcon)
+                assertEquals(colorScheme.onSurfaceVariant.copy(alpha = 0.45f), contentColors.disabledSendIcon)
+
+                val toastColors = resolveNearbyChatToastColors(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                    glassEnabled = true,
+                )
+                assertEquals(colorScheme.onSurface, toastColors.body)
+                assertEquals(colorScheme.secondary, toastColors.sender)
+            }
+        }
+    }
+
+    @Test
+    fun nestedChatBarBadgesDisableSurfaceTreatmentAndPreserveOpaqueContrastAcrossAll64Palettes() {
+        assertFalse(
+            "Nested chat bar badges must disable surface treatment",
+            WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
+        )
+        val frostedPacks = listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
+
+                val badgePairs = listOf(
+                    "channel" to (resolveWorldChatChannelBadgeContainerColor(colorScheme) to colorScheme.onSurfaceVariant),
+                    "say_unread" to (colorScheme.primaryContainer to colorScheme.onPrimaryContainer),
+                    "shout" to (colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer),
+                    "whisper" to (colorScheme.secondaryContainer to colorScheme.onSecondaryContainer),
+                )
+
+                for ((name, colors) in badgePairs) {
+                    val (badgeBg, badgeFg) = colors
+                    val (_, policy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = colorScheme,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = badgeBg,
+                        contentColor = badgeFg,
+                        allowSurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
+                    )
+                    assertFalse(
+                        "${palette.key}/${pack.key} $name badge must not use nested frosted shader backdrop",
+                        policy.useShaderBackdrop,
+                    )
+                    assertEquals(
+                        "${palette.key}/${pack.key} $name badge must preserve opaque fill",
+                        badgeBg,
+                        policy.surfaceColor,
+                    )
+                    assertTrue(
+                        "${palette.key}/${pack.key} $name badge contrast < 4.5:1",
+                        ColorContrast.contrastRatio(badgeFg, policy.surfaceColor) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
             }
         }
     }

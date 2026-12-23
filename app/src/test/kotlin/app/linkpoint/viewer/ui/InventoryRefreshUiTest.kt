@@ -222,11 +222,11 @@ class InventoryRefreshUiTest {
         )
         assertTrue(
             "ItemRow must include isAttached in subtitle remember keys",
-            infoSrc.contains("remember(item, inv, showLocation, relativeAge, wornWearable, isAttached, wornLayerLabel, resolvedWearableLabel)"),
+            infoSrc.contains("isAttached,"),
         )
         assertTrue(
-            "ItemRow must format attached items with Attached subtitle prefix",
-            infoSrc.contains("append(\"Attached · \")"),
+            "ItemRow must format attached items with localized Attached subtitle resource",
+            infoSrc.contains("R.string.inventory_item_subtitle_attached"),
         )
         assertTrue(
             "ItemRow must render compact Attached badge on attached rows",

@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">切断されました</string>
     <string name="mcp_bridge_relay_status_off">オフ</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">再接続中 (%1$s)… · %2$d秒後に再試行</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">オフライン · ネットワーク待機中</string>
     <string name="mcp_bridge_relay_token_matches_bearer">リレー登録トークンはローカル MCP Bearer トークンとは別にしてください。</string>
     <string name="mcp_bridge_relay_token_too_short">リレー登録トークンは16文字以上必要です。</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">リンクローカルまたはクラウドメタデータのホストをブロックしました。</string>
@@ -1310,6 +1311,10 @@
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">%3$sから%1$d個のプリム（アーカイブ%2$d件）をインポートしました。</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">アーカイブがこの端末の上限（%1$s件のエントリ）を超えています。</string>
+    <string name="shell_dest_oar_limit_entry_size">アーカイブ内のエントリがこの端末のファイルサイズ上限（%1$s）を超えています。</string>
+    <string name="shell_dest_oar_limit_prims">アーカイブがこの端末のプリム数上限（%1$s個）を超えています。</string>
+    <string name="shell_dest_oar_limit_total_size">アーカイブがこの端末の展開後サイズ上限（%1$s）を超えています。</string>
     <string name="shell_dest_oar_open_failed">出力先OARファイルを開けませんでした</string>
     <string name="shell_dest_password_reset_failed">パスワードのリセットに失敗しました: %1$s</string>
     <string name="shell_dest_password_updated">%1$sのパスワードを更新しました。</string>
@@ -1675,8 +1680,12 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">ウェブリンク</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">テレメトリを非表示</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s、信号強度 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_show">テレメトリを表示</string>
     <string name="shell_pipboy_telemetry_unavailable">利用不可</string>
+    <string name="shell_rail_scroll_down">ナビゲーションレールを下にスクロール</string>
+    <string name="shell_rail_scroll_up">ナビゲーションレールを上にスクロール</string>
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>

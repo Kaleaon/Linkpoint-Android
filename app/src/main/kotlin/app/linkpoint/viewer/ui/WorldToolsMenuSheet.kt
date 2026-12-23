@@ -480,6 +480,13 @@ internal fun WorldToolsMenuSheetContent(
                     onClick = onToggleQuickTouch,
                     modifier = Modifier.testTag("world_quick_touch_chip"),
                 ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_hud_targets_chip),
+                    icon = LinkpointIcons.World.TargetCrosshair,
+                    selected = activeTool == ActiveWorldTool.TARGET_PICKER,
+                    onClick = { onSelectTool(ActiveWorldTool.TARGET_PICKER) },
+                    modifier = Modifier.testTag("world_tools_target_picker_chip"),
+                ),
             )
             val lagMeterStateDescription = if (lagMeterVisible) {
                 stringResource(R.string.world_lag_meter_visible_state)
