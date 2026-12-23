@@ -24,10 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
@@ -56,6 +53,7 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -397,7 +395,7 @@ internal fun ColladaToGltfPipelineCard(
                             .testTag("collada_toggle_gltf_json_btn"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.CodeScript, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (showGltfJson) {
@@ -870,7 +868,7 @@ internal fun UploadReceiptsCard(
                         )
                     }
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.ContentCopy,
+                        icon = LinkpointIcons.Action.Copy,
                         actionLabel = stringResource(R.string.commerce_upload_copy_uuid),
                         entityName = r.name,
                         onClick = { onCopyUuid(r.assetId) },
@@ -1127,7 +1125,7 @@ internal fun ServerFeeQuoteTray(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("quote_refresh_balance_btn"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.commerce_upload_refresh_balance))
                         }
@@ -1148,7 +1146,7 @@ internal fun ServerFeeQuoteTray(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_request_quote_btn"),
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         if (quote != null) {
