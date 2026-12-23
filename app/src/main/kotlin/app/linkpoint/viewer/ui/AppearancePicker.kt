@@ -22,13 +22,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,6 +61,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -123,9 +119,9 @@ private enum class ThemeStudioTab(
     val icon: ImageVector,
     val tag: String,
 ) {
-    CUSTOMIZE(R.string.theme_studio_tab_customize, Icons.Filled.Tune, "appearance_tab_customize"),
-    PALETTES(R.string.theme_studio_tab_palettes, Icons.Filled.Palette, "appearance_tab_palettes"),
-    LAYOUTS(R.string.theme_studio_tab_layouts, Icons.Filled.GridView, "appearance_tab_layouts"),
+    CUSTOMIZE(R.string.theme_studio_tab_customize, LinkpointIcons.System.Sliders, "appearance_tab_customize"),
+    PALETTES(R.string.theme_studio_tab_palettes, LinkpointIcons.System.ThemeStudio, "appearance_tab_palettes"),
+    LAYOUTS(R.string.theme_studio_tab_layouts, LinkpointIcons.Nav.TilesGrid, "appearance_tab_layouts"),
 }
 
 internal fun isCustomThemeDraftDirty(
@@ -482,7 +478,7 @@ fun AppearanceBottomSheet(
                         playInteractionSound = false,
                     ) {
                         Icon(
-                            Icons.Filled.Close,
+                            LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
                         )
                     }
@@ -1054,7 +1050,7 @@ internal fun AppearanceStudioLauncherCard(
                 .testTag("settings_open_appearance_studio"),
             variant = ThemedButtonVariant.TONAL,
         ) {
-            Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.social_info_open_theme_layout_studio))
         }
@@ -1175,6 +1171,31 @@ internal fun previewCardUsesEditorialInkRules(
     previewCardChrome: PreviewCardChrome,
     navChrome: NavChrome,
 ): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE && navChrome == NavChrome.BOTTOM_EDITORIAL
+
+internal fun previewCardInnerContainerColor(
+    useEditorialInkRules: Boolean,
+    colorScheme: ColorScheme,
+): Color = if (useEditorialInkRules) Color.Transparent else colorScheme.surfaceBright.copy(alpha = 0.85f)
+
+internal fun previewCardInnerBorder(
+    useEditorialInkRules: Boolean,
+    previewLook: ResolvedLook,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (useEditorialInkRules) {
+    null
+} else {
+    previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.5f), width = 0.75.dp)
+}
+
+internal fun previewCardTitleStyle(
+    useEditorialInkRules: Boolean,
+    activeLayout: LayoutPack,
+    typography: Typography,
+): TextStyle = if (useEditorialInkRules) {
+    LayoutPacks.editorialMastheadTitleStyle(activeLayout, typography)
+} else {
+    typography.labelLarge
+}
 
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
@@ -1354,9 +1375,19 @@ private fun LiveDesignPreviewCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
                                 shape = previewLook.cardShape,
-                                containerColor = cs.surfaceBright.copy(alpha = 0.85f),
-                                border = previewLook.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), width = 0.75.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                                containerColor = previewCardInnerContainerColor(useEditorialInkRules, cs),
+                                border = previewCardInnerBorder(useEditorialInkRules, previewLook, cs),
+                                useDefaultBorder = false,
+                                applySurfaceTreatment = !useEditorialInkRules,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (useEditorialInkRules) {
+                                            Modifier.testTag("appearance_live_preview_editorial_frame")
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1384,17 +1415,24 @@ private fun LiveDesignPreviewCard(
                                                 MacAquaTrafficLights()
                                             }
                                             val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
+                                            val titleStyle = previewCardTitleStyle(
+                                                useEditorialInkRules = useEditorialInkRules,
+                                                activeLayout = activeLayout,
+                                                typography = MaterialTheme.typography,
+                                            )
                                             Text(
                                                 text = SettingsThemeStyle.formatTitle(
                                                     if (useBracketedTitle) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
                                                     activeLayout,
                                                 ),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
+                                                style = titleStyle,
+                                                fontWeight = if (useEditorialInkRules) titleStyle.fontWeight else FontWeight.Bold,
                                                 color = cs.primary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("appearance_live_preview_title"),
                                             )
                                         }
                                         Text(
@@ -2237,7 +2275,7 @@ private fun LayoutPackTile(
                         contentColor = cs.onPrimary,
                     ) {
                         Icon(
-                            Icons.Filled.Check,
+                            LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier
                                 .padding(3.dp)
@@ -2275,7 +2313,8 @@ internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when 
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
     NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
     NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-    NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
     else -> CornerRadius(2f, 2f)
 }
 

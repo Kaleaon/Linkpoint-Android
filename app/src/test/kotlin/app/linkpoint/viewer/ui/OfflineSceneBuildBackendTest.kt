@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -423,6 +424,435 @@ class OfflineSceneBuildBackendTest {
 
         assertEquals(6, errors.size)
         assertTrue(errors.all { it.isNotBlank() })
+    }
+
+    @Test
+    fun geometryMutationsIncrementGeometryVersionOnly() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+
+        fun assertGeometryBumpOnly(action: suspend () -> Unit) {
+            val prevGeo = state.sceneGeometryVersion
+            val prevTransform = state.sceneTransformVersion
+            runBlocking { action() }
+            assertEquals(prevGeo + 1, state.sceneGeometryVersion)
+            assertEquals(prevTransform, state.sceneTransformVersion)
+        }
+
+        // rezPrim
+        assertGeometryBumpOnly { assertTrue(backend.rezPrim(PrimPreset.BOX)) }
+        val firstPrim = state.primarySelectedPrim()!!
+
+        // duplicateObject
+        assertGeometryBumpOnly { assertTrue(backend.duplicateObject(firstPrim.localId)) }
+        val dupPrim = state.primarySelectedPrim()!!
+
+        // linkObjects and delinkObjects
+        assertGeometryBumpOnly { assertTrue(backend.linkObjects(listOf(firstPrim.localId, dupPrim.localId))) }
+        assertGeometryBumpOnly { assertTrue(backend.delinkObjects(listOf(firstPrim.localId, dupPrim.localId))) }
+
+        // updateObjectShape
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.updateObjectShape(
+                    firstPrim.localId,
+                    firstPrim.params.copy(profileHollow = 0.4f),
+                ),
+            )
+        }
+
+        // updateObjectTextureEntry
+        val planarFace = FaceAppearance(
+            textureId = UUID(0L, 0L),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.updateObjectTextureEntry(
+                    firstPrim.localId,
+                    TextureEntry(default = planarFace, faces = emptyMap()),
+                ),
+            )
+        }
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.updateObjectTextureEntry(
+                    dupPrim.localId,
+                    TextureEntry(default = planarFace, faces = emptyMap()),
+                ),
+            )
+        }
+
+        // applyPlanarTextureAlign
+        assertTrue(backend.editObjectTransform(firstPrim.localId, position = Vec3(128f, 128f, 25f), scale = Vec3(2f, 2f, 2f)))
+        assertTrue(backend.editObjectTransform(dupPrim.localId, position = Vec3(130f, 128f, 25f), scale = Vec3(2f, 2f, 2f)))
+        assertGeometryBumpOnly {
+            val alignResult = backend.applyPlanarTextureAlign(
+                selectedLocalIds = listOf(firstPrim.localId, dupPrim.localId),
+                faceIndex = 0,
+                forcePlanarOnTargets = true,
+            )
+            assertTrue(alignResult.updates.isNotEmpty())
+        }
+
+        // applyBaseMaterial and commitFacesMaterialEdit
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.applyBaseMaterial(
+                    localId = firstPrim.localId,
+                    objectId = firstPrim.fullId!!,
+                    faceIndices = listOf(0),
+                    materialId = UUID.randomUUID(),
+                ),
+            )
+        }
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.commitFacesMaterialEdit(
+                    localId = firstPrim.localId,
+                    objectId = firstPrim.fullId!!,
+                    faceIndices = listOf(0),
+                    material = GltfMaterial(
+                        baseColor = floatArrayOf(0.5f, 0.5f, 0.5f, 1f),
+                        metallicFactor = 0.6f,
+                        roughnessFactor = 0.3f,
+                    ),
+                ),
+            )
+        }
+
+        // updateObjectMedia
+        assertGeometryBumpOnly {
+            val res = backend.updateObjectMedia(
+                localId = firstPrim.localId,
+                faceIndices = listOf(0),
+                entry = MediaEntry(
+                    homeUrl = "https://example.org/media",
+                    currentUrl = "https://example.org/media",
+                    widthPx = 512,
+                    heightPx = 512,
+                ),
+            )
+            assertTrue(res.isSuccess)
+        }
+
+        // Visual features: light, lightImage, flexible, reflectionProbe, animesh, flags
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.updateObjectLight(
+                    firstPrim.localId,
+                    LightParams(1f, 0.9f, 0.7f, 0.8f, 6f, 1f, 0f),
+                ),
+            )
+        }
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.updateObjectLightImage(
+                    firstPrim.localId,
+                    LightImageParams(UUID.randomUUID(), 1.2f, 0.4f, 0.1f),
+                ),
+            )
+        }
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.updateObjectFlexible(
+                    firstPrim.localId,
+                    FlexibleParams(2, 0.3f, 1.0f, 0.2f, 1.5f),
+                ),
+            )
+        }
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.updateObjectReflectionProbe(
+                    firstPrim.localId,
+                    ReflectionProbeParams(0.25f, 0.1f, isBox = true, isDynamic = false, isMirror = false),
+                ),
+            )
+        }
+        assertGeometryBumpOnly {
+            assertTrue(backend.updateObjectAnimesh(firstPrim.localId, enabled = true))
+        }
+        assertGeometryBumpOnly {
+            assertTrue(
+                backend.updateObjectFlags(
+                    localId = firstPrim.localId,
+                    usePhysics = true,
+                    isTemporary = false,
+                    isPhantom = true,
+                    castShadows = true,
+                ),
+            )
+        }
+
+        // deleteObject
+        assertGeometryBumpOnly { assertTrue(backend.deleteObject(dupPrim.localId)) }
+    }
+
+    @Test
+    fun transformMutationsIncrementTransformVersionOnly() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prims = state.primsSnapshot()
+        val firstId = prims[0].localId
+        val secondId = prims[1].localId
+
+        fun assertTransformBumpOnly(action: () -> Unit) {
+            val prevGeo = state.sceneGeometryVersion
+            val prevTransform = state.sceneTransformVersion
+            action()
+            assertEquals(prevGeo, state.sceneGeometryVersion)
+            assertEquals(prevTransform + 1, state.sceneTransformVersion)
+        }
+
+        assertTransformBumpOnly {
+            assertTrue(
+                backend.editObjectTransform(
+                    localId = firstId,
+                    position = Vec3(128f, 128f, 25f),
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+            )
+        }
+        assertTransformBumpOnly {
+            assertTrue(
+                backend.editObjectTransformsBatch(
+                    updates = listOf(
+                        BuildTransformUpdate(
+                            localId = secondId,
+                            position = Vec3(132f, 128f, 25f),
+                            scale = Vec3(1f, 1f, 1f),
+                        ),
+                    ),
+                    label = "Batch Move",
+                ),
+            )
+        }
+        assertTransformBumpOnly {
+            val alignResult = backend.applyAlign(
+                selectedLocalIds = listOf(firstId, secondId),
+                mode = AlignMode.FLUSH,
+                axis = AlignAxis.X,
+                edge = AlignEdge.MAX,
+                anchorToLastRoot = false,
+            )
+            assertTrue(alignResult.moves.isNotEmpty())
+        }
+        assertTransformBumpOnly {
+            val rootObj = state.scene.get(firstId)!!
+            val snapMove = backend.applyGeometrySnapAlign(
+                root = rootObj,
+                sourceTarget = GeometrySnapTarget(
+                    kind = GeometrySnapKind.FACE_CENTER,
+                    position = Vec3(132.5f, 128f, 25f),
+                    normal = Vec3(1f, 0f, 0f),
+                ),
+                destinationTarget = GeometrySnapTarget(
+                    kind = GeometrySnapKind.FACE_CENTER,
+                    position = Vec3(135f, 128f, 25f),
+                    normal = Vec3(-1f, 0f, 0f),
+                ),
+            )
+            assertNotNull(snapMove)
+        }
+    }
+
+    @Test
+    fun metadataAndContentsMutationsLeaveDirtyVersionsUnchanged() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+
+        fun assertRevisionOnlyBump(action: () -> Unit) {
+            val prevRev = state.revision
+            val prevGeo = state.sceneGeometryVersion
+            val prevTransform = state.sceneTransformVersion
+            action()
+            assertEquals(prevRev + 1L, state.revision)
+            assertEquals(prevGeo, state.sceneGeometryVersion)
+            assertEquals(prevTransform, state.sceneTransformVersion)
+        }
+
+        assertRevisionOnlyBump {
+            assertTrue(backend.renameObject(prim.localId, "Desk", "Oak desk"))
+        }
+        assertRevisionOnlyBump {
+            assertTrue(backend.updateObjectSale(prim.localId, saleType = 2, salePrice = 150))
+        }
+        assertRevisionOnlyBump {
+            val prevMask = backend.inspectInfoFor(prim.localId)!!.nextOwnerMask
+            assertTrue(
+                backend.setObjectPermissionMask(
+                    localId = prim.localId,
+                    field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                    newMask = ObjectPermissionsLogic.PERM_COPY,
+                    previousMask = prevMask,
+                ),
+            )
+        }
+        assertRevisionOnlyBump {
+            assertTrue(backend.createTaskScript(prim.localId, "Main.lsl"))
+        }
+        assertRevisionOnlyBump {
+            assertTrue(backend.createTaskNotecard(prim.localId, "Readme"))
+        }
+        val scriptId = backend.taskInventoryFor(prim.localId).first { it.isScript }.itemId
+        assertRevisionOnlyBump {
+            assertTrue(backend.removeTaskInventoryItem(prim.localId, prim.fullId!!, scriptId))
+        }
+        assertRevisionOnlyBump {
+            assertTrue(backend.updateObjectClickAction(prim.localId, clickAction = 4))
+        }
+        assertRevisionOnlyBump {
+            assertTrue(
+                backend.updateObjectPhysics(
+                    prim.localId,
+                    ObjectPhysicsData(physicsShapeType = 2, density = 1100f),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun deleteObjectPrunesMetadataAndContentsAndRestoresOnUndo() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        assertTrue(backend.renameObject(prim.localId, "Crate", "Storage"))
+        assertTrue(backend.createTaskScript(prim.localId, "Inventory.lsl"))
+
+        assertTrue(backend.deleteObject(prim.localId))
+        assertNull(state.scene.get(prim.localId))
+        assertNull(state.inspectInfoFor(prim.localId))
+        assertTrue(state.taskInventoryFor(prim.localId).isEmpty())
+
+        assertNotNull(state.undo())
+        assertNotNull(state.scene.get(prim.localId))
+        assertEquals("Crate", state.inspectInfoFor(prim.localId)!!.name)
+        assertEquals(1, state.taskInventoryFor(prim.localId).size)
+
+        assertNotNull(state.redo())
+        assertNull(state.scene.get(prim.localId))
+        assertTrue(state.taskInventoryFor(prim.localId).isEmpty())
+    }
+
+    @Test
+    fun gizmoDragAfterCreateDuplicateAndShapeEditPreservesPriorEditsOnUndo() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+
+        // 1) rezPrim -> gizmo rotate & scale drag (live then final) -> undo restores pre-drag transform
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val rezzed = state.primarySelectedPrim()!!
+        val preDragPos = rezzed.position
+        val preDragRot = rezzed.rotation
+        val preDragScale = rezzed.scale
+        val midRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 30f))
+        val finalRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 60f))
+        val finalScale = Vec3(1.5f, 1.5f, 1.5f)
+
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = rezzed.localId,
+                    rotation = midRot,
+                    scale = Vec3(1.0f, 1.0f, 1.0f),
+                ),
+            ),
+            isFinal = false,
+            beforePositions = mapOf(rezzed.localId to preDragPos),
+        )
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = rezzed.localId,
+                    rotation = finalRot,
+                    scale = finalScale,
+                ),
+            ),
+            isFinal = true,
+            beforePositions = mapOf(rezzed.localId to preDragPos),
+        )
+        assertEquals(finalRot, state.scene.get(rezzed.localId)!!.rotation)
+        assertEquals(finalScale, state.scene.get(rezzed.localId)!!.scale)
+
+        assertNotNull(state.undo())
+        val afterUndoRezDrag = state.scene.get(rezzed.localId)!!
+        assertEquals(preDragPos, afterUndoRezDrag.position)
+        assertEquals(preDragRot, afterUndoRezDrag.rotation)
+        assertEquals(preDragScale, afterUndoRezDrag.scale)
+
+        // 2) updateObjectShape -> gizmo position drag -> undo restores only drag, preserving shape edit
+        val editedParams = afterUndoRezDrag.params.copy(profileHollow = 0.6f, twist = 0.3f)
+        assertTrue(backend.updateObjectShape(rezzed.localId, editedParams))
+        val movedPos = Vec3(preDragPos.x + 3f, preDragPos.y + 1f, preDragPos.z)
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = rezzed.localId,
+                    position = Vec3(preDragPos.x + 1.5f, preDragPos.y, preDragPos.z),
+                ),
+            ),
+            isFinal = false,
+            beforePositions = mapOf(rezzed.localId to preDragPos),
+        )
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = rezzed.localId,
+                    position = movedPos,
+                ),
+            ),
+            isFinal = true,
+            beforePositions = mapOf(rezzed.localId to preDragPos),
+        )
+        assertEquals(movedPos, state.scene.get(rezzed.localId)!!.position)
+
+        assertNotNull(state.undo())
+        val afterUndoShapeDrag = state.scene.get(rezzed.localId)!!
+        assertEquals(preDragPos, afterUndoShapeDrag.position)
+        assertEquals(editedParams, afterUndoShapeDrag.params)
+
+        // 3) duplicateObject -> gizmo rotate drag -> undo restores pre-drag rotation and keeps duplicate
+        assertTrue(backend.duplicateObject(rezzed.localId))
+        val duplicate = state.primarySelectedPrim()!!
+        val dupOrigRot = duplicate.rotation
+        val dupFinalRot = Quat.fromEulerDegrees(Vec3(0f, 45f, 0f))
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = duplicate.localId,
+                    rotation = Quat.fromEulerDegrees(Vec3(0f, 20f, 0f)),
+                ),
+            ),
+            isFinal = false,
+            beforePositions = mapOf(duplicate.localId to duplicate.position),
+        )
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = duplicate.localId,
+                    rotation = dupFinalRot,
+                ),
+            ),
+            isFinal = true,
+            beforePositions = mapOf(duplicate.localId to duplicate.position),
+        )
+        assertEquals(dupFinalRot, state.scene.get(duplicate.localId)!!.rotation)
+
+        assertNotNull(state.undo())
+        val afterUndoDupDrag = state.scene.get(duplicate.localId)!!
+        assertEquals(dupOrigRot, afterUndoDupDrag.rotation)
+        assertEquals(editedParams, afterUndoDupDrag.params)
     }
 
     @Test
