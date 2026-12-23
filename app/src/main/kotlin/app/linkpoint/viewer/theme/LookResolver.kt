@@ -336,7 +336,6 @@ data class LcarsChromeTokens(
     val loginSweepBarHeight: Dp = 10.dp,
     val loginEndCapWidth: Dp = 30.dp,
     val panelSpineGap: Dp = 3.dp,
-    val panelSpineElbowHeight: Dp = 28.dp,
     val panelSpineSweepBarHeight: Dp = 8.dp,
     val headerHorizontalPadding: Dp = 4.dp,
     val headerVerticalPadding: Dp = 2.dp,
@@ -355,7 +354,14 @@ data class LcarsChromeTokens(
         topEnd = 5.dp,
         bottomEnd = 5.dp,
     ),
-)
+) {
+    /**
+     * Total horizontal width required by `LcarsPanelSpine`, combining the vertical spine
+     * ([wideSpineWidth]) with the concave elbow sweep bar overhang ([panelSpineSweepBarHeight]).
+     */
+    val panelSpineTotalWidth: Dp
+        get() = wideSpineWidth + panelSpineSweepBarHeight
+}
 
 /**
  * Titlebar action button chrome grammar for desktop floaters, matching
@@ -840,7 +846,6 @@ object LookResolver {
             loginSweepBarHeight = 10.dp * scale,
             loginEndCapWidth = 30.dp * scale,
             panelSpineGap = density.listSpacing * 0.4f,
-            panelSpineElbowHeight = 28.dp * scale,
             panelSpineSweepBarHeight = 8.dp * scale,
             headerHorizontalPadding = density.screenPadding * 0.5f,
             headerVerticalPadding = density.screenPadding * 0.25f,

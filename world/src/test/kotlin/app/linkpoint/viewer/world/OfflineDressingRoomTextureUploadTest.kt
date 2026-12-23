@@ -2,10 +2,14 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -301,36 +305,212 @@ class OfflineDressingRoomTextureUploadTest {
         val coordinator = DressingRoomTrimCoordinator(cache)
         var clearCount = 0
 
-        coordinator.executeTrim(
+        assertTrue(
+            coordinator.executeTrim(
+                tier = MemoryTrimTier.NORMAL,
+                nonEssentialPbrTextureIds = emptySet(),
+                fromStoppedHandler = false,
+                isFrameCallbackScheduled = true,
+                clearDrawnScene = {},
+                flushAndWait = { true },
+                onBeforeDestroyTexture = {},
+                destroyTexture = {},
+                trimMaterials = {},
+                reclaimRetiredMaterials = {},
+                markSceneDirty = {},
+                clearStagingPool = { clearCount++ },
+            ),
+        )
+        assertEquals(1, clearCount)
+
+        assertTrue(
+            coordinator.executeTrim(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                nonEssentialPbrTextureIds = setOf(UUID.randomUUID()),
+                fromStoppedHandler = false,
+                isFrameCallbackScheduled = true,
+                clearDrawnScene = {},
+                flushAndWait = { true },
+                onBeforeDestroyTexture = {},
+                destroyTexture = {},
+                trimMaterials = {},
+                reclaimRetiredMaterials = {},
+                markSceneDirty = {},
+                clearStagingPool = { clearCount++ },
+            ),
+        )
+        assertEquals(2, clearCount)
+    }
+
+    @Test
+    fun trimCoordinatorFlushTimeoutSkipsNativeTeardownMarksSceneDirtyAndRearmsPendingTrim() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val baseId = UUID.randomUUID()
+        val pbrId = UUID.randomUUID()
+        val texData = TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = false,
+            levels = listOf(ByteArray(2 * 2 * 4) { 0x7F.toByte() }),
+        )
+        cache.uploadMissing(
+            keys = listOf(
+                DressingRoomTextureKey(baseId, TextureColorSpace.SRGB),
+                DressingRoomTextureKey(pbrId, TextureColorSpace.LINEAR),
+            ),
+            decoded = mapOf(baseId to texData, pbrId to texData),
+            createTexture = { _, format -> "tex_${format.name}_${cache.size}" },
+        )
+        assertEquals(2, cache.size)
+
+        val coordinator = DressingRoomTrimCoordinator(cache)
+        val pendingTrim = PendingTrimSignal()
+        pendingTrim.request(MemoryTrimTier.AGGRESSIVE)
+
+        val consumedAggressive = pendingTrim.consumeTier()!!
+        val destroyed = ArrayList<String>()
+        var reclaimCalls = 0
+        var clearStagingCalls = 0
+        var markDirtyCalls = 0
+        var clearSceneCalls = 0
+
+        val aggressiveCompleted = coordinator.executeTrim(
+            tier = consumedAggressive,
+            nonEssentialPbrTextureIds = setOf(pbrId),
+            fromStoppedHandler = true,
+            isFrameCallbackScheduled = false,
+            clearDrawnScene = { clearSceneCalls++ },
+            flushAndWait = { false },
+            onBeforeDestroyTexture = {},
+            destroyTexture = { tex -> val _ = destroyed.add(tex) },
+            trimMaterials = {},
+            reclaimRetiredMaterials = { reclaimCalls++ },
+            markSceneDirty = { markDirtyCalls++ },
+            clearStagingPool = { clearStagingCalls++ },
+        )
+        if (!aggressiveCompleted) {
+            pendingTrim.request(consumedAggressive)
+        }
+
+        assertFalse(aggressiveCompleted)
+        assertEquals(1, clearSceneCalls)
+        assertEquals(1, markDirtyCalls)
+        assertEquals(1, clearStagingCalls)
+        assertTrue(destroyed.isEmpty())
+        assertEquals(0, reclaimCalls)
+        assertEquals(2, cache.size)
+        assertFalse(coordinator.texturesEvictedByTrim)
+        assertTrue(pendingTrim.isPending)
+        assertEquals(MemoryTrimTier.AGGRESSIVE, pendingTrim.consumeTier())
+
+        // Non-aggressive trim with cached non-essential PBR textures also skips GPU destruction on timeout.
+        pendingTrim.request(MemoryTrimTier.NORMAL)
+        val consumedNormal = pendingTrim.consumeTier()!!
+        val normalPbrCompleted = coordinator.executeTrim(
+            tier = consumedNormal,
+            nonEssentialPbrTextureIds = setOf(pbrId),
+            fromStoppedHandler = false,
+            isFrameCallbackScheduled = true,
+            clearDrawnScene = { clearSceneCalls++ },
+            flushAndWait = { false },
+            onBeforeDestroyTexture = {},
+            destroyTexture = { tex -> val _ = destroyed.add(tex) },
+            trimMaterials = {},
+            reclaimRetiredMaterials = { reclaimCalls++ },
+            markSceneDirty = { markDirtyCalls++ },
+            clearStagingPool = { clearStagingCalls++ },
+        )
+        if (!normalPbrCompleted) {
+            pendingTrim.request(consumedNormal)
+        }
+
+        assertFalse(normalPbrCompleted)
+        assertEquals(2, clearSceneCalls)
+        assertEquals(2, markDirtyCalls)
+        assertEquals(2, clearStagingCalls)
+        assertTrue(destroyed.isEmpty())
+        assertEquals(0, reclaimCalls)
+        assertNotNull(cache.linearTexture(pbrId))
+        assertFalse(coordinator.texturesEvictedByTrim)
+        assertTrue(pendingTrim.isPending)
+
+        // Retry once flush succeeds: PBR texture is evicted and retired materials are reclaimed.
+        val retryTier = pendingTrim.consumeTier()!!
+        val retryCompleted = coordinator.executeTrim(
+            tier = retryTier,
+            nonEssentialPbrTextureIds = setOf(pbrId),
+            fromStoppedHandler = false,
+            isFrameCallbackScheduled = true,
+            clearDrawnScene = { clearSceneCalls++ },
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = { tex -> val _ = destroyed.add(tex) },
+            trimMaterials = {},
+            reclaimRetiredMaterials = { reclaimCalls++ },
+            markSceneDirty = { markDirtyCalls++ },
+            clearStagingPool = { clearStagingCalls++ },
+        )
+
+        assertTrue(retryCompleted)
+        assertEquals(1, destroyed.size)
+        assertEquals(1, reclaimCalls)
+        assertNull(cache.linearTexture(pbrId))
+        assertNotNull(cache.colorTexture(baseId))
+        assertTrue(coordinator.texturesEvictedByTrim)
+        assertFalse(pendingTrim.isPending)
+    }
+
+    @Test
+    fun trimCoordinatorNonAggressiveWithoutCachedPbrFlushesBeforeReclaimAndSkipsOnTimeout() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val coordinator = DressingRoomTrimCoordinator(cache)
+        val events = ArrayList<String>()
+
+        val timedOut = coordinator.executeTrim(
             tier = MemoryTrimTier.NORMAL,
             nonEssentialPbrTextureIds = emptySet(),
             fromStoppedHandler = false,
             isFrameCallbackScheduled = true,
-            clearDrawnScene = {},
-            flushAndWait = {},
-            onBeforeDestroyTexture = {},
-            destroyTexture = {},
-            trimMaterials = {},
-            reclaimRetiredMaterials = {},
-            markSceneDirty = {},
-            clearStagingPool = { clearCount++ },
+            clearDrawnScene = { val _ = events.add("clearDrawnScene") },
+            flushAndWait = {
+                val _ = events.add("flush:false")
+                false
+            },
+            onBeforeDestroyTexture = { val _ = events.add("unbind") },
+            destroyTexture = { val _ = events.add("destroy") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            markSceneDirty = { val _ = events.add("markSceneDirty") },
+            clearStagingPool = { val _ = events.add("clearStagingPool") },
         )
-        assertEquals(1, clearCount)
 
-        coordinator.executeTrim(
-            tier = MemoryTrimTier.AGGRESSIVE,
-            nonEssentialPbrTextureIds = setOf(UUID.randomUUID()),
+        assertFalse(timedOut)
+        assertEquals(listOf("flush:false", "clearStagingPool"), events)
+        assertFalse(coordinator.texturesEvictedByTrim)
+
+        events.clear()
+        val succeeded = coordinator.executeTrim(
+            tier = MemoryTrimTier.NORMAL,
+            nonEssentialPbrTextureIds = emptySet(),
             fromStoppedHandler = false,
             isFrameCallbackScheduled = true,
-            clearDrawnScene = {},
-            flushAndWait = {},
-            onBeforeDestroyTexture = {},
-            destroyTexture = {},
-            trimMaterials = {},
-            reclaimRetiredMaterials = {},
-            markSceneDirty = {},
-            clearStagingPool = { clearCount++ },
+            clearDrawnScene = { val _ = events.add("clearDrawnScene") },
+            flushAndWait = {
+                val _ = events.add("flush:true")
+                true
+            },
+            onBeforeDestroyTexture = { val _ = events.add("unbind") },
+            destroyTexture = { val _ = events.add("destroy") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            markSceneDirty = { val _ = events.add("markSceneDirty") },
+            clearStagingPool = { val _ = events.add("clearStagingPool") },
         )
-        assertEquals(2, clearCount)
+
+        assertTrue(succeeded)
+        assertEquals(
+            listOf("flush:true", "trimMaterials", "reclaimRetired", "clearStagingPool"),
+            events,
+        )
     }
 }

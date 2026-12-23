@@ -360,7 +360,7 @@ fun LcarsPanelSpine(
     tertiaryColor: Color = MaterialTheme.colorScheme.tertiary,
     tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
 ) {
-    val totalWidth = tokens.wideSpineWidth + tokens.panelSpineSweepBarHeight
+    val totalWidth = tokens.panelSpineTotalWidth
     Column(
         modifier = modifier
             .width(totalWidth)

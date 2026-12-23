@@ -85,6 +85,8 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -146,7 +148,7 @@ private const val RADIAL_PIE_MIN_RING_DIAMETER_DP = 160f
 
 /**
  * Resolved responsive geometry for [WorldRadialPieMenu], scaled proportionally with
- * [LocalDensity.current.fontScale] and clamped to safe viewport bounds.
+ * [currentEffectiveFontScale] and clamped to safe viewport bounds.
  */
 internal data class RadialPieGeometry(
     val scaleFactor: Float,
@@ -168,9 +170,10 @@ internal fun computeRadialPieGeometry(
     viewportWidthDp: Float,
     viewportHeightDp: Float,
     fontScale: Float,
+    largeTypeEnabled: Boolean = false,
 ): RadialPieGeometry {
     val baseDiameter = RADIAL_PIE_RING_DIAMETER_DP.value
-    val requestedScale = fontScale.coerceIn(1.0f, 2.0f)
+    val requestedScale = effectiveFontScale(fontScale, largeTypeEnabled).coerceIn(1.0f, 2.0f)
     val maxDiameterByWidth = (viewportWidthDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f)
         .coerceAtLeast(RADIAL_PIE_MIN_RING_DIAMETER_DP)
     val verticalPillAllowance = RADIAL_PIE_MORE_PILL_GAP_DP.value +
@@ -721,7 +724,7 @@ internal fun WorldRadialPieMenuContent(
         val geometry = computeRadialPieGeometry(
             viewportWidthDp = maxWidth.value,
             viewportHeightDp = maxHeight.value,
-            fontScale = density.fontScale,
+            fontScale = currentEffectiveFontScale(),
         )
         val marginPx = with(density) { geometry.viewportMarginDp.dp.toPx() }
         val (centerXPx, centerYPx) = computeRadialMenuAnchor(
@@ -765,10 +768,19 @@ internal fun WorldRadialPieMenuContent(
         val ringLeftPx = (centerXPx - ringDiameterPx * 0.5f).roundToInt()
         val ringTopPx = (centerYPx - ringDiameterPx * 0.5f).roundToInt()
 
+        val look = LocalLinkpointLook.current
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
+        val useFrostedGlass = isFrostedSurface && glassEnabled
+
         val activeSliceColor = cs.primaryContainer
         val activeSliceStroke = cs.onPrimaryContainer.copy(alpha = 0.28f)
         val activeSliceText = cs.onPrimaryContainer
-        val inactiveSliceColor = cs.hudOverlaySurface()
+        val inactiveSliceColor = if (isFrostedSurface && !glassEnabled) {
+            cs.hudOverlaySurface().copy(alpha = 1f)
+        } else {
+            cs.hudOverlaySurface()
+        }
         val inactiveSliceStroke = cs.onSurface.copy(alpha = 0.16f)
         val inactiveSliceText = cs.onSurface
         val disabledSliceColor = cs.surfaceContainerLowest.copy(alpha = 0.55f)
@@ -784,7 +796,6 @@ internal fun WorldRadialPieMenuContent(
                 .semantics { contentDescription = menuCd }
                 .testTag("world_radial_ring"),
         ) {
-            val useFrostedGlass = LocalLinkpointLook.current.surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
             if (useFrostedGlass) {
                 Box(
                     modifier = Modifier
@@ -887,7 +898,28 @@ internal fun WorldRadialPieMenuContent(
                         close()
                     }
                     drawPath(path = wedgePath, color = fillColor)
-                    drawPath(path = wedgePath, color = borderColor, style = Stroke(width = strokeWidthPx))
+                    if (useFrostedGlass) {
+                        val startRad = startAngle * PI / 180.0
+                        val startCos = cos(startRad).toFloat()
+                        val startSin = sin(startRad).toFloat()
+                        drawLine(
+                            color = borderColor,
+                            start = Offset(cx + innerRadiusPx * startCos, cy + innerRadiusPx * startSin),
+                            end = Offset(cx + outerRadiusPx * startCos, cy + outerRadiusPx * startSin),
+                            strokeWidth = strokeWidthPx,
+                        )
+                        drawArc(
+                            color = borderColor,
+                            startAngle = startAngle,
+                            sweepAngle = RADIAL_PIE_SLICE_SWEEP_DEG,
+                            useCenter = false,
+                            topLeft = innerRect.topLeft,
+                            size = innerRect.size,
+                            style = Stroke(width = strokeWidthPx),
+                        )
+                    } else {
+                        drawPath(path = wedgePath, color = borderColor, style = Stroke(width = strokeWidthPx))
+                    }
                 }
             }
 
