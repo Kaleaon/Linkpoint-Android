@@ -49,7 +49,7 @@
     <plurals name="chat_ai_digest_header">
         <item quantity="zero">ملخص (%1$d رسالة)</item>
         <item quantity="one">ملخص (%1$d رسالة)</item>
-        <item quantity="two">ملخص (%1$d رسالة)</item>
+        <item quantity="two">ملخص (رسالتان، %1$d)</item>
         <item quantity="few">ملخص (%1$d رسائل)</item>
         <item quantity="many">ملخص (%1$d رسالة)</item>
         <item quantity="other">ملخص (%1$d رسالة)</item>
@@ -58,7 +58,7 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="zero">%1$d إشارة</item>
         <item quantity="one">%1$d إشارة</item>
-        <item quantity="two">%1$d إشارة</item>
+        <item quantity="two">إشارتان (%1$d)</item>
         <item quantity="few">%1$d إشارات</item>
         <item quantity="many">%1$d إشارة</item>
         <item quantity="other">%1$d إشارة</item>
