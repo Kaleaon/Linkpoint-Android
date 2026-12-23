@@ -2966,7 +2966,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             ci_text,
         )
         self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}",
             ci_text,
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
@@ -3261,23 +3261,35 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         assert debug_lint_step is not None
         self.assertIn(":app:lintDebug", str(debug_lint_step.get("run") or ""))
 
-        self.assertIn("app-lint-release", jobs, "Expected dedicated parallel 'app-lint-release' job in reusable-verify.yml")
+        self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
+        self.assertEqual(jobs["app-lint-release"].get("needs"), ["preflight", "app-test-and-lint"])
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            "github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true'",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}",
         )
         release_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-release"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", release_lint_uses)
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
+        self.assertEqual(jobs["app-build"].get("needs"), ["preflight", "app-test-and-lint"])
+        self.assertEqual(
+            jobs["app-build"].get("if"),
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}",
+        )
+        self.assertEqual(jobs["app-instrumentation"].get("needs"), ["preflight", "app-test-and-lint"])
         self.assertEqual(
             jobs["app-instrumentation"].get("if"),
-            "needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}",
         )
-        self.assertIn("app-macrobenchmark", jobs, "Expected dedicated parallel 'app-macrobenchmark' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["preflight"])
+        self.assertIn("app-macrobenchmark", jobs, "Expected dedicated Stage 2 'app-macrobenchmark' job in reusable-verify.yml")
+        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["preflight", "app-test-and-lint"])
         self.assertEqual(
             jobs["app-macrobenchmark"].get("if"),
-            "needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}",
+        )
+        self.assertEqual(jobs["benchmarks"].get("needs"), ["preflight", "core-and-mockgrid", "app-test-and-lint"])
+        self.assertEqual(
+            jobs["benchmarks"].get("if"),
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}",
         )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
@@ -3433,10 +3445,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         import_build_job = jobs.get("import-build-compile")
         self.assertIsInstance(import_build_job, dict)
         assert isinstance(import_build_job, dict)
-        self.assertEqual(import_build_job.get("needs"), ["preflight"])
+        self.assertEqual(import_build_job.get("needs"), ["preflight", "app-test-and-lint"])
         self.assertEqual(
             import_build_job.get("if"),
-            "needs.preflight.outputs.import_build == 'true'",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.import_build == 'true' }}",
         )
         import_steps = import_build_job.get("steps", [])
         import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)
