@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +41,7 @@ import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -362,7 +361,7 @@ private fun AxisNudgeRowChrome(
                     .then(decTagModifier),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Remove,
+                    imageVector = LinkpointIcons.Action.Decrease,
                     contentDescription = decCd,
                     modifier = Modifier.size(20.dp),
                 )
@@ -390,7 +389,7 @@ private fun AxisNudgeRowChrome(
                     .then(incTagModifier),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Add,
+                    imageVector = LinkpointIcons.Action.Add,
                     contentDescription = incCd,
                     modifier = Modifier.size(20.dp),
                 )
@@ -451,7 +450,7 @@ private fun AxisNudgeStackedChrome(
                         .then(decTagModifier),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Remove,
+                        imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
                         modifier = Modifier.size(20.dp),
                     )
@@ -480,7 +479,7 @@ private fun AxisNudgeStackedChrome(
                         .then(incTagModifier),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
                         modifier = Modifier.size(20.dp),
                     )
