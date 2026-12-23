@@ -514,4 +514,97 @@ class GltfMaterialTest {
             defaultResolved.copy(specularColorFactor = floatArrayOf(0.5f, 0.5f, 0.5f)).fingerprint(),
         )
     }
+
+    @Test fun clearcoatSheenAndUnlitParseClampResolveFingerprintAndRoundTrip() {
+        // Default empty material has zero clearcoat/sheen and unlit = false, and emits no extensions block.
+        val empty = GltfMaterial.parseGltf(gltf("{}"))
+        assertEquals(0f, empty.clearcoatFactor, 0f)
+        assertEquals(0f, empty.clearcoatRoughnessFactor, 0f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), empty.sheenColorFactor, 0f)
+        assertEquals(0f, empty.sheenRoughnessFactor, 0f)
+        assertFalse(empty.unlit)
+        assertFalse(empty.toGltfJson().contains("KHR_materials_clearcoat"))
+        assertFalse(empty.toGltfJson().contains("KHR_materials_sheen"))
+        assertFalse(empty.toGltfJson().contains("KHR_materials_unlit"))
+
+        // Full extensions parse, resolve, and round-trip losslessly.
+        val extJson = gltf(
+            """{
+            |"extensions":{
+            |  "KHR_materials_clearcoat":{"clearcoatFactor":0.85,"clearcoatRoughnessFactor":0.15},
+            |  "KHR_materials_sheen":{"sheenColorFactor":[0.9,0.6,0.3],"sheenRoughnessFactor":0.4},
+            |  "KHR_materials_unlit":{}
+            |}
+            |}
+            """.trimMargin(),
+        )
+        val parsed = GltfMaterial.parseGltf(extJson)
+        assertEquals(0.85f, parsed.clearcoatFactor, 1e-5f)
+        assertEquals(0.15f, parsed.clearcoatRoughnessFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.9f, 0.6f, 0.3f), parsed.sheenColorFactor, 1e-5f)
+        assertEquals(0.4f, parsed.sheenRoughnessFactor, 1e-5f)
+        assertTrue(parsed.unlit)
+
+        val roundTripped = GltfMaterial.parseGltf(parsed.toGltfJson())
+        assertEquals(0.85f, roundTripped.clearcoatFactor, 1e-5f)
+        assertEquals(0.15f, roundTripped.clearcoatRoughnessFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.9f, 0.6f, 0.3f), roundTripped.sheenColorFactor, 1e-5f)
+        assertEquals(0.4f, roundTripped.sheenRoughnessFactor, 1e-5f)
+        assertTrue(roundTripped.unlit)
+
+        val resolved = ResolvedPbr.resolve(parsed, null)
+        assertEquals(0.85f, resolved.clearcoatFactor, 1e-5f)
+        assertEquals(0.15f, resolved.clearcoatRoughnessFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.9f, 0.6f, 0.3f), resolved.sheenColorFactor, 1e-5f)
+        assertEquals(0.4f, resolved.sheenRoughnessFactor, 1e-5f)
+        assertTrue(resolved.unlit)
+
+        // Clamping out-of-range JSON values into [0, 1].
+        val clamped = GltfMaterial.parseGltf(
+            gltf(
+                """{
+                |"extensions":{
+                |  "KHR_materials_clearcoat":{"clearcoatFactor":2.5,"clearcoatRoughnessFactor":-0.4},
+                |  "KHR_materials_sheen":{"sheenColorFactor":[-0.2,1.5,0.5],"sheenRoughnessFactor":3.0}
+                |}
+                |}
+                """.trimMargin(),
+            ),
+        )
+        assertEquals(1f, clamped.clearcoatFactor, 0f)
+        assertEquals(0f, clamped.clearcoatRoughnessFactor, 0f)
+        assertArrayEquals(floatArrayOf(0f, 1f, 0.5f), clamped.sheenColorFactor, 1e-5f)
+        assertEquals(1f, clamped.sheenRoughnessFactor, 0f)
+        assertFalse(clamped.unlit)
+
+        // Non-finite and out-of-range direct constructor inputs sanitize safely in ResolvedPbr.resolve and toGltfJson().
+        val nonFinite = GltfMaterial(
+            clearcoatFactor = Float.NaN,
+            clearcoatRoughnessFactor = Float.POSITIVE_INFINITY,
+            sheenColorFactor = floatArrayOf(Float.NaN, 1.5f, -0.25f),
+            sheenRoughnessFactor = Float.NEGATIVE_INFINITY,
+        )
+        val sanitizedResolved = ResolvedPbr.resolve(nonFinite, null)
+        assertEquals(0f, sanitizedResolved.clearcoatFactor, 0f)
+        assertEquals(0f, sanitizedResolved.clearcoatRoughnessFactor, 0f)
+        assertArrayEquals(floatArrayOf(0f, 1f, 0f), sanitizedResolved.sheenColorFactor, 0f)
+        assertEquals(0f, sanitizedResolved.sheenRoughnessFactor, 0f)
+
+        val sanitizedRoundTrip = GltfMaterial.parseGltf(nonFinite.toGltfJson())
+        assertEquals(0f, sanitizedRoundTrip.clearcoatFactor, 0f)
+        assertEquals(0f, sanitizedRoundTrip.clearcoatRoughnessFactor, 0f)
+        assertArrayEquals(floatArrayOf(0f, 1f, 0f), sanitizedRoundTrip.sheenColorFactor, 0f)
+        assertEquals(0f, sanitizedRoundTrip.sheenRoughnessFactor, 0f)
+
+        // Fingerprint changes whenever any clearcoat, sheen, or unlit property changes.
+        val defaultResolved = ResolvedPbr.resolve(null, null)
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(clearcoatFactor = 0.5f).fingerprint())
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(clearcoatRoughnessFactor = 0.25f).fingerprint())
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            defaultResolved.copy(sheenColorFactor = floatArrayOf(0.4f, 0.2f, 0.1f)).fingerprint(),
+        )
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(sheenRoughnessFactor = 0.6f).fingerprint())
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(unlit = true).fingerprint())
+    }
 }
