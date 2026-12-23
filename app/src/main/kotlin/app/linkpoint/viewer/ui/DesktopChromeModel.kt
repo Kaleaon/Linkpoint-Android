@@ -108,21 +108,21 @@ internal data class DesktopFloaterEntry(
  */
 internal enum class DesktopDockButtonId(
     val id: String,
-    val label: String,
-    val contentDescription: String,
+    @StringRes val labelRes: Int,
+    @StringRes val contentDescriptionRes: Int,
 ) {
-    FLY("fly", "FLY", "Toggle fly"),
-    SIT("sit", "SIT", "Toggle sit or stand"),
-    SNAP("snap", "SNAP", "Take snapshot"),
-    MINI("mini", "MINI", "Toggle mini-map"),
-    INV("inv", "INV", "Toggle inventory"),
-    HOME("home", "HOME", "Teleport home"),
-    AO("ao", "AO", "Toggle animation override"),
-    SUN("sun", "SUN", "Open environment settings"),
-    BUILD("build", "BUILD", "Open build tools"),
-    MAP("map", "MAP", "Toggle world map"),
-    RADAR("radar", "RADAR", "Toggle radar"),
-    VOICE("voice", "VOICE", "Toggle voice controls"),
+    FLY("fly", R.string.shell_desktop_dock_fly, R.string.shell_desktop_dock_fly_cd),
+    SIT("sit", R.string.shell_desktop_dock_sit, R.string.shell_desktop_dock_sit_cd),
+    SNAP("snap", R.string.shell_desktop_dock_snap, R.string.shell_desktop_dock_snap_cd),
+    MINI("mini", R.string.shell_desktop_dock_mini, R.string.shell_desktop_dock_mini_cd),
+    INV("inv", R.string.shell_desktop_dock_inv, R.string.shell_desktop_dock_inv_cd),
+    HOME("home", R.string.shell_desktop_dock_home, R.string.shell_desktop_dock_home_cd),
+    AO("ao", R.string.shell_desktop_dock_ao, R.string.shell_desktop_dock_ao_cd),
+    SUN("sun", R.string.shell_desktop_dock_sun, R.string.shell_desktop_dock_sun_cd),
+    BUILD("build", R.string.shell_desktop_dock_build, R.string.shell_desktop_dock_build_cd),
+    MAP("map", R.string.shell_desktop_dock_map, R.string.shell_desktop_dock_map_cd),
+    RADAR("radar", R.string.shell_desktop_dock_radar, R.string.shell_desktop_dock_radar_cd),
+    VOICE("voice", R.string.shell_desktop_dock_voice, R.string.shell_desktop_dock_voice_cd),
     ;
 
     companion object {

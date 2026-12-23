@@ -679,13 +679,13 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(ToggleableState.On, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
 
-        // 4. All 8 default dock buttons expose DesktopDockButtonId.contentDescription, ToggleableState, and non-color cues.
+        // 4. All 8 default dock buttons expose their localized content description, ToggleableState, and non-color cues.
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { dockId ->
             val btnNode = composeRule.onNodeWithTag("desktop_dock_btn_${dockId.id}")
             val config = btnNode.fetchSemanticsNode().config
             assertEquals(
                 "Dock button ${dockId.id} must expose full contentDescription",
-                listOf(dockId.contentDescription),
+                listOf(ApplicationProvider.getApplicationContext<TestLinkpointApp>().getString(dockId.contentDescriptionRes)),
                 config.getOrNull(SemanticsProperties.ContentDescription),
             )
             assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
@@ -739,7 +739,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Expanded", desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
         assertEquals(
-            listOf(DesktopDockButtonId.FLY.contentDescription),
+            listOf(ApplicationProvider.getApplicationContext<TestLinkpointApp>().getString(DesktopDockButtonId.FLY.contentDescriptionRes)),
             composeRule.onNodeWithTag("desktop_dock_btn_fly")
                 .fetchSemanticsNode()
                 .config
