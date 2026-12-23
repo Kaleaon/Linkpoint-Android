@@ -40,6 +40,7 @@ internal class GlesDrawnObject(
     val baseFlexMesh: List<MeshFace>? = null,
     val isGpuSkinned: Boolean = false,
     val boneCount: Int = 0,
+    val meshActiveJoints: IntArray? = null,
     val faceActiveJoints: List<IntArray?>? = null,
     val faceBoneCounts: IntArray? = null,
     val isSelfAvatar: Boolean = false,
@@ -60,6 +61,7 @@ internal class GlesDrawnObject(
     var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
     var appliedJellyDoll: Boolean = false
     var boneScratch: FloatArray? = null
+    var fullBoneScratch: FloatArray? = null
     var faceBoneScratch: Array<FloatArray?>? = null
     val appliedShaderPath = Array(faces.size) { "gles_lit" }
     val appliedHidden = BooleanArray(faces.size)
@@ -70,6 +72,7 @@ internal class GlesDrawnObject(
     val appliedMrIds = arrayOfNulls<UUID>(faces.size)
     val appliedEmissiveIds = arrayOfNulls<UUID>(faces.size)
     val appliedOcclusionIds = arrayOfNulls<UUID>(faces.size)
+    val appliedSpecularIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
 
@@ -269,6 +272,7 @@ internal class GlesGpuMemoryBreakdown {
             cachedTextureBytes: Long,
             mediaTextureBytes: Long,
             legacyBumpTextureBytes: Long,
+            skyIblTextureBytes: Long = 0L,
             sharedGeometryCacheBytes: Long,
             ownedDrawnGeometryBytes: Long,
             environmentGeometryBytes: Long,
@@ -285,7 +289,8 @@ internal class GlesGpuMemoryBreakdown {
             textureBytes =
             cachedTextureBytes.coerceAtLeast(0L) +
                 mediaTextureBytes.coerceAtLeast(0L) +
-                legacyBumpTextureBytes.coerceAtLeast(0L),
+                legacyBumpTextureBytes.coerceAtLeast(0L) +
+                skyIblTextureBytes.coerceAtLeast(0L),
             geometryBytes =
             sharedGeometryCacheBytes.coerceAtLeast(0L) +
                 ownedDrawnGeometryBytes.coerceAtLeast(0L) +
@@ -570,6 +575,7 @@ internal fun runGlesMemoryTrim(
     clearSculptFaceCache: () -> Unit,
     releasePostTargets: () -> Unit,
     releaseShadowTargets: () -> Unit,
+    trimSkyIbl: (Boolean) -> Unit = {},
     refreshGpuMemoryStats: () -> Unit = {},
 ) {
     val aggressive = tier.isAggressive
@@ -579,6 +585,7 @@ internal fun runGlesMemoryTrim(
     releaseWeatherBuffers()
     releaseTerrainStagingBuffers()
     releaseGeometryScratchBuffers()
+    trimSkyIbl(aggressive)
     if (aggressive) {
         clearSculptFaceCache()
         releasePostTargets()
@@ -592,6 +599,7 @@ internal fun runGlesMemoryTrim(
  * to close in `finally`, keeping OpenGL ES render-phase trace sections in parity with Filament.
  */
 internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
+    if (!Trace.isEnabled()) return block()
     Trace.beginSection(name)
     return try {
         block()
@@ -603,6 +611,7 @@ internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
 /**
  * Pure-Kotlin 1 Hz [WorldStats] builder for [GlesWorldRenderer.publishFrameTelemetryStats].
  *
+ * Expects [frameCount] to be the elapsed-time normalized FPS from `FpsWindowRollover.evaluate`.
  * Populates 3D frame pacing, `gpuDurationSampleCount`, separated `uiFrameTelemetry`, network/J2K
  * metrics, `thermalGovernor`, and all 8 individual thermal governor fields on [WorldStats] so
  * `WorldPerformanceOverlay` and MCP render-stats exports stay in parity with Filament.

@@ -571,8 +571,9 @@ private fun MeshAssetReportRow(
                         )
                     }
                     Text(
-                        text = stringResource(
-                            R.string.shell_bug_report_lod_face_s_v_t,
+                        text = pluralStringResource(
+                            R.plurals.shell_bug_report_lod_face_s_v_t,
+                            report.faceReports.size,
                             stringResource(report.sourceKind.labelRes()),
                             report.lod,
                             report.faceReports.size,

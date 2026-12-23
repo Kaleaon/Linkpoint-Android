@@ -1162,21 +1162,22 @@ class GlesLocalProbeAndPlanarMirrorTest {
     fun localProbeAndPlanarMirrorTextureUnitsAreDistinctAndWithinEs3MinimumLimit() {
         val usedUnits = listOf(
             0, // albedo
-            1, // shadow map
+            1, // normal
             2, // metallic-roughness
-            3, // normal
-            4, // emissive
-            5, // sky IBL cubemap
-            6, // projector shadow / detail
-            7, // spotlight projector
-            8, // cloud / extra
-            10, // SSAO
-            11, // SSR
-            GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT,
-            GlesSkyIblManager.LIT_PLANAR_MIRROR_TEXTURE_UNIT,
+            3, // emissive
+            4, // shadow map
+            5, // spotlight projector 0
+            6, // spotlight projector 1
+            7, // spotlight projector shadow atlas
+            8, // occlusion
+            GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, // 10: sky IBL cubemap
+            GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, // 11: BRDF LUT
+            12, // glTF specular map
+            GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT, // 13: local box probe cubemap
+            GlesSkyIblManager.LIT_PLANAR_MIRROR_TEXTURE_UNIT, // 14: planar mirror 2D reflection
         )
-        assertEquals(12, GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT)
-        assertEquals(13, GlesSkyIblManager.LIT_PLANAR_MIRROR_TEXTURE_UNIT)
+        assertEquals(13, GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT)
+        assertEquals(14, GlesSkyIblManager.LIT_PLANAR_MIRROR_TEXTURE_UNIT)
         assertEquals("Texture units must be unique", usedUnits.size, usedUnits.toSet().size)
         assertTrue("All units must be < 16 (ES 3.0 minimum)", usedUnits.all { it in 0..15 })
     }
