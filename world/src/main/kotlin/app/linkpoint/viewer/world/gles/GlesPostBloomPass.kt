@@ -103,7 +103,16 @@ internal object GlesOffscreenFormatPolicy {
         requireHdr: Boolean = true,
     ): List<GlesColorTargetSpec> = when {
         !isEs3 -> listOf(SPEC_RGBA_ES2)
-        requireHdr -> listOf(SPEC_RGBA16F, SPEC_R11F_G11F_B10F, SPEC_RGBA8)
+        requireHdr -> listOf(SPEC_R11F_G11F_B10F, SPEC_RGBA16F, SPEC_RGBA8)
+        else -> listOf(SPEC_RGBA8)
+    }
+
+    fun rgbaColorTargetCandidates(
+        isEs3: Boolean,
+        requireHdr: Boolean = true,
+    ): List<GlesColorTargetSpec> = when {
+        !isEs3 -> listOf(SPEC_RGBA_ES2)
+        requireHdr -> listOf(SPEC_RGBA16F, SPEC_RGBA8)
         else -> listOf(SPEC_RGBA8)
     }
 
@@ -1732,11 +1741,11 @@ class GlesPostBloomPass(
 
         // SSR stores (reflectedRgb, confidenceAlpha), so always use an RGBA format
         // even when sceneFbo uses 3-channel R11F_G11F_B10F.
-        val candidates = if (activeColorTarget == GlesOffscreenFormatPolicy.SPEC_RGBA16F) {
-            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA16F, GlesOffscreenFormatPolicy.SPEC_RGBA8)
-        } else {
-            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA8)
-        }
+        val candidates =
+            GlesOffscreenFormatPolicy.rgbaColorTargetCandidates(
+                isEs3 = isEs3,
+                requireHdr = activeColorTarget.isHdrFloat,
+            )
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssrFbo)
         for (spec in candidates) {
             val tex = createColorTexture(halfW, halfH, spec)
