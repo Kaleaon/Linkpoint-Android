@@ -297,6 +297,24 @@ data class EstateSettingsState(
     val denyBots: Boolean get() = (estateFlags and RegionFlags.DENY_BOTS) != 0L
 }
 
+/** Reactive region Telehub state populated from incoming `TelehubInfo` (`Low 10`) replies. */
+data class TelehubState(
+    val objectId: UUID = UUID(0L, 0L),
+    val objectName: String = "",
+    val position: Vec3 = Vec3.ZERO,
+    val rotation: Quat = Quat.IDENTITY,
+    val spawnPoints: List<Vec3> = emptyList(),
+    val loaded: Boolean = false,
+) {
+    /** True when the region currently has a connected Telehub object. */
+    val isConnected: Boolean get() = objectId.mostSignificantBits != 0L || objectId.leastSignificantBits != 0L
+
+    companion object {
+        /** Simulator limit on spawnpoints per Telehub (`MAX_SPAWNPOINTS_PER_TELEHUB`). */
+        const val MAX_SPAWNPOINTS = 16
+    }
+}
+
 /** Typed decoded payload for incoming `EstateOwnerMessage` (Low 260) replies. */
 sealed class EstateOwnerReply {
     data class EstateUpdateInfo(
@@ -7622,6 +7640,9 @@ data class TaskInventoryItem(
 
     /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
     val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
     val typeLabel: String get() =
         when (assetType) {
             0 -> "Texture"

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
@@ -114,6 +116,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -365,8 +368,7 @@ internal class WorldScreenState(
     var pendingMacroDraftHit by mutableStateOf<HudPickHit?>(null)
     var hudLoupeSnapshotJob: Job? = null
 
-    fun clearHudLoupeSession() {
-        hudLoupeActive = false
+    fun releaseHudLoupeSnapshotBitmap() {
         hudLoupeSnapshotJob?.cancel()
         hudLoupeSnapshotJob = null
         val oldBitmap = hudLoupeSnapshotBitmap
@@ -374,6 +376,11 @@ internal class WorldScreenState(
         if (oldBitmap != null && !oldBitmap.isRecycled) {
             oldBitmap.recycle()
         }
+    }
+
+    fun clearHudLoupeSession() {
+        hudLoupeActive = false
+        releaseHudLoupeSnapshotBitmap()
     }
 
     fun triggerHudMacroWithFeedback(macro: HudTapMacro) {
@@ -478,6 +485,7 @@ internal class WorldScreenState(
     var deviceTier by mutableStateOf(host.deviceTierState.value)
     var privacyShield by mutableStateOf(host.privacyShieldState.value)
     var griefPanicShield by mutableStateOf(host.griefPanicShieldState.value)
+    var safeArrivalOverride by mutableStateOf(host.safeArrivalOverrideState.value)
     var griefGuardState by mutableStateOf(host.griefGuardState.value)
     var effectiveShowHoverText by mutableStateOf(true)
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
@@ -1495,6 +1503,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
+    val safeArrivalOverride by host.safeArrivalOverrideState.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, safeArrivalOverride.active) {
+        renderer.setSafeArrivalOverrideActive(safeArrivalOverride.active)
+    }
     val stereoEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, stereoEnabled) { renderer.stereoPreviewEnabled = stereoEnabled }
     val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
@@ -1502,9 +1514,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, shadowScale) { renderer.shadowResolutionScale = shadowScale }
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, drawDistanceMeters) {
-        renderer.drawDistanceMeters = drawDistanceMeters
-        host.session.updateDrawDistance(drawDistanceMeters)
+    LaunchedEffect(renderer, drawDistanceMeters, safeArrivalOverride.active) {
+        val effectiveDrawDistance = safeArrivalOverride.effectiveDrawDistanceMeters(drawDistanceMeters)
+        renderer.drawDistanceMeters = effectiveDrawDistance
+        host.session.updateDrawDistance(effectiveDrawDistance)
     }
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
@@ -1612,6 +1625,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     }
 
     this.deviceTier = deviceTier
+    this.safeArrivalOverride = safeArrivalOverride
     this.cinematicLook = cinematicLook
     this.vramBudgetMb = vramBudgetMb
     this.stereoEnabled = stereoEnabled
@@ -1726,6 +1740,22 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     LaunchedEffect(renderer, hudLoupeModeEnabled, hudMacroRecordModeEnabled) {
         renderer.hudLoupeModeEnabled = hudLoupeModeEnabled || hudMacroRecordModeEnabled
     }
+    LaunchedEffect(host) {
+        host.hudLoupeTrimSignal.drop(1).collect {
+            releaseHudLoupeSnapshotBitmap()
+        }
+    }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                clearHudLoupeSession()
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+        }
+    }
     DisposableEffect(renderer, surfaceViewRef) {
         renderer.onHudLoupeStart = { x, y ->
             hudLoupeX = x
@@ -1736,6 +1766,10 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             hudLoupeSnapshotJob?.cancel()
             val sv = surfaceViewRef
             if (sv != null && sv.width > 0 && sv.height > 0) {
+                val loupeMaxLongEdgePx = resolveHudLoupeMaxLongEdgePx(
+                    deviceTier = deviceTier,
+                    batterySaver = batterySaver,
+                )
                 hudLoupeSnapshotJob = scope.launch {
                     val bmp = runCatching {
                         captureViewportSnapshotBitmap(
@@ -1743,6 +1777,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                             renderer = renderer,
                             requestHdr = false,
                             batterySaver = batterySaver,
+                            maxLongEdgePx = loupeMaxLongEdgePx,
                         )
                     }.getOrNull()
                     if (hudLoupeActive && bmp != null) {
@@ -2428,6 +2463,18 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             content = content,
         )
     }
+}
+
+internal const val HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX = 640
+internal const val HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX = 1080
+
+internal fun resolveHudLoupeMaxLongEdgePx(
+    deviceTier: DeviceTier,
+    batterySaver: Boolean,
+): Int = if (deviceTier == DeviceTier.CONSTRAINED || batterySaver) {
+    HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX
+} else {
+    HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX
 }
 
 internal fun isSevereAdaptiveFrameBudget(stats: WorldStats): Boolean {
