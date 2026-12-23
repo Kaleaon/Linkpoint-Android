@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -16,11 +20,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -36,12 +48,14 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -308,5 +322,310 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
         val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun metroMoreTileGridEqualizesSiblingTileHeightsIncludingBlankSubtitleDeveloperSettings() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+        host.pendingOutboxItems.value = emptyList()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // SYSTEM_AND_ACCOUNT starts expanded. On 1024dp tablet width (4 columns),
+        // GRID_CONSOLE, MCP_AGENT, HELP_GRID_STATUS (with subtitles), and
+        // DEVELOPER_SETTINGS (blank subtitle) share the second row of SYSTEM_AND_ACCOUNT.
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_developer_settings"))
+        val gridConsoleBounds = composeRule.onNodeWithTag("more_item_grid_console")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val mcpAgentBounds = composeRule.onNodeWithTag("more_item_mcp_agent")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val devSettingsBounds = composeRule.onNodeWithTag("more_item_developer_settings")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected grid_console, mcp_agent, and developer_settings in the same row " +
+                "(tops ${gridConsoleBounds.top.value}, ${mcpAgentBounds.top.value}, ${devSettingsBounds.top.value})",
+            abs(gridConsoleBounds.top.value - devSettingsBounds.top.value) <= 2f &&
+                abs(mcpAgentBounds.top.value - devSettingsBounds.top.value) <= 2f,
+        )
+        assertTrue(
+            "Expected equal tile heights in shared row " +
+                "(grid_console=${gridConsoleBounds.height.value}dp, mcp_agent=${mcpAgentBounds.height.value}dp, " +
+                "developer_settings=${devSettingsBounds.height.value}dp)",
+            abs(gridConsoleBounds.height.value - devSettingsBounds.height.value) <= 1f &&
+                abs(mcpAgentBounds.height.value - devSettingsBounds.height.value) <= 1f,
+        )
+    }
+
+    @Test
+    fun metroMoreTilesShowLiveTelemetryAndStaticFallbacksForOutfitsBlockedCacheAndInventory() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousInventory = host.session.inventory.value
+        val previousMuteList = host.session.muteList.value
+        val previousCacheOverview = host.cacheOverview.value
+        val previousOutbox = host.pendingOutboxItems.value
+
+        try {
+            host.setPrivacyShieldManualEnabled(false)
+            host.pendingOutboxItems.value = emptyList()
+
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val outfitOneId = UUID.randomUUID()
+            val outfitTwoId = UUID.randomUUID()
+            val objectsFolderId = UUID.randomUUID()
+
+            val populatedInventory = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                    cofId to InventoryFolder(id = cofId, parentId = rootId, name = "Current Outfit", typeDefault = 46, version = 1),
+                    myOutfitsId to InventoryFolder(id = myOutfitsId, parentId = rootId, name = "My Outfits", typeDefault = 48, version = 1),
+                    outfitOneId to InventoryFolder(id = outfitOneId, parentId = myOutfitsId, name = "Cyberpunk Jacket", typeDefault = 47, version = 1),
+                    outfitTwoId to InventoryFolder(id = outfitTwoId, parentId = myOutfitsId, name = "Evening Suit", typeDefault = 47, version = 1),
+                    objectsFolderId to InventoryFolder(id = objectsFolderId, parentId = rootId, name = "Objects", typeDefault = 6, version = 1),
+                ),
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = cofId,
+                            name = "Cyberpunk Jacket",
+                            assetType = 25,
+                            invType = 8,
+                            description = "",
+                            assetId = outfitOneId,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = cofId,
+                            name = "Leather Boots",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                    ),
+                    objectsFolderId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = objectsFolderId,
+                            name = "Camera HUD",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = objectsFolderId,
+                            name = "Hoverboard",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                    ),
+                ),
+                loaded = setOf(cofId, myOutfitsId, objectsFolderId),
+            )
+            val populatedMutes = listOf(
+                MuteEntry(type = MuteType.AGENT, id = UUID.randomUUID(), name = "Spammer One"),
+                MuteEntry(type = MuteType.OBJECT, id = UUID.randomUUID(), name = "Noisy Greeter"),
+            )
+            val cacheBytes = 12L * 1024L * 1024L
+            val populatedCache = previousCacheOverview.copy(
+                totalBytesUsed = cacheBytes,
+                activeGridBytesUsed = cacheBytes,
+                allGridsBytesUsed = cacheBytes,
+            )
+
+            setSessionFlow(host.session, "_inventory", populatedInventory)
+            setSessionFlow(host.session, "_muteList", populatedMutes)
+            host.cacheOverview.value = populatedCache
+
+            lateinit var populatedInventoryModel: MetroMoreTileModel
+            lateinit var emptyInventoryModel: MetroMoreTileModel
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                    populatedInventoryModel = buildMetroMoreTileModel(
+                        screen = MoreScreen.INVENTORY,
+                        unreadNotifications = 0,
+                        unreadGroupNotices = 0,
+                        regionName = null,
+                        formattedBalance = "L$ 0",
+                        inventory = populatedInventory,
+                        onClick = {},
+                    )
+                    emptyInventoryModel = buildMetroMoreTileModel(
+                        screen = MoreScreen.INVENTORY,
+                        unreadNotifications = 0,
+                        unreadGroupNotices = 0,
+                        regionName = null,
+                        formattedBalance = "L$ 0",
+                        inventory = InventoryState(),
+                        onClick = {},
+                    )
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Live OUTFITS telemetry: active outfit name + saved outfits badge.
+            val _ = composeRule.onNodeWithTag("more_item_outfits")
+                .assertIsDisplayed()
+                .assertTextContains("Cyberpunk Jacket", substring = true)
+            val _ = composeRule.onNodeWithTag("more_item_outfits_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .onChild()
+                .assertTextEquals("2")
+
+            // Live BLOCKED telemetry: muted count subtitle + badge.
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_blocked"))
+            val _ = composeRule.onNodeWithTag("more_item_blocked")
+                .assertIsDisplayed()
+                .assertTextContains("2", substring = true)
+            val _ = composeRule.onNodeWithTag("more_item_blocked_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .onChild()
+                .assertTextEquals("2")
+
+            // Live CACHE telemetry: formatted byte usage (SYSTEM_AND_ACCOUNT starts expanded).
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_cache"))
+            val _ = composeRule.onNodeWithTag("more_item_cache")
+                .assertIsDisplayed()
+                .assertTextContains(AssetCacheManager.formatBytes(cacheBytes), substring = true)
+
+            // Live INVENTORY tile model & empty fallback.
+            assertEquals(4, populatedInventoryModel.badgeCount)
+            assertEquals("more_item_inventory_badge", populatedInventoryModel.badgeTag)
+            assertTrue(populatedInventoryModel.subtitle.contains("4"))
+            assertEquals(app.getString(R.string.more_inventory_subtitle), emptyInventoryModel.subtitle)
+            assertEquals(0, emptyInventoryModel.badgeCount)
+            assertNull(emptyInventoryModel.badgeTag)
+
+            // Clear live data and verify graceful static subtitle fallback & hidden badges.
+            setSessionFlow(host.session, "_inventory", InventoryState())
+            setSessionFlow(host.session, "_muteList", emptyList<MuteEntry>())
+            host.cacheOverview.value = previousCacheOverview.copy(
+                totalBytesUsed = 0L,
+                activeGridBytesUsed = 0L,
+                allGridsBytesUsed = 0L,
+            )
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_outfits"))
+            val _ = composeRule.onNodeWithTag("more_item_outfits")
+                .assertIsDisplayed()
+                .assertTextContains(app.getString(R.string.more_outfits_subtitle), substring = true)
+            composeRule.onNodeWithTag("more_item_outfits_badge", useUnmergedTree = true).assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_blocked"))
+            val _ = composeRule.onNodeWithTag("more_item_blocked")
+                .assertIsDisplayed()
+                .assertTextContains(app.getString(R.string.more_blocked_subtitle), substring = true)
+            composeRule.onNodeWithTag("more_item_blocked_badge", useUnmergedTree = true).assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_cache"))
+            val _ = composeRule.onNodeWithTag("more_item_cache")
+                .assertIsDisplayed()
+                .assertTextContains(app.getString(R.string.more_cache_subtitle), substring = true)
+        } finally {
+            setSessionFlow(host.session, "_inventory", previousInventory)
+            setSessionFlow(host.session, "_muteList", previousMuteList)
+            host.cacheOverview.value = previousCacheOverview
+            host.pendingOutboxItems.value = previousOutbox
+        }
+    }
+
+    @Test
+    fun metroMoreHubDropsToSingleColumnOnUltraCompactWidth() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                Box(Modifier.width(320.dp).fillMaxHeight()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val teleportBounds = composeRule.onNodeWithTag("more_item_teleport")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected 1-column stacking at 320.dp: teleport top (${teleportBounds.top.value}) " +
+                "should be >= outfits bottom (${outfitsBounds.bottom.value})",
+            teleportBounds.top.value >= outfitsBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "Expected aligned left edges in 1-column layout " +
+                "(${outfitsBounds.left.value} vs ${teleportBounds.left.value})",
+            abs(outfitsBounds.left.value - teleportBounds.left.value) <= 2f,
+        )
+    }
+
+    @Test
+    fun metroMoreHubDropsToSingleColumnAtLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val teleportBounds = composeRule.onNodeWithTag("more_item_teleport")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected 1-column stacking at fontScale=1.5f: teleport top (${teleportBounds.top.value}) " +
+                "should be >= outfits bottom (${outfitsBounds.bottom.value})",
+            teleportBounds.top.value >= outfitsBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "Expected aligned left edges in 1-column layout at fontScale=1.5f " +
+                "(${outfitsBounds.left.value} vs ${teleportBounds.left.value})",
+            abs(outfitsBounds.left.value - teleportBounds.left.value) <= 2f,
+        )
     }
 }
