@@ -1564,6 +1564,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_build_texture_short">TEX</string>
     <string name="shell_subview_cache">Cache</string>
     <string name="shell_subview_chat_local_short">LOC</string>
+    <string name="shell_subview_contacts_blocked_short">BLK</string>
+    <string name="shell_subview_contacts_friends_short">FRD</string>
     <string name="shell_subview_diagnostics_aditi" translatable="false">Aditi</string>
     <string name="shell_subview_diagnostics_agni" translatable="false">Agni</string>
     <string name="shell_subview_grid_console_errors">Errors</string>

@@ -92,10 +92,11 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
-      - name: Run core and app JVM benchmark suites
+      - name: Run core, world, and app JVM benchmark suites
         run: >-
           ./gradlew
           :core:benchmarkTest
+          :world:benchmarkTest
           :app:benchmarkTest
           --dependency-verification=strict
           --max-workers=1
@@ -115,6 +116,7 @@ jobs:
           python3 tools/ci/report_benchmarks.py \
             --title "Nightly Benchmark Baseline Candidate" \
             --results-dir core/build/reports/benchmarks \
+            --results-dir world/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
             --write-baseline build/reports/benchmark_baseline_candidate.json \
@@ -134,6 +136,7 @@ jobs:
           path: |
             build/reports/benchmark_baseline_candidate.json
             core/build/reports/benchmarks/**/*.json
+            world/build/reports/benchmarks/**/*.json
             app/build/reports/benchmarks/**/*.json
           if-no-files-found: ignore
 

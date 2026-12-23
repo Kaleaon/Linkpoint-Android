@@ -109,7 +109,8 @@ fragment {
         // Dome radius 15000, dome clamp 14400 (DOME_OFFSET 0.96 * DOME_RADIUS 15000).
         // Compute altitudeBlend and cloud opacity before atmospheric scattering so transparent
         // sky pixels discard early without paying exp/pow/sqrt ALU cost.
-        vec3 relPos = dir * 15000.0 + vec3(0.0, 0.0, 50.0);
+        highp vec3 relDir = dir;
+        highp vec3 relPos = relDir * 15000.0 + vec3(0.0, 0.0, 50.0);
         float altitudeBlend = clamp(relPos.z / 14400.0, 0.0, 1.0);
 
         // Disturbance + density variance (cloudsF.glsl:334-353).
@@ -137,8 +138,8 @@ fragment {
         }
 
         relPos *= 14400.0 / max(relPos.z, 1.0);
-        vec3 relNorm = normalize(relPos);
-        float relLen = length(relPos);
+        highp vec3 relNorm = normalize(relPos);
+        highp float relLen = length(relPos);
 
         // Sunlight through the atmosphere (cloudsF.glsl:205-230). The viewer binds the
         // FULL sunlight colour at night too — getSunlightColor() returns mSunlightColor
@@ -155,7 +156,7 @@ fragment {
         vec3 hazeWeight = vec3(materialParams.uHazeDensity) / combinedHaze;
         float offAxis = 1.0 / max(1e-6, max(0.0, relNorm.z) + materialParams.uLightNorm.z);
         sunlight *= exp(-lightAtten * offAxis);
-        float densityDist = relLen * materialParams.uDensityMultiplier;
+        highp float densityDist = relLen * materialParams.uDensityMultiplier;
         combinedHaze = exp(-combinedHaze * densityDist);
 
         float hazeGlow = 1.0 - dot(relNorm, materialParams.uLightNorm);
