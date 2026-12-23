@@ -86,7 +86,11 @@ android {
 
     val worldTestDefaultMaxForksCap = 2
     val configuredWorldTestMaxParallelForks =
-        resolveConfiguredMaxTestForks(providers, "linkpoint.worldTestMaxParallelForks")
+        resolveConfiguredMaxTestForks(
+            providers = providers,
+            moduleProp = "linkpoint.worldTestMaxParallelForks",
+            globalProp = "linkpoint.maxTestForks",
+        )
     val worldUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 10L)
     val worldTestMaxHeapSize =
         providers
