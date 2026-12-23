@@ -681,6 +681,8 @@ internal fun SettingsScreen(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
     val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
+    val lslBridgeConfig by host.lslBridgeConfig.collectAsStateWithLifecycle()
+    val lslBridgeStatus by host.lslBridgeStatus.collectAsStateWithLifecycle()
     val lovenseScope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
@@ -923,6 +925,9 @@ internal fun SettingsScreen(
                         if (nextQuery != searchQuery) {
                             searchQuery = nextQuery
                             manualExpandedOverrides = emptyMap()
+                            settingsScrollScope.launch {
+                                settingsListState.scrollToItem(0)
+                            }
                         }
                     },
                     onClearSearch = {
@@ -1857,6 +1862,22 @@ internal fun SettingsScreen(
                                     if (showRlvaAudit) {
                                         RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
                                     }
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                    ThemedSectionTitle(stringResource(R.string.lsl_bridge_section_title))
+                                    LslBridgeControlsContent(
+                                        config = lslBridgeConfig,
+                                        status = lslBridgeStatus,
+                                        rlvaCanFly = !rlvaEnabled || (rlvaRestrictions.isEmpty() || host.session.rlva.canFly()),
+                                        showEnableToggle = true,
+                                        onSetEnabled = host::setLslBridgeEnabled,
+                                        onSetFlightAssist = host::setLslBridgeFlightAssist,
+                                        onSetMoveLock = host::setLslBridgeMoveLock,
+                                        onSetMoveLockAutoRelease = host::setLslBridgeMoveLockAutoRelease,
+                                        onReconnect = {
+                                            val _ = host.reconnectLslBridge()
+                                        },
+                                        modifier = Modifier.testTag("settings_lsl_bridge_section"),
+                                    )
                                 }
                             }
 
