@@ -349,6 +349,15 @@ internal object MapScreenAccessibility {
         panPadToggleEnabled: Boolean,
     ): Boolean = accessibilityEnabled || keyboardNavigationActive || panPadToggleEnabled
 
+    private const val COMPACT_PORTRAIT_BOTTOM_CHROME_MIN_HEIGHT_DP = 360f
+
+    /**
+     * Returns `true` when compact portrait MapScreen has enough vertical space for the 68dp
+     * collapsed bottom inspector reservation and pinned portrait action footer without starving
+     * the interactive map canvas, search bar, coordinate HUD, or 48dp zoom controls.
+     */
+    fun shouldShowPortraitBottomChrome(availHeightDp: Float): Boolean = availHeightDp >= COMPACT_PORTRAIT_BOTTOM_CHROME_MIN_HEIGHT_DP
+
     /**
      * Compute a bounded max height (dp) for the expanded portrait inspector sheet so the selected
      * map marker and floating search bar remain visible above the sheet.
