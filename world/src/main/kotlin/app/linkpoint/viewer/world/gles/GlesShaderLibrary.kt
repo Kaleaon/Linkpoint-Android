@@ -2806,6 +2806,8 @@ object GlesShaderCatalog {
             uniform vec2 uKhrSpecularRot;
             ${spotProjectorDeclsSnippet("            ")}
             ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.localProbeUniformsDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.planarMirrorUniformsDeclsSnippet("            ")}
             ${d.outDecl}
 
             ${acesFilmSnippet("            ")}
@@ -2984,6 +2986,8 @@ object GlesShaderCatalog {
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                     ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                    ")}
+                    ${GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("                    ")}
+                    ${GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("                    ")}
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {
@@ -3106,6 +3110,10 @@ class GlesProgram(
         private set
     var uRevealParamsLoc: Int = -1
         private set
+    var uMirrorParamsLoc: Int = -1
+        private set
+    var uMirrorViewProjLoc: Int = -1
+        private set
 
     // Cached vertex attribute locations for the ES 2.0 VBO fallback path.
     var aPositionLoc: Int = -1
@@ -3170,6 +3178,8 @@ class GlesProgram(
         uFillColorLoc = uniformLookup("uFillColor")
         uSilhouetteParamsLoc = uniformLookup("uSilhouetteParams")
         uRevealParamsLoc = uniformLookup("uRevealParams")
+        uMirrorParamsLoc = uniformLookup("uMirrorParams")
+        uMirrorViewProjLoc = uniformLookup("uMirrorViewProj")
 
         aPositionLoc = attribLookup("aPosition")
         aNormalLoc = attribLookup("aNormal")
@@ -3236,6 +3246,8 @@ class GlesProgram(
         uFillColorLoc = -1
         uSilhouetteParamsLoc = -1
         uRevealParamsLoc = -1
+        uMirrorParamsLoc = -1
+        uMirrorViewProjLoc = -1
         aPositionLoc = -1
         aNormalLoc = -1
         aUvLoc = -1

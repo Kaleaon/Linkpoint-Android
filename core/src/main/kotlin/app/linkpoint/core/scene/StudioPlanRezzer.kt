@@ -683,7 +683,11 @@ data class StudioPlanPreflightResult(
 
 /**
  * Evaluate whether [project] can be rezzed or reconciled in [parcel] under standard Second Life /
- * OpenSim parcel creation permissions plus remaining prim capacity (`maxPrims - totalPrims`).
+ * OpenSim parcel creation permissions (`ParcelFlags.CREATE_OBJECTS`,
+ * `ParcelFlags.CREATE_GROUP_OBJECTS`, direct parcel ownership, and
+ * `ParcelGroupPowers.LAND_ALLOW_CREATE`) plus remaining prim capacity (`maxPrims - totalPrims`).
+ * Group-based creation permissions require the matching parcel group to be active (`activeGroupId`)
+ * because `ObjectAdd` sends only the active group tag.
  *
  * When reconciling an existing build, pass [requiredNewPrims] so capacity is checked against
  * only newly-rezzed prims rather than already-live prims being updated in place.
@@ -780,6 +784,8 @@ fun evaluateStudioPlanPreflight(
     isGodlike = isGodlike,
 )
 
+private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)
+
 private fun canCreateObjectsOnParcel(
     parcel: ParcelInfo,
     selfId: UUID?,
@@ -788,21 +794,22 @@ private fun canCreateObjectsOnParcel(
     isGodlike: Boolean,
 ): Boolean {
     if (isGodlike) return true
-    val validSelf = selfId != null && (selfId.mostSignificantBits != 0L || selfId.leastSignificantBits != 0L)
-    if (validSelf && !parcel.isGroupOwned && parcel.ownerId == selfId) return true
+    if (selfId.isNonNil() && !parcel.isGroupOwned && parcel.ownerId == selfId) return true
     if ((parcel.parcelFlags and ParcelFlags.CREATE_OBJECTS) != 0L) return true
     if ((parcel.parcelFlags and ParcelFlags.CREATE_GROUP_OBJECTS) != 0L) {
-        val parcelGroup = parcel.groupId ?: parcel.ownerId.takeIf { parcel.isGroupOwned }
-        if (parcelGroup != null && (parcelGroup.mostSignificantBits != 0L || parcelGroup.leastSignificantBits != 0L)) {
-            if (parcelGroup == activeGroupId || groups.any { it.id == parcelGroup }) {
-                return true
-            }
+        val parcelGroup = parcel.groupId?.takeIf { it.isNonNil() }
+            ?: parcel.ownerId?.takeIf { parcel.isGroupOwned && it.isNonNil() }
+        if (parcelGroup != null && parcelGroup == activeGroupId) {
+            return true
         }
     }
-    if (parcel.isGroupOwned && parcel.ownerId != null) {
-        val owningGroup = groups.firstOrNull { it.id == parcel.ownerId }
-        if (owningGroup != null && (owningGroup.powers and ParcelGroupPowers.LAND_ALLOW_CREATE) != 0L) {
-            return true
+    if (parcel.isGroupOwned) {
+        val ownerGroup = parcel.ownerId
+        if (ownerGroup.isNonNil() && ownerGroup == activeGroupId) {
+            val owningGroup = groups.firstOrNull { it.id == ownerGroup }
+            if (owningGroup != null && (owningGroup.powers and ParcelGroupPowers.LAND_ALLOW_CREATE) != 0L) {
+                return true
+            }
         }
     }
     return false
