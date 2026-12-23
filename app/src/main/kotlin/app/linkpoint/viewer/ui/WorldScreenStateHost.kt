@@ -261,6 +261,7 @@ internal class WorldScreenState(
     val activeDrawerFocusRequester = FocusRequester()
     val quickPrefsTriggerFocusRequester = FocusRequester()
     val toolsMenuTriggerFocusRequester = FocusRequester()
+    val targetPickerTriggerFocusRequester = FocusRequester()
     val mcpKillChipFocusRequester = FocusRequester()
     val liveCaptionHeightPxState = mutableIntStateOf(0)
     val chatInputBarHeightPxState = mutableIntStateOf(0)
