@@ -2394,6 +2394,7 @@
     <string name="settings_theme_combo_mojave_amber_label">Ámbar Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
+    <string name="settings_theme_combo_skeuomorph_cassette_label">Esqueumórfico</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>
     <string name="settings_theme_combo_terminal_ink_label">Terminal Tinta</string>
     <string name="settings_theme_combo_win95_desktop_label">Windows 95</string>

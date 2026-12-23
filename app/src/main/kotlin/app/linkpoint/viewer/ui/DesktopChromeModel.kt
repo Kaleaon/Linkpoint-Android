@@ -32,6 +32,7 @@ internal sealed interface DesktopMenuAction {
     data object UploadAsset : DesktopMenuAction
     data object TakeSnapshot : DesktopMenuAction
     data object OpenPreferences : DesktopMenuAction
+    data object OpenCommandPalette : DesktopMenuAction
     data object OpenAppearance : DesktopMenuAction
     data object Logout : DesktopMenuAction
 
@@ -173,6 +174,9 @@ internal data class DesktopChromeState(
     val onToggleCamHud: () -> Unit = {},
     val onDockButtonClick: (DesktopDockButtonId) -> Unit = {},
     val onPreviewShortcutKeyEvent: ((KeyEvent) -> Boolean)? = null,
+    val isTextInputFocused: () -> Boolean = { false },
+    val hasOpenModal: () -> Boolean = { false },
+    val hasOpenWorldOverlay: () -> Boolean = { false },
 )
 
 /**
@@ -666,6 +670,15 @@ internal object DesktopMenuNavigationReducer {
 }
 
 /**
+ * Single blocking predicate combining shell modal state and active world overlay state
+ * (`host.worldInput.overlayOpen`) for global desktop shortcuts and `Ctrl+K` side-pane cycling.
+ */
+internal fun hasBlockingShortcutOverlay(
+    hasOpenShellModal: Boolean,
+    hasOpenWorldOverlay: Boolean,
+): Boolean = hasOpenShellModal || hasOpenWorldOverlay
+
+/**
  * Pure-Kotlin resolver mapping hardware keyboard shortcuts to [DesktopMenuAction]s for `Root.kt`.
  *
  * Strictly returns `null` while [textInputFocused] is true or [hasOpenModal] is true so typing
@@ -688,6 +701,31 @@ internal fun resolveDesktopShortcutAction(
         isAltPressed = isAltPressed,
     )
 }
+
+/**
+ * Fallback shortcut resolver for [DesktopMenuButtonsRow] dropdowns when
+ * [DesktopChromeState.onPreviewShortcutKeyEvent] is not supplied. Uses the live gating predicates
+ * on [desktopChrome] instead of hardcoding `false`.
+ */
+internal fun resolveDesktopChromeFallbackShortcutAction(
+    desktopChrome: DesktopChromeState,
+    key: Key,
+    type: KeyEventType,
+    isCtrlPressed: Boolean,
+    isShiftPressed: Boolean,
+    isAltPressed: Boolean,
+): DesktopMenuAction? = resolveDesktopShortcutAction(
+    key = key,
+    type = type,
+    isCtrlPressed = isCtrlPressed,
+    isShiftPressed = isShiftPressed,
+    isAltPressed = isAltPressed,
+    textInputFocused = desktopChrome.isTextInputFocused(),
+    hasOpenModal = hasBlockingShortcutOverlay(
+        hasOpenShellModal = desktopChrome.hasOpenModal(),
+        hasOpenWorldOverlay = desktopChrome.hasOpenWorldOverlay(),
+    ),
+)
 
 /**
  * Resolves the next (or previous, when [reverse] is true) open non-minimized desktop floater
