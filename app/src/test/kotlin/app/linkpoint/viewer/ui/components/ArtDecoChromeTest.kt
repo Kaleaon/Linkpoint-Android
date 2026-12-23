@@ -10,10 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
@@ -164,5 +167,32 @@ class ArtDecoChromeTest {
 
         val _ = composeRule.onNodeWithTag("art_deco_stepped_container").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("art_deco_rule_header_divider").assertIsDisplayed()
+    }
+
+    @Test
+    fun artDecoToolPanelClearsDiamondFromSemanticsAndRendersSteppedRuleDivider() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                ThemedToolPanel(
+                    title = "Inventory",
+                    onClose = {},
+                ) {
+                    Text("Art Deco Panel Body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("INVENTORY").assertIsDisplayed()
+        val _ = composeRule.onAllNodes(hasText("◆", substring = true), useUnmergedTree = false)
+            .assertCountEquals(0)
+        val _ = composeRule.onAllNodes(hasText("◆", substring = true), useUnmergedTree = true)
+            .assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("panel_art_deco_rule_divider")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(6.dp)
     }
 }
