@@ -131,7 +131,7 @@ internal fun BuildStudioEditLinkedBar(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_edit_linked),

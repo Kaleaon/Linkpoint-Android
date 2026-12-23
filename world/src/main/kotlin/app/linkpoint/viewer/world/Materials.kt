@@ -1694,10 +1694,17 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_lit_blend_2pass",
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
 
+                "prim_lit_low",
+                "prim_lit_mask_low",
+                -> SKINNED_SCENE_VARIANT_MASK or vsmBit
+
                 "terrain",
                 "prim_mirror",
                 "water_lit",
                 -> SCENE_VARIANT_MASK or ssrBit or vsmBit
+
+                "terrain_low",
+                -> SCENE_VARIANT_MASK or vsmBit
 
                 "prim",
                 "prim_mask",
@@ -1785,6 +1792,13 @@ class Materials(
 
     private val initialTierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(activeDeviceTier)
 
+    /**
+     * Whether this [Materials] instance loaded low-tier lit bundles (`prim_lit_low`,
+     * `prim_lit_mask_low`, `terrain_low`) for [DeviceTier.CONSTRAINED]. Fixed at initialization
+     * because dynamic switching between low-tier and high-tier bundles mid-session is unsupported.
+     */
+    val usesLowTierLitMaterials: Boolean = usesLowTierLitMaterials(activeDeviceTier)
+
     val prim = load("prim")
     val primMask = load("prim_mask")
     val primBlend = load("prim_blend")
@@ -1795,18 +1809,18 @@ class Materials(
     }
         private set
 
-    /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.81.0 (same flags as prim). */
-    val primLit = load("prim_lit")
+    /** First lit material (design §6): Filament `lit`, metallic-roughness, loading `prim_lit_low` on [DeviceTier.CONSTRAINED] and `prim_lit` on STANDARD/HIGH_END. */
+    val primLit = load(resolvePrimLitMaterialName(activeDeviceTier))
 
     /**
      * Masked lit variant (design §6, step 6): the same shader as [primLit] with
-     * `blending : masked`, compiled from materials/prim_lit_mask.mat — the MASK
-     * alpha-mode faces. The discard threshold is set per instance
-     * ([faceLitMasked]) from the resolved cutoff; the viewer's `minimum_alpha`
-     * for OPAQUE/BLEND is −1.0 (never discards), which is the opaque [primLit]
-     * having no discard at all.
+     * `blending : masked`, loading `prim_lit_mask_low` on [DeviceTier.CONSTRAINED]
+     * and `prim_lit_mask` on STANDARD/HIGH_END — the MASK alpha-mode faces.
+     * The discard threshold is set per instance ([faceLitMasked]) from the resolved
+     * cutoff; the viewer's `minimum_alpha` for OPAQUE/BLEND is −1.0 (never discards),
+     * which is the opaque [primLit] having no discard at all.
      */
-    val primLitMask = load("prim_lit_mask")
+    val primLitMask = load(resolvePrimLitMaskMaterialName(activeDeviceTier))
 
     /** Transparent lit variant compiled from materials/prim_lit_blend.mat for AlphaMode.BLEND PBR faces. */
     var primLitBlend: Material? = if (initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND)) {
@@ -1841,8 +1855,8 @@ class Materials(
     val particleScreen = load("particle_screen")
     val flat = load("flat")
 
-    /** Compiled from materials/terrain.mat (shared with the web renderer, same matc version and flags). */
-    val terrain = load("terrain")
+    /** Compiled from materials/terrain_low.mat on [DeviceTier.CONSTRAINED] and materials/terrain.mat on STANDARD/HIGH_END. */
+    val terrain = load(resolveTerrainMaterialName(activeDeviceTier))
 
     /** Atmospheric sky dome (precompiled from materials/sky.mat with world-domain reversed-Z projection). */
     val sky = load("sky")
@@ -2014,6 +2028,7 @@ class Materials(
             hasPrimMirror = primMirror != null,
             hasWaterLit = waterLit != null,
         )
+        val effectiveSsrEnabled = ssrEnabled && !usesLowTierLitMaterials
         var scheduled = 0
         for (name in targetNames) {
             val material = coreWarmupMaterialForName(name) ?: continue
@@ -2021,7 +2036,7 @@ class Materials(
                 scheduleMaterialWarmup(
                     name = name,
                     material = material,
-                    ssrEnabled = ssrEnabled,
+                    ssrEnabled = effectiveSsrEnabled,
                     vsmEnabled = vsmEnabled,
                     allowShadows = allowShadows,
                     allowSkinning = allowSkinning,
@@ -2036,20 +2051,40 @@ class Materials(
     }
 
     private fun coreWarmupMaterialForName(name: String): Material? = when (name) {
-        "prim_lit" -> primLit
-        "prim_lit_mask" -> primLitMask
+        MATERIAL_PRIM_LIT,
+        MATERIAL_PRIM_LIT_LOW,
+        -> primLit
+
+        MATERIAL_PRIM_LIT_MASK,
+        MATERIAL_PRIM_LIT_MASK_LOW,
+        -> primLitMask
+
         "prim_lit_blend" -> primLitBlend
+
         RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass
+
         "prim" -> prim
+
         "prim_mask" -> primMask
+
         "prim_blend" -> primBlend
+
         RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass
-        "terrain" -> terrain
+
+        MATERIAL_TERRAIN,
+        MATERIAL_TERRAIN_LOW,
+        -> terrain
+
         "sky" -> sky
+
         "water" -> water
+
         RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit
+
         "clouds" -> clouds
+
         RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
+
         else -> null
     }
 
@@ -4092,6 +4127,10 @@ class Materials(
         probeTexture: Texture?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
     ) {
+        if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
+            val _ = localBoxProbeState.clear()
+            return
+        }
         val validTex = validBindableTexture(probeTexture)
         val delta = localBoxProbeState.update(validTex, uniforms)
         if (!delta.hasChanges) return
@@ -4673,6 +4712,45 @@ class Materials(
     }
 
     companion object {
+        const val MATERIAL_PRIM_LIT: String = "prim_lit"
+        const val MATERIAL_PRIM_LIT_LOW: String = "prim_lit_low"
+        const val MATERIAL_PRIM_LIT_MASK: String = "prim_lit_mask"
+        const val MATERIAL_PRIM_LIT_MASK_LOW: String = "prim_lit_mask_low"
+        const val MATERIAL_TERRAIN: String = "terrain"
+        const val MATERIAL_TERRAIN_LOW: String = "terrain_low"
+
+        /** Returns whether [deviceTier] should load the stripped low-tier lit material bundles. */
+        fun usesLowTierLitMaterials(deviceTier: DeviceTier): Boolean = deviceTier == DeviceTier.CONSTRAINED
+
+        /** Resolve the opaque lit prim bundle name for [deviceTier]. */
+        fun resolvePrimLitMaterialName(deviceTier: DeviceTier): String = if (usesLowTierLitMaterials(deviceTier)) {
+            MATERIAL_PRIM_LIT_LOW
+        } else {
+            MATERIAL_PRIM_LIT
+        }
+
+        /** Resolve the masked lit prim bundle name for [deviceTier]. */
+        fun resolvePrimLitMaskMaterialName(deviceTier: DeviceTier): String = if (usesLowTierLitMaterials(deviceTier)) {
+            MATERIAL_PRIM_LIT_MASK_LOW
+        } else {
+            MATERIAL_PRIM_LIT_MASK
+        }
+
+        /** Resolve the terrain bundle name for [deviceTier]. */
+        fun resolveTerrainMaterialName(deviceTier: DeviceTier): String = if (usesLowTierLitMaterials(deviceTier)) {
+            MATERIAL_TERRAIN_LOW
+        } else {
+            MATERIAL_TERRAIN
+        }
+
+        /** Resolve the tier-specific compiled `.filamat` asset name for a canonical core material name. */
+        fun resolveCoreMaterialAssetName(canonicalName: String, deviceTier: DeviceTier): String = when (canonicalName) {
+            MATERIAL_PRIM_LIT -> resolvePrimLitMaterialName(deviceTier)
+            MATERIAL_PRIM_LIT_MASK -> resolvePrimLitMaskMaterialName(deviceTier)
+            MATERIAL_TERRAIN -> resolveTerrainMaterialName(deviceTier)
+            else -> canonicalName
+        }
+
         /** Core materials required for first-frame world rendering. */
         val CORE_MATERIAL_NAMES: List<String> = listOf(
             "prim",
@@ -4748,11 +4826,14 @@ class Materials(
 
         /**
          * Resolve the ordered list of core materials to preload and build at startup for [deviceTier],
-         * omitting disabled blend materials on constrained devices.
+         * omitting disabled blend materials and mapping lit/terrain bundles to their `*_low` variants
+         * on constrained devices.
          */
         fun selectCoreStartupMaterialNames(deviceTier: DeviceTier): List<String> {
             val policy = RenderTierPolicy.forTier(deviceTier)
-            return CORE_MATERIAL_NAMES.filter(policy::isMaterialEnabled)
+            return CORE_MATERIAL_NAMES
+                .filter(policy::isMaterialEnabled)
+                .map { resolveCoreMaterialAssetName(it, deviceTier) }
         }
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
@@ -4764,7 +4845,8 @@ class Materials(
         /**
          * Resolve the ordered list of core shader warmup targets for [deviceTier],
          * [allowTwoPassBlend], [hasPrimMirror], and [hasWaterLit], filtering through
-         * [RenderTierPolicy.filterWarmupMaterialNames].
+         * [RenderTierPolicy.filterWarmupMaterialNames] and resolving `*_low` bundle names on
+         * constrained devices.
          */
         fun selectCoreWarmupMaterialNames(
             deviceTier: DeviceTier,
@@ -4777,7 +4859,7 @@ class Materials(
         ).filter { name ->
             (name != RenderTierPolicy.MATERIAL_PRIM_MIRROR || hasPrimMirror) &&
                 (name != RenderTierPolicy.MATERIAL_WATER_LIT || hasWaterLit)
-        }
+        }.map { resolveCoreMaterialAssetName(it, deviceTier) }
 
         /** The eight optional/tier-gated shaders that are disabled on [DeviceTier.CONSTRAINED] and unloaded on downgrade. */
         val TIER_DISABLEABLE_MATERIAL_NAMES: List<String> = listOf(

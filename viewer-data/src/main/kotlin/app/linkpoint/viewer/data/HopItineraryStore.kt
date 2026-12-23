@@ -121,6 +121,27 @@ object HopItineraryReducer {
         )
     }
 
+    fun restoreItinerary(
+        snapshot: HopItinerarySnapshot,
+        itinerary: HopItinerary,
+        index: Int,
+        wasActive: Boolean = false,
+        wasPaused: Boolean = false,
+    ): HopItinerarySnapshot {
+        if (snapshot.itineraries.any { it.id == itinerary.id }) return snapshot
+        val mutable = snapshot.itineraries.toMutableList()
+        val targetIndex = index.coerceIn(0, mutable.size)
+        mutable.add(targetIndex, itinerary)
+        val updated = mutable.take(MAX_ITINERARIES)
+        val restoredPresent = updated.any { it.id == itinerary.id }
+        val restoreActive = wasActive && snapshot.activeItineraryId == null && restoredPresent
+        return snapshot.copy(
+            itineraries = updated,
+            activeItineraryId = if (restoreActive) itinerary.id else snapshot.activeItineraryId,
+            activePaused = if (restoreActive) wasPaused else snapshot.activePaused,
+        )
+    }
+
     fun addStop(
         snapshot: HopItinerarySnapshot,
         itineraryId: String,
@@ -154,6 +175,32 @@ object HopItineraryReducer {
             }
         },
     )
+
+    fun restoreStop(
+        snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stop: HopItineraryStop,
+        index: Int,
+        nowMs: Long,
+    ): HopItinerarySnapshot {
+        val target = snapshot.itineraries.firstOrNull { it.id == itineraryId } ?: return snapshot
+        if (target.stops.any { it.id == stop.id }) return snapshot
+        return snapshot.copy(
+            itineraries = snapshot.itineraries.map { item ->
+                if (item.id != itineraryId) {
+                    item
+                } else {
+                    val mutable = item.stops.toMutableList()
+                    val targetIndex = index.coerceIn(0, mutable.size)
+                    mutable.add(targetIndex, stop)
+                    item.copy(
+                        stops = mutable.take(MAX_STOPS_PER_ITINERARY),
+                        updatedAtMs = nowMs,
+                    )
+                }
+            },
+        )
+    }
 
     fun moveStop(
         snapshot: HopItinerarySnapshot,

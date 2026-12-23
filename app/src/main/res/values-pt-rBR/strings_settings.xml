@@ -288,6 +288,7 @@
     <string name="enum_palette_family_all">Todos.</string>
     <string name="enum_palette_family_console_amber">Console e âmbar</string>
     <string name="enum_palette_family_daylight">Luz do dia</string>
+    <string name="enum_palette_family_dynamic">Dinâmico</string>
     <string name="enum_palette_family_metal_jewel">Metal e joia</string>
     <string name="enum_palette_family_terminal_neon">Terminal e neon</string>
     <string name="enum_parcel_admin_tab_access">Acesso e devolução</string>
@@ -2366,6 +2367,7 @@
     <string name="settings_settings_theme_style_tagline_all">Todos os pacotes de cores selecionados de cada grupo de predefinições</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Paletas LCARS, âmbar quente, carmesim e comando tático</string>
     <string name="settings_settings_theme_style_tagline_daylight">Temas claros muito legíveis: papel, aero, cívico e glacial</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Cores adaptáveis do Material You extraídas do papel de parede</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons de joia profundos com dourado, prateado, bronze e platina</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temas escuros de alto contraste: telemetria, fósforo e néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
