@@ -2477,4 +2477,81 @@ class FilamentRenderPolicyTest {
             assertEquals(FilamentSsrQualityPlan.DISABLED, plan)
         }
     }
+
+    @Test
+    fun `render tier policy disables stereo preview on CONSTRAINED and allows it on STANDARD and HIGH_END`() {
+        assertFalse(RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).allowStereoPreview)
+        assertTrue(RenderTierPolicy.forTier(DeviceTier.STANDARD).allowStereoPreview)
+        assertTrue(RenderTierPolicy.forTier(DeviceTier.HIGH_END).allowStereoPreview)
+    }
+
+    @Test
+    fun `shouldAllowStereoPreview gates preference, viewport width, tier, battery saver, thermal throttling, and conserve budget`() {
+        assertTrue(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = true,
+                viewportWidth = 1080,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = true,
+                viewportWidth = 2,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = false,
+                viewportWidth = 1080,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = true,
+                viewportWidth = 1,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = true,
+                viewportWidth = 0,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = true,
+                viewportWidth = 1080,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = true,
+                viewportWidth = 1080,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaver = true,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = true,
+                viewportWidth = 1080,
+                deviceTier = DeviceTier.STANDARD,
+                thermalThrottling = true,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldAllowStereoPreview(
+                stereoPreviewEnabled = true,
+                viewportWidth = 1080,
+                deviceTier = DeviceTier.HIGH_END,
+                conserveMode = true,
+            ),
+        )
+    }
 }
