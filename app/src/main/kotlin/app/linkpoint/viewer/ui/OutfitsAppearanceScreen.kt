@@ -100,7 +100,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.Vec3
@@ -3970,7 +3970,7 @@ internal fun AppearanceEditorTab(
                                     ThemedHorizontalDivider()
                                 }
                                 val currentTexId = activeWearable?.textures?.get(slotSpec.teIndex)
-                                val hasTex = currentTexId != null && currentTexId != FaceAppearance.NULL_ID
+                                val hasTex = currentTexId != null && !AvatarTextureSlots.isUnsetTexture(currentTexId)
                                 val currentTexLabel =
                                     if (hasTex) {
                                         textureNameByAssetId[currentTexId] ?: currentTexId.toString().take(8)

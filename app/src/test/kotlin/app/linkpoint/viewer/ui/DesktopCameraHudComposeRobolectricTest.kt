@@ -5,6 +5,10 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -17,12 +21,14 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -32,6 +38,8 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -147,24 +155,41 @@ class DesktopCameraHudComposeRobolectricTest {
             LayoutPacks.SWISS,
             LayoutPacks.CYBERPUNK,
             LayoutPacks.POLISHED,
+            LayoutPacks.MAC_AQUA,
         )
         var currentPack by mutableStateOf(packs.first())
+        var closeCount = 0
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
                 DesktopCameraHud(
                     camMode = CameraMode.ORBIT,
                     onAction = {},
-                    onClose = {},
+                    onClose = { closeCount++ },
                 )
             }
         }
 
-        for (pack in packs) {
+        for ((index, pack) in packs.withIndex()) {
             composeRule.runOnIdle { currentPack = pack }
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
-            composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals("Close button must remain clickable for ${pack.key}", index + 1, closeCount)
+
+            if (pack == LayoutPacks.MAC_AQUA) {
+                val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+                    .assertIsDisplayed()
+            } else {
+                composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+                    .assertDoesNotExist()
+            }
         }
     }
 
@@ -267,6 +292,112 @@ class DesktopCameraHudComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals(250f, controller.frameFor("first")!!.widthDp, 0.001f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudPlacementHasZeroOverlapWithBottomClusterAndChatBarOn840And940Widths() {
+        var viewportWidth by mutableStateOf(840.dp)
+        var viewportHeight by mutableStateOf(480.dp)
+        var imeVisible by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                val hudTopClearance = computeHudTopClearance(0.dp)
+                val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+                val chatBarMaxWidth = computeChatBarMaxWidthDp(
+                    viewportWidthDp = viewportWidth,
+                    viewportHeightDp = viewportHeight,
+                )
+                val placement = computeDesktopCameraHudPlacement(
+                    viewportWidthDp = viewportWidth,
+                    viewportHeightDp = viewportHeight,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredBottomEndClusterHeight = 48.dp,
+                    fallbackBottomEndClusterHeight = 48.dp,
+                    measuredBottomEndClusterWidth = 174.dp,
+                    fallbackBottomEndClusterWidth = 174.dp,
+                )
+                Box(Modifier.size(viewportWidth, viewportHeight)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 6.dp)
+                            .width(chatBarMaxWidth)
+                            .height(48.dp)
+                            .testTag("test_world_chat_bar"),
+                    )
+                    if (!imeVisible) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 12.dp, bottom = hudBottomClearance)
+                                .size(174.dp, 48.dp)
+                                .testTag("test_bottom_end_cluster"),
+                        )
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = {},
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = placement.panelEndPaddingDp,
+                                    bottom = placement.panelBottomPaddingDp,
+                                ),
+                        )
+                        DesktopCameraHudTaskbarToggle(
+                            visible = true,
+                            onToggle = {},
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = placement.taskbarEndPaddingDp,
+                                    bottom = placement.taskbarBottomPaddingDp,
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+
+        for ((w, h) in listOf(840.dp to 480.dp, 940.dp to 600.dp)) {
+            composeRule.runOnIdle {
+                viewportWidth = w
+                viewportHeight = h
+            }
+            composeRule.waitForIdle()
+
+            val panelBounds = composeRule.onNodeWithTag("desktop_camera_hud").getUnclippedBoundsInRoot()
+            val toggleBounds = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
+            val clusterBounds = composeRule.onNodeWithTag("test_bottom_end_cluster").getUnclippedBoundsInRoot()
+            val chatBounds = composeRule.onNodeWithTag("test_world_chat_bar").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "DesktopCameraHud must sit above bottom-end cluster with >= 8dp gutter on ${w}x$h",
+                clusterBounds.top - panelBounds.bottom >= 7.5.dp,
+            )
+            assertTrue(
+                "Taskbar toggle must fit within reserved width on ${w}x$h (was ${toggleBounds.width})",
+                toggleBounds.width <= DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH,
+            )
+            assertTrue(
+                "WorldChatBar and taskbar toggle must keep >= 8dp horizontal separation on ${w}x$h " +
+                    "(chatRight=${chatBounds.right}, toggleLeft=${toggleBounds.left})",
+                toggleBounds.left - chatBounds.right >= 7.5.dp,
+            )
+            assertTrue(
+                "DesktopCameraHud height should remain >= 172dp (was ${panelBounds.height})",
+                panelBounds.height >= DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT - 1.dp,
+            )
+        }
+
+        // Opening IME removes both DesktopCameraHud and DesktopCameraHudTaskbarToggle from composition
+        composeRule.runOnIdle { imeVisible = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertDoesNotExist()
     }
 
     @Test

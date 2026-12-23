@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -253,6 +254,7 @@ fun SkinSwitchIndicator(
                 if (checked) {
                     Text(
                         text = stringResource(R.string.shell_skin_switch_on),
+                        modifier = Modifier.clearAndSetSemantics {},
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = trackFg,
@@ -275,6 +277,7 @@ fun SkinSwitchIndicator(
                     )
                     Text(
                         text = stringResource(R.string.shell_skin_switch_off),
+                        modifier = Modifier.clearAndSetSemantics {},
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = trackFg,
@@ -1901,7 +1904,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
                                     .background(cs.primary)
-                                    .border(1.5.dp, cs.background, shape),
+                                    .border(1.5.dp, cs.background, shape)
+                                    .testTag("skin_slider_thumb_lcars"),
                             )
                         }
 

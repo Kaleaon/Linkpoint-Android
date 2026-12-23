@@ -26,14 +26,24 @@ class DesktopCameraHudAndFloaterKeyboardTest {
             assertEquals("cameraHud.shadow must match pack.shadowPolicy for ${pack.key}", pack.shadowPolicy, tokens.shadow)
             assertTrue("panelRadius must be >= 0dp for ${pack.key}", tokens.panelRadius >= 0.dp)
             assertTrue("buttonRadius must be >= 0dp for ${pack.key}", tokens.buttonRadius >= 0.dp)
-            if (pack.cornerProfile == CornerProfile.SHARP) {
-                assertEquals("Sharp pack ${pack.key} panelRadius must be 0dp", 0.dp, tokens.panelRadius)
-                assertEquals("Sharp pack ${pack.key} buttonRadius must be 0dp", 0.dp, tokens.buttonRadius)
+            val collapsesToZero = pack.cornerProfile == CornerProfile.SHARP &&
+                (pack.cornerSmall == 0.dp || pack.cornerMedium == 0.dp)
+            if (collapsesToZero) {
+                assertEquals("Zero-radius sharp pack ${pack.key} panelRadius must be 0dp", 0.dp, tokens.panelRadius)
+                assertEquals("Zero-radius sharp pack ${pack.key} buttonRadius must be 0dp", 0.dp, tokens.buttonRadius)
             } else {
-                assertTrue("Rounded/pilled pack ${pack.key} panelRadius must be > 0dp", tokens.panelRadius > 0.dp)
-                assertTrue("Rounded/pilled pack ${pack.key} buttonRadius must be > 0dp", tokens.buttonRadius > 0.dp)
+                assertTrue("Pack ${pack.key} with non-zero corners must have panelRadius > 0dp", tokens.panelRadius > 0.dp)
+                assertTrue("Pack ${pack.key} with non-zero corners must have buttonRadius > 0dp", tokens.buttonRadius > 0.dp)
             }
         }
+        assertEquals(3.dp, LayoutPacks.PRESS.cameraHud.panelRadius)
+        assertEquals(2.dp, LayoutPacks.PRESS.cameraHud.buttonRadius)
+        assertEquals(0.dp, LayoutPacks.METRO.cameraHud.panelRadius)
+        assertEquals(0.dp, LayoutPacks.METRO.cameraHud.buttonRadius)
+        assertEquals(0.dp, LayoutPacks.WIN95.cameraHud.panelRadius)
+        assertEquals(0.dp, LayoutPacks.WIN95.cameraHud.buttonRadius)
+        assertEquals(0.dp, LayoutPacks.WINAMP.cameraHud.panelRadius)
+        assertEquals(0.dp, LayoutPacks.WINAMP.cameraHud.buttonRadius)
         assertEquals(ShadowPolicy.BEVEL, LayoutPacks.WIN95.cameraHud.shadow)
         assertEquals(ShadowPolicy.ELEVATED, LayoutPacks.POLISHED.cameraHud.shadow)
     }

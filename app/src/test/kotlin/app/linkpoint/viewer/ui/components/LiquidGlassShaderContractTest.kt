@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -42,12 +45,22 @@ class LiquidGlassShaderContractTest {
             agsl.contains("uniform float uBottomCornerRadius;"),
         )
         assertTrue(
+            "REFRACTIVE_GLASS_AGSL must declare uCornerRadii uniform for per-corner SDF radii",
+            agsl.contains("uniform float4 uCornerRadii;"),
+        )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must select left vs right radius by p.x before sdRoundBox",
+            agsl.contains("float rTop = (p.x < 0.0) ? rTopLeft : rTopRight;") &&
+                agsl.contains("float rBottom = (p.x < 0.0) ? rBottomLeft : rBottomRight;"),
+        )
+        assertTrue(
             "REFRACTIVE_GLASS_AGSL must select top vs bottom radius by p.y before sdRoundBox",
             agsl.contains("float r = (p.y < 0.0) ? rTop : rBottom;"),
         )
         assertTrue(
-            "REFRACTIVE_GLASS_AGSL must smooth Fresnel rim width across p.y",
-            agsl.contains("smoothstep(-14.0, 14.0, p.y)"),
+            "REFRACTIVE_GLASS_AGSL must smooth Fresnel rim width across p.x and p.y",
+            agsl.contains("smoothstep(-14.0, 14.0, p.x)") &&
+                agsl.contains("smoothstep(-14.0, 14.0, p.y)"),
         )
     }
 
@@ -68,6 +81,49 @@ class LiquidGlassShaderContractTest {
             assertEquals(0, uniform.getValue("min").jsonPrimitive.int)
             assertEquals(LIQUID_GLASS_MAX_CORNER_RADIUS_PX.toInt(), uniform.getValue("max").jsonPrimitive.int)
         }
+
+        val cornerRadii = uniforms["uCornerRadii"]?.jsonObject
+        assertNotNull("skin-contracts.v1.json must declare uCornerRadii", cornerRadii)
+        assertEquals("float4", cornerRadii!!.getValue("glslType").jsonPrimitive.content)
+        assertEquals("px", cornerRadii.getValue("unit").jsonPrimitive.content)
+        assertEquals(
+            listOf(0, 0, 0, 0),
+            cornerRadii.getValue("min").jsonArray.map { it.jsonPrimitive.int },
+        )
+        assertEquals(
+            List(4) { LIQUID_GLASS_MAX_CORNER_RADIUS_PX.toInt() },
+            cornerRadii.getValue("max").jsonArray.map { it.jsonPrimitive.int },
+        )
+    }
+
+    @Test
+    fun surfaceCornerRadiiMirrorsPhysicalCornersBetweenLtrAndRtl() {
+        val leadingSideSheet = SurfaceCornerRadii(
+            topStart = 22.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 22.dp,
+        )
+        assertEquals(22.dp, leadingSideSheet.topLeft(LayoutDirection.Ltr))
+        assertEquals(0.dp, leadingSideSheet.topRight(LayoutDirection.Ltr))
+        assertEquals(0.dp, leadingSideSheet.bottomRight(LayoutDirection.Ltr))
+        assertEquals(22.dp, leadingSideSheet.bottomLeft(LayoutDirection.Ltr))
+
+        assertEquals(0.dp, leadingSideSheet.topLeft(LayoutDirection.Rtl))
+        assertEquals(22.dp, leadingSideSheet.topRight(LayoutDirection.Rtl))
+        assertEquals(22.dp, leadingSideSheet.bottomRight(LayoutDirection.Rtl))
+        assertEquals(0.dp, leadingSideSheet.bottomLeft(LayoutDirection.Rtl))
+
+        val cache = LiquidGlassDrawCache()
+        assertNull(
+            "Uniform four-corner radii must return null asymmetric path",
+            cache.asymmetricPath(
+                size = Size(400f, 200f),
+                cornerRadii = SurfaceCornerRadii.all(22.dp),
+                layoutDirection = LayoutDirection.Ltr,
+                density = Density(1f),
+            ),
+        )
     }
 
     @Test
