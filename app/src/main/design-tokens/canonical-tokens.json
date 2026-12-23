@@ -860,61 +860,7 @@
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
       "motionProfile": "STANDARD",
-      "shadowPolicy": "BEVEL",
-      "desktopAdaptation": {
-        "windowChrome": {
-          "titleBarHeightDp": 28,
-          "headerStyle": "STANDARD",
-          "cornerStyle": "SHARP",
-          "panelRadiusDp": 0,
-          "controlRadiusDp": 0,
-          "borderWidthDp": 2,
-          "shadow": {
-            "enabled": true,
-            "offsetXDp": 3,
-            "offsetYDp": 3,
-            "blurRadiusDp": 0,
-            "color": "#00000073"
-          }
-        },
-        "menuBar": {
-          "heightDp": 28,
-          "fontSizeSp": 11,
-          "letterSpacingEm": 0.06,
-          "textTransform": "UPPERCASE",
-          "dropdownRadiusDp": 0,
-          "dropdownShadow": {
-            "enabled": true,
-            "offsetXDp": 2,
-            "offsetYDp": 2,
-            "blurRadiusDp": 0,
-            "color": "#00000066"
-          }
-        },
-        "taskbar": {
-          "heightDp": 40,
-          "buttonRadiusDp": 0,
-          "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 0
-        },
-        "cameraHud": {
-          "panelRadiusDp": 0,
-          "buttonRadiusDp": 0,
-          "shadow": {
-            "enabled": true,
-            "offsetXDp": 2,
-            "offsetYDp": 2,
-            "blurRadiusDp": 0,
-            "color": "#00000066"
-          }
-        },
-        "sweep": {
-          "elbowWidthDp": 30,
-          "titleCapRadiusDp": 0,
-          "accentBand": "PRIMARY",
-          "showElbowBar": false
-        }
-      }
+      "shadowPolicy": "BEVEL"
     },
     {
       "canonicalId": "psp_xmb",

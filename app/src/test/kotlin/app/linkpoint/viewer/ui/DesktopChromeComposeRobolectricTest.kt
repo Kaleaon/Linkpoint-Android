@@ -26,7 +26,6 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
-import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -532,13 +532,23 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun winampClassicGeneratedTokens_emitSharpZeroRadiusBevelDesktopAdaptation() {
-        val layoutAdaptation = CanonicalLayoutPacks.WINAMP.desktopAdaptation
-        val paletteAdaptation = requireNotNull(Palettes.byKey("winamp_classic").desktopAdaptation)
+        val winampPalette = Palettes.byKey("winamp_classic")
+        val paletteAdaptation = requireNotNull(winampPalette.desktopAdaptation)
+        val scheme = buildLinkpointColorScheme(winampPalette, LayoutPacks.WINAMP)
+        val extra = buildLinkpointExtraColors(winampPalette, LayoutPacks.WINAMP, scheme)
+        val resolvedAdaptation = LookResolver.resolve(
+            layout = LayoutPacks.WINAMP,
+            colorScheme = scheme,
+            extra = extra,
+            paletteEffects = winampPalette.effects,
+            paletteDesktopAdaptation = winampPalette.desktopAdaptation,
+        ).desktopAdaptation
 
-        for (adaptation in listOf(layoutAdaptation, paletteAdaptation)) {
+        for (adaptation in listOf(paletteAdaptation, resolvedAdaptation)) {
             assertEquals(DesktopCornerStyle.SHARP, adaptation.windowChrome.cornerStyle)
             assertEquals(0.dp, adaptation.windowChrome.panelRadius)
             assertEquals(0.dp, adaptation.windowChrome.controlRadius)
+            assertEquals(2.dp, adaptation.windowChrome.borderWidth)
             assertEquals(0.dp, adaptation.windowChrome.shadow.blurRadius)
             assertEquals(0.dp, adaptation.menuBar.dropdownRadius)
             assertEquals(0.dp, adaptation.menuBar.dropdownShadow.blurRadius)
