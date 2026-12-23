@@ -292,6 +292,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
@@ -1737,28 +1738,28 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
                 purgePriority = 5,
+                bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
+                reclaimer = { bytesToFree ->
+                    AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                purgePriority = 6,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
                 reclaimer = bugReporter::reclaimBytes,
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
-                purgePriority = 6,
+                purgePriority = 7,
                 bytesUsedProvider = { chatLogStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     chatLogStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
-                purgePriority = 7,
-                bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
-                reclaimer = { bytesToFree ->
-                    AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
@@ -14187,6 +14188,14 @@ class ViewerHost(
 
     fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
         updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun setHudOneHandedMode(mode: OneHandedHudMode) {
+        updateHudOverlayLayoutSettings { it.withOneHandedMode(mode) }
+    }
+
+    fun swapHudOneHandedSide() {
+        updateHudOverlayLayoutSettings { it.withSwappedOneHandedHand() }
     }
 
     fun setHud2dClusterPosition(

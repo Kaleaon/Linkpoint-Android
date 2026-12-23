@@ -6,17 +6,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -61,7 +64,7 @@ private val HUD_LOUPE_EDGE_MARGIN_DP = 12.dp
 
 /**
  * Pure-Kotlin geometry solver for placing the 4x circular HUD loupe above the fingertip while
- * keeping both the loupe and its attached action pill cleanly inside the viewport bounds.
+ * keeping both the loupe and its attached action pill cleanly inside the safe-area viewport bounds.
  */
 internal fun computeHudLoupeCenterPx(
     fingerX: Float,
@@ -72,13 +75,23 @@ internal fun computeHudLoupeCenterPx(
     offsetAboveFingerPx: Float,
     edgeMarginPx: Float,
     pillClearancePx: Float,
+    safeInsetLeftPx: Float = 0f,
+    safeInsetTopPx: Float = 0f,
+    safeInsetRightPx: Float = 0f,
+    safeInsetBottomPx: Float = 0f,
 ): Pair<Float, Float> {
     val safeW = viewportWidthPx.coerceAtLeast(1f)
     val safeH = viewportHeightPx.coerceAtLeast(1f)
-    val minX = (loupeRadiusPx + edgeMarginPx).coerceAtMost(safeW * 0.5f)
-    val maxX = (safeW - loupeRadiusPx - edgeMarginPx).coerceAtLeast(minX)
-    val minY = (loupeRadiusPx + edgeMarginPx).coerceAtMost(safeH * 0.5f)
-    val maxY = (safeH - loupeRadiusPx - pillClearancePx - edgeMarginPx).coerceAtLeast(minY)
+    val insetLeft = safeInsetLeftPx.coerceIn(0f, safeW)
+    val insetRight = safeInsetRightPx.coerceIn(0f, (safeW - insetLeft).coerceAtLeast(0f))
+    val insetTop = safeInsetTopPx.coerceIn(0f, safeH)
+    val insetBottom = safeInsetBottomPx.coerceIn(0f, (safeH - insetTop).coerceAtLeast(0f))
+    val safeCenterX = insetLeft + (safeW - insetLeft - insetRight) * 0.5f
+    val safeCenterY = insetTop + (safeH - insetTop - insetBottom) * 0.5f
+    val minX = (insetLeft + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterX)
+    val maxX = (safeW - insetRight - loupeRadiusPx - edgeMarginPx).coerceAtLeast(minX)
+    val minY = (insetTop + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterY)
+    val maxY = (safeH - insetBottom - loupeRadiusPx - pillClearancePx - edgeMarginPx).coerceAtLeast(minY)
     val desiredY = fingerY - offsetAboveFingerPx
     val centerY = if (desiredY >= minY) {
         desiredY.coerceIn(minY, maxY)
@@ -90,11 +103,73 @@ internal fun computeHudLoupeCenterPx(
 }
 
 /**
+ * Computed bitmap crop and lens-local crosshair projection for the 4x HUD precision loupe.
+ */
+internal data class HudLoupeProjection(
+    val srcOffset: IntOffset,
+    val srcSize: IntSize,
+    val crosshairOffset: Offset,
+)
+
+/**
+ * Pure-Kotlin solver that computes the normalized bitmap crop (`srcOffset`, `srcSize`) from
+ * full-bleed viewport dimensions and projects (`reticleX`, `reticleY`) to the exact lens-local
+ * crosshair offset so the crosshair stays locked to the committed pixel even when the crop clamps
+ * near screen edges or corners.
+ */
+internal fun computeHudLoupeProjection(
+    reticleX: Float,
+    reticleY: Float,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+    bitmapWidthPx: Int,
+    bitmapHeightPx: Int,
+    lensWidthPx: Float,
+    lensHeightPx: Float,
+    zoomFactor: Float = HUD_LOUPE_ZOOM_FACTOR,
+): HudLoupeProjection {
+    val safeViewportW = viewportWidthPx.coerceAtLeast(1f)
+    val safeViewportH = viewportHeightPx.coerceAtLeast(1f)
+    val safeBmpW = bitmapWidthPx.coerceAtLeast(1)
+    val safeBmpH = bitmapHeightPx.coerceAtLeast(1)
+    val safeLensW = lensWidthPx.coerceAtLeast(1f)
+    val safeLensH = lensHeightPx.coerceAtLeast(1f)
+    val safeZoom = zoomFactor.coerceAtLeast(1f)
+
+    val normX = (reticleX / safeViewportW).coerceIn(0f, 1f)
+    val normY = (reticleY / safeViewportH).coerceIn(0f, 1f)
+    val targetBmpX = normX * safeBmpW
+    val targetBmpY = normY * safeBmpH
+
+    val srcWidth = (safeBmpW / safeZoom * (safeLensW / safeViewportW))
+        .roundToInt()
+        .coerceIn(1, safeBmpW)
+    val srcHeight = (safeBmpH / safeZoom * (safeLensH / safeViewportH))
+        .roundToInt()
+        .coerceIn(1, safeBmpH)
+    val srcLeft = (targetBmpX - srcWidth * 0.5f)
+        .roundToInt()
+        .coerceIn(0, (safeBmpW - srcWidth).coerceAtLeast(0))
+    val srcTop = (targetBmpY - srcHeight * 0.5f)
+        .roundToInt()
+        .coerceIn(0, (safeBmpH - srcHeight).coerceAtLeast(0))
+
+    val crosshairX = ((targetBmpX - srcLeft) / srcWidth.toFloat() * safeLensW).coerceIn(0f, safeLensW)
+    val crosshairY = ((targetBmpY - srcTop) / srcHeight.toFloat() * safeLensH).coerceIn(0f, safeLensH)
+
+    return HudLoupeProjection(
+        srcOffset = IntOffset(srcLeft, srcTop),
+        srcSize = IntSize(srcWidth, srcHeight),
+        crosshairOffset = Offset(crosshairX, crosshairY),
+    )
+}
+
+/**
  * Floating 4x circular HUD precision magnifier overlay over a frozen `WorldSurfaceView` bitmap.
  *
  * Renders:
  * - A 4x magnified circular viewport lens offset above the fingertip with a `4x` badge and fine
- *   center crosshair reticle.
+ *   projected crosshair reticle.
  * - A subtle touch-point ring at the active finger coordinate.
  * - A slim translucent pill directly below the loupe showing "Release to Tap" and a "Pin Macro"
  *   toggle button.
@@ -107,15 +182,34 @@ internal fun HudPrecisionLoupeOverlay(
     pinOnRelease: Boolean,
     onTogglePinOnRelease: () -> Unit,
     modifier: Modifier = Modifier,
+    safeAreaInsets: WindowInsets = WindowInsets.safeDrawing,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val imageBitmap = remember(snapshotBitmap) {
         snapshotBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
     val loupeDesc = stringResource(R.string.world_hud_loupe_overlay_cd)
     val badgeLabel = stringResource(R.string.world_hud_loupe_zoom_badge)
+    val safeInsetLeftPx = (
+        safeAreaInsets.getLeft(density, layoutDirection).toFloat() +
+            with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetTopPx = (
+        safeAreaInsets.getTop(density).toFloat() +
+            with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetRightPx = (
+        safeAreaInsets.getRight(density, layoutDirection).toFloat() +
+            with(density) { shellOverlayInsets.calculateRightPadding(layoutDirection).toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetBottomPx = (
+        safeAreaInsets.getBottom(density).toFloat() +
+            with(density) { shellOverlayInsets.calculateBottomPadding().toPx() }
+        ).coerceAtLeast(0f)
 
     BoxWithConstraints(
         modifier = modifier
@@ -140,23 +234,64 @@ internal fun HudPrecisionLoupeOverlay(
             offsetAboveFingerPx = offsetAbovePx,
             edgeMarginPx = edgeMarginPx,
             pillClearancePx = pillClearancePx,
+            safeInsetLeftPx = safeInsetLeftPx,
+            safeInsetTopPx = safeInsetTopPx,
+            safeInsetRightPx = safeInsetRightPx,
+            safeInsetBottomPx = safeInsetBottomPx,
         )
 
-        // Subtle touch-point ring at the finger coordinate on the viewport.
+        val fingerRingRadiusPx = with(density) { 14.dp.toPx() }
+        val fingerRingStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
+        val fingerRingFillColor = cs.primary.copy(alpha = 0.16f)
+        val fingerRingStrokeColor = cs.primary.copy(alpha = 0.78f)
+        val fingerCenter = Offset(reticleX, reticleY)
+
+        // Subtle touch-point ring at the raw full-bleed finger coordinate on the viewport.
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val fingerRingRadius = 14.dp.toPx()
             drawCircle(
-                color = cs.primary.copy(alpha = 0.16f),
-                radius = fingerRingRadius,
-                center = Offset(reticleX, reticleY),
+                color = fingerRingFillColor,
+                radius = fingerRingRadiusPx,
+                center = fingerCenter,
             )
             drawCircle(
-                color = cs.primary.copy(alpha = 0.78f),
-                radius = fingerRingRadius,
-                center = Offset(reticleX, reticleY),
-                style = Stroke(width = 2.dp.toPx()),
+                color = fingerRingStrokeColor,
+                radius = fingerRingRadiusPx,
+                center = fingerCenter,
+                style = fingerRingStroke,
             )
         }
+
+        val clipOval = remember(loupeDiameterPx) {
+            val radius = loupeDiameterPx * 0.5f
+            Path().apply {
+                addOval(Rect(center = Offset(radius, radius), radius = radius))
+            }
+        }
+        val lensCenter = Offset(loupeRadiusPx, loupeRadiusPx)
+        val dstSize = IntSize(
+            loupeDiameterPx.roundToInt().coerceAtLeast(1),
+            loupeDiameterPx.roundToInt().coerceAtLeast(1),
+        )
+        val projection = computeHudLoupeProjection(
+            reticleX = reticleX,
+            reticleY = reticleY,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            bitmapWidthPx = imageBitmap?.width ?: viewportWidthPx.roundToInt(),
+            bitmapHeightPx = imageBitmap?.height ?: viewportHeightPx.roundToInt(),
+            lensWidthPx = loupeDiameterPx,
+            lensHeightPx = loupeDiameterPx,
+        )
+        val lensBgColor = cs.surfaceContainerLowest.copy(alpha = 0.92f)
+        val crosshairStrokePx = with(density) { 1.dp.toPx() }
+        val crosshairColor = cs.primary.copy(alpha = 0.78f)
+        val reticleFillColor = cs.primary.copy(alpha = 0.22f)
+        val reticleStrokeColor = cs.primary
+        val reticleRadiusPx = with(density) { 6.dp.toPx() }
+        val reticleStroke = remember(density) { Stroke(width = with(density) { 1.5.dp.toPx() }) }
+        val outerRingColor = cs.primary.copy(alpha = 0.85f)
+        val outerRingRadiusPx = (loupeRadiusPx - with(density) { 1.dp.toPx() }).coerceAtLeast(0f)
+        val outerRingStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
 
         // Circular 4x Loupe + attached translucent pill below it.
         Column(
@@ -176,77 +311,55 @@ internal fun HudPrecisionLoupeOverlay(
                     .testTag("world_hud_loupe_circle"),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val radius = size.minDimension * 0.5f
-                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                    val clipOval = Path().apply {
-                        addOval(Rect(center = center, radius = radius))
-                    }
                     drawCircle(
-                        color = cs.surfaceContainerLowest.copy(alpha = 0.92f),
-                        radius = radius,
-                        center = center,
+                        color = lensBgColor,
+                        radius = loupeRadiusPx,
+                        center = lensCenter,
                     )
-                    if (imageBitmap != null) {
-                        val bmpW = imageBitmap.width.coerceAtLeast(1)
-                        val bmpH = imageBitmap.height.coerceAtLeast(1)
-                        val normX = (reticleX / viewportWidthPx).coerceIn(0f, 1f)
-                        val normY = (reticleY / viewportHeightPx).coerceIn(0f, 1f)
-                        val srcWidth = (bmpW / HUD_LOUPE_ZOOM_FACTOR * (size.width / viewportWidthPx))
-                            .roundToInt()
-                            .coerceIn(1, bmpW)
-                        val srcHeight = (bmpH / HUD_LOUPE_ZOOM_FACTOR * (size.height / viewportHeightPx))
-                            .roundToInt()
-                            .coerceIn(1, bmpH)
-                        val srcLeft = (normX * bmpW - srcWidth * 0.5f)
-                            .roundToInt()
-                            .coerceIn(0, (bmpW - srcWidth).coerceAtLeast(0))
-                        val srcTop = (normY * bmpH - srcHeight * 0.5f)
-                            .roundToInt()
-                            .coerceIn(0, (bmpH - srcHeight).coerceAtLeast(0))
-                        clipPath(clipOval) {
+                    clipPath(clipOval) {
+                        if (imageBitmap != null) {
                             drawImage(
                                 image = imageBitmap,
-                                srcOffset = IntOffset(srcLeft, srcTop),
-                                srcSize = IntSize(srcWidth, srcHeight),
+                                srcOffset = projection.srcOffset,
+                                srcSize = projection.srcSize,
                                 dstOffset = IntOffset.Zero,
-                                dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+                                dstSize = dstSize,
                             )
                         }
-                    }
 
-                    // Fine center crosshair reticle.
-                    val strokePx = 1.dp.toPx()
-                    val crosshairColor = cs.primary.copy(alpha = 0.78f)
-                    drawLine(
-                        color = crosshairColor,
-                        start = Offset(0f, center.y),
-                        end = Offset(size.width, center.y),
-                        strokeWidth = strokePx,
-                    )
-                    drawLine(
-                        color = crosshairColor,
-                        start = Offset(center.x, 0f),
-                        end = Offset(center.x, size.height),
-                        strokeWidth = strokePx,
-                    )
-                    drawCircle(
-                        color = cs.primary.copy(alpha = 0.22f),
-                        radius = 6.dp.toPx(),
-                        center = center,
-                    )
-                    drawCircle(
-                        color = cs.primary,
-                        radius = 6.dp.toPx(),
-                        center = center,
-                        style = Stroke(width = 1.5.dp.toPx()),
-                    )
+                        // Projected crosshair reticle clipped to the circular lens path.
+                        val crosshair = projection.crosshairOffset
+                        drawLine(
+                            color = crosshairColor,
+                            start = Offset(0f, crosshair.y),
+                            end = Offset(size.width, crosshair.y),
+                            strokeWidth = crosshairStrokePx,
+                        )
+                        drawLine(
+                            color = crosshairColor,
+                            start = Offset(crosshair.x, 0f),
+                            end = Offset(crosshair.x, size.height),
+                            strokeWidth = crosshairStrokePx,
+                        )
+                        drawCircle(
+                            color = reticleFillColor,
+                            radius = reticleRadiusPx,
+                            center = crosshair,
+                        )
+                        drawCircle(
+                            color = reticleStrokeColor,
+                            radius = reticleRadiusPx,
+                            center = crosshair,
+                            style = reticleStroke,
+                        )
+                    }
 
                     // Outer primary ring.
                     drawCircle(
-                        color = cs.primary.copy(alpha = 0.85f),
-                        radius = radius - 1.dp.toPx(),
-                        center = center,
-                        style = Stroke(width = 2.dp.toPx()),
+                        color = outerRingColor,
+                        radius = outerRingRadiusPx,
+                        center = lensCenter,
+                        style = outerRingStroke,
                     )
                 }
 
@@ -298,7 +411,7 @@ internal fun HudPrecisionLoupeOverlay(
                         selected = pinOnRelease,
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.PushPin,
+                                imageVector = LinkpointIcons.Action.Pin,
                                 contentDescription = null,
                                 modifier = Modifier.size(14.dp),
                             )

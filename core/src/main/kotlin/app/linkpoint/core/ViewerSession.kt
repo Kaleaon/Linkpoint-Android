@@ -44,6 +44,7 @@ import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
+import app.linkpoint.core.inventory.PartialBatchDeleteException
 import app.linkpoint.core.inventory.PartialBatchUpdateItemPropertiesException
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
@@ -12638,14 +12639,32 @@ class ViewerSession(
     }
 
     suspend fun moveInventoryFolderAsync(folderId: UUID, newParentId: UUID) {
-        moveInventoryFolderInternal(folderId, newParentId, allowTrash = false)
+        val _ = moveInventoryFolderInternal(folderId, newParentId, allowTrash = false)
+    }
+
+    private suspend fun reconcileCofFolderLinksForRemovedFolders(affectedFolderIds: Set<UUID>) {
+        if (affectedFolderIds.isEmpty()) return
+        val inv = _inventory.value
+        val cofId = inv.currentOutfitFolderId() ?: return
+        if (cofId in inv.loaded) {
+            val hasMatchingLink = inv.items[cofId].orEmpty().any { entry ->
+                entry.assetType == AT_LINK_FOLDER &&
+                    entry.assetId != null &&
+                    entry.assetId in affectedFolderIds
+            }
+            if (!hasMatchingLink) return
+        }
+        appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+            val _ = cofCoordinator.removeFolderLinksMatching(affectedFolderIds)
+        }
     }
 
     private suspend fun moveInventoryFolderInternal(
         folderId: UUID,
         newParentId: UUID,
         allowTrash: Boolean,
-    ) {
+        reconcileCofLinks: Boolean = true,
+    ): Set<UUID> {
         requireConnected()
         val existing = requireMutableFolder(folderId)
         requireValidInventoryDestination(
@@ -12653,16 +12672,26 @@ class ViewerSession(
             movingFolderId = folderId,
             allowTrash = allowTrash,
         )
-        if (existing.parentId == newParentId) return
+        if (existing.parentId == newParentId) return emptySet()
         inventoryRepository().moveCategory(
             folderId = folderId.toString(),
             targetFolderId = newParentId.toString(),
             sourceParentFolderId = existing.parentId.toString(),
         )
+        var affectedTrashFolderIds: Set<UUID> = emptySet()
         updateInventoryState { st, _ ->
+            val trashId = st.trashFolderId()
+            val movingToTrash = trashId != null && (newParentId == trashId || st.isFolderInTrash(newParentId))
+            if (movingToTrash) {
+                affectedTrashFolderIds = st.subtreeFolderIds(folderId)
+            }
             val latest = st.folders[folderId] ?: existing
             st.copy(folders = st.folders + (folderId to latest.copy(parentId = newParentId)))
         }
+        if (reconcileCofLinks && affectedTrashFolderIds.isNotEmpty()) {
+            reconcileCofFolderLinksForRemovedFolders(affectedTrashFolderIds)
+        }
+        return affectedTrashFolderIds
     }
 
     fun moveInventoryFolder(folderId: UUID, newParentId: UUID) {
@@ -12681,18 +12710,26 @@ class ViewerSession(
     suspend fun trashInventoryFolderAsync(folderId: UUID) {
         val trash = trashFolderId()
             ?: throw IllegalStateException("This grid has no Trash folder.")
-        moveInventoryFolderInternal(folderId, trash, allowTrash = true)
+        val _ = moveInventoryFolderInternal(folderId, trash, allowTrash = true)
     }
 
     suspend fun removeInventoryFolderAsync(folderId: UUID) {
+        val _ = removeInventoryFolderInternal(folderId, reconcileCofLinks = true)
+    }
+
+    private suspend fun removeInventoryFolderInternal(
+        folderId: UUID,
+        reconcileCofLinks: Boolean,
+    ): Set<UUID> {
         requireConnected()
         val existing = requireMutableFolder(folderId)
         inventoryRepository().deleteFolder(
             folderId = folderId.toString(),
             parentFolderId = existing.parentId.toString(),
         )
+        var removedIds: Set<UUID> = emptySet()
         updateInventoryState { st, index ->
-            val removedIds = st.subtreeFolderIds(folderId)
+            removedIds = st.subtreeFolderIds(folderId)
             for (fid in removedIds) {
                 st.items[fid]?.forEach { item ->
                     if (index[item.id] == fid) index.remove(item.id)
@@ -12704,6 +12741,10 @@ class ViewerSession(
                 loaded = st.loaded - removedIds,
             )
         }
+        if (reconcileCofLinks && removedIds.isNotEmpty()) {
+            reconcileCofFolderLinksForRemovedFolders(removedIds)
+        }
+        return removedIds
     }
 
     fun removeInventoryFolder(folderId: UUID) {
@@ -13709,7 +13750,8 @@ class ViewerSession(
         requireConnected()
         val trash = trashFolderId()
             ?: throw IllegalStateException("This grid has no Trash folder.")
-        return runBulkInventoryTargetsAsync(
+        val trashedFolderIds = ConcurrentHashMap.newKeySet<UUID>()
+        val result = runBulkInventoryTargetsAsync(
             folderIds = folderIds,
             itemIds = itemIds,
             onProgress = onProgress,
@@ -13745,10 +13787,18 @@ class ViewerSession(
                     )
                     throw IllegalArgumentException(msg)
                 }
-                moveInventoryFolderInternal(folderId, trash, allowTrash = true)
+                val affectedIds = moveInventoryFolderInternal(
+                    folderId = folderId,
+                    newParentId = trash,
+                    allowTrash = true,
+                    reconcileCofLinks = false,
+                )
+                val _ = trashedFolderIds.addAll(affectedIds)
             },
             itemAction = { itemId -> moveInventoryItemInternal(itemId, trash, allowTrash = true) },
         )
+        reconcileCofFolderLinksForRemovedFolders(trashedFolderIds)
+        return result
     }
 
     /**
@@ -14017,15 +14067,21 @@ class ViewerSession(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult {
         requireConnected()
-        return runBulkInventoryTargetsAsync(
+        val deletedFolderIds = ConcurrentHashMap.newKeySet<UUID>()
+        val result = runBulkInventoryTargetsAsync(
             folderIds = folderIds,
             itemIds = itemIds,
             onProgress = onProgress,
             folderErrorFallback = "Could not delete folder",
             itemErrorFallback = "Could not delete item",
-            folderAction = { folderId -> removeInventoryFolderAsync(folderId) },
+            folderAction = { folderId ->
+                val removedIds = removeInventoryFolderInternal(folderId, reconcileCofLinks = false)
+                val _ = deletedFolderIds.addAll(removedIds)
+            },
             itemAction = { itemId -> removeInventoryItemAsync(itemId) },
         )
+        reconcileCofFolderLinksForRemovedFolders(deletedFolderIds)
+        return result
     }
 
     /**
@@ -14075,8 +14131,9 @@ class ViewerSession(
             throw IllegalArgumentException(msg)
         }
         inventoryRepository().purgeFolder(folderId.toString())
+        var descendantFolderIds: Set<UUID> = emptySet()
         updateInventoryState { st, index ->
-            val descendantFolderIds = st.subtreeFolderIds(folderId) - folderId
+            descendantFolderIds = st.subtreeFolderIds(folderId) - folderId
             for (fid in descendantFolderIds) {
                 st.items[fid]?.forEach { item ->
                     if (index[item.id] == fid) index.remove(item.id)
@@ -14090,6 +14147,9 @@ class ViewerSession(
                 items = (st.items - descendantFolderIds) + (folderId to emptyList()),
                 loaded = st.loaded - descendantFolderIds,
             )
+        }
+        if (descendantFolderIds.isNotEmpty()) {
+            reconcileCofFolderLinksForRemovedFolders(descendantFolderIds)
         }
         system("Emptied folder")
     }
@@ -16915,20 +16975,10 @@ class ViewerSession(
 
     /**
      * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
-     * entries using [InventoryState.resolveLinkedFolderId], or `null` when no linked base outfit
-     * folder is present.
+     * entries via [InventoryState.activeBaseOutfitFolderId], excluding folders inside Trash,
+     * or `null` when no non-trashed linked base outfit folder is present.
      */
-    fun activeBaseOutfitFolderId(): UUID? {
-        val inv = _inventory.value
-        val cofId = currentOutfitFolderId() ?: return null
-        val cofItems = inv.items[cofId].orEmpty()
-        for (item in cofItems) {
-            if (item.assetType != AT_LINK_FOLDER) continue
-            val resolvedFolderId = inv.resolveLinkedFolderId(item)
-            if (resolvedFolderId != null) return resolvedFolderId
-        }
-        return null
-    }
+    fun activeBaseOutfitFolderId(): UUID? = _inventory.value.activeBaseOutfitFolderId()
 
     /** Standard SL Body Parts folder (`typeDefault == 13`). */
     fun bodyPartsFolderId(): UUID? = _inventory.value.personalSystemFolderId(13)
@@ -16973,14 +17023,8 @@ class ViewerSession(
                 return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
             try {
-                val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
                 purgeInventoryFolderAsync(folderId)
                 removeInventoryFolderAsync(folderId)
-                if (currentOutfitFolderId() != null) {
-                    appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                        val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
-                    }
-                }
                 OutfitActionResult.Success(detail = "Deleted folder")
             } catch (e: CancellationException) {
                 throw e
@@ -17506,16 +17550,20 @@ class ViewerSession(
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
         val preResolvedWearables = LinkedHashMap<UUID, LLWearable?>(parsedWearablesSeed)
-        if (visualParamsOverride == null || visualParamsOverride.isEmpty()) {
-            val paramOwningTypes = WearableType.entries.filter { wType ->
-                VisualParams.wireIndicesFor(wType).isNotEmpty() &&
-                    !wearablesSnapshot[wType].isNullOrEmpty()
+        if ((visualParamsOverride == null || visualParamsOverride.isEmpty()) &&
+            wearablesSnapshot.values.any { it.isNotEmpty() }
+        ) {
+            val allParamOwningTypes = WearableType.entries.filter { wType ->
+                VisualParams.wireIndicesFor(wType).isNotEmpty()
             }
-            if (paramOwningTypes.isNotEmpty()) {
+            val wornParamOwningTypes = allParamOwningTypes.filter { wType ->
+                !wearablesSnapshot[wType].isNullOrEmpty()
+            }
+            if (wornParamOwningTypes.isNotEmpty()) {
                 coroutineScope {
                     val fetchScope = this
                     val pendingFetches = LinkedHashMap<UUID, Deferred<LLWearable?>>()
-                    for (wType in paramOwningTypes) {
+                    for (wType in wornParamOwningTypes) {
                         for (worn in wearablesSnapshot[wType].orEmpty()) {
                             if (worn.assetId == Messages.NULL_UUID) continue
                             if (!preResolvedWearables.containsKey(worn.assetId) &&
@@ -17532,39 +17580,56 @@ class ViewerSession(
                         preResolvedWearables[assetId] = deferred.await()
                     }
                 }
+            }
 
-                val hasExistingParams = existingParams != null && existingParams.isNotEmpty()
-                if (!hasExistingParams) {
-                    val failedShape = wearablesSnapshot[WearableType.SHAPE].orEmpty().any { worn ->
-                        worn.assetId != Messages.NULL_UUID && preResolvedWearables[worn.assetId] == null
-                    }
-                    if (failedShape) {
-                        throw java.io.IOException("Failed to fetch worn shape wearable parameters before legacy bake.")
-                    }
+            val hasExistingParams = existingParams != null && existingParams.isNotEmpty()
+            if (!hasExistingParams) {
+                val failedShape = wearablesSnapshot[WearableType.SHAPE].orEmpty().any { worn ->
+                    worn.assetId != Messages.NULL_UUID && preResolvedWearables[worn.assetId] == null
                 }
+                if (failedShape) {
+                    throw java.io.IOException("Failed to fetch worn shape wearable parameters before legacy bake.")
+                }
+            }
 
-                var appliedAnyWearable = false
-                for (wType in paramOwningTypes) {
-                    for (worn in wearablesSnapshot[wType].orEmpty()) {
-                        if (worn.assetId == Messages.NULL_UUID) continue
+            var updatedParams = false
+            for (wType in allParamOwningTypes) {
+                val nonNullWorn = wearablesSnapshot[wType].orEmpty().filter { it.assetId != Messages.NULL_UUID }
+                if (nonNullWorn.isEmpty()) {
+                    if (!wType.isMandatoryBodyPart) {
+                        params = VisualParams.resetWearableSlotToDefaults(params, wType)
+                        updatedParams = true
+                    }
+                    continue
+                }
+                val allResolved = nonNullWorn.all { preResolvedWearables[it.assetId] != null }
+                if (allResolved) {
+                    params = VisualParams.resetWearableSlotToDefaults(params, wType)
+                    updatedParams = true
+                    for (worn in nonNullWorn) {
                         val wearable = preResolvedWearables[worn.assetId] ?: continue
                         params = wearable.applyToVisualParams(params)
-                        appliedAnyWearable = true
+                    }
+                } else if (!hasExistingParams) {
+                    for (worn in nonNullWorn) {
+                        val wearable = preResolvedWearables[worn.assetId] ?: continue
+                        params = wearable.applyToVisualParams(params)
+                        updatedParams = true
                     }
                 }
+            }
 
-                if (appliedAnyWearable) {
-                    val myId = selfId
-                    if (myId != null) {
-                        scene.commitPersistedVisualParams(
+            if (updatedParams) {
+                val myId = selfId
+                if (myId != null) {
+                    scene.commitPersistedVisualParams(
+                        avatarId = myId,
+                        persistedVisualParams = params,
+                        previewVisualParams = resolveSelfPreviewVisualParams(
                             avatarId = myId,
-                            persistedVisualParams = params,
-                            previewVisualParams = resolveSelfPreviewVisualParams(
-                                avatarId = myId,
-                                incoming = params,
-                            ),
-                        )
-                    }
+                            incoming = params,
+                        ),
+                    )
                 }
             }
         }
@@ -31363,10 +31428,20 @@ class ViewerSession(
                     )
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: PartialBatchDeleteException) {
+                    if (e.partialResult.updatedCategoryVersions.isNotEmpty()) {
+                        applyCategoryVersions(parseCategoryVersionUuids(e.partialResult.updatedCategoryVersions))
+                    }
+                    updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                    val detail = e.firstError.message?.takeIf { it.isNotBlank() }
+                    val msg = detail ?: "Could not remove stale outfit links."
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RemoveStaleOutfitLinksFailed(detail)))
+                    return OutfitActionResult.Failed(msg)
                 } catch (e: Exception) {
                     updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
-                    val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove stale outfit links."
-                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RemoveStaleOutfitLinksFailed(e.message?.takeIf { it.isNotBlank() })))
+                    val detail = e.message?.takeIf { it.isNotBlank() }
+                    val msg = detail ?: "Could not remove stale outfit links."
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RemoveStaleOutfitLinksFailed(detail)))
                     return OutfitActionResult.Failed(msg)
                 }
             applyCategoryVersions(parseCategoryVersionUuids(deleteResult.categoryVersions))
@@ -34976,7 +35051,7 @@ class ViewerSession(
             if (inv.folders.containsKey(oid)) {
                 scope.launch {
                     try {
-                        moveInventoryFolderInternal(oid, trashId, allowTrash = true)
+                        val _ = moveInventoryFolderInternal(oid, trashId, allowTrash = true)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
