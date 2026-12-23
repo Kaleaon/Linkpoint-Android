@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -686,6 +689,69 @@ class HudProgressiveDisclosureRobolectricTest {
             app.getString(R.string.world_hud_reattach_unavailable),
             substring = false,
         )
+    }
+
+    @Test
+    fun wornHudPanelShowsLoadingIndicatorInsteadOfUnavailableWhileHydrating() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hydratingHud = HudOption(
+            localId = 404L,
+            pointId = 31,
+            pointName = "HUD Center",
+            label = "Hydrating HUD",
+            attachItemId = UUID.fromString("33333333-3333-4333-8333-333333333333"),
+        )
+        var availability by mutableStateOf(HudReattachAvailability.Loading)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WornHudPanel(
+                        wornHuds = emptyList(),
+                        visibleHudIds = emptyList(),
+                        detachedHuds = listOf(hydratingHud),
+                        viewportHeightPx = 1000,
+                        hudScaleFor = { 1f },
+                        canReattach = { availability == HudReattachAvailability.Available },
+                        reattachAvailability = { availability },
+                        hasSharedMedia = { false },
+                        statusMessage = null,
+                        statusIsError = false,
+                        canMutateAttachments = true,
+                        onShowAll = {},
+                        onHideAll = {},
+                        onOpenScaleAndPadding = {},
+                        onToggleHudVisibility = {},
+                        onOpenHudMedia = {},
+                        onAdjustHud = {},
+                        onDetachHud = {},
+                        onReattachHud = {},
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+
+            val _ = composeRule.onNodeWithTag("world_hud_reattach_404").performScrollTo().assertIsNotEnabled()
+            composeRule.onNodeWithTag("world_hud_reattach_unavailable_404").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("world_hud_reattach_loading_404")
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            composeRule.runOnIdle {
+                availability = HudReattachAvailability.Available
+            }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("world_hud_reattach_loading_404").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_hud_reattach_unavailable_404").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("world_hud_reattach_404").performScrollTo().assertIsEnabled()
+            assertTrue(app.getString(R.string.world_hud_reattach_loading).isNotBlank())
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 
     @Test

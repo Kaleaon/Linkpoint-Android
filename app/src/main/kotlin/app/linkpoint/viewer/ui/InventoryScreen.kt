@@ -490,6 +490,15 @@ fun InventoryScreen(
             }
         }
 
+        fun retryInventoryLoad() {
+            val failedFolderId = lastFailedRefreshFolderId
+            if (failedFolderId != null && failedFolderId != current) {
+                triggerManualRefresh(failedFolderId)
+            } else {
+                inventoryLoadAttempt++
+            }
+        }
+
         fun triggerUnloadedFoldersRefresh(folderIds: List<UUID>) {
             if (folderIds.isEmpty()) return
             val hasPersonalFetchCap = !host.session.capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()
@@ -659,6 +668,7 @@ fun InventoryScreen(
                         onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
                         onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                         triggerManualRefresh = ::triggerManualRefresh,
+                        onRetryInventoryLoad = ::retryInventoryLoad,
                         triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
                         runBulkOperation = { verb, pastTense, block ->
                             runBulkOperation(verb = verb, pastTense = pastTense, block = block)
@@ -717,6 +727,7 @@ fun InventoryScreen(
                         onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
                         onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                         triggerManualRefresh = ::triggerManualRefresh,
+                        onRetryInventoryLoad = ::retryInventoryLoad,
                         triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
                         runBulkOperation = { verb, pastTense, block ->
                             runBulkOperation(verb = verb, pastTense = pastTense, block = block)
@@ -812,6 +823,7 @@ private fun ClassicInventoryBody(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    onRetryInventoryLoad: () -> Unit,
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
@@ -877,7 +889,6 @@ private fun ClassicInventoryBody(
                             filterState = filterState,
                             clearActiveSelection = clearActiveSelection,
                             clearSearchAndFilters = clearSearchAndFilters,
-                            current = current,
                             visible = visible,
                             tabContext = tabContext,
                             items = items,
@@ -885,7 +896,7 @@ private fun ClassicInventoryBody(
                             onPasteClipboard = onPasteClipboard,
                             onPasteClipboardAsLink = onPasteClipboardAsLink,
                             onClearClipboard = onClearClipboard,
-                            triggerManualRefresh = triggerManualRefresh,
+                            onRetryInventoryLoad = onRetryInventoryLoad,
                             triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
                             wornWearables = wornWearables,
                             wornAttachmentIds = wornAttachmentIds,
@@ -928,6 +939,7 @@ private fun ClassicInventoryBody(
                         libraryRoot = libraryRoot,
                         clearActiveSelection = clearActiveSelection,
                         clearSearchAndFilters = clearSearchAndFilters,
+                        onRetryInventoryLoad = onRetryInventoryLoad,
                         selectedTargets = selectedTargets,
                         bulkCaps = bulkCaps,
                         runBulkOperation = runBulkOperation,
