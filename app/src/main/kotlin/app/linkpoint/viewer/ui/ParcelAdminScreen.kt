@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -684,9 +685,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
         val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
         val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
 
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            } else {
+                null
+            },
         ) {
             ThemedToolPanel(
                 title = p?.name?.ifBlank { stringResource(R.string.settings_parcel_admin_title_fallback) }
@@ -998,7 +1006,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 )
 
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
+                        .shellOverlayBottomPadding(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {

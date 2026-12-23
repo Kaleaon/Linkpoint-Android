@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">切断されました</string>
     <string name="mcp_bridge_relay_status_off">オフ</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">再接続中 (%1$s)… · %2$d秒後に再試行</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">オフライン · ネットワーク待機中</string>
     <string name="mcp_bridge_relay_token_matches_bearer">リレー登録トークンはローカル MCP Bearer トークンとは別にしてください。</string>
     <string name="mcp_bridge_relay_token_too_short">リレー登録トークンは16文字以上必要です。</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">リンクローカルまたはクラウドメタデータのホストをブロックしました。</string>
@@ -437,6 +438,8 @@
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">トーラス</string>
     <string name="offline_build_studio_alpha">アルファ</string>
+    <string name="offline_build_studio_blank_texture">無地</string>
+    <string name="offline_build_studio_clear_texture">クリア</string>
     <string name="offline_build_studio_create_prim">プリム作成</string>
     <string name="offline_build_studio_delete">削除</string>
     <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
@@ -446,6 +449,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">すべて選択</string>
     <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
+    <string name="offline_build_studio_texture_label">テクスチャ: %1$s</string>
     <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
     <string name="offline_build_studio_viewport_cd">オフラインビルドスタジオ 3D ビューポート</string>
     <string name="offline_build_studio_viewport_fallback_body">このデバイスでは 3D プレビューが一時停止中または利用できません。オブジェクト、テクスチャ、整列の数値コントロールはすべて利用できます。</string>

@@ -1121,6 +1121,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelMediaConfigCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelSearchListingCard.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesUiLogic.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",

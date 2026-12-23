@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
@@ -487,83 +488,83 @@ internal fun LocalTextureSketchpadDialog(
             )
 
             // Action toolbar: Brush/Eraser, Undo, Redo, Clear, Reset View
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedHudChip(
-                    label = stringResource(
-                        if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
-                    ),
-                    icon = if (isEraser) Icons.Filled.AutoFixNormal else Icons.Filled.Brush,
-                    selected = isEraser,
-                    active = isEraser,
-                    onClick = { isEraser = !isEraser },
-                    modifier = Modifier.testTag("sketchpad_eraser_toggle"),
-                )
-                Spacer(Modifier.weight(1f))
-                ThemedIconButton(
-                    enabled = canUndo,
-                    onClick = { performUndo() },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("sketchpad_undo_btn"),
-                ) {
-                    Icon(
-                        LinkpointIcons.Action.Undo,
-                        contentDescription = stringResource(R.string.sketchpad_undo_cd),
+            AdaptiveContentActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                content = {
+                    ThemedHudChip(
+                        label = stringResource(
+                            if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
+                        ),
+                        icon = if (isEraser) Icons.Filled.AutoFixNormal else Icons.Filled.Brush,
+                        selected = isEraser,
+                        active = isEraser,
+                        onClick = { isEraser = !isEraser },
+                        modifier = Modifier.testTag("sketchpad_eraser_toggle"),
                     )
-                }
-                ThemedIconButton(
-                    enabled = canRedo,
-                    onClick = { performRedo() },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("sketchpad_redo_btn"),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Redo,
-                        contentDescription = stringResource(R.string.sketchpad_redo_cd),
-                    )
-                }
-                ThemedIconButton(
-                    enabled = canClear,
-                    onClick = {
-                        if (strokeEngine.clearAll()) {
-                            showClearUndoBanner = true
-                            rerasterizeCanvas()
-                            syncHistoryFlags()
-                            hotReloadThrottler.markDirty()
-                            scheduleHotReload(forceImmediate = true)
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("sketchpad_clear_btn"),
-                ) {
-                    Icon(
-                        Icons.Filled.DeleteSweep,
-                        contentDescription = stringResource(R.string.sketchpad_clear_cd),
-                        tint = if (canClear) cs.error else cs.onSurface.copy(alpha = 0.38f),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = {
-                        viewScale = 1f
-                        panX = 0f
-                        panY = 0f
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("sketchpad_reset_view_btn"),
-                ) {
-                    Icon(
-                        Icons.Filled.CenterFocusStrong,
-                        contentDescription = stringResource(R.string.sketchpad_reset_view_cd),
-                    )
-                }
-            }
+                },
+                actions = {
+                    ThemedIconButton(
+                        enabled = canUndo,
+                        onClick = { performUndo() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("sketchpad_undo_btn"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Undo,
+                            contentDescription = stringResource(R.string.sketchpad_undo_cd),
+                        )
+                    }
+                    ThemedIconButton(
+                        enabled = canRedo,
+                        onClick = { performRedo() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("sketchpad_redo_btn"),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Redo,
+                            contentDescription = stringResource(R.string.sketchpad_redo_cd),
+                        )
+                    }
+                    ThemedIconButton(
+                        enabled = canClear,
+                        onClick = {
+                            if (strokeEngine.clearAll()) {
+                                showClearUndoBanner = true
+                                rerasterizeCanvas()
+                                syncHistoryFlags()
+                                hotReloadThrottler.markDirty()
+                                scheduleHotReload(forceImmediate = true)
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("sketchpad_clear_btn"),
+                    ) {
+                        Icon(
+                            Icons.Filled.DeleteSweep,
+                            contentDescription = stringResource(R.string.sketchpad_clear_cd),
+                            tint = if (canClear) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = {
+                            viewScale = 1f
+                            panX = 0f
+                            panY = 0f
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("sketchpad_reset_view_btn"),
+                    ) {
+                        Icon(
+                            Icons.Filled.CenterFocusStrong,
+                            contentDescription = stringResource(R.string.sketchpad_reset_view_cd),
+                        )
+                    }
+                },
+            )
 
             if (showClearUndoBanner && canUndo) {
                 val bannerContainer = cs.inverseSurface

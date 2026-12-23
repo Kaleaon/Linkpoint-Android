@@ -149,6 +149,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                             dialogDismissed++
                             showDialog = false
                         },
+                        paneTitle = "Soft Key Modal",
                     ) { _ ->
                         Text("Modal Body", modifier = Modifier.testTag("themed_modal_body"))
                     }
