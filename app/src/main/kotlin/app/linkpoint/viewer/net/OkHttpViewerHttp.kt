@@ -6,6 +6,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -190,6 +191,26 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         maxResponseBytes: Int,
     ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
+    override suspend fun postWithQueuedHook(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+        maxResponseBytes: Int,
+        onQueued: () -> Unit,
+    ): HttpResponse = executeRequest(
+        method = "POST",
+        url = url,
+        body = body,
+        contentType = contentType,
+        headers = headers,
+        timeoutMs = timeoutMs,
+        maxResponseBytes = maxResponseBytes,
+        followRedirects = true,
+        onQueued = onQueued,
+    )
+
     override suspend fun put(
         url: String,
         body: ByteArray,
@@ -253,139 +274,153 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         timeoutMs: Int,
         maxResponseBytes: Int,
         followRedirects: Boolean,
+        onQueued: (() -> Unit)? = null,
     ): HttpResponse = withContext(Dispatchers.IO) {
-        require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
-        var currentUri: URI = EndpointPolicy.parseHttpUri(url)
-        var currentMethod = method.uppercase()
-        var currentBody = body
-        var currentContentType = contentType
-        var currentHeaders = headers
-        var redirects = 0
+        var queuedHookFired = false
+        try {
+            require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
+            var currentUri: URI = EndpointPolicy.parseHttpUri(url)
+            var currentMethod = method.uppercase()
+            var currentBody = body
+            var currentContentType = contentType
+            var currentHeaders = headers
+            var redirects = 0
 
-        val connectWriteTimeoutMs = minOf(timeoutMs, connectWriteTimeoutCapMs)
+            val connectWriteTimeoutMs = minOf(timeoutMs, connectWriteTimeoutCapMs)
 
-        var finalResponse: HttpResponse? = null
-        while (finalResponse == null) {
-            endpointPolicy.validateHostLiteral(currentUri.host)
-            val client = clientFor(
-                isHttps = currentUri.scheme.equals("https", ignoreCase = true),
-                timeoutMs = timeoutMs,
-                connectWriteTimeoutMs = connectWriteTimeoutMs,
-            )
-            val mediaType = currentContentType?.toMediaTypeOrNull()
-            val requiresBody = currentMethod == "POST" || currentMethod == "PUT" || currentMethod == "PATCH"
-            val requestBody = when {
-                currentBody != null -> currentBody.toRequestBody(mediaType)
-                requiresBody -> ByteArray(0).toRequestBody(mediaType)
-                else -> null
-            }
-
-            val reqBuilder = Request.Builder()
-                .url(currentUri.toASCIIString())
-                .method(currentMethod, requestBody)
-            for ((k, v) in currentHeaders) {
-                reqBuilder.header(k, v)
-            }
-            if (currentBody != null && currentContentType != null && currentHeaders.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
-                reqBuilder.header("Content-Type", currentContentType)
-            }
-
-            val call = client.newCall(reqBuilder.build())
-            val hopResult = suspendCancellableCoroutine<HopResult> { cont ->
-                cont.invokeOnCancellation {
-                    call.cancel()
+            var finalResponse: HttpResponse? = null
+            while (finalResponse == null) {
+                endpointPolicy.validateHostLiteral(currentUri.host)
+                val client = clientFor(
+                    isHttps = currentUri.scheme.equals("https", ignoreCase = true),
+                    timeoutMs = timeoutMs,
+                    connectWriteTimeoutMs = connectWriteTimeoutMs,
+                )
+                val mediaType = currentContentType?.toMediaTypeOrNull()
+                val requiresBody = currentMethod == "POST" || currentMethod == "PUT" || currentMethod == "PATCH"
+                val requestBody = when {
+                    currentBody != null -> currentBody.toRequestBody(mediaType)
+                    requiresBody -> ByteArray(0).toRequestBody(mediaType)
+                    else -> null
                 }
-                call.enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) {
-                        if (cont.isActive) cont.resumeWithException(e)
-                    }
 
-                    override fun onResponse(call: Call, response: Response) {
-                        try {
-                            val result = response.use { resp ->
-                                val location = resp.header("Location")
-                                if (followRedirects && resp.code in REDIRECT_STATUSES && !location.isNullOrBlank()) {
-                                    HopResult.Redirect(resp.code, location)
-                                } else {
-                                    val effectiveCap = effectiveResponseCap(resp.code, maxResponseBytes)
-                                    val respBody = resp.body
-                                    val bytes = respBody.byteStream().use { stream ->
-                                        readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
-                                    }
-                                    val respHeaders = LinkedHashMap<String, String>()
-                                    for (i in 0 until resp.headers.size) {
-                                        val key = resp.headers.name(i).lowercase()
-                                        val value = resp.headers.value(i)
-                                        if (key == "set-cookie" && respHeaders.containsKey(key)) {
-                                            respHeaders[key] = respHeaders.getValue(key) + "\n" + value
-                                        } else {
-                                            respHeaders[key] = value
+                val reqBuilder = Request.Builder()
+                    .url(currentUri.toASCIIString())
+                    .method(currentMethod, requestBody)
+                for ((k, v) in currentHeaders) {
+                    reqBuilder.header(k, v)
+                }
+                if (currentBody != null && currentContentType != null && currentHeaders.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                    reqBuilder.header("Content-Type", currentContentType)
+                }
+
+                val call = client.newCall(reqBuilder.build())
+                val hopResult = suspendCancellableCoroutine<HopResult> { cont ->
+                    cont.invokeOnCancellation {
+                        call.cancel()
+                    }
+                    call.enqueue(object : Callback {
+                        override fun onFailure(call: Call, e: IOException) {
+                            if (cont.isActive) cont.resumeWithException(e)
+                        }
+
+                        override fun onResponse(call: Call, response: Response) {
+                            try {
+                                val result = response.use { resp ->
+                                    val location = resp.header("Location")
+                                    if (followRedirects && resp.code in REDIRECT_STATUSES && !location.isNullOrBlank()) {
+                                        HopResult.Redirect(resp.code, location)
+                                    } else {
+                                        val effectiveCap = effectiveResponseCap(resp.code, maxResponseBytes)
+                                        val respBody = resp.body
+                                        val bytes = respBody.byteStream().use { stream ->
+                                            readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
                                         }
+                                        val respHeaders = LinkedHashMap<String, String>()
+                                        for (i in 0 until resp.headers.size) {
+                                            val key = resp.headers.name(i).lowercase()
+                                            val value = resp.headers.value(i)
+                                            if (key == "set-cookie" && respHeaders.containsKey(key)) {
+                                                respHeaders[key] = respHeaders.getValue(key) + "\n" + value
+                                            } else {
+                                                respHeaders[key] = value
+                                            }
+                                        }
+                                        HopResult.Final(HttpResponse(resp.code, bytes, respHeaders))
                                     }
-                                    HopResult.Final(HttpResponse(resp.code, bytes, respHeaders))
                                 }
+                                if (cont.isActive) cont.resume(result)
+                            } catch (t: Throwable) {
+                                if (cont.isActive) cont.resumeWithException(t)
                             }
-                            if (cont.isActive) cont.resume(result)
-                        } catch (t: Throwable) {
-                            if (cont.isActive) cont.resumeWithException(t)
                         }
+                    })
+                    if (!queuedHookFired) {
+                        queuedHookFired = true
+                        onQueued?.invoke()
                     }
-                })
-            }
+                }
 
-            when (hopResult) {
-                is HopResult.Final -> finalResponse = hopResult.response
+                when (hopResult) {
+                    is HopResult.Final -> finalResponse = hopResult.response
 
-                is HopResult.Redirect -> {
-                    if (redirects >= MAX_REDIRECTS) {
-                        throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
-                    }
-                    // https -> http downgrade: followed (preserving Range /
-                    // Accept and other headers) only for this grid's cleartext
-                    // opt-in, or a GET to Linden Lab's own hosts, whose
-                    // official ViewerAsset CDN path is plain HTTP. Otherwise
-                    // blocked as before.
-                    val redirectTargetHost = runCatching {
-                        currentUri.resolve(hopResult.location.trim()).host
-                    }.getOrNull()
-                    val allowDowngrade = endpointPolicy.allowCleartextCaps ||
-                        (currentMethod == "GET" && EndpointPolicy.isTrustedGridHost(redirectTargetHost))
-                    val nextUri = endpointPolicy.validateRedirectUri(
-                        currentMethod,
-                        currentUri,
-                        hopResult.location,
-                        allowHttpsDowngrade = allowDowngrade,
-                    )
-                    val sameHost = nextUri.host.equals(currentUri.host, ignoreCase = true)
-                    if (!isSameOrigin(currentUri, nextUri)) {
-                        currentHeaders = currentHeaders.filterKeys { k ->
-                            !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
+                    is HopResult.Redirect -> {
+                        if (redirects >= MAX_REDIRECTS) {
+                            throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
                         }
-                    }
-                    if (currentMethod == "POST" && hopResult.status in setOf(301, 302, 303)) {
-                        // A cap POST must never silently become a bodyless GET
-                        // (curl's default, which breaks LLSD cap calls). Same-host
-                        // redirects (incl. http -> https proxy upgrades) preserve
-                        // method and body like 307/308; cross-host ones are an
-                        // error the caller can retry against the original URL.
-                        if (!sameHost) {
-                            throw IOException(
-                                "Blocked cross-host HTTP ${hopResult.status} redirect for POST " +
-                                    "from ${currentUri.host} to ${nextUri.host}; retry the original URL",
-                            )
+                        // https -> http downgrade: followed (preserving Range /
+                        // Accept and other headers) only for this grid's cleartext
+                        // opt-in, or a GET to Linden Lab's own hosts, whose
+                        // official ViewerAsset CDN path is plain HTTP. Otherwise
+                        // blocked as before.
+                        val redirectTargetHost = runCatching {
+                            currentUri.resolve(hopResult.location.trim()).host
+                        }.getOrNull()
+                        val allowDowngrade = endpointPolicy.allowCleartextCaps ||
+                            (currentMethod == "GET" && EndpointPolicy.isTrustedGridHost(redirectTargetHost))
+                        val nextUri = endpointPolicy.validateRedirectUri(
+                            currentMethod,
+                            currentUri,
+                            hopResult.location,
+                            allowHttpsDowngrade = allowDowngrade,
+                        )
+                        val sameHost = nextUri.host.equals(currentUri.host, ignoreCase = true)
+                        if (!isSameOrigin(currentUri, nextUri)) {
+                            currentHeaders = currentHeaders.filterKeys { k ->
+                                !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
+                            }
                         }
-                        // preserve currentMethod/currentBody/currentContentType
-                    } else if (hopResult.status == 303 || ((hopResult.status == 301 || hopResult.status == 302) && currentMethod == "POST")) {
-                        currentMethod = "GET"
-                        currentBody = null
-                        currentContentType = null
+                        if (currentMethod == "POST" && hopResult.status in setOf(301, 302, 303)) {
+                            // A cap POST must never silently become a bodyless GET
+                            // (curl's default, which breaks LLSD cap calls). Same-host
+                            // redirects (incl. http -> https proxy upgrades) preserve
+                            // method and body like 307/308; cross-host ones are an
+                            // error the caller can retry against the original URL.
+                            if (!sameHost) {
+                                throw IOException(
+                                    "Blocked cross-host HTTP ${hopResult.status} redirect for POST " +
+                                        "from ${currentUri.host} to ${nextUri.host}; retry the original URL",
+                                )
+                            }
+                            // preserve currentMethod/currentBody/currentContentType
+                        } else if (hopResult.status == 303 || ((hopResult.status == 301 || hopResult.status == 302) && currentMethod == "POST")) {
+                            currentMethod = "GET"
+                            currentBody = null
+                            currentContentType = null
+                        }
+                        currentUri = nextUri
+                        redirects++
                     }
-                    currentUri = nextUri
-                    redirects++
                 }
             }
+            finalResponse
+        } catch (t: Throwable) {
+            if (!queuedHookFired && t !is CancellationException) {
+                queuedHookFired = true
+                onQueued?.invoke()
+            }
+            throw t
         }
-        finalResponse
     }
 
     private sealed class HopResult {
