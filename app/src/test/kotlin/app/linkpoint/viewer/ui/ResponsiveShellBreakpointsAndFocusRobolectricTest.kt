@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1047,6 +1048,117 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 "DOUBLE_EDITORIAL divider bottom (${bottomDividerBounds.bottom}), got $activeTabSeparation",
             activeTabSeparation >= 3.5.dp,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun ruleAndRailShell_keepsVerticalCellsWideLabelsAndNoOverflowAt840x800And1024x768() {
+        var viewportWidth by mutableStateOf(840.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        val ruleRailLayout = LayoutPacks.ALL.first { it.key == "rule_rail" }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = ruleRailLayout) {
+                Box(Modifier.requiredSize(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        state = makeState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            viewportWidthDp = viewportWidth,
+                        ),
+                    ) {
+                        Text("Rule and Rail geometry body")
+                    }
+                }
+            }
+        }
+
+        val viewports = listOf(840.dp to 800.dp, 1024.dp to 768.dp)
+        for ((width, height) in viewports) {
+            composeRule.runOnUiThread {
+                viewportWidth = width
+                viewportHeight = height
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Art Deco rail width ${railBounds.width} at ${width}x$height must match 104.dp contract",
+                railBounds.width >= 103.dp && railBounds.width <= 105.dp,
+            )
+
+            composeRule.onAllNodesWithTag("adaptive_rail_overflow_top").assertCountEquals(0)
+            composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").assertCountEquals(0)
+
+            val scrollableNodes = composeRule
+                .onAllNodes(
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+                        hasAnyAncestor(hasTestTag("shell_rule_rail_rail")),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+            assertTrue(
+                "Expected scrollable column inside shell_rule_rail_rail at ${width}x$height",
+                scrollableNodes.isNotEmpty(),
+            )
+            val scrollRange = scrollableNodes.first().config[SemanticsProperties.VerticalScrollAxisRange]
+            assertEquals(
+                "Art Deco rail at ${width}x$height must stay within fit budget with zero scroll overflow",
+                0f,
+                scrollRange.maxValue(),
+                0.5f,
+            )
+
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Art Deco rail tab ${dest.testTagKey} height (${tabBounds.height}) at ${width}x$height must be >= 48.dp",
+                    tabBounds.height >= 47.5.dp,
+                )
+                assertTrue(
+                    "Art Deco rail tab ${dest.testTagKey} bottom (${tabBounds.bottom}) must fit within rail bottom (${railBounds.bottom}) at ${width}x$height",
+                    tabBounds.bottom <= railBounds.bottom + 0.5.dp,
+                )
+
+                val iconNode = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true)
+                val labelNode = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true)
+                val iconBounds = iconNode.getUnclippedBoundsInRoot()
+                val labelBounds = labelNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Art Deco rail tab ${dest.testTagKey} at ${width}x$height must stack icon above label " +
+                        "(icon bottom=${iconBounds.bottom}, label top=${labelBounds.top})",
+                    iconBounds.bottom <= labelBounds.top + 0.5.dp,
+                )
+                val iconCenterX = (iconBounds.left.value + iconBounds.right.value) / 2f
+                val labelCenterX = (labelBounds.left.value + labelBounds.right.value) / 2f
+                assertTrue(
+                    "Art Deco rail tab ${dest.testTagKey} at ${width}x$height icon ($iconCenterX dp) and " +
+                        "label ($labelCenterX dp) must remain horizontally centered within 2.dp",
+                    abs(iconCenterX - labelCenterX) <= 2f,
+                )
+
+                val textLayouts = mutableListOf<TextLayoutResult>()
+                val labelSemantics = labelNode.fetchSemanticsNode()
+                val resolvedLayout = labelSemantics.config[SemanticsActions.GetTextLayoutResult].action?.invoke(textLayouts) == true
+                assertTrue(
+                    "Art Deco rail tab ${dest.testTagKey} at ${width}x$height must expose a TextLayoutResult",
+                    resolvedLayout && textLayouts.isNotEmpty(),
+                )
+                val textLayout = textLayouts.first()
+                val maxTextWidthDp = with(composeRule.density) { textLayout.layoutInput.constraints.maxWidth.toDp() }
+                assertTrue(
+                    "Art Deco rail tab ${dest.testTagKey} label maxWidth ($maxTextWidthDp) at ${width}x$height must be >= 80.dp",
+                    maxTextWidthDp >= 80.dp,
+                )
+                assertEquals(
+                    "Compressed Art Deco rail tab ${dest.testTagKey} label at ${width}x$height must render on a single line",
+                    1,
+                    textLayout.lineCount,
+                )
+            }
+        }
     }
 
     @Test
@@ -2655,6 +2767,26 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         assertTrue("320dp must fold balance pill into overflow", shouldFoldBalanceIntoOverflow(320))
         assertTrue("359dp must fold balance pill into overflow", shouldFoldBalanceIntoOverflow(359))
         assertTrue("360dp must keep balance pill inline", !shouldFoldBalanceIntoOverflow(360))
+        assertTrue(
+            "360dp at 1.3x font scale must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(screenWidthDp = 360, fontScale = 1.3f),
+        )
+        assertTrue(
+            "360dp at 1.5x font scale must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(screenWidthDp = 360, fontScale = 1.5f),
+        )
+        assertTrue(
+            "360dp at 2.0x font scale must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(screenWidthDp = 360, fontScale = 2.0f),
+        )
+        assertTrue(
+            "360dp with largeTypeEnabled must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(screenWidthDp = 360, fontScale = 1.0f, largeTypeEnabled = true),
+        )
+        assertTrue(
+            "Wide 720dp viewport at 1.5x font scale must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(screenWidthDp = 720, fontScale = 1.5f),
+        )
 
         val cases = listOf(NavChrome.LCARS_SPLIT_FRAME, NavChrome.WINAMP_CLASSIC)
         var activeChrome by mutableStateOf(cases.first())
@@ -2720,6 +2852,51 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
             composeRule.waitForIdle()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpAt150PercentFontScaleFoldsBalanceIntoOverflowWithoutOverlap() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first()
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                    val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                    LinkpointNavChromeShell(
+                        navChrome = layout.navChrome,
+                        state = makeState(
+                            isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                            isCompactHeight = isCompactHeight,
+                            isUltraCompactWidth = isUltraCompactWidth,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Diagnostics body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+        val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+        val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+        assertTrue("Mute button must keep >= 48dp width", muteBounds.width >= 47.5.dp)
+        assertTrue("Overflow button must keep >= 48dp width", moreBounds.width >= 47.5.dp)
+        assertTrue(
+            "Title slot right (${titleSlotBounds.right}) must stay clear of mute button (${muteBounds.left})",
+            titleSlotBounds.right <= muteBounds.left,
+        )
+
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
     }
 
     @Test

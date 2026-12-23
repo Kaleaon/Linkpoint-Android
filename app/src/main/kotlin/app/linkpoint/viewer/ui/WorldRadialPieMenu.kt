@@ -828,7 +828,11 @@ internal fun WorldRadialPieMenuContent(
         }
         val inactiveSliceStroke = cs.onSurface.copy(alpha = 0.16f)
         val inactiveSliceText = cs.onSurface
-        val disabledSliceColor = cs.surfaceContainerLowest.copy(alpha = 0.55f)
+        val disabledSliceColor = if (isFrostedSurface && !glassEnabled) {
+            cs.surfaceContainerLowest.copy(alpha = 1f)
+        } else {
+            cs.surfaceContainerLowest.copy(alpha = 0.55f)
+        }
         val disabledSliceStroke = cs.outlineVariant.copy(alpha = 0.20f)
         val disabledSliceText = cs.onSurfaceVariant.copy(alpha = 0.42f)
 

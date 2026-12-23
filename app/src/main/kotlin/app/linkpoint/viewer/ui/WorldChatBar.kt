@@ -28,12 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -100,6 +95,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1902,7 +1898,7 @@ fun WorldChatBar(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Mic,
+                        imageVector = LinkpointIcons.Media.VoiceMic,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
                     )
@@ -2417,7 +2413,7 @@ private fun WorldChatTrailingActions(
                     .testTag("world_chat_send"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    imageVector = LinkpointIcons.Comms.Send,
                     contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
                     tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
                     modifier = Modifier.size(20.dp),
@@ -2435,7 +2431,7 @@ private fun WorldChatTrailingActions(
                         .testTag("world_chat_overflow_toggle"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MoreVert,
+                        imageVector = LinkpointIcons.Action.MoreVertical,
                         contentDescription = stringResource(R.string.inventory_preview_more_actions),
                         tint = when {
                             isListening -> contentColors.listeningIcon
@@ -2455,7 +2451,7 @@ private fun WorldChatTrailingActions(
                             text = { Text(historyPrevLabel) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowUp,
+                                    imageVector = LinkpointIcons.Nav.ChevronUp,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
@@ -2475,7 +2471,7 @@ private fun WorldChatTrailingActions(
                             text = { Text(dictateActionLabel) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                    imageVector = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
                                     contentDescription = null,
                                     tint = if (isListening) cs.error else cs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
@@ -2496,7 +2492,7 @@ private fun WorldChatTrailingActions(
                         text = { Text(translateActionLabel) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Translate,
+                                imageVector = LinkpointIcons.System.Locale,
                                 contentDescription = null,
                                 tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
@@ -2523,7 +2519,7 @@ private fun WorldChatTrailingActions(
                     .testTag("world_chat_history_recall"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = historyPrevLabel,
                     tint = contentColors.inactiveIcon,
                     modifier = Modifier.size(20.dp),
@@ -2542,7 +2538,7 @@ private fun WorldChatTrailingActions(
                     .testTag("world_chat_dictate"),
             ) {
                 Icon(
-                    imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                    imageVector = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
                     contentDescription = dictateActionLabel,
                     tint = if (isListening) contentColors.listeningIcon else contentColors.inactiveIcon,
                     modifier = Modifier.size(20.dp),
@@ -2559,7 +2555,7 @@ private fun WorldChatTrailingActions(
                 .testTag("world_chat_translate_toggle"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Translate,
+                imageVector = LinkpointIcons.System.Locale,
                 contentDescription = translateActionLabel,
                 tint = if (replyTranslateEnabled) contentColors.activeIcon else contentColors.inactiveIcon,
                 modifier = Modifier.size(20.dp),
@@ -2575,7 +2571,7 @@ private fun WorldChatTrailingActions(
                 .testTag("world_chat_send"),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Send,
+                imageVector = LinkpointIcons.Comms.Send,
                 contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
                 tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
                 modifier = Modifier.size(20.dp),
