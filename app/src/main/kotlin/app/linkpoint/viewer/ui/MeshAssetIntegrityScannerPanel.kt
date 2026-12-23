@@ -23,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,6 +53,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -64,7 +68,14 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.labelRes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal const val MESH_SCAN_PAGE_SIZE = 25
 
 private enum class MeshScanFilter(val label: String, @param:StringRes val labelRes: Int) {
     ALL("All", labelRes = R.string.enum_mesh_scan_filter_all),
@@ -79,6 +90,27 @@ fun MeshAssetIntegrityScannerPanel(
     host: ViewerHost,
     onStatusNotice: (String) -> Unit = {},
 ) {
+    MeshAssetIntegrityScannerPanelContent(
+        host = host,
+        onStatusNotice = onStatusNotice,
+    )
+}
+
+@Composable
+internal fun MeshAssetIntegrityScannerPanelContent(
+    host: ViewerHost,
+    onStatusNotice: (String) -> Unit = {},
+    scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    scanMeshes: (Boolean) -> SceneMeshScanSummary = { includePrims ->
+        host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrims)
+    },
+    formatMarkdown: (SceneMeshScanSummary) -> String = { summary ->
+        MeshAssetDiagnostics.formatMarkdownReport(summary)
+    },
+    uploadReportById: suspend (String) -> AutoBugReporter.SingleUploadResult = { reportId ->
+        host.bugReporter.uploadReportByIdNow(reportId)
+    },
+) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
@@ -89,6 +121,44 @@ fun MeshAssetIntegrityScannerPanel(
     var scanSummary by remember { mutableStateOf<SceneMeshScanSummary?>(null) }
     var filter by remember { mutableStateOf(MeshScanFilter.ALL) }
     var expandedAssetId by remember { mutableStateOf<String?>(null) }
+    var isScanning by remember { mutableStateOf(false) }
+    var activeScanJob by remember { mutableStateOf<Job?>(null) }
+    var scanRequestSeq by remember { mutableLongStateOf(0L) }
+    var scanCompletedSeq by remember { mutableLongStateOf(0L) }
+
+    fun launchScan(includePrims: Boolean, emitNotice: Boolean) {
+        activeScanJob?.cancel()
+        val requestSeq = ++scanRequestSeq
+        isScanning = true
+        activeScanJob = scope.launch {
+            try {
+                val result = withContext(scanDispatcher) {
+                    scanMeshes(includePrims)
+                }
+                if (scanRequestSeq == requestSeq) {
+                    scanSummary = result
+                    scanCompletedSeq = requestSeq
+                    expandedAssetId = null
+                    if (emitNotice) {
+                        onStatusNotice(
+                            ctx.resources.getQuantityString(
+                                R.plurals.shell_bug_report_mesh_scanned,
+                                result.totalAssetsScanned,
+                                result.totalAssetsScanned,
+                                result.flaggedCount,
+                                result.healthyCount,
+                            ),
+                        )
+                    }
+                }
+            } finally {
+                if (scanRequestSeq == requestSeq) {
+                    isScanning = false
+                    activeScanJob = null
+                }
+            }
+        }
+    }
 
     val summary = scanSummary
     val subtitle = if (summary == null) {
@@ -122,18 +192,9 @@ fun MeshAssetIntegrityScannerPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
+                enabled = !isScanning,
                 onClick = {
-                    val result = host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrimsAndAvatar)
-                    scanSummary = result
-                    onStatusNotice(
-                        ctx.resources.getQuantityString(
-                            R.plurals.shell_bug_report_mesh_scanned,
-                            result.totalAssetsScanned,
-                            result.totalAssetsScanned,
-                            result.flaggedCount,
-                            result.healthyCount,
-                        ),
-                    )
+                    launchScan(includePrims = includePrimsAndAvatar, emitNotice = true)
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -144,7 +205,11 @@ fun MeshAssetIntegrityScannerPanel(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(
-                        if (summary == null) R.string.shell_bug_report_scan_loaded_meshes else R.string.shell_bug_report_rescan_3d_assets,
+                        when {
+                            isScanning -> R.string.shell_bug_report_mesh_scanning
+                            summary == null -> R.string.shell_bug_report_scan_loaded_meshes
+                            else -> R.string.shell_bug_report_rescan_3d_assets
+                        },
                     ),
                 )
             }
@@ -154,12 +219,23 @@ fun MeshAssetIntegrityScannerPanel(
                 ),
                 checked = includePrimsAndAvatar,
                 onClick = {
-                    includePrimsAndAvatar = !includePrimsAndAvatar
-                    if (scanSummary != null) {
-                        scanSummary = host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrimsAndAvatar)
+                    val nextInclude = !includePrimsAndAvatar
+                    includePrimsAndAvatar = nextInclude
+                    if (scanSummary != null || isScanning) {
+                        launchScan(includePrims = nextInclude, emitNotice = false)
                     }
                 },
                 modifier = Modifier.testTag("mesh_diag_include_prims_chip"),
+            )
+        }
+
+        if (isScanning) {
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                label = stringResource(R.string.shell_bug_report_mesh_scanning),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("mesh_diag_scanning_indicator"),
             )
         }
 
@@ -227,6 +303,9 @@ fun MeshAssetIntegrityScannerPanel(
                     MeshScanFilter.NEGATIVE_SCALE -> summary.reports.filter { it.hasNegativeScaling }
                 }
             }
+            var visibleLimit by remember(summary, filter, scanCompletedSeq) {
+                mutableIntStateOf(MESH_SCAN_PAGE_SIZE)
+            }
 
             if (visibleReports.isEmpty()) {
                 Text(
@@ -235,8 +314,26 @@ fun MeshAssetIntegrityScannerPanel(
                     color = cs.onSurfaceVariant,
                 )
             } else {
+                val shownCount = minOf(visibleLimit, visibleReports.size)
+                val remainingCount = (visibleReports.size - shownCount).coerceAtLeast(0)
+                val nextBatchCount = minOf(MESH_SCAN_PAGE_SIZE, remainingCount)
+
+                if (visibleReports.size > MESH_SCAN_PAGE_SIZE) {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.shell_bug_report_mesh_showing_count,
+                            visibleReports.size,
+                            shownCount,
+                            visibleReports.size,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("mesh_diag_pagination_count"),
+                    )
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (item in visibleReports.take(25)) {
+                    for (item in visibleReports.take(shownCount)) {
                         MeshAssetReportRow(
                             report = item,
                             expanded = expandedAssetId == item.assetId,
@@ -246,25 +343,86 @@ fun MeshAssetIntegrityScannerPanel(
                         )
                     }
                 }
+
+                if (remainingCount > 0) {
+                    ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                        ThemedButton(
+                            onClick = { visibleLimit += MESH_SCAN_PAGE_SIZE },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("mesh_diag_show_more_button"),
+                        ) {
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.shell_bug_report_mesh_show_more,
+                                    nextBatchCount,
+                                    nextBatchCount,
+                                ),
+                            )
+                        }
+                        if (remainingCount > MESH_SCAN_PAGE_SIZE) {
+                            ThemedButton(
+                                onClick = { visibleLimit = visibleReports.size },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mesh_diag_show_all_button"),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        R.string.shell_bug_report_mesh_show_all,
+                                        visibleReports.size,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            var capturedScanReport by remember(summary) { mutableStateOf<BugReport?>(null) }
-            fun ensureCapturedScanReport(): BugReport? = capturedScanReport
-                ?: host.bugReporter.captureMeshIntegrityScanReport(summary)?.also { capturedScanReport = it }
+            var capturedScanReport by remember(summary, scanCompletedSeq) { mutableStateOf<BugReport?>(null) }
+            var isPreparingReport by remember(summary, scanCompletedSeq) { mutableStateOf(false) }
+            suspend fun ensureCapturedScanReport(): BugReport? = capturedScanReport
+                ?: withContext(scanDispatcher) {
+                    host.bugReporter.captureMeshIntegrityScanReport(summary)
+                }?.also { capturedScanReport = it }
+
+            fun reportFailureNotice(t: Throwable) {
+                val detail = t.message?.takeIf { it.isNotBlank() }
+                    ?: ctx.getString(R.string.shell_bug_report_mesh_upload_error_unknown)
+                onStatusNotice(
+                    ctx.getString(R.string.shell_bug_report_mesh_upload_failed_fallback, detail),
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedButton(
+                    enabled = !isPreparingReport,
                     onClick = {
-                        val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
-                        host.bugReporter.copyDiagnosticMarkdownToClipboard(
-                            ctx = ctx,
-                            label = ctx.getString(R.string.shell_bug_report_mesh_scan_clipboard_label),
-                            markdown = md,
-                        )
-                        onStatusNotice(ctx.getString(R.string.shell_bug_report_mesh_scan_copied))
+                        scope.launch {
+                            isPreparingReport = true
+                            try {
+                                val md = withContext(scanDispatcher) {
+                                    formatMarkdown(summary)
+                                }
+                                host.bugReporter.copyDiagnosticMarkdownToClipboard(
+                                    ctx = ctx,
+                                    label = ctx.getString(R.string.shell_bug_report_mesh_scan_clipboard_label),
+                                    markdown = md,
+                                )
+                                onStatusNotice(ctx.getString(R.string.shell_bug_report_mesh_scan_copied))
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (t: Throwable) {
+                                reportFailureNotice(t)
+                            } finally {
+                                isPreparingReport = false
+                            }
+                        }
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -277,12 +435,23 @@ fun MeshAssetIntegrityScannerPanel(
                     Text(stringResource(R.string.shell_bug_report_copy_report))
                 }
                 ThemedButton(
-                    enabled = summary.flaggedCount > 0,
+                    enabled = !isPreparingReport && summary.flaggedCount > 0,
                     onClick = {
-                        val created = ensureCapturedScanReport()
-                        if (created != null) {
-                            host.bugReporter.sendBugReportToGitHub(ctx, created)
-                            onStatusNotice(ctx.getString(R.string.shell_bug_report_mesh_scan_github_opened))
+                        scope.launch {
+                            isPreparingReport = true
+                            try {
+                                val created = ensureCapturedScanReport()
+                                if (created != null) {
+                                    host.bugReporter.sendBugReportToGitHub(ctx, created)
+                                    onStatusNotice(ctx.getString(R.string.shell_bug_report_mesh_scan_github_opened))
+                                }
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (t: Throwable) {
+                                reportFailureNotice(t)
+                            } finally {
+                                isPreparingReport = false
+                            }
                         }
                     },
                     modifier = Modifier
@@ -297,13 +466,22 @@ fun MeshAssetIntegrityScannerPanel(
             }
             if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
                 ThemedButton(
-                    enabled = !uploadingReports && summary.flaggedCount > 0,
+                    enabled = !uploadingReports && !isPreparingReport && summary.flaggedCount > 0,
                     onClick = {
-                        val created = ensureCapturedScanReport()
-                        if (created != null) {
-                            scope.launch {
-                                val res = host.bugReporter.uploadReportByIdNow(created.id)
-                                onStatusNotice(res.message)
+                        scope.launch {
+                            isPreparingReport = true
+                            try {
+                                val created = ensureCapturedScanReport()
+                                if (created != null) {
+                                    val res = uploadReportById(created.id)
+                                    onStatusNotice(res.message)
+                                }
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (t: Throwable) {
+                                reportFailureNotice(t)
+                            } finally {
+                                isPreparingReport = false
                             }
                         }
                     },
@@ -339,6 +517,9 @@ private fun MeshAssetReportRow(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val borderColor = if (report.isHealthy) cs.outlineVariant else cs.error
+    val meshStatusLabel = stringResource(
+        if (report.isHealthy) R.string.shell_bug_report_status_healthy else R.string.shell_bug_report_status_flagged,
+    )
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -365,7 +546,7 @@ private fun MeshAssetReportRow(
                             mergeDescendants = true,
                             properties = AccessibleControlsDefaults.buildStatusSemantics(
                                 label = report.name,
-                                state = if (report.isHealthy) "Healthy" else "Flagged",
+                                state = meshStatusLabel,
                             ),
                         ),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -374,9 +555,6 @@ private fun MeshAssetReportRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        val meshStatusLabel = stringResource(
-                            if (report.isHealthy) R.string.shell_bug_report_status_healthy else R.string.shell_bug_report_status_flagged,
-                        )
                         ThemedStatusBadge(
                             label = meshStatusLabel,
                             icon = if (report.isHealthy) Icons.Filled.Check else Icons.Filled.Warning,
@@ -421,18 +599,21 @@ private fun MeshAssetReportRow(
             )
             if (expanded) {
                 ThemedHorizontalDivider()
-                val extraMeshDetail = (
-                    report.bindShapeDeterminant?.let {
-                        " · Bind-Shape Det: ${LocaleFormatters.formatDecimal(it, decimals = 3)}"
-                    } ?: ""
-                    ) +
-                    (
-                        if (report.negativeInverseBindJoints.isNotEmpty()) {
-                            "\nNegative Inv-Bind Joints: ${report.negativeInverseBindJoints.joinToString()}"
-                        } else {
-                            ""
-                        }
-                        )
+                val bindShapeSuffix = report.bindShapeDeterminant?.let {
+                    " · " + stringResource(
+                        R.string.shell_bug_report_mesh_bind_shape_det,
+                        LocaleFormatters.formatDecimal(it, decimals = 3),
+                    )
+                } ?: ""
+                val negativeInvBindSuffix = if (report.negativeInverseBindJoints.isNotEmpty()) {
+                    "\n" + stringResource(
+                        R.string.shell_bug_report_mesh_negative_inv_bind_joints,
+                        report.negativeInverseBindJoints.joinToString(),
+                    )
+                } else {
+                    ""
+                }
+                val extraMeshDetail = bindShapeSuffix + negativeInvBindSuffix
                 val invertedRepeatSuffix = if (report.negativeTextureRepeatFaces.isNotEmpty()) {
                     "\n" + stringResource(
                         R.string.shell_bug_report_inverted_repeat_faces,

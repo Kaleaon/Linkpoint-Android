@@ -11502,6 +11502,7 @@ class WorldRenderer(
                     hasOwnerAvatar = ownerAvatar != null,
                     state = ownerAppearance,
                     avatarObjectTextures = ownerAvatar?.textures,
+                    localBomOverride = ownerBomOverride,
                 )
             }
             val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
