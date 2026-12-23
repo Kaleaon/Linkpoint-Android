@@ -104,6 +104,7 @@ class TeleportScreenLogicTest {
         assertEquals(MapTiles.RegionHealth.ONLINE, freshMeta.health)
         assertEquals(RegionRatingKind.MODERATE, freshMeta.rating)
         assertEquals(24, freshMeta.avatarCount)
+        assertEquals(app.linkpoint.viewer.CrowdReadinessLevel.BUSY, freshMeta.crowdLevel)
 
         val offlineMeta = resolveTeleportLandmarkMetadata(offlineBlock, freshFetchedAt, now)
         assertEquals(MapTiles.RegionHealth.OFFLINE, offlineMeta.health)

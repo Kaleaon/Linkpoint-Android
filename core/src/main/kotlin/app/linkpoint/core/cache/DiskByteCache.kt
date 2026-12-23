@@ -298,7 +298,7 @@ class DiskByteCache(
     @Volatile internal var pendingReader: ((key: String) -> ByteArray?)? = null
 
     /** Optional hook to drop an in-flight background write for [key] when explicitly removed. */
-    @Volatile internal var pendingRemover: ((key: String) -> Unit)? = null
+    @Volatile internal var pendingRemover: ((key: String, expectedDirGeneration: Long?) -> Unit)? = null
 
     /** Optional async write-behind hook; returns true when the write was accepted for background persistence. */
     @Volatile internal var backgroundWriter: (
@@ -639,20 +639,30 @@ class DiskByteCache(
     }
 
     /** Remove a single cached entry identified by raw cache [key], returning true if removed. */
-    fun remove(key: String): Boolean = removeKeys(listOf(key)).filesRemoved > 0
+    fun remove(key: String, expectedDirGeneration: Long? = null): Boolean = removeKeys(listOf(key), expectedDirGeneration = expectedDirGeneration).filesRemoved > 0
 
     /**
      * Remove cached entries for all raw cache [keys], dropping any pending background writes,
      * deleting matching `.dat` files off-lock, and updating [bytesUsed].
      */
-    fun removeKeys(keys: Collection<String>): PurgeResult {
+    fun removeKeys(
+        keys: Collection<String>,
+        expectedDirGeneration: Long? = null,
+    ): PurgeResult {
         if (keys.isEmpty()) return PurgeResult()
         val hashedTargets = HashSet<String>(keys.size * 2)
         for (key in keys) {
-            pendingRemover?.invoke(key)
             val _ = hashedTargets.add(hashedFileName(key))
         }
         val (result, victims, unindexedCandidates) = synchronized(lock) {
+            if (expectedDirGeneration != null && dirGeneration != expectedDirGeneration) {
+                return PurgeResult()
+            }
+            pendingRemover?.let { remover ->
+                for (key in keys) {
+                    remover(key, expectedDirGeneration)
+                }
+            }
             var removed = 0
             var freed = 0L
             val files = ArrayList<File>(hashedTargets.size)

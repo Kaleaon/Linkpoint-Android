@@ -3,12 +3,14 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -21,7 +23,12 @@ import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -371,7 +378,7 @@ class PressChatReadingMeasureComposeRobolectricTest {
                     kind = ChatKind.LOCAL,
                     fromId = peerId,
                     fromName = "Elena Vance",
-                    text = "Non-Press layout packs should continue spanning the full viewport width.",
+                    text = "Non-Press layout packs should cap transcript and composer reading width at 760dp.",
                     timestampMs = 1_700_000_000_000L,
                 ),
             ),
@@ -385,6 +392,7 @@ class PressChatReadingMeasureComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
         val msgBounds = composeRule.onNodeWithTag("chat_message_row_1", useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
@@ -393,12 +401,181 @@ class PressChatReadingMeasureComposeRobolectricTest {
             msgBounds.width.value > 520f && msgBounds.width.value <= 760f + 1f,
         )
 
+        val composerBarBounds = composeRule.onNodeWithTag("chat_composer_bar", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected chat_composer_bar surface (${composerBarBounds.width.value} dp) to remain full-bleed (${rootBounds.width.value} dp)",
+            composerBarBounds.width.value >= rootBounds.width.value - 2f,
+        )
+
         val composerInputBounds = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected non-Press composer input width (${composerInputBounds.width.value} dp) to exceed 760 dp",
-            composerInputBounds.width.value > 760f,
+            "Expected non-Press composer input width (${composerInputBounds.width.value} dp) to stay within 760 dp cap",
+            composerInputBounds.width.value > 0f && composerInputBounds.width.value <= 760f + 1f,
+        )
+        assertWithinCenteredColumn(composerInputBounds, rootBounds, "non-Press composer input", measureDp = 760f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonPressPackCapsConferenceTranscriptAndComposerAt760dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val aliceId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val confId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_conferenceSessions",
+            mapOf(
+                confId to ConferenceSession(
+                    sessionId = confId,
+                    title = "Tablet Reading Measure",
+                    participantIds = setOf(aliceId),
+                    participantNames = mapOf(aliceId to "Alice"),
+                    startedAtMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_conferenceChat",
+            mapOf(
+                confId to listOf(
+                    ConferenceChatEntry(
+                        id = 60L,
+                        sessionId = confId,
+                        fromId = aliceId,
+                        fromName = "Alice",
+                        text = "Conference messages on non-Press packs should stay within the 760dp cap.",
+                        timestampMs = 1_700_000_000_000L,
+                    ),
+                ),
+            ),
+        )
+        host.conferenceTarget.value = confId to "Tablet Reading Measure"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val confRowBounds = composeRule.onNodeWithTag("conference_message_row_60", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press conference row width (${confRowBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
+            confRowBounds.width.value > 520f && confRowBounds.width.value <= 760f + 1f,
+        )
+        assertHorizontallyCenteredWithinMeasure(
+            bounds = confRowBounds,
+            rootBounds = rootBounds,
+            label = "non-Press conference message row",
+            maxMeasureDp = 760f,
+        )
+
+        val composerInputBounds = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertWithinCenteredColumn(
+            bounds = composerInputBounds,
+            rootBounds = rootBounds,
+            label = "non-Press conference composer input",
+            measureDp = 760f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonPressPackCapsRadarAvatarAndObjectListsAt760dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val avatarId = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        val objectLocalId = 9101L
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = avatarId,
+                    name = "Maya Lin",
+                    x = 132,
+                    y = 128,
+                    z = 25,
+                    distance = 4.0,
+                ),
+            ),
+        )
+        host.session.scene.putForTest(
+            SimObject(
+                localId = objectLocalId,
+                fullId = UUID(9L, objectLocalId),
+                pcode = PCode.PRIM,
+                position = Vec3(134f, 128f, 25f),
+                text = "Observatory Console",
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                CompositionLocalProvider(
+                    LocalWindowLayoutClass provides WindowLayoutClass(
+                        widthDp = 1024f,
+                        heightDp = 420f,
+                        posture = WindowPostureState.FLAT,
+                    ),
+                ) {
+                    RadarScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val avatarRowBounds = composeRule.onNodeWithTag("radar_row_$avatarId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press radar avatar row width (${avatarRowBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
+            avatarRowBounds.width.value > 520f && avatarRowBounds.width.value <= 760f + 1f,
+        )
+        assertHorizontallyCenteredWithinMeasure(
+            bounds = avatarRowBounds,
+            rootBounds = rootBounds,
+            label = "non-Press radar avatar row",
+            maxMeasureDp = 760f,
+        )
+
+        composeRule.runOnIdle {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "object")
+        }
+        composeRule.waitForIdle()
+
+        val objectRowBounds = composeRule.onNodeWithTag("radar_object_row_$objectLocalId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press radar object row width (${objectRowBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
+            objectRowBounds.width.value > 520f && objectRowBounds.width.value <= 760f + 1f,
+        )
+        assertHorizontallyCenteredWithinMeasure(
+            bounds = objectRowBounds,
+            rootBounds = rootBounds,
+            label = "non-Press radar object row",
+            maxMeasureDp = 760f,
         )
     }
 
@@ -449,6 +626,113 @@ class PressChatReadingMeasureComposeRobolectricTest {
         assertTrue(
             "Expected PostDisconnectChatSheet row height (${rowBounds.height.value} dp) to be > 0 dp",
             rowBounds.height.value > 0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureCentersGroupSessionNoticeListWithin520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val groupId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val noticeId = UUID.fromString("88888888-8888-8888-8888-888888888801")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Editorial Guild", acceptNotices = true)),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = noticeId,
+                    groupId = groupId,
+                    groupName = "Editorial Guild",
+                    senderName = "Elena Vance",
+                    subject = "Evening Reading Salon",
+                    body = "Join us in the Press reading room at 19:00 SLT.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        host.groupTarget.value = groupId to "Editorial Guild"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("group_header_more_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_session_notices_toggle").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("group_session_notice_list").assertIsDisplayed()
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val noticeBounds = composeRule.onNodeWithTag("group_notice_card_$noticeId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(noticeBounds, rootBounds, "group session notice card")
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonPressPackKeepsWiderGroupSessionNoticeListUpTo760dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val groupId = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        val noticeId = UUID.fromString("88888888-8888-8888-8888-888888888802")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Boxed Guild", acceptNotices = true)),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = noticeId,
+                    groupId = groupId,
+                    groupName = "Boxed Guild",
+                    senderName = "Aria Vale",
+                    subject = "Weekly Dispatch",
+                    body = "Non-Press packs keep the 760 dp list cap.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        host.groupTarget.value = groupId to "Boxed Guild"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("group_header_more_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_session_notices_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val noticeBounds = composeRule.onNodeWithTag("group_notice_card_$noticeId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press group notice width (${noticeBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
+            noticeBounds.width.value > 520f && noticeBounds.width.value <= 760f + 1f,
         )
     }
 }

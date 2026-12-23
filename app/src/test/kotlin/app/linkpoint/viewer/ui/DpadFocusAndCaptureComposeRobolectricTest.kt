@@ -422,6 +422,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ThemedModalDialog(
                     onDismissRequest = { dismissCount++ },
+                    paneTitle = "Capture Test Modal",
                 ) { _ ->
                     Box(
                         modifier = Modifier
@@ -559,7 +560,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun themedBottomSheetDialogBackedBranchExitsCaptureBeforeDismissingOnEscape() {
         var dismissCount = 0
         var captured = false
@@ -806,7 +807,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun floaterWindowFrameAllowsChildArrowTraversalCapturesMoveResizeAndPreservesEscapeClose() {
         var rect by mutableStateOf(LpRect(xDp = 100, yDp = 100, widthDp = 300, heightDp = 220))
         val viewport = LpViewport(widthDp = 1024, heightDp = 768)

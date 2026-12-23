@@ -493,6 +493,9 @@ internal fun NotificationAlertsAndTonesPanel(
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsStateWithLifecycle()
     val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsStateWithLifecycle()
     val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
+    val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
+    val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
+    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
@@ -520,8 +523,11 @@ internal fun NotificationAlertsAndTonesPanel(
             queryChannelCanBypassDnd(appContext, vipChannelId)
         }
     }
+
+    val vipIncomingVoiceRevision = incomingVoiceCallChannelRevision
+        .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
     val vipIncomingVoiceChannelId = app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(
-        revision = incomingVoiceCallChannelRevision,
+        revision = vipIncomingVoiceRevision,
         isVipCaller = true,
     )
     val vipIncomingVoiceCanBypassDnd by produceState(
@@ -532,8 +538,11 @@ internal fun NotificationAlertsAndTonesPanel(
             queryChannelCanBypassDnd(appContext, vipIncomingVoiceChannelId)
         }
     }
+
+    val vipMissedVoiceRevision = missedVoiceCallChannelRevision
+        .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
     val vipMissedVoiceChannelId = app.linkpoint.viewer.voice.VoiceCallNotifications.missedCallChannelId(
-        revision = missedVoiceCallChannelRevision,
+        revision = vipMissedVoiceRevision,
         isVipCaller = true,
     )
     val vipMissedVoiceCanBypassDnd by produceState(
@@ -629,6 +638,50 @@ internal fun NotificationAlertsAndTonesPanel(
         )
     }
 
+    fun openDndGuardedIncomingVoiceCallChannelSettings() {
+        val activeRevision = incomingVoiceCallChannelRevision
+            .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        val toneUri = incomingVoiceCallRingtoneUri
+        var openVipChannel = false
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        incomingRevision = activeRevision,
+                        incomingToneUri = toneUri,
+                    )
+                }
+                val currentRev = host.incomingVoiceCallChannelRevision.value
+                    .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+                val standardBypass = queryChannelCanBypassDnd(
+                    appContext,
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(currentRev),
+                )
+                val vipBypass = queryChannelCanBypassDnd(
+                    appContext,
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(
+                        revision = currentRev,
+                        isVipCaller = true,
+                    ),
+                )
+                openVipChannel = vipBypass && !standardBypass
+            },
+            buildIntent = {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = host.incomingVoiceCallChannelRevision.value,
+                    isVipCaller = openVipChannel,
+                )
+            },
+            ioDispatcher = ioDispatcher,
+        )
+    }
+
     fun openMissedVoiceCallChannelSettings(isVipCaller: Boolean = false) {
         val activeRevision = missedVoiceCallChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
@@ -652,6 +705,50 @@ internal fun NotificationAlertsAndTonesPanel(
                     packageName = ctx.packageName,
                     revision = host.missedVoiceCallChannelRevision.value,
                     isVipCaller = isVipCaller,
+                )
+            },
+            ioDispatcher = ioDispatcher,
+        )
+    }
+
+    fun openDndGuardedMissedVoiceCallChannelSettings() {
+        val activeRevision = missedVoiceCallChannelRevision
+            .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        val toneUri = missedVoiceCallToneUri
+        var openVipChannel = false
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        missedRevision = activeRevision,
+                        missedToneUri = toneUri,
+                    )
+                }
+                val currentRev = host.missedVoiceCallChannelRevision.value
+                    .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+                val standardBypass = queryChannelCanBypassDnd(
+                    appContext,
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.missedCallChannelId(currentRev),
+                )
+                val vipBypass = queryChannelCanBypassDnd(
+                    appContext,
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.missedCallChannelId(
+                        revision = currentRev,
+                        isVipCaller = true,
+                    ),
+                )
+                openVipChannel = vipBypass && !standardBypass
+            },
+            buildIntent = {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = host.missedVoiceCallChannelRevision.value,
+                    isVipCaller = openVipChannel,
                 )
             },
             ioDispatcher = ioDispatcher,
@@ -762,7 +859,9 @@ internal fun NotificationAlertsAndTonesPanel(
     )
 
     val incomingVoiceTitle = stringResource(R.string.sound_notif_channel_voice_incoming_call_title)
+    val vipIncomingVoiceTitle = stringResource(R.string.voice_vip_incoming_channel)
     val missedVoiceTitle = stringResource(R.string.sound_notif_channel_voice_missed_call_title)
+    val vipMissedVoiceTitle = stringResource(R.string.voice_vip_missed_channel)
     val appUpdatesTitle = stringResource(R.string.sound_notif_channel_app_updates_title)
 
     ThemedToolPanel(
@@ -776,7 +875,9 @@ internal fun NotificationAlertsAndTonesPanel(
                     put(spec.channel.channelId, stringResource(spec.titleRes))
                 }
                 put(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID, incomingVoiceTitle)
+                put(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID, vipIncomingVoiceTitle)
                 put(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID, missedVoiceTitle)
+                put(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID, vipMissedVoiceTitle)
                 put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
             }
             Surface(
@@ -809,7 +910,15 @@ internal fun NotificationAlertsAndTonesPanel(
                                     when (channelKey) {
                                         Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings()
 
+                                        Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(
+                                            isVipCaller = true,
+                                        )
+
                                         Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings()
+
+                                        Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(
+                                            isVipCaller = true,
+                                        )
 
                                         Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
 
@@ -915,7 +1024,7 @@ internal fun NotificationAlertsAndTonesPanel(
                         storedTone = incomingVoiceCallRingtoneUri,
                         pickerTitle = pickerTitle,
                         specialKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
-                        onOpenSettings = { openIncomingVoiceCallChannelSettings() },
+                        onOpenSettings = ::openDndGuardedIncomingVoiceCallChannelSettings,
                     ),
                 )
             },
@@ -927,9 +1036,9 @@ internal fun NotificationAlertsAndTonesPanel(
                     canBypassDnd = vipIncomingVoiceCanBypassDnd,
                     enabled = notifyIncomingVoiceCalls,
                     onOpenChannelSettings = { openIncomingVoiceCallChannelSettings(isVipCaller = true) },
-                    label = stringResource(R.string.voice_vip_incoming_channel),
-                    statusTestTag = "sound_notif_vip_incoming_voice_dnd_status",
-                    settingsButtonTestTag = "sound_notif_vip_incoming_voice_dnd_settings_button",
+                    statusTestTag = "sound_notif_${Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_dnd_status",
+                    buttonTestTag = "sound_notif_${Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button",
+                    channelLabel = vipIncomingVoiceTitle,
                 )
             },
         )
@@ -953,7 +1062,7 @@ internal fun NotificationAlertsAndTonesPanel(
                         storedTone = missedVoiceCallToneUri,
                         pickerTitle = pickerTitle,
                         specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                        onOpenSettings = { openMissedVoiceCallChannelSettings() },
+                        onOpenSettings = ::openDndGuardedMissedVoiceCallChannelSettings,
                     ),
                 )
             },
@@ -965,9 +1074,9 @@ internal fun NotificationAlertsAndTonesPanel(
                     canBypassDnd = vipMissedVoiceCanBypassDnd,
                     enabled = notifyMissedVoiceCalls,
                     onOpenChannelSettings = { openMissedVoiceCallChannelSettings(isVipCaller = true) },
-                    label = stringResource(R.string.voice_vip_missed_channel),
-                    statusTestTag = "sound_notif_vip_missed_voice_dnd_status",
-                    settingsButtonTestTag = "sound_notif_vip_missed_voice_dnd_settings_button",
+                    statusTestTag = "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_status",
+                    buttonTestTag = "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button",
+                    channelLabel = vipMissedVoiceTitle,
                 )
             },
         )
@@ -999,6 +1108,16 @@ internal fun NotificationAlertsAndTonesPanel(
             onOpenChannelSettings = ::openAppUpdatesChannelSettings,
             ioDispatcher = ioDispatcher,
         )
+        ThemedHorizontalDivider()
+        FriendPresenceAlertsSubsection(
+            toastEnabled = friendPresenceToast,
+            localChatEnabled = friendPresenceLocalChat,
+            soundEnabled = friendPresenceSound,
+            onToastChange = host::setFriendPresenceToast,
+            onLocalChatChange = host::setFriendPresenceLocalChat,
+            onSoundChange = host::setFriendPresenceSound,
+            testTagPrefix = "sound_notif_friend_presence",
+        )
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
@@ -1009,17 +1128,17 @@ private fun VipDndOverrideStatusSection(
     canBypassDnd: Boolean,
     enabled: Boolean,
     onOpenChannelSettings: () -> Unit,
-    label: String? = null,
     statusTestTag: String = "sound_notif_vip_dnd_status",
-    settingsButtonTestTag: String = "sound_notif_vip_dnd_settings_button",
+    buttonTestTag: String = "sound_notif_vip_dnd_settings_button",
+    channelLabel: String? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (label != null) {
+        if (channelLabel != null) {
             Text(
-                text = label,
+                text = channelLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -1046,9 +1165,19 @@ private fun VipDndOverrideStatusSection(
                 enabled = enabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.testTag(settingsButtonTestTag),
+                modifier = Modifier.testTag(buttonTestTag),
             ) {
                 Text(text = stringResource(R.string.sound_notif_vip_dnd_open_settings))
+            }
+        } else if (channelLabel != null) {
+            ThemedButton(
+                onClick = onOpenChannelSettings,
+                enabled = enabled,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.testTag(buttonTestTag),
+            ) {
+                Text(text = stringResource(R.string.sound_notif_dnd_reenable_open_channel, channelLabel))
             }
         }
     }
