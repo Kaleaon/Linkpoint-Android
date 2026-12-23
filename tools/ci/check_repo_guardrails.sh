@@ -659,10 +659,12 @@ python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
   --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
 
-# Verify app/src/main/baseline-prof.txt anti-placeholder guardrails:
+# Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
 # - Ratchet wildcard '->**(**)**' rules so no new wildcard rules can be added (strict mode
-#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules once trace-captured rules are promoted).
+#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules and a non-empty app/src/main/startup-prof.txt
+#   once trace-captured rules are promoted).
+# - Whenever app/src/main/startup-prof.txt exists, require non-empty concrete ART rules with 0 wildcards.
 python3 - "$REPO_ROOT" <<'PY'
 import os
 import sys
@@ -670,17 +672,21 @@ from pathlib import Path
 
 repo_root = Path(sys.argv[1])
 profile_path = repo_root / "app" / "src" / "main" / "baseline-prof.txt"
+startup_path = repo_root / "app" / "src" / "main" / "startup-prof.txt"
 if not profile_path.is_file():
     print("check_repo_guardrails error: required ART baseline profile 'app/src/main/baseline-prof.txt' is missing.", file=sys.stderr)
     sys.exit(1)
 
-rule_lines = []
-for raw in profile_path.read_text(encoding="utf-8").splitlines():
-    stripped = raw.strip()
-    if not stripped or stripped.startswith("#"):
-        continue
-    rule_lines.append(stripped)
+def read_rule_lines(path: Path) -> list[str]:
+    lines = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        lines.append(stripped)
+    return lines
 
+rule_lines = read_rule_lines(profile_path)
 if not rule_lines:
     print("check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains no ART profile rules.", file=sys.stderr)
     sys.exit(1)
@@ -707,9 +713,39 @@ if len(wildcard_lines) > max_wildcards:
     )
     sys.exit(1)
 
+startup_summary = "not yet promoted"
+if strict_mode and not startup_path.is_file():
+    print(
+        "check_repo_guardrails error: required ART startup profile 'app/src/main/startup-prof.txt' is missing "
+        "under STRICT_BASELINE_PROFILE=1; promote trace-captured startup-prof.txt via "
+        ".github/workflows/baseline-profile-refresh.yml.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+if startup_path.is_file():
+    startup_rule_lines = read_rule_lines(startup_path)
+    if not startup_rule_lines:
+        print(
+            "check_repo_guardrails error: 'app/src/main/startup-prof.txt' contains no ART profile rules.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    startup_wildcards = [line for line in startup_rule_lines if "->**(**)**" in line]
+    if startup_wildcards:
+        print(
+            f"check_repo_guardrails error: 'app/src/main/startup-prof.txt' contains {len(startup_wildcards)} "
+            f"wildcard '->**(**)**' rule(s), exceeding limit 0; "
+            f"refresh trace-captured ART rules via .github/workflows/baseline-profile-refresh.yml.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    startup_summary = f"{len(startup_rule_lines)} rule(s), 0 wildcard rule(s)"
+
 print(
     f"[check_repo_guardrails] OK: app/src/main/baseline-prof.txt validated "
-    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards})."
+    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards}); "
+    f"startup-prof.txt: {startup_summary}."
 )
 PY
 
@@ -1854,7 +1890,7 @@ else
       step.is_a?(Hash) && step["run"].to_s.include?("./gradlew")
     end
     lib_lint_run = lib_lint_gradle_step ? lib_lint_gradle_step["run"].to_s : ""
-    %w[:world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
+    %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
       unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
         errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
       end
@@ -1869,7 +1905,8 @@ else
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       upload_path = with_cfg["path"].to_s
       upload_if = step["if"].to_s
-      upload_path.include?("world/build/reports/lint-results-*.*") &&
+      upload_path.include?("viewer-contracts/build/reports/lint-results-*.*") &&
+        upload_path.include?("world/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
@@ -1978,11 +2015,20 @@ required_ci_tasks = %w[
   :app:testNativeTexcomp
   :app:testNativeJ2k
   :app:testNativeVorbis
+  :viewer-contracts:testDebugUnitTest
   :world:testDebugUnitTest
+  :viewer-data:testDebugUnitTest
+  :media-audio:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
+  :viewer-contracts:lintDebug
   :world:lintDebug
+  :viewer-data:lintDebug
+  :media-audio:lintDebug
+  :viewer-contracts:lintRelease
   :world:lintRelease
+  :viewer-data:lintRelease
+  :media-audio:lintRelease
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
@@ -2063,6 +2109,86 @@ else
   end
 end
 
+benchmarks_job = reusable_jobs["benchmarks"]
+if benchmarks_job.is_a?(Hash) && benchmarks_job["steps"].is_a?(Array)
+  benchmark_steps = benchmarks_job["steps"]
+  run_benchmarks_step = benchmark_steps.find { |s| s.is_a?(Hash) && s["id"] == "run-benchmarks" }
+  compare_benchmarks_step = benchmark_steps.find { |s| s.is_a?(Hash) && s["id"] == "compare-benchmarks" }
+
+  ci_benchmark_tasks = if run_benchmarks_step && run_benchmarks_step["run"].is_a?(String)
+                         run_benchmarks_step["run"].gsub(/\\\r?\n/, " ").scan(/:[A-Za-z0-9_-]+:benchmarkTest\b/).uniq
+                       else
+                         []
+                       end
+  ci_benchmark_results_dirs = if compare_benchmarks_step && compare_benchmarks_step["run"].is_a?(String)
+                                compare_benchmarks_step["run"].gsub(/\\\r?\n/, " ").scan(/--results-dir\s+([^\s\x27"]+)/).flatten.uniq
+                              else
+                                []
+                              end
+
+  if ci_benchmark_tasks.empty?
+    errors << "reusable-verify.yml (job benchmarks): unable to extract :*:benchmarkTest tasks from run-benchmarks step"
+  end
+  if ci_benchmark_results_dirs.empty?
+    errors << "reusable-verify.yml (job benchmarks): unable to extract --results-dir paths from compare-benchmarks step"
+  end
+
+  benchmark_section = agents_unfolded[/^[ \t]*-[ \t]+JVM benchmark\b.*?(?=^[ \t]{2}- |^- |^#|\z)/m]
+  benchmark_cmd_matches = if benchmark_section
+                            matches = benchmark_section.scan(/```[^\n]*\n(.*?)```/m).flatten
+                            matches.concat(benchmark_section.scan(/`([^`]+)`/).flatten)
+                            matches
+                          else
+                            []
+                          end
+  benchmark_gradle_cmds = benchmark_cmd_matches.select { |cmd| cmd.match?(/\.\/gradlew\b/) && cmd.include?(":benchmarkTest") }
+  benchmark_report_cmds = benchmark_cmd_matches.select { |cmd| cmd.include?("report_benchmarks.py") && cmd.include?("--results-dir") }
+
+  if benchmark_gradle_cmds.empty?
+    errors << "AGENTS.md: missing JVM benchmark ./gradlew command"
+  else
+    benchmark_gradle_block = benchmark_gradle_cmds.join(" ")
+    ci_benchmark_tasks.each do |task|
+      task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
+      unless benchmark_gradle_block.match?(task_re)
+        errors << "AGENTS.md: JVM benchmark command must include #{task}"
+      end
+    end
+  end
+
+  if benchmark_report_cmds.empty?
+    errors << "AGENTS.md: missing JVM benchmark report_benchmarks.py --results-dir command"
+  else
+    benchmark_report_block = benchmark_report_cmds.join(" ")
+    ci_benchmark_results_dirs.each do |results_dir|
+      dir_re = /--results-dir\s+#{Regexp.escape(results_dir)}(?:\s|$)/
+      unless benchmark_report_block.match?(dir_re)
+        errors << "AGENTS.md: JVM benchmark command must include --results-dir #{results_dir}"
+      end
+    end
+  end
+end
+
+wrapper_props_path = File.join(repo_root, "gradle", "wrapper", "gradle-wrapper.properties")
+if File.file?(wrapper_props_path)
+  wrapper_props_text = File.read(wrapper_props_path, encoding: "UTF-8")
+  dist_url_line = wrapper_props_text.lines.find { |line| line.strip.start_with?("distributionUrl=") }
+  pinned_gradle_version = dist_url_line && dist_url_line[/gradle-(\d+\.\d+(?:\.\d+)?)-(?:bin|all)\.zip/, 1]
+  if pinned_gradle_version.nil? || pinned_gradle_version.empty?
+    errors << "gradle/wrapper/gradle-wrapper.properties: unable to parse pinned Gradle version from distributionUrl"
+  else
+    expected_gradle_label = "Gradle #{pinned_gradle_version}"
+    unless agents_md_text.match?(/\bGradle\s+#{Regexp.escape(pinned_gradle_version)}\b/)
+      errors << "AGENTS.md: must document pinned Gradle wrapper version #{expected_gradle_label.inspect}"
+    end
+    stale_gradle_versions = agents_md_text.scan(/\bGradle\s+(\d+\.\d+(?:\.\d+)?)\b/).flatten.uniq - [pinned_gradle_version]
+    unless stale_gradle_versions.empty?
+      stale_labels = stale_gradle_versions.map { |v| "Gradle #{v}" }
+      errors << "AGENTS.md: references stale Gradle version(s) #{stale_labels.inspect} (expected #{expected_gradle_label.inspect})"
+    end
+  end
+end
+
 pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
 pre_commit_uncommented = pre_commit_text.lines.reject { |line| line.lstrip.start_with?("#") }.join
 if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s--perl-regexp\b)/)
@@ -2077,6 +2203,10 @@ required_verification_tasks = %w[
   :world:compileDebugUnitTestKotlin
   :world:compileDebugTestFixturesKotlin
   :world:compileReleaseKotlin
+  :viewer-data:compileDebugUnitTestKotlin
+  :viewer-data:compileReleaseKotlin
+  :media-audio:compileDebugUnitTestKotlin
+  :media-audio:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
@@ -2700,6 +2830,10 @@ allowed_shared_config_cache_job_groups = [
   [
     ".github/workflows/reusable-verify.yml:benchmarks",
     ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
+  ],
+  [
+    ".github/workflows/reusable-verify.yml:app-macrobenchmark",
+    ".github/workflows/macrobenchmark-baseline-refresh.yml:refresh-macrobenchmark-baseline",
   ],
 ]
 config_cache_scopes_by_pair = Hash.new { |h, k| h[k] = [] }
@@ -3428,7 +3562,7 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts and world/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify wear/build.gradle.kts, world/build.gradle.kts, viewer-data/build.gradle.kts, and media-audio/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
@@ -3458,6 +3592,32 @@ module_specs = (
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
             ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":viewer-data",
+        "viewer-data/build.gradle.kts",
+        "linkpoint.viewerDataTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.viewerDataTestMaxParallelForks", "-Plinkpoint.viewerDataTestMaxParallelForks support"),
+            ("linkpoint.viewerDataTestMaxHeapSize", "-Plinkpoint.viewerDataTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":media-audio",
+        "media-audio/build.gradle.kts",
+        "linkpoint.mediaAudioTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.mediaAudioTestMaxParallelForks", "-Plinkpoint.mediaAudioTestMaxParallelForks support"),
+            ("linkpoint.mediaAudioTestMaxHeapSize", "-Plinkpoint.mediaAudioTestMaxHeapSize support"),
         ),
     ),
 )

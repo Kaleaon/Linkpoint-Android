@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraLookPreferences
@@ -98,7 +99,9 @@ import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
@@ -180,8 +183,12 @@ internal data class WorldHudLayoutMetrics(
     val anyBottomSheetExpanded: Boolean,
     val protectedTopEndBounds: HudRect,
     val imeBottomInsetDp: Dp,
+    val minimapClearance: WorldMinimapAndBannerClearance,
     val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
     val effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    val bottomCenterBandBottomPadding: Dp = bottomCenterClearance,
+    val showMacroStrip: Boolean = false,
+    val hudTapMacros: List<HudTapMacro> = emptyList(),
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -228,6 +235,7 @@ internal class WorldScreenState(
     var onOpenWorldMap: () -> Unit = {}
     var isSplitCockpitDocked by mutableStateOf(false)
     var onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
+    var viewportFocusReturnNonce by mutableIntStateOf(0)
     var onFirstViewportFrameReady: () -> Unit = {}
     var audioSettings by mutableStateOf(host.audioSettings.value)
     var renderEngineBackend by mutableStateOf(host.renderEngineBackend.value)
@@ -254,6 +262,7 @@ internal class WorldScreenState(
     val activeDrawerFocusRequester = FocusRequester()
     val quickPrefsTriggerFocusRequester = FocusRequester()
     val toolsMenuTriggerFocusRequester = FocusRequester()
+    val targetPickerTriggerFocusRequester = FocusRequester()
     val mcpKillChipFocusRequester = FocusRequester()
     val liveCaptionHeightPxState = mutableIntStateOf(0)
     val chatInputBarHeightPxState = mutableIntStateOf(0)
@@ -407,8 +416,8 @@ internal class WorldScreenState(
     val hud2dClusterSizesDp = mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
 
     fun reportHud2dClusterSize(clusterId: Hud2dClusterId, widthDp: Float, heightDp: Float) {
-        val clampedW = widthDp.coerceAtLeast(48f)
-        val clampedH = heightDp.coerceAtLeast(48f)
+        val clampedW = widthDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val clampedH = heightDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         val previous = hud2dClusterSizesDp[clusterId]
         if (
             previous == null ||
@@ -445,6 +454,8 @@ internal class WorldScreenState(
     var movementPadHeightPx by mutableIntStateOf(0)
     var actionClusterWidthPx by mutableIntStateOf(0)
     var actionClusterHeightPx by mutableIntStateOf(0)
+    var macroStripWidthPx by mutableIntStateOf(0)
+    var macroStripHeightPx by mutableIntStateOf(0)
     var desktopCameraHudWidthPx by mutableIntStateOf(0)
     var desktopCameraHudHeightPx by mutableIntStateOf(0)
     var desktopCameraHudTaskbarWidthPx by mutableIntStateOf(0)
@@ -467,12 +478,15 @@ internal class WorldScreenState(
     var deviceTier by mutableStateOf(host.deviceTierState.value)
     var privacyShield by mutableStateOf(host.privacyShieldState.value)
     var griefPanicShield by mutableStateOf(host.griefPanicShieldState.value)
+    var safeArrivalOverride by mutableStateOf(host.safeArrivalOverrideState.value)
     var griefGuardState by mutableStateOf(host.griefGuardState.value)
     var effectiveShowHoverText by mutableStateOf(true)
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
     var cinematicLook by mutableStateOf(host.cinematicLook.value)
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
+    var thermalThrottlingActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.thermalThrottling)
     var thermalProtectionActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive)
+    var severeAdaptiveBudgetActive by mutableStateOf(isSevereAdaptiveFrameBudget(host.latestWorldStats.value))
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
         ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
@@ -558,6 +572,7 @@ internal class WorldScreenState(
     var worldSubView by mutableStateOf("cam")
     var mcpWorldToolReq by mutableStateOf(host.pendingWorldToolNavigation.value)
     var pendingBuildStudioEdit by mutableStateOf(host.pendingBuildStudioEdit.value)
+    var pendingDesktopBuildCommand by mutableStateOf(host.pendingDesktopBuildCommand.value)
     var camMode by mutableStateOf(renderer.cameraRig.modeFlow.value)
     var camFocusTarget by mutableStateOf(renderer.cameraRig.focusTargetFlow.value)
     var sitCamera by mutableStateOf(host.session.sitCamera.value)
@@ -689,41 +704,20 @@ internal class WorldScreenState(
             arCoreSessionFailed = arCoreSessionFailed,
             arCoreTrackingStatus = arCoreTrackingStatus,
             liveLightMatchRequested = liveLightMatchRequested,
+            deviceTier = deviceTier,
+            isSevereAdaptiveBudget = severeAdaptiveBudgetActive,
             rendererSupportsArCore = renderer.supportsArCorePassthrough,
             stereoPreviewEnabled = stereoEnabled,
+            batterySaver = effectiveBatterySaver,
+            isThermalThrottling = thermalThrottlingActive,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
             ?: passthroughNoticeOverride
-            ?: when (cameraPassthroughState.unavailableReason) {
-                CameraPassthroughUnavailableReason.UNSUPPORTED_BACKEND ->
-                    ctx.getString(R.string.world_phototools_passthrough_unavailable_backend)
-
-                CameraPassthroughUnavailableReason.NO_CAMERA_HARDWARE ->
-                    ctx.getString(R.string.world_phototools_passthrough_unavailable_no_camera)
-
-                CameraPassthroughUnavailableReason.PERMISSION_DENIED ->
-                    ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
-
-                CameraPassthroughUnavailableReason.THERMAL_THROTTLED ->
-                    ctx.getString(R.string.world_phototools_passthrough_paused_thermal)
-
-                CameraPassthroughUnavailableReason.NONE -> when (cameraPassthroughState.arCoreFallbackReason) {
-                    ArCoreFallbackReason.FRONT_CAMERA ->
-                        ctx.getString(R.string.world_phototools_arcore_fallback_front_camera)
-
-                    ArCoreFallbackReason.ARCORE_UNSUPPORTED ->
-                        ctx.getString(R.string.world_phototools_arcore_fallback_unsupported)
-
-                    ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED ->
-                        ctx.getString(R.string.world_phototools_arcore_fallback_install_required)
-
-                    ArCoreFallbackReason.ARCORE_SESSION_FAILED ->
-                        ctx.getString(R.string.world_phototools_arcore_fallback_session_failed)
-
-                    ArCoreFallbackReason.NONE -> null
-                }
-            }
+            ?: resolveCameraPassthroughNoticeRes(
+                unavailableReason = cameraPassthroughState.unavailableReason,
+                arCoreFallbackReason = cameraPassthroughState.arCoreFallbackReason,
+            )?.let(ctx::getString)
 
     fun selectStudioBackdrop(backdrop: StudioBackdropMode) {
         passthroughCameraError = null
@@ -762,6 +756,9 @@ internal class WorldScreenState(
 
     fun toggleCameraPassthroughLens() {
         performHaptic(HapticEffect.CHIP_TAP)
+        if (renderer.videoRecordingState.value.isRecording) {
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        }
         passthroughCameraError = null
         arCoreSessionFailed = false
         passthroughLens = passthroughLens.toggled()
@@ -785,31 +782,43 @@ internal class WorldScreenState(
 
     fun exitCameraPassthrough() {
         performHaptic(HapticEffect.CHIP_TAP)
+        if (renderer.videoRecordingState.value.isRecording) {
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        }
         arCoreSessionFailed = false
         arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
         selectStudioBackdrop(StudioBackdropMode.WORLD)
     }
 
     fun triggerArPassthroughShutter() {
-        val useVideo = renderer.supportsViewportVideoRecording &&
-            phototoolsCaptureMode == PhototoolsCaptureMode.VIDEO
-        if (!useVideo) {
-            trigger2dSnapshot()
-            return
-        }
-        performHaptic(HapticEffect.CHIP_TAP)
-        if (renderer.videoRecordingState.value.isRecording) {
-            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
-        } else {
-            val started = renderer.startVideoRecording(
-                resolution = selectedVideoResolution,
-                metadata = currentSnapshotMetadata(),
-                audioMode = selectedVideoAudioMode,
+        when (
+            resolveArPassthroughShutterAction(
+                supportsViewportVideoRecording = renderer.supportsViewportVideoRecording,
+                captureMode = phototoolsCaptureMode,
+                videoState = renderer.videoRecordingState.value,
             )
-            if (started) {
-                setFreezeFrameEnabled(false)
-            } else {
-                performHaptic(HapticEffect.REJECT)
+        ) {
+            ArPassthroughShutterAction.STOP_RECORDING -> {
+                performHaptic(HapticEffect.CHIP_TAP)
+                renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+            }
+
+            ArPassthroughShutterAction.IGNORE -> Unit
+
+            ArPassthroughShutterAction.CAPTURE_PHOTO -> trigger2dSnapshot()
+
+            ArPassthroughShutterAction.START_RECORDING -> {
+                performHaptic(HapticEffect.CHIP_TAP)
+                val started = renderer.startVideoRecording(
+                    resolution = selectedVideoResolution,
+                    metadata = currentSnapshotMetadata(),
+                    audioMode = selectedVideoAudioMode,
+                )
+                if (started) {
+                    setFreezeFrameEnabled(false)
+                } else {
+                    performHaptic(HapticEffect.REJECT)
+                }
             }
         }
     }
@@ -1227,8 +1236,8 @@ internal class WorldScreenState(
                 if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
                 }
-                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
-                    { passthroughPreviewViewRef?.bitmap }
+                val passthroughBgProvider: (suspend () -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
+                    { passthroughPreviewViewRef?.let { previewView -> capturePassthroughPreviewBitmap(previewView) } }
                 } else {
                     null
                 }
@@ -1549,9 +1558,13 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
+    val safeArrivalOverride by host.safeArrivalOverrideState.collectAsStateWithLifecycle()
     val griefGuardState by host.griefGuardState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
     LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }
+    LaunchedEffect(renderer, safeArrivalOverride.active) {
+        renderer.setSafeArrivalOverrideActive(safeArrivalOverride.active)
+    }
     val stereoEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, stereoEnabled) { renderer.stereoPreviewEnabled = stereoEnabled }
     val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
@@ -1559,9 +1572,10 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, shadowScale) { renderer.shadowResolutionScale = shadowScale }
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, drawDistanceMeters) {
-        renderer.drawDistanceMeters = drawDistanceMeters
-        host.session.updateDrawDistance(drawDistanceMeters)
+    LaunchedEffect(renderer, drawDistanceMeters, safeArrivalOverride.active) {
+        val effectiveDrawDistance = safeArrivalOverride.effectiveDrawDistanceMeters(drawDistanceMeters)
+        renderer.drawDistanceMeters = effectiveDrawDistance
+        host.session.updateDrawDistance(effectiveDrawDistance)
     }
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
@@ -1748,11 +1762,13 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.deviceTier = deviceTier
     this.privacyShield = privacyShield
     this.griefPanicShield = griefPanicShield
+    this.safeArrivalOverride = safeArrivalOverride
     this.griefGuardState = griefGuardState
     this.effectiveShowHoverText = effectiveShowHoverText
     this.avatarPoseState = avatarPoseState
     this.cinematicLook = cinematicLook
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
+    this.thermalThrottlingActive = displayPowerTelemetry.powerState.thermalThrottling
     this.thermalProtectionActive = displayPowerTelemetry.powerState.isThermalProtectionActive
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {
@@ -1777,9 +1793,22 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
             host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
         }
     }
-    LaunchedEffect(cinematicLook.studioBackdrop.isTransparentPassthrough, isWorldResumed) {
+    LaunchedEffect(host, cinematicLook.studioBackdrop.isTransparentPassthrough) {
+        if (!cinematicLook.studioBackdrop.isTransparentPassthrough) {
+            severeAdaptiveBudgetActive = false
+            return@LaunchedEffect
+        }
+        host.latestWorldStats.collect { stats ->
+            severeAdaptiveBudgetActive = isSevereAdaptiveFrameBudget(stats)
+        }
+    }
+    LaunchedEffect(cinematicLook.studioBackdrop.isTransparentPassthrough, isWorldResumed, deviceTier) {
         if (cinematicLook.studioBackdrop.isTransparentPassthrough && isWorldResumed) {
-            arCoreAvailability = ArCoreAvailabilityProber.probe(ctx)
+            arCoreAvailability = if (deviceTier == DeviceTier.CONSTRAINED) {
+                ArCoreAvailabilityStatus.UNSUPPORTED
+            } else {
+                ArCoreAvailabilityProber.probe(ctx)
+            }
         } else if (!cinematicLook.studioBackdrop.isTransparentPassthrough) {
             arCoreSessionFailed = false
             arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
@@ -1990,6 +2019,7 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
         host.consumeHud2dEditLayoutRequest(reqId)
     }
     val pendingBuildStudioEditState by host.pendingBuildStudioEdit.collectAsStateWithLifecycle()
+    val pendingDesktopBuildCommandState by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     val camModeState by renderer.cameraRig.modeFlow.collectAsStateWithLifecycle()
     val camFocusTargetState by renderer.cameraRig.focusTargetFlow.collectAsStateWithLifecycle()
     val sitCameraState by host.session.sitCamera.collectAsStateWithLifecycle()
@@ -2047,6 +2077,7 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
     worldSubView = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD] ?: "cam"
     mcpWorldToolReq = mcpWorldToolReqState
     pendingBuildStudioEdit = pendingBuildStudioEditState
+    pendingDesktopBuildCommand = pendingDesktopBuildCommandState
     camMode = camModeState
     camFocusTarget = camFocusTargetState
     sitCamera = sitCameraState
@@ -2199,31 +2230,46 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     trailingDrawerClearance: Dp,
     effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     imeBottomInsetDp: Dp = 0.dp,
+    activeTopBanner: TopCenterBannerKind? = null,
+    topBannerLayout: TopBannerSlotLayout? = null,
+    perfLagTopOffsetDp: Dp = 8.dp,
+    perfLagEndPaddingDp: Dp = topStartEndPadding,
+    minimapTopClearanceDp: Dp = HUD_MIN_TOP_BAR_HEIGHT,
+    hudBottomClearanceDp: Dp = HUD_MIN_BOTTOM_BAR_HEIGHT,
+    extraHudPadH: Dp = 0.dp,
+    extraHudPadTop: Dp = 0.dp,
+    extraHudPadBottom: Dp = 0.dp,
+    macroStripObstacleBounds: HudRect? = null,
     extraFixedObstacles: List<HudRect> = emptyList(),
     keypadActive: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()
     }
-    val safeArea = if (!hud2dEditLayoutMode) {
-        WorldHudSlotLayout.compute2dSafeArea(
-            viewportWidthDp = viewportWidthDp.value,
-            viewportHeightDp = viewportHeightDp.value,
-            layoutSettings = hudOverlayLayout,
-            trailingDrawerClearanceDp = trailingDrawerClearance.value,
-            imeBottomInsetDp = imeBottomInsetDp.value,
-        )
-    } else {
-        null
-    }
+    val hasRenderedTelemetry = hudVisibility.showPerformanceOverlays &&
+        (perfMonitorEnabled || showRenderStats || showLagMeter)
     val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
-    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size)
+    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size + 2)
     fixedObstacles.addAll(extraFixedObstacles)
+    if (!hud2dEditLayoutMode && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
+        fixedObstacles.add(macroStripObstacleBounds)
+    }
+    if (activeTopBanner != null && !effectiveOneHandedMode.isActive && topBannerLayout != null) {
+        fixedObstacles.add(
+            WorldHudSlotLayout.computeTopBannerBounds(
+                viewportWidthDp = viewportWidthDp.value,
+                viewportHeightDp = viewportHeightDp.value,
+                hudTopClearanceDp = hudTopClearance.value,
+                topBannerLayout = topBannerLayout,
+                measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+            ),
+        )
+    }
     for (clusterId in Hud2dClusterId.entries) {
         val isClusterActive = when (clusterId) {
             Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
 
-            Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+            Hud2dClusterId.PERF_LAG -> hasRenderedTelemetry || hud2dEditLayoutMode
 
             Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
 
@@ -2239,10 +2285,10 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         }
         if (!isClusterActive) continue
         val measured = hud2dClusterSizesDp[clusterId]
-        val widthDp = measured?.first ?: 48f
-        val heightDp = measured?.second ?: 48f
         val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
         if (usesGrid) {
+            val widthDp = (measured?.first ?: 48f).coerceAtLeast(48f)
+            val heightDp = (measured?.second ?: 48f).coerceAtLeast(48f)
             activeSpecs.add(
                 WorldHudSlotLayout.Hud2dClusterLayoutSpec(
                     clusterId = clusterId,
@@ -2251,17 +2297,29 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
                     customPosition = hudOverlayLayout.clusterPositions[clusterId],
                 ),
             )
-        } else if (safeArea != null) {
+        } else {
+            if (clusterId == Hud2dClusterId.PERF_LAG && measured != null && (measured.first <= 0f || measured.second <= 0f)) {
+                continue
+            }
+            val widthDp = measured?.first?.takeIf { it > 0f } ?: 48f
+            val heightDp = measured?.second?.takeIf { it > 0f } ?: 48f
             fixedObstacles.add(
-                WorldHudSlotLayout.resolveClusterBounds(
-                    position = WorldHudSlotLayout.defaultClusterPosition(
-                        clusterId = clusterId,
-                        thumbstickPlacement = thumbstickPlacement,
-                    ),
+                WorldHudSlotLayout.computeDefaultClusterBounds(
+                    clusterId = clusterId,
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
                     clusterWidthDp = widthDp,
                     clusterHeightDp = heightDp,
-                    safeArea = safeArea,
-                    protectedTopEndBounds = protectedTopEndBounds,
+                    thumbstickPlacement = thumbstickPlacement,
+                    topStartEndPaddingDp = topStartEndPadding.value,
+                    perfLagTopOffsetDp = perfLagTopOffsetDp.value,
+                    perfLagEndPaddingDp = perfLagEndPaddingDp.value,
+                    minimapTopClearanceDp = minimapTopClearanceDp.value,
+                    hudBottomClearanceDp = hudBottomClearanceDp.value,
+                    extraHudPadHDp = extraHudPadH.value,
+                    extraHudPadTopDp = extraHudPadTop.value,
+                    extraHudPadBottomDp = extraHudPadBottom.value,
+                    trailingDrawerClearanceDp = trailingDrawerClearance.value,
                 ),
             )
         }
@@ -2304,11 +2362,56 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
             imeBottomInsetDp = metrics.imeBottomInsetDp,
             resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
+            suspendCustomPositions = metrics.isOneHandedActive,
             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
             onCommitPosition = host::setHud2dClusterPosition,
             onResetClusterPosition = host::clearHud2dClusterPosition,
             onDragGuideChange = { active2dDragGuide = it },
             content = content,
         )
+    }
+}
+
+internal fun isSevereAdaptiveFrameBudget(stats: WorldStats): Boolean {
+    val effectiveBudgetTier = stats.thermalGovernor?.budgetTier ?: stats.budgetTier
+    return effectiveBudgetTier.equals(AdaptiveFrameGovernor.BudgetTier.CONSERVE.name, ignoreCase = true)
+}
+
+internal fun resolveCameraPassthroughNoticeRes(
+    unavailableReason: CameraPassthroughUnavailableReason,
+    arCoreFallbackReason: ArCoreFallbackReason,
+): Int? = when (unavailableReason) {
+    CameraPassthroughUnavailableReason.UNSUPPORTED_BACKEND ->
+        R.string.world_phototools_passthrough_unavailable_backend
+
+    CameraPassthroughUnavailableReason.NO_CAMERA_HARDWARE ->
+        R.string.world_phototools_passthrough_unavailable_no_camera
+
+    CameraPassthroughUnavailableReason.PERMISSION_DENIED ->
+        R.string.world_phototools_passthrough_unavailable_permission
+
+    CameraPassthroughUnavailableReason.THERMAL_THROTTLED ->
+        R.string.world_phototools_passthrough_paused_thermal
+
+    CameraPassthroughUnavailableReason.NONE -> when (arCoreFallbackReason) {
+        ArCoreFallbackReason.FRONT_CAMERA ->
+            R.string.world_phototools_arcore_fallback_front_camera
+
+        ArCoreFallbackReason.CONSTRAINED_DEVICE_TIER ->
+            R.string.world_phototools_arcore_fallback_constrained_tier
+
+        ArCoreFallbackReason.ADAPTIVE_BUDGET_CONSERVE ->
+            R.string.world_phototools_arcore_fallback_performance_budget
+
+        ArCoreFallbackReason.ARCORE_UNSUPPORTED ->
+            R.string.world_phototools_arcore_fallback_unsupported
+
+        ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED ->
+            R.string.world_phototools_arcore_fallback_install_required
+
+        ArCoreFallbackReason.ARCORE_SESSION_FAILED ->
+            R.string.world_phototools_arcore_fallback_session_failed
+
+        ArCoreFallbackReason.NONE -> null
     }
 }

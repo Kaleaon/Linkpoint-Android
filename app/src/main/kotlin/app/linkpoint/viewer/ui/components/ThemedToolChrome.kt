@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +74,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -295,7 +299,8 @@ internal fun panelChromeStyle(
     )
     val border: BorderStroke? = when {
         (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
-            look.card == CardStyle.GLOSS -> null
+            look.card == CardStyle.GLOSS ||
+            pack.navChrome == NavChrome.STARGATE_COMMAND -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS ||
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
@@ -960,7 +965,8 @@ internal fun chromeSurfaceUsesShaderBackdrop(
  * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
  * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
  * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
- * [SurfaceTreatment.FROSTED] surfaces without an explicit override so elevated shadows never bleed through).
+ * [SurfaceTreatment.FROSTED] surfaces with any non-transparent fallback color so elevated shadows
+ * and backdrops never bleed through).
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
@@ -975,7 +981,6 @@ internal fun resolveChromeSurfaceContainerColor(
     ) -> Color.Transparent
 
     !glassEnabled &&
-        !hasContainerColorOverride &&
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
         fallbackContainerColor != Color.Transparent ->
         fallbackContainerColor.copy(alpha = 1f)
@@ -985,15 +990,19 @@ internal fun resolveChromeSurfaceContainerColor(
 
 /**
  * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
- * omitting the outer `Surface` border whenever the frosted shader already paints its own rim stroke
- * and restoring [border] when glass effects are disabled or an opaque override is active.
+ * omitting the outer `Surface` border whenever the frosted shader or Stargate tactical frame
+ * already paints its own perimeter stroke, and restoring [border] when glass effects are disabled
+ * or an opaque override is active on frosted packs.
  */
 internal fun resolveChromeSurfaceBorder(
     pack: LayoutPack,
     border: BorderStroke?,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
-): BorderStroke? = if (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED) {
+): BorderStroke? = if (
+    pack.navChrome == NavChrome.STARGATE_COMMAND ||
+    resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED
+) {
     null
 } else {
     border
@@ -1008,6 +1017,7 @@ internal data class StargateTacticalColors(
     val border: Color,
     val chevronActive: Color,
     val chevronIdle: Color,
+    val chevronUnengaged: Color,
     val divider: Color,
     val labelColor: Color,
 )
@@ -1038,6 +1048,11 @@ internal fun stargateTacticalColors(
         bg = bg,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val chevronUnengaged = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     val divider = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
@@ -1053,9 +1068,315 @@ internal fun stargateTacticalColors(
         border = border,
         chevronActive = chevronActive,
         chevronIdle = chevronIdle,
+        chevronUnengaged = chevronUnengaged,
         divider = divider,
         labelColor = labelColor,
     )
+}
+
+/**
+ * Contrast-verified top bracket, bottom bracket, and top-edge chevron notch colors for
+ * [stargateTacticalFrame] when a surface has a distinct top header/titlebar background.
+ */
+@Immutable
+internal data class StargateTacticalFrameColors(
+    val topBorderColor: Color,
+    val bottomBorderColor: Color,
+    val chevronColor: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 AA (`>= 3.0:1`) colors for [stargateTacticalFrame], contrasting top brackets
+ * and chevron notches against [topSurfaceColor] (when provided) and bottom brackets against
+ * [containerColor].
+ */
+internal fun resolveStargateTacticalFrameColors(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    topSurfaceColor: Color? = null,
+): StargateTacticalFrameColors {
+    val bottomColors = stargateTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = containerColor,
+    )
+    if (topSurfaceColor == null) {
+        return StargateTacticalFrameColors(
+            topBorderColor = bottomColors.border,
+            bottomBorderColor = bottomColors.border,
+            chevronColor = bottomColors.chevronActive,
+        )
+    }
+    val opaqueTopBg = if (topSurfaceColor.alpha < 1f) {
+        ColorContrast.compositeOver(
+            foreground = topSurfaceColor,
+            background = containerColor.copy(alpha = 1f),
+        )
+    } else {
+        topSurfaceColor
+    }
+    val topColors = stargateTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = opaqueTopBg,
+    )
+    return StargateTacticalFrameColors(
+        topBorderColor = topColors.border,
+        bottomBorderColor = bottomColors.border,
+        chevronColor = topColors.chevronActive,
+    )
+}
+
+/**
+ * WCAG 2.2 AA contrast-verified color set for Cyberpunk tactical corner ticks,
+ * wireframe accents, segmented telemetry bars, dividers, and labels.
+ */
+@Immutable
+internal data class CyberpunkTacticalColors(
+    val border: Color,
+    val tick: Color,
+    val telemetryActive: Color,
+    val telemetryIdle: Color,
+    val divider: Color,
+    val labelColor: Color,
+)
+
+/**
+ * Computes WCAG 2.2 AA contrast-safe colors for Cyberpunk tactical borders,
+ * corner ticks, telemetry bars, dividers (>= 3.0:1 non-text contrast), and tactical
+ * labels (>= 4.5:1 text contrast) against [surfaceBackground].
+ */
+internal fun cyberpunkTacticalColors(
+    colorScheme: ColorScheme,
+    accentColor: Color = colorScheme.primary,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+): CyberpunkTacticalColors {
+    val bg = surfaceBackground.copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val tick = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val telemetryActive = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val telemetryIdle = ColorContrast.ensureMinContrast(
+        fg = colorScheme.secondary,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val divider = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val labelColor = ColorContrast.bestOnColor(
+        container = bg,
+        preferred = accentColor,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return CyberpunkTacticalColors(
+        border = border,
+        tick = tick,
+        telemetryActive = telemetryActive,
+        telemetryIdle = telemetryIdle,
+        divider = divider,
+        labelColor = labelColor,
+    )
+}
+
+/**
+ * Draws crisp Cyberpunk chamfered neon corner ticks and optional top-edge wireframe accent
+ * ticks around a HUD surface, cockpit container, or profile card without altering layout bounds.
+ */
+fun Modifier.cyberpunkTacticalFrame(
+    borderColor: Color,
+    tickColor: Color = borderColor,
+    cutSize: Dp = 8.dp,
+    armLength: Dp = 10.dp,
+    strokeWidth: Dp = 2.dp,
+    showTopEdgeTicks: Boolean = true,
+): Modifier = cyberpunkCornerTicks(
+    color = borderColor,
+    cutSize = cutSize,
+    armLength = armLength,
+    strokeWidth = strokeWidth,
+).drawWithCache {
+    onDrawWithContent {
+        drawContent()
+        if (!showTopEdgeTicks) return@onDrawWithContent
+        val w = size.width
+        val h = size.height
+        if (w < 64.dp.toPx() || h < 20.dp.toPx()) return@onDrawWithContent
+
+        val sw = strokeWidth.toPx().coerceAtLeast(1f)
+        val half = sw / 2f
+        val tickW = 8.dp.toPx()
+        val tickGap = 4.dp.toPx()
+        val tickCount = 3
+        val totalW = tickW * tickCount + tickGap * (tickCount - 1)
+        val startX = (w - totalW) * 0.5f
+        val dropH = 2.dp.toPx()
+        for (i in 0 until tickCount) {
+            val left = startX + i * (tickW + tickGap)
+            val right = left + tickW
+            drawLine(
+                color = tickColor,
+                start = Offset(left, half),
+                end = Offset(right, half),
+                strokeWidth = sw,
+                cap = StrokeCap.Square,
+            )
+            if (i == 1) {
+                val dropY = half + dropH
+                drawLine(
+                    color = tickColor,
+                    start = Offset(left, half),
+                    end = Offset(left, dropY),
+                    strokeWidth = sw,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = tickColor,
+                    start = Offset(right, half),
+                    end = Offset(right, dropY),
+                    strokeWidth = sw,
+                    cap = StrokeCap.Square,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Convenience overload of [cyberpunkTacticalFrame] that resolves WCAG 2.2 AA tactical border and
+ * wireframe tick colors against [containerColor] via [cyberpunkTacticalColors].
+ */
+internal fun Modifier.cyberpunkTacticalFrameForSurface(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    cutSize: Dp = 8.dp,
+    armLength: Dp = 10.dp,
+    strokeWidth: Dp = 2.dp,
+    showTopEdgeTicks: Boolean = true,
+): Modifier {
+    val tacticalColors = cyberpunkTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = containerColor,
+    )
+    return cyberpunkTacticalFrame(
+        borderColor = tacticalColors.border,
+        tickColor = tacticalColors.tick,
+        cutSize = cutSize,
+        armLength = armLength,
+        strokeWidth = strokeWidth,
+        showTopEdgeTicks = showTopEdgeTicks,
+    )
+}
+
+/**
+ * Maps a normalized `[0f, 1f]` telemetry ratio to `[0, segmentCount]` active Cyberpunk segments.
+ */
+internal fun resolveCyberpunkTelemetrySegments(
+    fraction: Float,
+    segmentCount: Int = 8,
+): Int {
+    if (segmentCount <= 0 || !fraction.isFinite() || fraction <= 0f) return 0
+    return kotlin.math.round(fraction.coerceIn(0f, 1f) * segmentCount).toInt().coerceIn(0, segmentCount)
+}
+
+/**
+ * Maps live frame rate against [targetFps] to a normalized `[0f, 1f]` Cyberpunk telemetry ratio.
+ * Unmeasured FPS (`<= 0`) returns `0f`.
+ */
+internal fun resolveCyberpunkFpsRatio(
+    fps: Int,
+    targetFps: Int,
+): Float {
+    if (fps <= 0) return 0f
+    val safeTarget = targetFps.coerceAtLeast(1)
+    return (fps.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
+}
+
+/**
+ * Compact Cyberpunk segmented neon telemetry bar for header and HUD surfaces.
+ * Uses [cyberpunkTacticalColors] so active and idle segments satisfy WCAG 2.2 AA non-text
+ * contrast (`>= 3.0:1`), respects RTL direction, and renders statically without non-essential motion.
+ */
+@Composable
+fun CyberpunkTelemetryHeaderRule(
+    modifier: Modifier = Modifier,
+    activeIndex: Int? = null,
+    fillFraction: Float? = null,
+    segmentCount: Int = 8,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tactical = cyberpunkTacticalColors(
+        colorScheme = cs,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+    )
+    Canvas(modifier = modifier.clipToBounds()) {
+        if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+        val capWidth = 2.dp.toPx()
+        val gap = 3.dp.toPx()
+        // Terminal neon end-caps
+        drawRect(
+            color = tactical.tick,
+            topLeft = Offset.Zero,
+            size = Size(capWidth, size.height),
+        )
+        drawRect(
+            color = tactical.tick,
+            topLeft = Offset(size.width - capWidth, 0f),
+            size = Size(capWidth, size.height),
+        )
+        val innerStart = capWidth + gap
+        val innerWidth = (size.width - (capWidth + gap) * 2f).coerceAtLeast(0f)
+        if (innerWidth <= 0f) return@Canvas
+
+        val segments = resolveStargateChevronSegments(
+            totalWidth = innerWidth,
+            count = segmentCount,
+            preferredGapPx = gap,
+            isRtl = layoutDirection == LayoutDirection.Rtl,
+        )
+        if (segments.isEmpty()) return@Canvas
+
+        val filledSegments = fillFraction?.let {
+            resolveCyberpunkTelemetrySegments(fraction = it, segmentCount = segmentCount)
+        }
+        val clampedActive = activeIndex?.let { ((it % segmentCount) + segmentCount) % segmentCount }
+        val idleHeight = (size.height * 0.5f).coerceAtLeast(1.5f)
+        val idleTop = (size.height - idleHeight) * 0.5f
+
+        for (segment in segments) {
+            val i = segment.logicalIndex
+            val isActive = when {
+                filledSegments != null -> i < filledSegments
+                clampedActive != null -> i == clampedActive
+                else -> i == 0
+            }
+            drawRect(
+                color = if (isActive) tactical.telemetryActive else tactical.telemetryIdle,
+                topLeft = Offset(innerStart + segment.left, if (isActive) 0f else idleTop),
+                size = Size(segment.width, if (isActive) size.height else idleHeight),
+            )
+        }
+    }
 }
 
 /**
@@ -1069,6 +1390,7 @@ fun Modifier.stargateTacticalFrame(
     chamferSize: Dp = 7.dp,
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    topBorderColor: Color = borderColor,
 ): Modifier = drawWithCache {
     val notchPath = Path()
     onDrawWithContent {
@@ -1083,14 +1405,14 @@ fun Modifier.stargateTacticalFrame(
         val arm = (chamfer * 1.4f).coerceAtMost(minOf(w, h) * 0.35f)
 
         // Top-left chamfered corner bracket
-        drawLine(borderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
 
         // Top-right chamfered corner bracket
-        drawLine(borderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
 
         // Bottom-left chamfered corner bracket
         drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
@@ -1127,7 +1449,8 @@ fun Modifier.stargateTacticalFrame(
 
 /**
  * Convenience overload of [stargateTacticalFrame] that resolves WCAG 2.2 AA tactical border and
- * chevron colors against [containerColor] via [stargateTacticalColors].
+ * chevron colors against [containerColor] (and optionally [topSurfaceColor] for top brackets and
+ * chevron notches) via [resolveStargateTacticalFrameColors].
  */
 internal fun Modifier.stargateTacticalFrameForSurface(
     accentColor: Color,
@@ -1136,18 +1459,21 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     chamferSize: Dp = 8.dp,
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
 ): Modifier {
-    val tacticalColors = stargateTacticalColors(
-        colorScheme = colorScheme,
+    val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
-        surfaceBackground = containerColor,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        topSurfaceColor = topSurfaceColor,
     )
     return stargateTacticalFrame(
-        borderColor = tacticalColors.border,
-        chevronColor = tacticalColors.chevronActive,
+        borderColor = frameColors.bottomBorderColor,
+        chevronColor = frameColors.chevronColor,
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+        topBorderColor = frameColors.topBorderColor,
     )
 }
 
@@ -1222,7 +1548,7 @@ internal class StargateChevronSegmentCache {
 
 /**
  * Shared Stargate Command angled chevron telemetry accent strip matching `DesignPackShells`.
- * Uses [stargateTacticalColors] so active and idle chevrons satisfy WCAG 2.2 AA contrast.
+ * Uses [stargateTacticalColors] so active, engaged, and unengaged chevrons satisfy WCAG 2.2 AA contrast.
  */
 @Composable
 fun StargateChevronTelemetryAccent(
@@ -1257,7 +1583,7 @@ fun StargateChevronTelemetryAccent(
             val color = when {
                 i == clampedActive -> tactical.chevronActive
                 i < clampedActive -> tactical.chevronIdle
-                else -> tactical.chevronIdle.copy(alpha = 0.55f)
+                else -> tactical.chevronUnengaged
             }
             val tip = 2.5.dp.toPx().coerceAtMost(segWidth * 0.25f)
             chevronPath.rewind()
@@ -1637,6 +1963,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             treatmentModifier.stargateTacticalFrame(
                 borderColor = tactical.border,
                 chevronColor = tactical.chevronActive,
+                chamferSize = 8.dp,
             )
         }
 
@@ -1692,15 +2019,14 @@ internal fun PanelLeadingDecoration(
             Spacer(Modifier.width(10.dp))
         }
 
-        PanelLeadingBadge.PSP_DOT -> {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(accentColor),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
+        PanelLeadingBadge.PSP_DOT -> Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(accentColor)
+                .testTag("panel_leading_psp_dot")
+                .clearAndSetSemantics {},
+        )
 
         PanelLeadingBadge.CYBERPUNK_BRACKET -> Row(
             modifier = Modifier.clearAndSetSemantics {},
@@ -1800,17 +2126,49 @@ internal fun hudSurfaceColors(
             } else {
                 ColorContrast.contrastRatio(Color.Black, baseBg) > ColorContrast.contrastRatio(Color.White, baseBg)
             }
-            val backgrounds = listOf(baseBg) + frostedPanelCompositeEnvelope(
-                baseSurface = baseBg,
-                colorScheme = colorScheme,
-                extra = extra,
-                isLightOverride = isLight,
+            val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = baseBg,
+                    overlayColor = resolved.paletteOverlayColor,
+                    overlayOpacity = resolved.paletteOverlayOpacity,
+                    overlayBlendMode = resolved.paletteOverlayBlendMode,
+                )
+            } else {
+                baseBg
+            }
+            val frostedHudTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = frostedBaseTint,
+                alpha = 0.82f,
+                highlight = glossHighlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
             )
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = preferredFg,
-                backgrounds = backgrounds,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
+            val frostedHudEnvelope = listOf(refBg) +
+                frostedPanelCompositeEnvelope(
+                    baseSurface = baseBg,
+                    colorScheme = colorScheme,
+                    extra = extra,
+                    isLightOverride = isLight,
+                ) +
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedHudTint,
+                    highlight = glossHighlight,
+                    isLight = isLight,
+                    refractionStrength = 0.95f,
+                )
+            val preferred = preferredFg.copy(alpha = 1f)
+            val alternate = colorScheme.onSurface.copy(alpha = 1f)
+            when {
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(preferred, it) >= ColorContrast.WCAG_AA_TEXT } -> preferred
+
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(alternate, it) >= ColorContrast.WCAG_AA_TEXT } -> alternate
+
+                else -> ColorContrast.ensureMinContrastAgainstAll(
+                    fg = preferred,
+                    backgrounds = frostedHudEnvelope,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
         }
 
         isGloss -> ColorContrast.bestOnGlossedColor(
@@ -2044,6 +2402,7 @@ fun ThemedToolPanel(
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
     applyReadingMeasure: Boolean = true,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -2158,7 +2517,7 @@ fun ThemedToolPanel(
                         .then(
                             when {
                                 fillHeight -> Modifier.weight(1f)
-                                scrollableBody || embeddedInSheet || weightBody -> Modifier.weight(1f, fill = false)
+                                scrollableBody || embeddedInSheet || weightBody || footer != null -> Modifier.weight(1f, fill = false)
                                 else -> Modifier
                             },
                         ),
@@ -2174,6 +2533,33 @@ fun ThemedToolPanel(
                     ) {
                         CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
                             content()
+                        }
+                    }
+                }
+            }
+            if (effectiveShowBody && footer != null) {
+                val layoutDirection = LocalLayoutDirection.current
+                val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
+                val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                            .fillMaxWidth()
+                            .padding(
+                                start = effectivePadding.calculateStartPadding(layoutDirection),
+                                end = effectivePadding.calculateEndPadding(layoutDirection),
+                                top = effectiveSpacing,
+                                bottom = effectivePadding.calculateBottomPadding(),
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(effectiveSpacing),
+                    ) {
+                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            footer()
                         }
                     }
                 }
@@ -2511,14 +2897,11 @@ internal fun hudChipActiveBorderColor(
 
 /**
  * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]:
- * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` border for [NavChrome.BRUTALIST], and
- * `2.dp` active border for all other framed packs.
+ * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` wireframe border for [NavChrome.BRUTALIST]
+ * and [NavChrome.BOTTOM_TERMINAL], and `2.dp` active border for all other framed packs.
+ * Delegates to [LookResolver.hudChipActiveCueThicknessFor].
  */
-internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = when (navChrome) {
-    NavChrome.TOP_PIVOT -> 3.dp
-    NavChrome.BRUTALIST -> 1.dp
-    else -> 2.dp
-}
+internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipActiveCueThicknessFor(navChrome)
 
 /**
  * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
@@ -2617,6 +3000,123 @@ internal fun resolveHudFloatingButtonBorderColor(
     )
 }
 
+internal data class HudIconButtonTokens(
+    val containerColor: Color,
+    val contentColor: Color,
+    val borderColor: Color,
+    val borderWidth: Dp,
+    val drawExplicitBorder: Boolean,
+    val shape: Shape,
+)
+
+internal fun shouldDrawHudIconButtonExplicitBorder(
+    surfaceTreatment: SurfaceTreatment,
+    glassEnabled: Boolean,
+): Boolean = !(surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled)
+
+internal fun resolveHudIconButtonTokens(
+    active: Boolean,
+    accent: Color,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    glassEnabled: Boolean = true,
+): HudIconButtonTokens {
+    val containerColor = when {
+        active -> colorScheme.primaryContainer
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> colorScheme.surface.copy(alpha = 1f)
+        else -> colorScheme.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
+    }
+    val contentColor = if (active) colorScheme.onPrimaryContainer else colorScheme.onSurface
+    val baseBorder = resolveHudFloatingButtonBorderColor(
+        active = active,
+        accent = accent,
+        navChrome = look.navChrome,
+        colorScheme = if (active) {
+            colorScheme.copy(surface = containerColor.copy(alpha = 1f))
+        } else {
+            colorScheme
+        },
+    )
+    val containerOpaque = containerColor.copy(alpha = 1f)
+    // Geometric contrast midpoint between pure black and pure white is luminance ~0.18:
+    // L >= 0.18 already exceeds 3.0:1 vs Black (so border must contrast vs White),
+    // while L < 0.18 already exceeds 3.0:1 vs White (so border must contrast vs Black).
+    val extremeBackdrop = if (ColorContrast.relativeLuminance(containerOpaque) >= 0.18) {
+        Color(red = 1f, green = 1f, blue = 1f)
+    } else {
+        Color(red = 0f, green = 0f, blue = 0f)
+    }
+    val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = baseBorder,
+        bg1 = containerOpaque,
+        bg2 = extremeBackdrop,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return HudIconButtonTokens(
+        containerColor = containerColor,
+        contentColor = contentColor,
+        borderColor = borderColor,
+        borderWidth = look.hudOverlayBorderWidth,
+        drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
+            surfaceTreatment = look.surfaceTreatment,
+            glassEnabled = glassEnabled,
+        ),
+        shape = look.buttonShape,
+    )
+}
+
+/**
+ * Shared floating 3D HUD icon button primitive that enforces 48.dp minimum touch targets,
+ * pack-native [ResolvedLook.buttonShape], active/inactive overlay fills, and WCAG 2.2 AA
+ * (`>= 3.0:1`) edge separation over bright and dark 3D viewports while delegating rim rendering
+ * to frosted glass when active.
+ */
+@Composable
+fun ThemedHudIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    active: Boolean = false,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val tokens = resolveHudIconButtonTokens(
+        active = active,
+        accent = accent,
+        look = look,
+        colorScheme = cs,
+        glassEnabled = glassEnabled,
+    )
+    val borderModifier = if (tokens.drawExplicitBorder) {
+        Modifier.border(tokens.borderWidth, tokens.borderColor, tokens.shape)
+    } else {
+        Modifier
+    }
+    ThemedFilledTonalIconButton(
+        onClick = onClick,
+        modifier = modifier
+            .defaultMinSize(
+                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            )
+            .then(borderModifier),
+        enabled = enabled,
+        shape = tokens.shape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = tokens.containerColor,
+            contentColor = tokens.contentColor,
+        ),
+        interactionSource = interactionSource,
+        playInteractionSound = playInteractionSound,
+        content = content,
+    )
+}
+
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 internal fun hudChipUsesShaderBackdrop(
     pack: LayoutPack,
@@ -2629,6 +3129,12 @@ internal fun hudChipUsesShaderBackdrop(
 }
 
 internal fun hudChipFrostedGlassAlpha(enabled: Boolean): Float = if (enabled) 0.74f else 0.74f * 0.38f
+
+internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.chips || pack.look.card == CardStyle.FROSTED) {
+    999.dp
+} else {
+    pack.cornerSmall.coerceAtLeast(6.dp)
+}
 
 internal fun hudChipBackgroundColor(
     pack: LayoutPack,
@@ -2845,7 +3351,7 @@ fun ThemedHudChip(
     )
     val skinSurfaceModifier = when {
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> Modifier.themedLiquidGlass(
-            cornerRadius = 999.dp,
+            cornerRadius = hudChipFrostedCornerRadius(pack),
             alpha = hudChipFrostedGlassAlpha(enabled),
             refractionStrength = 0.8f,
             borderColor = chipBorderPolicy.rimBorderColor,
@@ -3004,8 +3510,8 @@ fun AudioMuteHudChip(
 
 /** Resolves the divider style for [ThemedSectionTitle] based on the active [NavChrome]. */
 internal fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (navChrome) {
-    NavChrome.LEFT_RAIL -> ThemedDividerStyle.DOUBLE_EDITORIAL
-    NavChrome.BOTTOM_EDITORIAL, NavChrome.WIN95_CLASSIC, NavChrome.SWISS_GRID -> ThemedDividerStyle.SINGLE
+    NavChrome.BOTTOM_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
+    NavChrome.WIN95_CLASSIC, NavChrome.SWISS_GRID -> ThemedDividerStyle.SINGLE
     else -> null
 }
 
@@ -3015,9 +3521,14 @@ fun ThemedSectionTitle(
     title: String,
     modifier: Modifier = Modifier,
     fillMaxWidth: Boolean = false,
+    colorOverride: Color? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val titleColor = colorOverride ?: when (pack.navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
+        else -> cs.primary
+    }
     val text = when {
         pack.navChrome == NavChrome.TOP_PIVOT -> title.lowercase()
         pack.uppercaseHeaders -> title.uppercase()
@@ -3034,7 +3545,8 @@ fun ThemedSectionTitle(
         )
     }
     val dividerStyle = sectionTitleDividerStyle(pack.navChrome)
-    val hasDivider = dividerStyle != null
+    val hasArtDecoDivider = pack.navChrome == NavChrome.LEFT_RAIL
+    val hasDivider = dividerStyle != null || hasArtDecoDivider
     Column(
         modifier = modifier
             .then(
@@ -3054,7 +3566,7 @@ fun ThemedSectionTitle(
                 NavChrome.LCARS_SPLIT_FRAME -> {
                     val lcars = LocalLinkpointLook.current.lcars
                     LcarsPillCap(
-                        color = cs.secondary,
+                        color = titleColor,
                         width = lcars.sectionCapWidth,
                         height = lcars.sectionCapHeight,
                         shape = lcars.pillShape,
@@ -3065,20 +3577,20 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 8.dp, height = 8.dp)
                         .clip(CircleShape)
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.STARGATE_COMMAND -> Box(
                     Modifier
                         .size(width = 14.dp, height = 6.dp)
                         .clip(ChamferedCornerShape(2.dp))
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.LEFT_RAIL -> Text(
                     text = "◆",
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = titleColor,
                     modifier = Modifier.clearAndSetSemantics {},
                 )
 
@@ -3087,7 +3599,7 @@ fun ThemedSectionTitle(
                     style = MaterialTheme.typography.labelLarge.copy(
                         letterSpacing = pack.headerLetterSpacing.sp,
                     ),
-                    color = cs.primary,
+                    color = titleColor,
                     modifier = Modifier.clearAndSetSemantics {},
                 )
 
@@ -3095,14 +3607,14 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.M3_EXPRESSIVE -> Box(
                     Modifier
                         .size(width = 4.dp, height = 16.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.primary)
+                        .background(titleColor)
                         .testTag("section_title_m3_expressive_pill"),
                 )
 
@@ -3110,7 +3622,7 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 12.dp, height = 8.dp)
                         .clip(ChamferedCornerShape(2.dp))
-                        .background(cs.primary)
+                        .background(titleColor)
                         .clearAndSetSemantics {},
                 )
 
@@ -3118,7 +3630,7 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 3.dp, height = 20.dp)
                         .clip(RectangleShape)
-                        .background(cs.primary)
+                        .background(titleColor)
                         .testTag("section_title_metro_bar")
                         .clearAndSetSemantics {},
                 )
@@ -3128,23 +3640,19 @@ fun ThemedSectionTitle(
             Text(
                 text = text,
                 style = textStyle,
-                color = when (pack.navChrome) {
-                    NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
-                    else -> cs.primary
-                },
+                color = titleColor,
             )
         }
-        if (dividerStyle != null) {
+        if (hasArtDecoDivider) {
             Spacer(Modifier.height(4.dp))
-            if (pack.navChrome == NavChrome.LEFT_RAIL) {
-                ArtDecoRuleHeaderDivider(
-                    metallic = LocalLinkpoint.current.metallic,
-                    fallbackAccent = cs.primary,
-                    showSteppedTicks = true,
-                )
-            } else {
-                ThemedHorizontalDivider(style = dividerStyle)
-            }
+            ArtDecoRuleHeaderDivider(
+                metallic = LocalLinkpoint.current.metallic,
+                fallbackAccent = titleColor,
+                showSteppedTicks = true,
+            )
+        } else if (dividerStyle != null) {
+            Spacer(Modifier.height(4.dp))
+            ThemedHorizontalDivider(style = dividerStyle)
         }
     }
 }

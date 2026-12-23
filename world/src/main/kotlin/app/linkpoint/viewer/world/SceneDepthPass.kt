@@ -441,20 +441,26 @@ inline fun runAggressiveOffscreenPassTeardown(
     unbindAndReleaseSceneDepth: () -> Unit = {},
     unbindPlanarMirror: () -> Unit,
     releasePlanarMirrorTarget: () -> Unit,
+    unbindWaterPlanarReflection: () -> Unit = {},
+    releaseWaterPlanarReflectionTarget: () -> Unit = {},
     hasActiveLocalProbe: Boolean,
     restoreOutdoorReflections: () -> Unit,
     hasAllocatedLocalProbeTargets: Boolean,
     releaseLocalProbeTargets: () -> Unit,
+    teardownArCorePassthrough: () -> Unit = {},
 ) {
     unbindAndReleaseProjectorShadow()
     unbindAndReleaseRefraction()
     unbindAndReleaseSceneDepth()
     unbindPlanarMirror()
     releasePlanarMirrorTarget()
+    unbindWaterPlanarReflection()
+    releaseWaterPlanarReflectionTarget()
     if (hasActiveLocalProbe) {
         restoreOutdoorReflections()
     }
     if (hasAllocatedLocalProbeTargets) {
         releaseLocalProbeTargets()
     }
+    teardownArCorePassthrough()
 }

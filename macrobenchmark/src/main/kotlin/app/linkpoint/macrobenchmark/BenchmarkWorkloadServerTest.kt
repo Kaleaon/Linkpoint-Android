@@ -22,11 +22,16 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
 import java.util.UUID
 
@@ -83,36 +88,256 @@ class BenchmarkWorkloadServerTest {
     @Test
     fun multiLodRiggedMeshDecodesAllFourLodsWithNormalsUvsAndSkinWeights() {
         BenchmarkWorkloadServer(workload = BenchmarkWorkload.CROWDED_AVATARS).start().use { server ->
-            val meshId = server.regions.first().meshAssetId
-            val meshResp = httpGet("${server.baseUrl}/mesh?mesh_id=$meshId")
-            assertEquals(200, meshResp.first)
-            assertTrue("Expected non-zero mesh hits", server.meshHits > 0)
-
-            val lods = listOf("high_lod", "medium_lod", "low_lod", "lowest_lod")
-            val triangleCounts = ArrayList<Int>(lods.size)
-            for (lod in lods) {
-                val decoded = LlMesh.decode(meshResp.second, preferred = lod)
-                assertEquals(lod, decoded.lod)
-                assertTrue("Expected hasSkin=true on $lod", decoded.hasSkin)
-                val skin = decoded.skin
-                assertNotNull("Expected non-null MeshSkin on $lod", skin)
-                assertEquals(listOf("mPelvis", "mTorso", "mChest", "mHead"), skin!!.jointNames)
-                assertTrue("Expected at least one face on $lod", decoded.faces.isNotEmpty())
-                val face = decoded.faces.first()
-                assertTrue("Expected positions on $lod", face.positions.isNotEmpty())
-                assertEquals(face.positions.size, face.normals.size)
-                assertEquals((face.positions.size / 3) * 2, face.uvs.size)
-                assertNotNull("Expected skinJoints on $lod", face.skinJoints)
-                assertNotNull("Expected skinWeights on $lod", face.skinWeights)
-                assertTrue("Expected triangles on $lod", face.indices.size >= 36)
-                val _ = triangleCounts.add(face.indices.size / 3)
-            }
-            assertTrue(
-                "Expected decreasing triangle counts across LODs, got $triangleCounts",
-                triangleCounts[0] > triangleCounts[1] &&
-                    triangleCounts[1] > triangleCounts[2] &&
-                    triangleCounts[2] > triangleCounts[3],
+            val region = server.regions.first()
+            assertEquals(
+                BenchmarkWorkloadServer.RIGGED_MESH_VARIANTS_PER_REGION,
+                region.riggedMeshAssetIds.size,
             )
+            val payloads = ArrayList<ByteArray>(region.riggedMeshAssetIds.size)
+            val observedJointSets = ArrayList<List<String>>(region.riggedMeshAssetIds.size)
+            val lods = listOf("high_lod", "medium_lod", "low_lod", "lowest_lod")
+
+            region.riggedMeshAssetIds.forEachIndexed { variantIdx, meshId ->
+                val meshResp = httpGet("${server.baseUrl}/mesh?mesh_id=$meshId")
+                assertEquals(200, meshResp.first)
+                val _ = payloads.add(meshResp.second)
+                val triangleCounts = ArrayList<Int>(lods.size)
+                for (lod in lods) {
+                    val decoded = LlMesh.decode(meshResp.second, preferred = lod)
+                    assertEquals(lod, decoded.lod)
+                    assertTrue("Expected hasSkin=true on variant=$variantIdx $lod", decoded.hasSkin)
+                    val skin = decoded.skin
+                    assertNotNull("Expected non-null MeshSkin on variant=$variantIdx $lod", skin)
+                    assertEquals(
+                        BenchmarkWorkloadServer.RIGGED_JOINT_SETS[variantIdx],
+                        skin!!.jointNames,
+                    )
+                    if (lod == "high_lod") {
+                        val _ = observedJointSets.add(skin.jointNames)
+                    }
+                    assertTrue("Expected at least one face on variant=$variantIdx $lod", decoded.faces.isNotEmpty())
+                    val face = decoded.faces.first()
+                    assertTrue("Expected positions on variant=$variantIdx $lod", face.positions.isNotEmpty())
+                    assertEquals(face.positions.size, face.normals.size)
+                    assertEquals((face.positions.size / 3) * 2, face.uvs.size)
+                    assertNotNull("Expected skinJoints on variant=$variantIdx $lod", face.skinJoints)
+                    assertNotNull("Expected skinWeights on variant=$variantIdx $lod", face.skinWeights)
+                    assertTrue("Expected triangles on variant=$variantIdx $lod", face.indices.size >= 36)
+                    val _ = triangleCounts.add(face.indices.size / 3)
+                }
+                assertTrue(
+                    "Expected decreasing triangle counts across LODs for variant=$variantIdx, got $triangleCounts",
+                    triangleCounts[0] > triangleCounts[1] &&
+                        triangleCounts[1] > triangleCounts[2] &&
+                        triangleCounts[2] > triangleCounts[3],
+                )
+            }
+            assertEquals(4, observedJointSets.distinct().size)
+            assertEquals(4, payloads.map { it.contentHashCode() }.distinct().size)
+            assertEquals(0, server.notFoundResponseCount)
+            assertTrue("Expected >= 4 mesh hits", server.meshHits >= 4)
+        }
+    }
+
+    @Test
+    fun multiLodStaticMeshesDecodeAllFourDistinctVariantsWithZero404s() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.DENSE_PBR).start().use { server ->
+            val region = server.regions.first()
+            assertEquals(
+                BenchmarkWorkloadServer.STATIC_MESH_VARIANTS_PER_REGION,
+                region.staticMeshAssetIds.size,
+            )
+            val lods = listOf("high_lod", "medium_lod", "low_lod", "lowest_lod")
+            val payloads = ArrayList<ByteArray>(region.staticMeshAssetIds.size)
+
+            region.staticMeshAssetIds.forEachIndexed { variantIdx, meshId ->
+                val meshResp = httpGet("${server.baseUrl}/asset?mesh_id=$meshId")
+                assertEquals(200, meshResp.first)
+                val _ = payloads.add(meshResp.second)
+                val triangleCounts = ArrayList<Int>(lods.size)
+                for (lod in lods) {
+                    val decoded = LlMesh.decode(meshResp.second, preferred = lod)
+                    assertEquals(lod, decoded.lod)
+                    assertFalse("Expected static mesh variant=$variantIdx $lod to have hasSkin=false", decoded.hasSkin)
+                    assertTrue("Expected at least one face on static variant=$variantIdx $lod", decoded.faces.isNotEmpty())
+                    val face = decoded.faces.first()
+                    assertTrue("Expected positions on static variant=$variantIdx $lod", face.positions.isNotEmpty())
+                    assertEquals(face.positions.size, face.normals.size)
+                    assertEquals((face.positions.size / 3) * 2, face.uvs.size)
+                    assertTrue("Expected triangles on static variant=$variantIdx $lod", face.indices.size >= 36)
+                    val _ = triangleCounts.add(face.indices.size / 3)
+                }
+                assertTrue(
+                    "Expected decreasing triangle counts across static LODs for variant=$variantIdx, got $triangleCounts",
+                    triangleCounts[0] > triangleCounts[1] &&
+                        triangleCounts[1] > triangleCounts[2] &&
+                        triangleCounts[2] > triangleCounts[3],
+                )
+            }
+            assertEquals(4, payloads.map { it.contentHashCode() }.distinct().size)
+            assertEquals(0, server.notFoundResponseCount)
+            assertEquals(4, server.meshFetchCountForRegion(0))
+        }
+    }
+
+    @Test
+    fun teleportChurnTelemetryFailsWhenSkippedOrSingleRegionAndPassesOnMultiRegionTurnover() {
+        // Negative case 1: teleport skipped (only region 0 seed and assets fetched).
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val region0 = server.regions[0]
+            assertEquals(200, httpGet("${server.baseUrl}/seed?region=0").first)
+            assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=${region0.primTextureIds.first()}").first)
+            assertEquals(200, httpGet("${server.baseUrl}/mesh?mesh_id=${region0.staticMeshAssetIds.first()}").first)
+            assertEquals(1, server.seedRequestCount)
+            assertEquals(0, server.completedTeleportCount)
+            assertEquals(1, server.distinctTextureRegionsCount)
+            assertEquals(1, server.distinctMeshRegionsCount)
+            try {
+                FrameTimingBenchmark.verifyTeleportChurnTelemetry(server)
+                fail("Expected verifyTeleportChurnTelemetry to fail when teleport is skipped")
+            } catch (expected: AssertionError) {
+                assertTrue(expected.message.orEmpty().contains("seedRequestCount"))
+            }
+        }
+
+        // Negative case 2: single-region teleport (targets region 0 repeatedly, never streams region 1 assets).
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val region0 = server.regions[0]
+            val loginResp = httpGet(server.loginUrl)
+            assertEquals(200, loginResp.first)
+            val udpPort = extractSimPort(String(loginResp.second, Charsets.UTF_8))
+            DatagramSocket().use { clientSocket ->
+                val serverAddr = InetAddress.getByName("127.0.0.1")
+                assertEquals(200, httpGet("${server.baseUrl}/seed?region=0").first)
+                sendUdpPacket(
+                    clientSocket,
+                    serverAddr,
+                    udpPort,
+                    seq = 1,
+                    msgId = Msg.CompleteAgentMovement,
+                    body = app.linkpoint.core.net.WireWriter()
+                        .uuid(server.agentId)
+                        .uuid(server.sessionId)
+                        .u32(server.circuitCode.toLong())
+                        .toByteArray(),
+                )
+                assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=${region0.primTextureIds.first()}").first)
+                assertEquals(200, httpGet("${server.baseUrl}/mesh?mesh_id=${region0.staticMeshAssetIds.first()}").first)
+
+                // Teleport to region 0 again (single-region target)
+                sendUdpPacket(
+                    clientSocket,
+                    serverAddr,
+                    udpPort,
+                    seq = 2,
+                    msgId = Msg.TeleportLocationRequest,
+                    body = app.linkpoint.core.net.WireWriter()
+                        .uuid(server.agentId)
+                        .uuid(server.sessionId)
+                        .u64(region0.regionHandle)
+                        .vec3(128f, 128f, 26f)
+                        .vec3(1f, 0f, 0f)
+                        .toByteArray(),
+                )
+                Thread.sleep(100L)
+                assertEquals(200, httpGet("${server.baseUrl}/seed?region=0").first)
+                sendUdpPacket(
+                    clientSocket,
+                    serverAddr,
+                    udpPort,
+                    seq = 3,
+                    msgId = Msg.CompleteAgentMovement,
+                    body = app.linkpoint.core.net.WireWriter()
+                        .uuid(server.agentId)
+                        .uuid(server.sessionId)
+                        .u32(server.circuitCode.toLong())
+                        .toByteArray(),
+                )
+                assertTrue(
+                    "Expected single-region transition ack",
+                    server.waitForRegionTransition(
+                        expectedRegionIndex = 0,
+                        minSeedCount = 2,
+                        minCompletedTeleports = 1,
+                        timeoutMs = 3_000L,
+                    ),
+                )
+            }
+            try {
+                FrameTimingBenchmark.verifyTeleportChurnTelemetry(server)
+                fail("Expected verifyTeleportChurnTelemetry to fail when only a single region streams assets")
+            } catch (expected: AssertionError) {
+                assertTrue(expected.message.orEmpty().contains("distinct regions"))
+            }
+        }
+
+        // Positive case: multi-region teleport transitions from region 0 to region 1 and streams both regions.
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val region0 = server.regions[0]
+            val region1 = server.regions[1]
+            val loginResp = httpGet(server.loginUrl)
+            assertEquals(200, loginResp.first)
+            val udpPort = extractSimPort(String(loginResp.second, Charsets.UTF_8))
+            DatagramSocket().use { clientSocket ->
+                val serverAddr = InetAddress.getByName("127.0.0.1")
+                assertEquals(200, httpGet("${server.baseUrl}/seed?region=0").first)
+                sendUdpPacket(
+                    clientSocket,
+                    serverAddr,
+                    udpPort,
+                    seq = 1,
+                    msgId = Msg.CompleteAgentMovement,
+                    body = app.linkpoint.core.net.WireWriter()
+                        .uuid(server.agentId)
+                        .uuid(server.sessionId)
+                        .u32(server.circuitCode.toLong())
+                        .toByteArray(),
+                )
+                assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=${region0.primTextureIds.first()}").first)
+                assertEquals(200, httpGet("${server.baseUrl}/mesh?mesh_id=${region0.staticMeshAssetIds.first()}").first)
+
+                sendUdpPacket(
+                    clientSocket,
+                    serverAddr,
+                    udpPort,
+                    seq = 2,
+                    msgId = Msg.TeleportLocationRequest,
+                    body = app.linkpoint.core.net.WireWriter()
+                        .uuid(server.agentId)
+                        .uuid(server.sessionId)
+                        .u64(region1.regionHandle)
+                        .vec3(128f, 128f, 26f)
+                        .vec3(1f, 0f, 0f)
+                        .toByteArray(),
+                )
+                Thread.sleep(100L)
+                assertEquals(200, httpGet("${server.baseUrl}/seed?region=1").first)
+                sendUdpPacket(
+                    clientSocket,
+                    serverAddr,
+                    udpPort,
+                    seq = 3,
+                    msgId = Msg.CompleteAgentMovement,
+                    body = app.linkpoint.core.net.WireWriter()
+                        .uuid(server.agentId)
+                        .uuid(server.sessionId)
+                        .u32(server.circuitCode.toLong())
+                        .toByteArray(),
+                )
+                assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=${region1.primTextureIds.first()}").first)
+                assertEquals(200, httpGet("${server.baseUrl}/mesh?mesh_id=${region1.riggedMeshAssetIds.first()}").first)
+                assertTrue(
+                    "Expected region 1 transition and initial asset streaming",
+                    server.waitForRegionTransition(
+                        expectedRegionIndex = 1,
+                        minSeedCount = 2,
+                        minCompletedTeleports = 1,
+                        timeoutMs = 3_000L,
+                    ),
+                )
+            }
+            FrameTimingBenchmark.verifyTeleportChurnTelemetry(server)
+            assertEquals(0, server.notFoundResponseCount)
         }
     }
 
@@ -261,10 +486,31 @@ class BenchmarkWorkloadServerTest {
             assertTrue("Expected animesh in summary: $summary", summary.contains("animesh=0"))
             assertTrue("Expected particles in summary: $summary", summary.contains("particles=0"))
             assertTrue("Expected terse in summary: $summary", summary.contains("terse=0"))
+            assertTrue("Expected teleports in summary: $summary", summary.contains("teleports=0"))
+            assertTrue("Expected distinctTexRegions in summary: $summary", summary.contains("distinctTexRegions=0"))
+            assertTrue("Expected distinctMeshRegions in summary: $summary", summary.contains("distinctMeshRegions=0"))
             // Verify packet codec round-trip helper compiles and stays valid.
             val encoded = PacketCodec.encode(1, 0, Msg.StartPingCheck, byteArrayOf(1))
             assertTrue(encoded.isNotEmpty())
         }
+    }
+
+    private fun extractSimPort(loginXml: String): Int {
+        val match = Regex("<name>sim_port</name><value><i4>(\\d+)</i4></value>").find(loginXml)
+        assertNotNull("Expected sim_port in login XML", match)
+        return match!!.groupValues[1].toInt()
+    }
+
+    private fun sendUdpPacket(
+        socket: DatagramSocket,
+        address: InetAddress,
+        port: Int,
+        seq: Int,
+        msgId: Int,
+        body: ByteArray,
+    ) {
+        val encoded = PacketCodec.encode(seq, 0, msgId, body)
+        socket.send(DatagramPacket(encoded, encoded.size, address, port))
     }
 
     private fun httpGet(url: String): Pair<Int, ByteArray> {

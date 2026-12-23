@@ -521,6 +521,7 @@
     <string name="my_land_parcels_heading">Eigene Parzellen</string>
     <string name="my_land_parcels_loading">Eigene Parzellen werden geladen…</string>
     <string name="my_land_parcels_search_placeholder">Parzellen nach Name oder Region suchen…</string>
+    <string name="my_land_parcels_timeout_error">Zeitüberschreitung beim Warten auf Landbesitzdaten vom Simulator.</string>
     <string name="my_land_refresh_cd">Mein Land aktualisieren</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">Teleport zur Parzelle fehlgeschlagen</string>
@@ -1317,6 +1318,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Diese Parzelle erlaubt dir nicht, hier Objekte zu erstellen.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Verbinde dich erneut mit einer Region, bevor du einen Studio-Plan rezzt.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Dieser Studio-Plan enthält keine Prims zum Rezzen.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Die Prim-Anzahl des Linksets (%1$d) überschreitet das zulässige Maximum (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Warte auf aktive Parzellendaten vom Simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Das Rezzen von Objekten ist derzeit durch RLVa eingeschränkt.</string>
     <string name="world_build_rez_studio_plan_budget_label">Zielbudget: %1$d LI (%2$d frei)</string>
@@ -2481,6 +2483,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · Schatten</string>
     <string name="world_hud_status_drop_requested">Ablegen für %1$s angefordert.</string>
+    <string name="world_hud_targets_chip">Ziele</string>
+    <string name="world_hud_targets_chip_cd">Zielauswahl öffnen</string>
     <string name="world_hud_toggle_cd">Sichtbarkeit von %1$s umschalten</string>
     <string name="world_inline_cam_front">VORNE</string>
     <string name="world_inline_cam_front_cd">Kamera auf Vorderansicht ausrichten</string>
@@ -2596,6 +2600,7 @@
     <string name="world_live_face_camera_denied">Kameraberechtigung für Live-Gesichtssteuerung erforderlich. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_camera_error">Live-Gesichtskamera wegen eines Kamerafehlers pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_battery">Live-Gesichtskamera im Energiesparmodus pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
+    <string name="world_live_face_paused_low_memory">Live-Gesichtskamera wegen geringem Gerätespeicher pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_privacy">Live-Gesichtskamera bei aktivem Datenschutzschild pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_thermal">Live-Gesichtskamera wegen Gerätewärme pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_lsl_preproc_button">Präprozessor</string>
@@ -2645,6 +2650,23 @@
         <item quantity="one">%1$d Problem</item>
         <item quantity="other">%1$d Probleme</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Nicht passendes schließendes \'%1$s\' (erwartet \'%2$s\' für \'%3$s\' in Zeile %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">Fehlendes \';\' am Ende der Anweisung</string>
+    <string name="world_lsl_script_editor_lint_severity_error">FEHLER</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">WARNUNG</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">\'repeat\'-Block in Zeile %1$d muss mit \'until\' geschlossen werden, nicht mit \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Nicht geschlossener \'%1$s\'-Block (\'%2$s\' fehlt)</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">Unerwartetes \'end\' ohne passenden Blockbeginn</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">Unerwartetes \'until\' ohne passendes \'repeat\'</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">Nicht geschlossenes \'%1$s\' (\'%2$s\' fehlt)</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Unerwartetes schließendes \'%1$s\' ohne passendes \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Unbekannte LSL-Funktion \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Unbekannte SLua-Funktion \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Nicht abgeschlossener Blockkommentar \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Nicht abgeschlossene mehrzeilige Zeichenkette</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Nicht abgeschlossener SLua-Blockkommentar</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Nicht abgeschlossene Zeichenkette</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' erwartet %2$d Argument(e), erhalten: %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Ihr Live-Script auf dem Server ist unverändert.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator Asset Download fehlgeschlagen</string>
     <string name="world_lsl_script_editor_load_error_title">Konnte die Skriptquelle nicht laden</string>
@@ -3188,8 +3210,10 @@
     <string name="world_perf_overlay_thermal">Thermik: %1$s · %2$s (HR %3$s) · GM %4$s · GPU-OL %5$s</string>
     <string name="world_phototools_aperture_label">Blende (f-Stop)</string>
     <string name="world_phototools_arcore_exit_cd">Kamera-Passthrough beenden</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">2D-Passthrough zur Schonung der Geräteleistung aktiv.</string>
     <string name="world_phototools_arcore_fallback_front_camera">2D-Passthrough mit Frontkamera aktiv.</string>
     <string name="world_phototools_arcore_fallback_install_required">Installiere Google Play-Dienste für AR für 6DoF-Tracking; 2D-Passthrough aktiv.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">2D-Passthrough aktiv, solange das Frame-Budget geschont wird.</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCore-Tracking nicht verfügbar; 2D-Passthrough wird verwendet.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore wird auf diesem Gerät nicht unterstützt; 2D-Passthrough wird verwendet.</string>
     <string name="world_phototools_arcore_hint">Fläche zum Verankern antippen, ziehen zum Drehen, aufziehen zum Skalieren.</string>
@@ -3436,6 +3460,7 @@
     <string name="world_poser_capture_mode_face">Gesicht</string>
     <string name="world_poser_capture_no_face">Kein Gesichtsausdruck erkannt. Versuche besseres Licht und blicke direkt in die Kamera.</string>
     <string name="world_poser_capture_no_pose">Keine eindeutige Körperpose erkannt. Versuche besseres Licht oder eine vollständigere Ansicht der Person.</string>
+    <string name="world_poser_capture_paused_low_memory">Live-Kameraaufnahme wegen geringem Gerätespeicher pausiert.</string>
     <string name="world_poser_capture_pick_photo">Foto auswählen</string>
     <string name="world_poser_capture_pose_action">Pose erfassen</string>
     <string name="world_poser_capture_processing">3D-Posenpunkte werden erkannt…</string>
@@ -3491,8 +3516,17 @@
     <string name="world_poser_publish_dialog_title">Posen-Animation veröffentlichen</string>
     <string name="world_poser_publish_ease_in_label">Einblenden (s)</string>
     <string name="world_poser_publish_ease_out_label">Ausblenden (s)</string>
+    <string name="world_poser_publish_emote_anger">Wut</string>
+    <string name="world_poser_publish_emote_frown">Stirnrunzeln</string>
+    <string name="world_poser_publish_emote_kiss">Kuss</string>
     <string name="world_poser_publish_emote_label">Klassischer Emote-Fallback (Optional)</string>
+    <string name="world_poser_publish_emote_laugh">Lachen</string>
     <string name="world_poser_publish_emote_none">Keine</string>
+    <string name="world_poser_publish_emote_sad">Traurig</string>
+    <string name="world_poser_publish_emote_smile">Lächeln</string>
+    <string name="world_poser_publish_emote_surprise">Überraschung</string>
+    <string name="world_poser_publish_emote_tooth_smile">Breites Lächeln</string>
+    <string name="world_poser_publish_emote_wink">Zwinkern</string>
     <string name="world_poser_publish_error_compile">.anim-Nutzdaten konnten nicht kompiliert werden.</string>
     <string name="world_poser_publish_error_quote">Upload-Gebührenangebot konnte nicht vom Grid abgerufen werden.</string>
     <string name="world_poser_publish_error_upload">Hochladen der Animation fehlgeschlagen.</string>
@@ -3880,6 +3914,17 @@
     <string name="world_sound_world_master_note">Schaltet 3D-Sound, Parzellenmusik und Parzellenmedien stumm. UI-Töne bleiben unabhängig.</string>
     <string name="world_sound_world_master_percent">Welt-Master %1$d%%</string>
     <string name="world_sound_world_master_volume">Welt-Master-Lautstärke</string>
+    <string name="world_target_picker_close_cd">Zielauswahl schließen</string>
+    <string name="world_target_picker_empty_all">Keine Avatare oder Objekte im Umkreis von %1$s.</string>
+    <string name="world_target_picker_empty_avatars">Keine Avatare im Umkreis von %1$s.</string>
+    <string name="world_target_picker_empty_objects">Keine Objekte im Umkreis von %1$s.</string>
+    <string name="world_target_picker_meta_friend">Freund</string>
+    <string name="world_target_picker_meta_scripted">Geskriptet</string>
+    <string name="world_target_picker_open_area_search">Vollständige Flächensuche öffnen</string>
+    <string name="world_target_picker_subtitle">Berühren, hinsetzen oder IM an deine Auswahl</string>
+    <string name="world_target_picker_title">Ziel auswählen</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Objekt</string>
     <string name="world_teleport_destination_fallback">Ziel</string>
     <string name="world_teleport_failed_destination">Teleport fehlgeschlagen · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Auswahlmenü für letzte Teleportorte einklappen</string>

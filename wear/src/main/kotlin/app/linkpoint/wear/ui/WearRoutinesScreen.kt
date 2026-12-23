@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -16,12 +15,13 @@ import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.ListHeader
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TitleCard
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CardDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TitleCard
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
@@ -94,10 +94,12 @@ internal fun WearRoutinesScreen(
                 TitleCard(
                     onClick = {},
                     enabled = false,
-                    backgroundPainter = ColorPainter(WearStatusPalette.CardSurface),
-                    contentColor = WearStatusPalette.TextSecondary,
-                    titleColor = WearStatusPalette.TextPrimary,
-                    timeColor = statusColor,
+                    colors = CardDefaults.cardColors(
+                        containerColor = WearStatusPalette.CardSurface,
+                        contentColor = WearStatusPalette.TextSecondary,
+                        titleColor = WearStatusPalette.TextPrimary,
+                        timeColor = statusColor,
+                    ),
                     title = {
                         Text(
                             text = norm.activeRoutineName ?: stringResource(R.string.wear_routines_title),
@@ -129,10 +131,13 @@ internal fun WearRoutinesScreen(
 
         if (isRunning) {
             item {
-                Chip(
+                Button(
                     onClick = onStopRoutine,
                     enabled = !isSending,
-                    colors = ChipDefaults.chipColors(backgroundColor = WearStatusPalette.Danger),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WearStatusPalette.Danger,
+                        contentColor = WearStatusPalette.TextPrimary,
+                    ),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_stop_routine),
@@ -160,10 +165,10 @@ internal fun WearRoutinesScreen(
             }
         } else {
             items(norm.routines, key = { it.id }) { routine ->
-                Chip(
+                Button(
                     onClick = { onRunRoutine(WearCommand.RunQuickRoutine(routine.id)) },
                     enabled = !isSending && !isRunning,
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = routine.name,
@@ -188,9 +193,9 @@ internal fun WearRoutinesScreen(
         }
 
         item {
-            CompactChip(
+            CompactButton(
                 onClick = onBack,
-                colors = ChipDefaults.secondaryChipColors(),
+                colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),

@@ -306,11 +306,19 @@
         <item quantity="other">%1$d надетых предметов или папок с надетыми предметами будут пропущены.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Переместить демо в корзину?</string>
+    <string name="inventory_filter_date_days">Дни</string>
+    <string name="inventory_filter_date_hours">Часы</string>
+    <string name="inventory_filter_date_newer_than">Новее чем</string>
+    <string name="inventory_filter_date_older_than">Старше чем</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
+    <string name="inventory_filter_section_date">Дата</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
     <string name="inventory_filter_section_permissions">Права (множественный выбор)</string>
     <string name="inventory_filter_section_scope">Область</string>
+    <string name="inventory_filter_since_logoff">С момента выхода</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Предыдущего выхода нет; используется время текущего входа.</string>
+    <string name="inventory_filter_since_logoff_summary">С окончания предыдущей сессии</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Фильтры, активно: %1$d</item>
         <item quantity="few">Фильтры, активно: %1$d</item>
@@ -883,6 +891,8 @@
     <string name="social_display_name_format_display_only">Только отображаемое имя</string>
     <string name="social_display_name_format_legacy_only">Только классический логин</string>
     <string name="social_display_name_format_title">Формат отображаемого имени</string>
+    <string name="social_group_notice_meta_from">От %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · От %2$s</string>
     <string name="social_group_tab_bans">Блокировки</string>
     <string name="social_group_tab_land_and_money">Земля и деньги</string>
     <string name="social_group_tab_members">Участники</string>
