@@ -72,8 +72,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -118,6 +120,13 @@ import java.util.Locale
 import java.util.UUID
 
 internal val PIPBOY_TERMINAL_WIDE_MIN_WIDTH = 600.dp
+internal val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 480.dp
+internal const val PIPBOY_COMMAND_BAR_LARGE_FONT_SCALE = 1.35f
+
+internal fun shouldUseTwoRowPipBoyCommandBar(
+    maxWidth: Dp,
+    fontScale: Float,
+): Boolean = maxWidth < PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH || fontScale >= PIPBOY_COMMAND_BAR_LARGE_FONT_SCALE
 
 internal fun resolveLiveFocusedTarget(
     focusedTarget: InventoryTarget?,
@@ -239,241 +248,163 @@ internal fun PipBoyInventoryCommandBar(
             .fillMaxWidth()
             .background(cs.surface),
     ) {
-        Row(
+        val findActive = searchExpanded || filterQuery.isNotBlank()
+        val findLabel = stringResource(R.string.inventory_pipboy_cmd_find)
+        val sortLabel = stringResource(
+            if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
+                R.string.inventory_pipboy_cmd_sort_newest
+            } else {
+                R.string.inventory_pipboy_cmd_sort_alpha
+            },
+        )
+        val filterButtonLabel = if (activeFilterCount > 0) {
+            stringResource(R.string.inventory_pipboy_cmd_filter_active, activeFilterCount)
+        } else {
+            stringResource(R.string.inventory_pipboy_cmd_filter)
+        }
+        val filterActive = filtersExpanded || activeFilterCount > 0
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("inventory_pipboy_command_bar"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (canNavigateBack) {
-                ThemedIconButton(
-                    onClick = onNavigateBack,
-                    enabled = !mutationBusy,
+            val fontScale = LocalDensity.current.fontScale
+            val useTwoRows = shouldUseTwoRowPipBoyCommandBar(
+                maxWidth = maxWidth,
+                fontScale = fontScale,
+            )
+
+            if (useTwoRows) {
+                Column(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_pipboy_back"),
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = if (hasActiveSearch) {
-                            stringResource(R.string.inventory_share_clear_search_cd)
-                        } else {
-                            stringResource(R.string.world_world_up)
-                        },
-                        tint = cs.primary,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (canNavigateBack) {
+                            PipBoyCommandBackButton(
+                                hasActiveSearch = hasActiveSearch,
+                                enabled = !mutationBusy,
+                                onClick = onNavigateBack,
+                            )
+                        }
+                        PipBoyBreadcrumbRow(
+                            displayPath = displayPath,
+                            countBadge = countBadge,
+                            countAnnouncement = countAnnouncement,
+                            canNavigateBack = canNavigateBack,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("inventory_pipboy_command_actions"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            PipBoyCommandActionButtons(
+                                findLabel = findLabel,
+                                findActive = findActive,
+                                sortLabel = sortLabel,
+                                sortActive = sortOrder == InventorySortOrder.NEWEST_FIRST,
+                                filterLabel = filterButtonLabel,
+                                filterActive = filterActive,
+                                enabled = !mutationBusy,
+                                onToggleSearch = onToggleSearch,
+                                onToggleSort = onToggleSort,
+                                onToggleFilters = onToggleFilters,
+                            )
+                        }
+                        PipBoyFolderActionsOverflowMenu(
+                            isLibraryTab = isLibraryTab,
+                            layoutMode = layoutMode,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            loading = loading,
+                            mutationBusy = mutationBusy,
+                            folderActionsMenuExpanded = folderActionsMenuExpanded,
+                            onFolderActionsMenuExpandedChange = onFolderActionsMenuExpandedChange,
+                            onEnterMultiSelect = onEnterMultiSelect,
+                            onToggleLayoutMode = onToggleLayoutMode,
+                            onNewFolder = onNewFolder,
+                            onOpenCreateMenu = onOpenCreateMenu,
+                            onNewNotecard = onNewNotecard,
+                            onUploadAsset = onUploadAsset,
+                            onCleanupBrokenLinks = onCleanupBrokenLinks,
+                            onEmptyTrash = onEmptyTrash,
+                            onEmptyLostAndFound = onEmptyLostAndFound,
+                            onManualRefresh = onManualRefresh,
+                        )
+                    }
                 }
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = if (canNavigateBack) 0.dp else 6.dp, end = 2.dp)
-                    .semantics(mergeDescendants = true) {
-                        liveRegion = LiveRegionMode.Polite
-                        contentDescription = "$displayPath, $countAnnouncement"
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = displayPath,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    text = "[$countBadge]",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-
-            val findActive = searchExpanded || filterQuery.isNotBlank()
-            PipBoyCommandButton(
-                label = stringResource(R.string.inventory_pipboy_cmd_find),
-                active = findActive,
-                enabled = !mutationBusy,
-                onClick = onToggleSearch,
-                modifier = Modifier.testTag("inventory_pipboy_find_toggle"),
-            )
-
-            PipBoyCommandButton(
-                label = stringResource(
-                    if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
-                        R.string.inventory_pipboy_cmd_sort_newest
-                    } else {
-                        R.string.inventory_pipboy_cmd_sort_alpha
-                    },
-                ),
-                active = sortOrder == InventorySortOrder.NEWEST_FIRST,
-                enabled = !mutationBusy,
-                onClick = onToggleSort,
-                modifier = Modifier.testTag("inventory_sort_toggle"),
-            )
-
-            val filterButtonLabel = if (activeFilterCount > 0) {
-                stringResource(R.string.inventory_pipboy_cmd_filter_active, activeFilterCount)
             } else {
-                stringResource(R.string.inventory_pipboy_cmd_filter)
-            }
-            PipBoyCommandButton(
-                label = filterButtonLabel,
-                active = filtersExpanded || activeFilterCount > 0,
-                enabled = !mutationBusy,
-                onClick = onToggleFilters,
-                modifier = Modifier.testTag("inventory_pipboy_filter_toggle"),
-            )
-
-            Box {
-                ThemedIconButton(
-                    onClick = { onFolderActionsMenuExpandedChange(true) },
-                    enabled = !mutationBusy,
+                Row(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_folder_actions_menu"),
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                        tint = cs.primary,
-                    )
-                }
-                val actionFolderId = tabContext.actionFolderId
-                val manualRefreshFolderId = tabContext.manualRefreshFolderId
-                val isGridMode = layoutMode == InventoryLayoutMode.GRID
-                ThemedDropdownMenu(
-                    expanded = folderActionsMenuExpanded,
-                    onDismissRequest = { onFolderActionsMenuExpandedChange(false) },
-                ) {
-                    if (!isLibraryTab) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_multi_select_toggle)) },
-                            leadingIcon = { Icon(Icons.Filled.Checklist, contentDescription = null) },
-                            enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
-                            onClick = {
-                                onFolderActionsMenuExpandedChange(false)
-                                onEnterMultiSelect()
-                            },
-                            modifier = Modifier.testTag("inventory_multi_select_toggle"),
+                    if (canNavigateBack) {
+                        PipBoyCommandBackButton(
+                            hasActiveSearch = hasActiveSearch,
+                            enabled = !mutationBusy,
+                            onClick = onNavigateBack,
                         )
                     }
-                    ThemedDropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(
-                                    if (isGridMode) {
-                                        R.string.inventory_layout_switch_to_list
-                                    } else {
-                                        R.string.inventory_layout_switch_to_grid
-                                    },
-                                ),
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
-                                contentDescription = null,
-                            )
-                        },
+                    PipBoyBreadcrumbRow(
+                        displayPath = displayPath,
+                        countBadge = countBadge,
+                        countAnnouncement = countAnnouncement,
+                        canNavigateBack = canNavigateBack,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyCommandActionButtons(
+                        findLabel = findLabel,
+                        findActive = findActive,
+                        sortLabel = sortLabel,
+                        sortActive = sortOrder == InventorySortOrder.NEWEST_FIRST,
+                        filterLabel = filterButtonLabel,
+                        filterActive = filterActive,
                         enabled = !mutationBusy,
-                        onClick = {
-                            onFolderActionsMenuExpandedChange(false)
-                            onToggleLayoutMode()
-                        },
-                        modifier = Modifier.testTag("inventory_layout_mode_toggle"),
+                        onToggleSearch = onToggleSearch,
+                        onToggleSort = onToggleSort,
+                        onToggleFilters = onToggleFilters,
                     )
-                    if (tabContext.canCreateInFolder && actionFolderId != null) {
-                        ThemedHorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.social_info_new_folder)) },
-                            leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
-                            onClick = {
-                                onFolderActionsMenuExpandedChange(false)
-                                onNewFolder(actionFolderId)
-                            },
-                            modifier = Modifier.testTag("inventory_new_folder"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_create_menu)) },
-                            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                            onClick = {
-                                onFolderActionsMenuExpandedChange(false)
-                                onOpenCreateMenu(actionFolderId)
-                            },
-                            modifier = Modifier.testTag("inventory_create_menu"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
-                            onClick = {
-                                onFolderActionsMenuExpandedChange(false)
-                                onNewNotecard(actionFolderId)
-                            },
-                            modifier = Modifier.testTag("inventory_new_notecard"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
-                            leadingIcon = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
-                            onClick = {
-                                onFolderActionsMenuExpandedChange(false)
-                                onUploadAsset(actionFolderId)
-                            },
-                            modifier = Modifier.testTag("inventory_upload_asset"),
-                        )
-                        ThemedHorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
-                            leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
-                            onClick = {
-                                onFolderActionsMenuExpandedChange(false)
-                                onCleanupBrokenLinks()
-                            },
-                            modifier = Modifier.testTag("inventory_menu_broken_links"),
-                        )
-                    }
-                    if (tabContext.canEmptyLostAndFound) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.social_info_empty_lost_and_found_2)) },
-                            leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
-                            onClick = {
-                                onFolderActionsMenuExpandedChange(false)
-                                onEmptyLostAndFound()
-                            },
-                            modifier = Modifier.testTag("inventory_empty_lost_and_found"),
-                        )
-                    }
-                    if (tabContext.canEmptyTrash) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.social_info_empty_trash_2)) },
-                            leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
-                            enabled = tabContext.trashDescendantCount > 0 && !mutationBusy,
-                            onClick = {
-                                onFolderActionsMenuExpandedChange(false)
-                                onEmptyTrash()
-                            },
-                            modifier = Modifier.testTag("inventory_pipboy_menu_empty_trash"),
-                        )
-                    }
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
-                        leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
-                        enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                        onClick = {
-                            onFolderActionsMenuExpandedChange(false)
-                            if (manualRefreshFolderId != null) {
-                                onManualRefresh(manualRefreshFolderId)
-                            }
-                        },
-                        modifier = Modifier.testTag("inventory_refresh"),
+                    PipBoyFolderActionsOverflowMenu(
+                        isLibraryTab = isLibraryTab,
+                        layoutMode = layoutMode,
+                        tabContext = tabContext,
+                        folders = folders,
+                        items = items,
+                        loading = loading,
+                        mutationBusy = mutationBusy,
+                        folderActionsMenuExpanded = folderActionsMenuExpanded,
+                        onFolderActionsMenuExpandedChange = onFolderActionsMenuExpandedChange,
+                        onEnterMultiSelect = onEnterMultiSelect,
+                        onToggleLayoutMode = onToggleLayoutMode,
+                        onNewFolder = onNewFolder,
+                        onOpenCreateMenu = onOpenCreateMenu,
+                        onNewNotecard = onNewNotecard,
+                        onUploadAsset = onUploadAsset,
+                        onCleanupBrokenLinks = onCleanupBrokenLinks,
+                        onEmptyTrash = onEmptyTrash,
+                        onEmptyLostAndFound = onEmptyLostAndFound,
+                        onManualRefresh = onManualRefresh,
                     )
                 }
             }
@@ -638,6 +569,277 @@ internal fun PipBoyInventoryCommandBar(
         }
 
         ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.7f))
+    }
+}
+
+@Composable
+private fun PipBoyCommandBackButton(
+    hasActiveSearch: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("inventory_pipboy_back"),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = if (hasActiveSearch) {
+                stringResource(R.string.inventory_share_clear_search_cd)
+            } else {
+                stringResource(R.string.world_world_up)
+            },
+            tint = cs.primary,
+        )
+    }
+}
+
+@Composable
+private fun PipBoyBreadcrumbRow(
+    displayPath: String,
+    countBadge: String,
+    countAnnouncement: String,
+    canNavigateBack: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .padding(start = if (canNavigateBack) 0.dp else 6.dp, end = 2.dp)
+            .testTag("inventory_pipboy_breadcrumb")
+            .semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "$displayPath, $countAnnouncement"
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = displayPath,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = cs.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            text = "[$countBadge]",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun PipBoyCommandActionButtons(
+    findLabel: String,
+    findActive: Boolean,
+    sortLabel: String,
+    sortActive: Boolean,
+    filterLabel: String,
+    filterActive: Boolean,
+    enabled: Boolean,
+    onToggleSearch: () -> Unit,
+    onToggleSort: () -> Unit,
+    onToggleFilters: () -> Unit,
+) {
+    PipBoyCommandButton(
+        label = findLabel,
+        active = findActive,
+        enabled = enabled,
+        onClick = onToggleSearch,
+        modifier = Modifier.testTag("inventory_pipboy_find_toggle"),
+    )
+    PipBoyCommandButton(
+        label = sortLabel,
+        active = sortActive,
+        enabled = enabled,
+        onClick = onToggleSort,
+        modifier = Modifier.testTag("inventory_sort_toggle"),
+    )
+    PipBoyCommandButton(
+        label = filterLabel,
+        active = filterActive,
+        enabled = enabled,
+        onClick = onToggleFilters,
+        modifier = Modifier.testTag("inventory_pipboy_filter_toggle"),
+    )
+}
+
+@Composable
+private fun PipBoyFolderActionsOverflowMenu(
+    isLibraryTab: Boolean,
+    layoutMode: InventoryLayoutMode,
+    tabContext: InventoryTabFolderContext,
+    folders: List<InventoryFolder>,
+    items: List<InventoryItem>,
+    loading: Boolean,
+    mutationBusy: Boolean,
+    folderActionsMenuExpanded: Boolean,
+    onFolderActionsMenuExpandedChange: (Boolean) -> Unit,
+    onEnterMultiSelect: () -> Unit,
+    onToggleLayoutMode: () -> Unit,
+    onNewFolder: (UUID) -> Unit,
+    onOpenCreateMenu: (UUID) -> Unit,
+    onNewNotecard: (UUID) -> Unit,
+    onUploadAsset: (UUID) -> Unit,
+    onCleanupBrokenLinks: () -> Unit,
+    onEmptyTrash: () -> Unit,
+    onEmptyLostAndFound: () -> Unit,
+    onManualRefresh: (UUID) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box {
+        ThemedIconButton(
+            onClick = { onFolderActionsMenuExpandedChange(true) },
+            enabled = !mutationBusy,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_folder_actions_menu"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                tint = cs.primary,
+            )
+        }
+        val actionFolderId = tabContext.actionFolderId
+        val manualRefreshFolderId = tabContext.manualRefreshFolderId
+        val isGridMode = layoutMode == InventoryLayoutMode.GRID
+        ThemedDropdownMenu(
+            expanded = folderActionsMenuExpanded,
+            onDismissRequest = { onFolderActionsMenuExpandedChange(false) },
+        ) {
+            if (!isLibraryTab) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_multi_select_toggle)) },
+                    leadingIcon = { Icon(Icons.Filled.Checklist, contentDescription = null) },
+                    enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onEnterMultiSelect()
+                    },
+                    modifier = Modifier.testTag("inventory_multi_select_toggle"),
+                )
+            }
+            ThemedDropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (isGridMode) {
+                                R.string.inventory_layout_switch_to_list
+                            } else {
+                                R.string.inventory_layout_switch_to_grid
+                            },
+                        ),
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                        contentDescription = null,
+                    )
+                },
+                enabled = !mutationBusy,
+                onClick = {
+                    onFolderActionsMenuExpandedChange(false)
+                    onToggleLayoutMode()
+                },
+                modifier = Modifier.testTag("inventory_layout_mode_toggle"),
+            )
+            if (tabContext.canCreateInFolder && actionFolderId != null) {
+                ThemedHorizontalDivider()
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.social_info_new_folder)) },
+                    leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onNewFolder(actionFolderId)
+                    },
+                    modifier = Modifier.testTag("inventory_new_folder"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_create_menu)) },
+                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onOpenCreateMenu(actionFolderId)
+                    },
+                    modifier = Modifier.testTag("inventory_create_menu"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onNewNotecard(actionFolderId)
+                    },
+                    modifier = Modifier.testTag("inventory_new_notecard"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
+                    leadingIcon = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onUploadAsset(actionFolderId)
+                    },
+                    modifier = Modifier.testTag("inventory_upload_asset"),
+                )
+                ThemedHorizontalDivider()
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+                    leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onCleanupBrokenLinks()
+                    },
+                    modifier = Modifier.testTag("inventory_menu_broken_links"),
+                )
+            }
+            if (tabContext.canEmptyLostAndFound) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.social_info_empty_lost_and_found_2)) },
+                    leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onEmptyLostAndFound()
+                    },
+                    modifier = Modifier.testTag("inventory_empty_lost_and_found"),
+                )
+            }
+            if (tabContext.canEmptyTrash) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.social_info_empty_trash_2)) },
+                    leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
+                    enabled = tabContext.trashDescendantCount > 0 && !mutationBusy,
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onEmptyTrash()
+                    },
+                    modifier = Modifier.testTag("inventory_pipboy_menu_empty_trash"),
+                )
+            }
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
+                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
+                onClick = {
+                    onFolderActionsMenuExpandedChange(false)
+                    if (manualRefreshFolderId != null) {
+                        onManualRefresh(manualRefreshFolderId)
+                    }
+                },
+                modifier = Modifier.testTag("inventory_refresh"),
+            )
+        }
     }
 }
 
@@ -928,6 +1130,24 @@ internal fun PipBoyInventoryInspectorPane(
 
                 ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.45f))
 
+                val mandatoryBodyPartNotice = if (target is InventoryTarget.Item) {
+                    val effType = inv.effectiveAssetType(target.item)
+                    val wornEntry = if (
+                        effType == InventoryActionLogic.ASSET_CLOTHING ||
+                        effType == InventoryActionLogic.ASSET_BODY_PART
+                    ) {
+                        InventoryActionLogic.findWornWearable(inv, target.item, wornWearables)
+                    } else {
+                        null
+                    }
+                    if (wornEntry?.isMandatoryBodyPart == true) {
+                        stringResource(R.string.social_info_required_body_part_cannot_be)
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1014,10 +1234,16 @@ internal fun PipBoyInventoryInspectorPane(
                                         }
                                     }
                                     if (wornEntry != null) {
+                                        val canTakeOff = InventoryActionLogic.canTakeOffWearable(
+                                            isConnected = isConnected,
+                                            isOutfitMutationBusy = isOutfitSwapBusy,
+                                            isMandatory = wornEntry.isMandatoryBodyPart,
+                                        ) && !mutationBusy
                                         PipBoyInspectorActionButton(
                                             label = stringResource(R.string.inventory_pipboy_action_remove),
-                                            enabled = canMutateOutfit,
-                                            primary = true,
+                                            enabled = canTakeOff,
+                                            primary = !wornEntry.isMandatoryBodyPart,
+                                            stateDescription = mandatoryBodyPartNotice,
                                             onClick = {
                                                 routeOutcome(
                                                     host.session.takeOffWearableItemResult(wornEntry.itemId),
@@ -1089,13 +1315,15 @@ internal fun PipBoyInventoryInspectorPane(
                                 }
 
                                 InventoryActionLogic.ASSET_LANDMARK -> {
-                                    PipBoyInspectorActionButton(
-                                        label = stringResource(R.string.inventory_pipboy_action_teleport),
-                                        enabled = !mutationBusy,
-                                        primary = true,
-                                        onClick = { onTeleportLandmark(resolved) },
-                                        modifier = Modifier.testTag("inventory_pipboy_action_teleport"),
-                                    )
+                                    if (caps.canUseItemActions) {
+                                        PipBoyInspectorActionButton(
+                                            label = stringResource(R.string.inventory_pipboy_action_teleport),
+                                            enabled = !mutationBusy,
+                                            primary = true,
+                                            onClick = { onTeleportLandmark(resolved) },
+                                            modifier = Modifier.testTag("inventory_pipboy_action_teleport"),
+                                        )
+                                    }
                                 }
 
                                 InventoryActionLogic.ASSET_NOTECARD,
@@ -1105,13 +1333,15 @@ internal fun PipBoyInventoryInspectorPane(
                                 InventoryActionLogic.ASSET_ANIMATION,
                                 InventoryActionLogic.ASSET_LINK_FOLDER,
                                 -> {
-                                    PipBoyInspectorActionButton(
-                                        label = stringResource(R.string.inventory_pipboy_action_open),
-                                        enabled = !mutationBusy,
-                                        primary = true,
-                                        onClick = { onOpenItem(item) },
-                                        modifier = Modifier.testTag("inventory_pipboy_action_open"),
-                                    )
+                                    if (caps.canUseItemActions) {
+                                        PipBoyInspectorActionButton(
+                                            label = stringResource(R.string.inventory_pipboy_action_open),
+                                            enabled = !mutationBusy,
+                                            primary = true,
+                                            onClick = { onOpenItem(item) },
+                                            modifier = Modifier.testTag("inventory_pipboy_action_open"),
+                                        )
+                                    }
                                 }
 
                                 else -> Unit
@@ -1124,6 +1354,17 @@ internal fun PipBoyInventoryInspectorPane(
                         enabled = !mutationBusy,
                         onClick = { onOpenMoreSheet(target) },
                         modifier = Modifier.testTag("inventory_pipboy_action_more"),
+                    )
+                }
+                mandatoryBodyPartNotice?.let { notice ->
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
+                            .testTag("inventory_pipboy_mandatory_body_part_notice"),
                     )
                 }
             }
@@ -1186,6 +1427,7 @@ private fun PipBoyInspectorActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
+    stateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1194,6 +1436,13 @@ private fun PipBoyInspectorActionButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .then(
+                if (stateDescription != null) {
+                    Modifier.semantics { this.stateDescription = stateDescription }
+                } else {
+                    Modifier
+                },
+            )
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp)
             .background(bg)
@@ -1430,6 +1679,7 @@ internal class InventoryUiState(
     var pendingDemoTrashPlan by mutableStateOf<InventoryActionLogic.DemoTrashPlan?>(null)
     var showBulkMovePicker by mutableStateOf(false)
     var showBulkSharePicker by mutableStateOf(false)
+    var showBulkPermissionsSheet by mutableStateOf(false)
     var confirmBulkPermanentDelete by mutableStateOf(false)
     var bulkFailureDetails by mutableStateOf<List<String>>(emptyList())
     var asyncVisible by mutableStateOf<InventoryVisibleEntries?>(null)
@@ -1486,6 +1736,7 @@ internal fun PipBoyInventoryTerminalBody(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     showOutfitNotice: (String) -> Unit,
@@ -1785,6 +2036,7 @@ internal fun PipBoyInventoryTerminalBody(
                         onPasteClipboardAsLink = onPasteClipboardAsLink,
                         onClearClipboard = onClearClipboard,
                         triggerManualRefresh = triggerManualRefresh,
+                        triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
                         showSearchAndUtility = false,
                     )
                     val focusedEntryId = when (val t = liveFocusedTarget) {

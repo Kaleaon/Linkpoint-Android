@@ -142,6 +142,8 @@ data class DeviceTierDefaults(
     val mediaFrameQueueMaxBytes: Long = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
     val bugReportsMaxBytes: Long = DEFAULT_BUG_REPORTS_MAX_BYTES,
     val inboundShareBatchMaxBytes: Long = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
+    val bulkUploadMaxSpoolBytes: Long = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
+    val bulkUploadMaxQueueItems: Int = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
     val filamatCacheMaxBytes: Long = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
     val outfitLookbookMaxBytes: Long = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
     val outfitLookbookMaxFilesPerAccount: Int = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -164,6 +166,8 @@ data class DeviceTierDefaults(
     val buildStudioJournalMaxEntries: Int = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
     val buildStudioMaxTrackedUndoObjects: Int = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
     val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
+    val environmentAcousticsEnabled: Boolean = true,
+    val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -267,6 +271,10 @@ data class DeviceTierDefaults(
         const val DEFAULT_BUG_REPORTS_MAX_BYTES: Long = 20L * 1024L * 1024L
         const val CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES: Long = 40L * 1024L * 1024L
         const val DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES: Long = 100L * 1024L * 1024L
+        const val CONSTRAINED_BULK_UPLOAD_MAX_SPOOL_BYTES: Long = CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES
+        const val DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES: Long = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES
+        const val CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS: Int = 25
+        const val DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS: Int = 50
         const val CONSTRAINED_FILAMAT_CACHE_MAX_BYTES: Long = 6L * 1024L * 1024L
         const val DEFAULT_FILAMAT_CACHE_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES: Long = 4L * 1024L * 1024L
@@ -383,6 +391,9 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 12
         const val STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 32
         const val HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 64
+        const val CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES: Int = 8
+        const val STANDARD_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
+        const val HIGH_END_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -496,6 +507,8 @@ data class DeviceTierDefaults(
             mediaFrameQueueMaxBytes = CONSTRAINED_MEDIA_FRAME_QUEUE_MAX_BYTES,
             bugReportsMaxBytes = CONSTRAINED_BUG_REPORTS_MAX_BYTES,
             inboundShareBatchMaxBytes = CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES,
+            bulkUploadMaxSpoolBytes = CONSTRAINED_BULK_UPLOAD_MAX_SPOOL_BYTES,
+            bulkUploadMaxQueueItems = CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS,
             filamatCacheMaxBytes = CONSTRAINED_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -518,6 +531,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = false,
+            maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -611,6 +626,8 @@ data class DeviceTierDefaults(
             mediaFrameQueueMaxBytes = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
             bugReportsMaxBytes = DEFAULT_BUG_REPORTS_MAX_BYTES,
             inboundShareBatchMaxBytes = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
+            bulkUploadMaxSpoolBytes = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
+            bulkUploadMaxQueueItems = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
             filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -633,6 +650,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = STANDARD_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = true,
+            maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -726,6 +745,8 @@ data class DeviceTierDefaults(
             mediaFrameQueueMaxBytes = HIGH_END_MEDIA_FRAME_QUEUE_MAX_BYTES,
             bugReportsMaxBytes = DEFAULT_BUG_REPORTS_MAX_BYTES,
             inboundShareBatchMaxBytes = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
+            bulkUploadMaxSpoolBytes = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
+            bulkUploadMaxQueueItems = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
             filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -748,6 +769,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = HIGH_END_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = true,
+            maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
