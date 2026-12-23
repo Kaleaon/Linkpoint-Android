@@ -53,8 +53,7 @@ class EndpointPolicy private constructor(
      * ([allowCleartextCaps]). Use at capability/login use sites so a cap retained
      * under the opt-in is not rejected again when it is actually called.
      */
-    fun requireHttpsOrLoopbackOrGridOptIn(rawUrl: String): URI =
-        requireHttpsOrLoopback(rawUrl, allowCleartext = allowCleartextCaps)
+    fun requireHttpsOrLoopbackOrGridOptIn(rawUrl: String): URI = requireHttpsOrLoopback(rawUrl, allowCleartext = allowCleartextCaps)
 
     /** Returns true if [address] is permitted by this policy. */
     fun isAllowed(address: InetAddress): Boolean = allowsLocal || !isDisallowedPublicAddress(address)

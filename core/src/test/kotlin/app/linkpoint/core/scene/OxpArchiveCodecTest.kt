@@ -220,4 +220,95 @@ class OxpArchiveCodecTest {
             assertTrue(e.failure is OxpParseFailure.PrimLimitExceeded)
         }
     }
+
+    @Test
+    fun `accepts valid archive with standard empty directory entries`() {
+        val archive = OxpArchive(
+            name = "WithDirs",
+            linkset = listOf(OxpPrim(name = "Root")),
+        )
+        val baseZipBytes = OxpArchiveCodec.writeToBytes(archive)
+        val manifestBytes = ByteArrayOutputStream().apply {
+            java.util.zip.ZipInputStream(baseZipBytes.inputStream()).use { zis ->
+                val entry = zis.nextEntry
+                requireNotNull(entry)
+                val _ = zis.copyTo(this)
+            }
+        }.toByteArray()
+
+        val withDirs = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry("assets/"))
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry(OxpArchiveCodec.MANIFEST_ENTRY))
+                zos.write(manifestBytes)
+                zos.closeEntry()
+            }
+        }.toByteArray()
+
+        val decoded = OxpArchiveCodec.readBytes(withDirs)
+        assertEquals("WithDirs", decoded.name)
+        assertEquals(1, decoded.linkset.size)
+    }
+
+    @Test
+    fun `rejects archive exceeding maxEntries with directory entries`() {
+        val raw = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                for (i in 0 until 5) {
+                    zos.putNextEntry(ZipEntry("dir_$i/"))
+                    zos.closeEntry()
+                }
+            }
+        }.toByteArray()
+
+        try {
+            val _ = OxpArchiveCodec.readBytes(raw, limits = OxpReadLimits(maxEntries = 3))
+            fail("Expected ZipEntryLimitExceeded for excessive directory entries")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.ZipEntryLimitExceeded)
+        }
+    }
+
+    @Test
+    fun `rejects directory entry with oversized payload`() {
+        val raw = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry("assets/"))
+                zos.write(ByteArray(1024) { 0x41 })
+                zos.closeEntry()
+            }
+        }.toByteArray()
+
+        try {
+            val _ = OxpArchiveCodec.readBytes(raw, limits = OxpReadLimits(maxEntryBytes = 256L))
+            fail("Expected EntrySizeLimitExceeded for oversized directory payload")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.EntrySizeLimitExceeded)
+        }
+
+        try {
+            val _ = OxpArchiveCodec.readBytes(raw, limits = OxpReadLimits(maxTotalUncompressedBytes = 512L))
+            fail("Expected TotalSizeLimitExceeded for oversized directory payload")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.TotalSizeLimitExceeded)
+        }
+    }
+
+    @Test
+    fun `rejects directory entry with unsafe path traversal`() {
+        val raw = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry("../evil/"))
+                zos.closeEntry()
+            }
+        }.toByteArray()
+
+        try {
+            val _ = OxpArchiveCodec.readBytes(raw)
+            fail("Expected UnsafeEntryPath for directory path traversal")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.UnsafeEntryPath)
+        }
+    }
 }

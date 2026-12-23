@@ -187,7 +187,23 @@
     <string name="event_action_remind_me">ذكّرني</string>
     <string name="event_action_reminder_set">تم ضبط التذكير</string>
     <string name="event_action_save_to_calendar">حفظ في التقويم</string>
+    <string name="event_calendar_default_event_summary">فعالية Second Life</string>
+    <string name="event_calendar_fallback_event_title">الفعالية #%1$s</string>
+    <string name="event_calendar_meta_category">الفئة: %1$s</string>
+    <string name="event_calendar_meta_cover">رسوم الدخول: %1$s</string>
+    <string name="event_calendar_meta_host">المضيف: %1$s</string>
+    <string name="event_calendar_rent_due_title">استحقاق الإيجار: %1$s</string>
+    <string name="event_calendar_rent_lease_fallback">عقد إيجار</string>
+    <string name="event_calendar_rent_meta_cycle">الدورة: %1$d يوم</string>
+    <string name="event_calendar_rent_meta_landlord">المالك: %1$s</string>
+    <string name="event_calendar_rent_meta_parcel">القطعة: %1$s</string>
+    <string name="event_calendar_rent_meta_rent">الإيجار: %1$s</string>
     <string name="event_error_share_failed">تعذّرت مشاركة حدث التقويم على هذا الجهاز.</string>
+    <string name="event_ics_default_summary">إشعار Second Life</string>
+    <string name="event_ics_from_header">من: %1$s</string>
+    <string name="event_ics_group_header">المجموعة: %1$s</string>
+    <string name="event_ics_group_notice_default_summary">إشعار مجموعة Second Life</string>
+    <string name="event_ics_valarm_description">تذكير</string>
     <string name="event_planner_new_event_action">فعالية جديدة</string>
     <string name="event_planner_new_event_title">فعالية جديدة</string>
     <string name="event_planner_reminder_meta">%1$s · تنبيه قبل %2$d د</string>
@@ -1954,7 +1970,9 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">إخفاء القياس عن بُعد</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s، قوة الإشارة %3$d من %4$d</string>
+    <string name="shell_pipboy_telemetry_show">إظهار القياس عن بُعد</string>
     <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.testTag
@@ -251,7 +252,12 @@ internal fun NonWorldSplitHost(
         activeMoreSubscreen = activeMoreSubscreen,
     )
     val isBookMode = splitMode == SplitCockpitMode.BOOK
-    val headerCollapseAction: (() -> Unit)? = if (isBookMode) onToggleSidePaneVisible else null
+    val isTabletopMode = splitMode == SplitCockpitMode.TABLETOP
+    val useCompactSplitChrome = isBookMode || isTabletopMode
+    val headerCollapseAction: (() -> Unit)? =
+        if (useCompactSplitChrome && sidePaneVisible) onToggleSidePaneVisible else null
+    val headerCollapseIcon: ImageVector =
+        if (isTabletopMode) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
     val isSplitDetailActive = splitMode != SplitCockpitMode.NONE &&
         sidePaneVisible &&
         effectiveDestination.isDetailSplitDestination()
@@ -368,30 +374,59 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleBar: @Composable () -> Unit = {
+        val barBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
+        val barFrameModifier = if (stargateColors != null) {
+            Modifier.stargateTacticalFrame(
+                borderColor = stargateColors.border,
+                chevronColor = stargateColors.chevronActive,
+                chamferSize = 5.dp,
+                showChevronNotches = false,
+            )
+        } else {
+            Modifier
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .background(barBackground)
+                .then(barFrameModifier)
                 .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (sidePaneVisible) {
-                    LinkpointIcons.Nav.ChevronDown
-                } else {
-                    LinkpointIcons.Nav.ChevronUp
-                },
-                contentDescription = stringResource(
-                    if (sidePaneVisible) {
-                        R.string.shell_side_pane_hide
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                if (stargateColors != null) {
+                    StargateChevronTelemetryAccent(
+                        activeIndex = if (sidePaneVisible) 2 else 0,
+                        chevronCount = 3,
+                        accentColor = cs.primary,
+                        surfaceBackground = barBackground,
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(5.dp)
+                            .testTag("non_world_split_stargate_chevron_accent"),
+                    )
+                }
+                Icon(
+                    imageVector = if (sidePaneVisible) {
+                        LinkpointIcons.Nav.ChevronDown
                     } else {
-                        R.string.shell_side_pane_show
+                        LinkpointIcons.Nav.ChevronUp
                     },
-                ),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                    contentDescription = stringResource(
+                        if (sidePaneVisible) {
+                            R.string.shell_side_pane_hide
+                        } else {
+                            R.string.shell_side_pane_show
+                        },
+                    ),
+                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
+                )
+            }
         }
     }
 
@@ -445,7 +480,7 @@ internal fun NonWorldSplitHost(
         hingeSpacerModifier = hingeSpacerModifier,
         tabletopHingeCenterContent = tabletopHingeCenter,
         trailingHorizontalRail = if (isBookMode && sidePaneVisible) null else sidePaneToggleRail,
-        trailingTabletopBar = sidePaneToggleBar,
+        trailingTabletopBar = if (sidePaneVisible) null else sidePaneToggleBar,
         primaryContent = { paneModifier ->
             Box(
                 modifier = paneModifier.testTag("non_world_split_primary_pane"),
@@ -466,8 +501,9 @@ internal fun NonWorldSplitHost(
                             onCyclePaneMode = handleCyclePaneMode,
                             onSelectPaneMode = handleSelectPaneMode,
                             selectionState = selectionState,
-                            compactChrome = isBookMode,
+                            compactChrome = useCompactSplitChrome,
                             onCollapseSidePane = headerCollapseAction,
+                            collapseIcon = headerCollapseIcon,
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
@@ -476,8 +512,9 @@ internal fun NonWorldSplitHost(
                             paneMode = effectivePaneMode,
                             onCyclePaneMode = handleCyclePaneMode,
                             onSelectPaneMode = handleSelectPaneMode,
-                            compactChrome = isBookMode,
+                            compactChrome = useCompactSplitChrome,
                             onCollapseSidePane = headerCollapseAction,
+                            collapseIcon = headerCollapseIcon,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -488,9 +525,10 @@ internal fun NonWorldSplitHost(
 }
 
 @Composable
-private fun BookSidePaneCollapseButton(
+private fun SidePaneCollapseButton(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
     ThemedIconButton(
         onClick = onCollapse,
@@ -499,7 +537,7 @@ private fun BookSidePaneCollapseButton(
             .testTag("non_world_side_pane_toggle"),
     ) {
         Icon(
-            imageVector = LinkpointIcons.Nav.ChevronRight,
+            imageVector = icon,
             contentDescription = stringResource(R.string.shell_side_pane_hide),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -521,6 +559,7 @@ internal fun NonWorldDetailSidePane(
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     compactChrome: Boolean = false,
     onCollapseSidePane: (() -> Unit)? = null,
+    collapseIcon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
     val cs = MaterialTheme.colorScheme
     val snackbarHostState = LocalSnackbarHostState.current
@@ -620,7 +659,7 @@ internal fun NonWorldDetailSidePane(
     val bodyPaddingOverride = if (compactChrome) PaddingValues(horizontal = 8.dp, vertical = 8.dp) else null
     val headerActions: (@Composable () -> Unit)? = onCollapseSidePane?.let { onCollapse ->
         {
-            BookSidePaneCollapseButton(onCollapse = onCollapse)
+            SidePaneCollapseButton(onCollapse = onCollapse, icon = collapseIcon)
         }
     }
 
@@ -629,53 +668,134 @@ internal fun NonWorldDetailSidePane(
             .padding(outerPadding)
             .testTag("non_world_detail_pane"),
     ) {
-        ThemedToolPanel(
-            title = panelTitle,
-            subtitle = panelSubtitle,
-            accentColor = cs.primary,
-            headerActions = headerActions,
-            bodyPaddingOverride = bodyPaddingOverride,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(bodySpacing),
+        if (compactChrome && (destination == NavDestination.RADAR || destination == NavDestination.MAP)) {
+            val detailTag = if (destination == NavDestination.RADAR) {
+                "detail_inspector_radar"
+            } else {
+                "detail_inspector_map"
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(detailTag),
             ) {
-                Text(
-                    text = summaryLine,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("non_world_detail_summary"),
+                PersistentRadarMapPane(
+                    host = host,
+                    paneMode = paneMode,
+                    onCyclePaneMode = onCyclePaneMode,
+                    onSelectPaneMode = onSelectPaneMode,
+                    compactChrome = true,
+                    onCollapseSidePane = onCollapseSidePane,
+                    collapseIcon = collapseIcon,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                ThemedHorizontalDivider()
-                DetailInspectorStatusBannerHost(
-                    coordinator = actionCoordinator,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                CompositionLocalProvider(LocalDetailInspectorActionCoordinator provides actionCoordinator) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        when (destination) {
-                            NavDestination.CHAT -> ChatDetailInspector(
-                                host = host,
-                                selectionState = selectionState,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+            }
+        } else {
+            ThemedToolPanel(
+                title = panelTitle,
+                subtitle = panelSubtitle,
+                accentColor = cs.primary,
+                headerActions = headerActions,
+                bodyPaddingOverride = bodyPaddingOverride,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(bodySpacing),
+                ) {
+                    Text(
+                        text = summaryLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("non_world_detail_summary"),
+                    )
+                    ThemedHorizontalDivider()
+                    DetailInspectorStatusBannerHost(
+                        coordinator = actionCoordinator,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    CompositionLocalProvider(LocalDetailInspectorActionCoordinator provides actionCoordinator) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            when (destination) {
+                                NavDestination.CHAT -> ChatDetailInspector(
+                                    host = host,
+                                    selectionState = selectionState,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
 
-                            NavDestination.INVENTORY -> InventoryDetailInspector(
-                                host = host,
-                                selectionState = selectionState,
-                                actionCoordinator = actionCoordinator,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                                NavDestination.INVENTORY -> InventoryDetailInspector(
+                                    host = host,
+                                    selectionState = selectionState,
+                                    actionCoordinator = actionCoordinator,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
 
-                            NavDestination.RADAR -> Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("detail_inspector_radar"),
-                            ) {
-                                PersistentRadarMapPane(
+                                NavDestination.RADAR -> Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("detail_inspector_radar"),
+                                ) {
+                                    PersistentRadarMapPane(
+                                        host = host,
+                                        paneMode = paneMode,
+                                        onCyclePaneMode = onCyclePaneMode,
+                                        onSelectPaneMode = onSelectPaneMode,
+                                        compactChrome = compactChrome,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+
+                                NavDestination.MAP -> Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("detail_inspector_map"),
+                                ) {
+                                    PersistentRadarMapPane(
+                                        host = host,
+                                        paneMode = paneMode,
+                                        onCyclePaneMode = onCyclePaneMode,
+                                        onSelectPaneMode = onSelectPaneMode,
+                                        compactChrome = compactChrome,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+
+                                NavDestination.OUTFITS -> OutfitsDetailInspector(
+                                    host = host,
+                                    selectionState = selectionState,
+                                    actionCoordinator = actionCoordinator,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+
+                                NavDestination.OBJECTS -> ObjectsDetailInspector(
+                                    host = host,
+                                    selectionState = selectionState,
+                                    actionCoordinator = actionCoordinator,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+
+                                NavDestination.PARCEL -> ParcelDetailInspector(
+                                    host = host,
+                                    selectionState = selectionState,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+
+                                NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                                    host = host,
+                                    selectionState = selectionState,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+
+                                NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                                    host = host,
+                                    selectionState = selectionState,
+                                    actionCoordinator = actionCoordinator,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+
+                                else -> PersistentRadarMapPane(
                                     host = host,
                                     paneMode = paneMode,
                                     onCyclePaneMode = onCyclePaneMode,
@@ -684,63 +804,6 @@ internal fun NonWorldDetailSidePane(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
-
-                            NavDestination.MAP -> Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("detail_inspector_map"),
-                            ) {
-                                PersistentRadarMapPane(
-                                    host = host,
-                                    paneMode = paneMode,
-                                    onCyclePaneMode = onCyclePaneMode,
-                                    onSelectPaneMode = onSelectPaneMode,
-                                    compactChrome = compactChrome,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-
-                            NavDestination.OUTFITS -> OutfitsDetailInspector(
-                                host = host,
-                                selectionState = selectionState,
-                                actionCoordinator = actionCoordinator,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                            NavDestination.OBJECTS -> ObjectsDetailInspector(
-                                host = host,
-                                selectionState = selectionState,
-                                actionCoordinator = actionCoordinator,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                            NavDestination.PARCEL -> ParcelDetailInspector(
-                                host = host,
-                                selectionState = selectionState,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                            NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
-                                host = host,
-                                selectionState = selectionState,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                            NavDestination.MUTE_LIST -> MuteListDetailInspector(
-                                host = host,
-                                selectionState = selectionState,
-                                actionCoordinator = actionCoordinator,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                            else -> PersistentRadarMapPane(
-                                host = host,
-                                paneMode = paneMode,
-                                onCyclePaneMode = onCyclePaneMode,
-                                onSelectPaneMode = onSelectPaneMode,
-                                compactChrome = compactChrome,
-                                modifier = Modifier.fillMaxSize(),
-                            )
                         }
                     }
                 }
@@ -763,6 +826,7 @@ internal fun PersistentRadarMapPane(
     modifier: Modifier = Modifier,
     compactChrome: Boolean = false,
     onCollapseSidePane: (() -> Unit)? = null,
+    collapseIcon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
     val cs = MaterialTheme.colorScheme
     val radarLabel = stringResource(R.string.tab_radar)
@@ -828,7 +892,7 @@ internal fun PersistentRadarMapPane(
                 )
             }
             if (onCollapseSidePane != null) {
-                BookSidePaneCollapseButton(onCollapse = onCollapseSidePane)
+                SidePaneCollapseButton(onCollapse = onCollapseSidePane, icon = collapseIcon)
             }
         }
         ThemedHorizontalDivider()
