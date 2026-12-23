@@ -22953,6 +22953,7 @@ class ViewerSession(
         newShapeName: String? = null,
     ): Boolean = runSessionAppearanceSave { markTerminalState ->
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.NotConnected,
@@ -22962,6 +22963,7 @@ class ViewerSession(
         }
 
         if (checkRlvaShapePermission() != null) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.RlvaShapeRestricted,
@@ -22993,6 +22995,7 @@ class ViewerSession(
                 resolveAuthoritativeWornItem(WearableType.SHAPE)
             }
             if (!saveAsNew && shapeItem == null) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeMetadataUnavailable,
@@ -23002,6 +23005,7 @@ class ViewerSession(
                 return@runSessionAppearanceSave false
             }
             if (!saveAsNew && shapeItem != null && !shapeItem.canModify) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeNoModify,
@@ -23020,6 +23024,7 @@ class ViewerSession(
                 null
             }
             if (!saveAsNew && existingAsset != null && !existingAsset.permissions.isModifiable) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeNoModify,
@@ -23196,6 +23201,7 @@ class ViewerSession(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             if (persisted) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
