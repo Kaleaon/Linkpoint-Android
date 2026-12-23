@@ -2,17 +2,27 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.view.SurfaceView
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -350,6 +360,243 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_inspector_pane").assertIsDisplayed()
+    }
+
+    @Test
+    fun resolveOfflineBuildStudioSplitModePrioritizesFoldablePosturesOverFlatWidth() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 290, top = 0, right = 310, bottom = 800),
+            isSeparating = true,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        assertEquals(SplitCockpitMode.NONE, resolveOfflineBuildStudioSplitMode(411f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveOfflineBuildStudioSplitMode(599.9f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveOfflineBuildStudioSplitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveOfflineBuildStudioSplitMode(840f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.BOOK, resolveOfflineBuildStudioSplitMode(411f, bookPosture))
+        assertEquals(SplitCockpitMode.BOOK, resolveOfflineBuildStudioSplitMode(840f, bookPosture))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveOfflineBuildStudioSplitMode(411f, tabletopPosture))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveOfflineBuildStudioSplitMode(840f, tabletopPosture))
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun bookPosturePlacesViewportAndInspectorOnOppositeSidesOfHingeSpacer() {
+        val state = OfflineBuildStudioState()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 408, top = 0, right = 432, bottom = 768),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(
+                        state = state,
+                        host = host,
+                        preFlightEvaluator = filamentSupportedPreFlight,
+                        rendererFactory = { _, _ -> RecordingBuildStudioRenderer() },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+
+        val viewportBounds = composeRule.onNodeWithTag("offline_build_studio_viewport").getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val inspectorBounds = composeRule.onNodeWithTag("offline_build_inspector_pane").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Viewport right (${viewportBounds.right}) must stay left of hinge (${hingeBounds.left})",
+            viewportBounds.right <= hingeBounds.left + 1.dp,
+        )
+        assertTrue(
+            "Inspector left (${inspectorBounds.left}) must stay right of hinge (${hingeBounds.right})",
+            inspectorBounds.left >= hingeBounds.right - 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopPostureUnderCompanionHubTabBarPlacesViewportAboveHingeAndInspectorBelow() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineCompanionHubScreen(
+                        host = host,
+                        currentGridKey = Grid.AGNI.key,
+                        currentResidentName = "",
+                        onConnectAndTeleport = { _, _ -> },
+                        initialTab = OfflineHubTab.BUILD_STUDIO,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_hub_tabs").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+
+        val screenBounds = composeRule.onNodeWithTag("offline_build_studio_screen").getUnclippedBoundsInRoot()
+        val viewportBounds = composeRule.onNodeWithTag("offline_build_studio_viewport").getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val inspectorBounds = composeRule.onNodeWithTag("offline_build_inspector_pane").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Build Studio must be offset below hub tab bar (top=${screenBounds.top})",
+            screenBounds.top > 0.dp,
+        )
+        assertEquals(
+            "Hinge spacer must align to window-relative hinge top despite hub tab bar offset",
+            390f,
+            hingeBounds.top.value,
+            2f,
+        )
+        assertTrue(
+            "Viewport bottom (${viewportBounds.bottom}) must stay above hinge (${hingeBounds.top})",
+            viewportBounds.bottom <= hingeBounds.top + 1.dp,
+        )
+        assertTrue(
+            "Inspector top (${inspectorBounds.top}) must stay below hinge (${hingeBounds.bottom})",
+            inspectorBounds.top >= hingeBounds.bottom - 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun postureAndWidthTransitionsPreserveRendererInstanceInspectorScrollAndInputFocus() {
+        val state = OfflineBuildStudioState()
+        val createdRenderers = ArrayList<RecordingBuildStudioRenderer>()
+        var containerWidthDp by mutableStateOf(420.dp)
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    Box(
+                        modifier = Modifier
+                            .width(containerWidthDp)
+                            .fillMaxHeight(),
+                    ) {
+                        OfflineBuildStudioScreen(
+                            state = state,
+                            host = host,
+                            preFlightEvaluator = filamentSupportedPreFlight,
+                            rendererFactory = { _, _ ->
+                                RecordingBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        val renderer = createdRenderers.first()
+        assertEquals(0, renderer.destroyCount)
+        val _ = composeRule.onNodeWithTag("offline_build_split_compact").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+
+        // Create a prim, scroll inspector to Position X input, focus it, and type a value.
+        val _ = composeRule.onNodeWithTag("offline_build_create_prim_button").performClick()
+        composeRule.waitForIdle()
+        val posXInput = composeRule.onNodeWithTag("offline_build_pos_x")
+        val _ = posXInput.performScrollTo()
+        val _ = posXInput.performClick()
+        posXInput.performTextReplacement("42.5")
+        composeRule.waitForIdle()
+        val _ = posXInput.assertIsFocused()
+        val _ = posXInput.assertTextContains("42.5")
+        val initialInspectorBounds = composeRule.onNodeWithTag("offline_build_inspector_pane").getUnclippedBoundsInRoot()
+        val initialHeaderBounds = composeRule.onNodeWithTag("offline_build_prim_count").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Inspector should be scrolled down before transitions (headerTop=${initialHeaderBounds.top}, inspectorTop=${initialInspectorBounds.top})",
+            initialHeaderBounds.top < initialInspectorBounds.top,
+        )
+
+        // 1. Compact flat (<600dp) -> Wide flat (840dp)
+        composeRule.runOnIdle {
+            containerWidthDp = 840.dp
+            posture = WindowPostureState.FLAT
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, renderer.destroyCount)
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertTextContains("42.5")
+
+        // 2. Wide flat -> BOOK posture
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 408, top = 0, right = 432, bottom = 768),
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, renderer.destroyCount)
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertTextContains("42.5")
+
+        // 3. BOOK -> TABLETOP posture
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 372, right = 840, bottom = 396),
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, renderer.destroyCount)
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertTextContains("42.5")
+
+        // 4. TABLETOP -> Compact flat (<600dp)
+        composeRule.runOnIdle {
+            containerWidthDp = 420.dp
+            posture = WindowPostureState.FLAT
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_split_compact").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, renderer.destroyCount)
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertTextContains("42.5")
+        val restoredInspectorBounds = composeRule.onNodeWithTag("offline_build_inspector_pane").getUnclippedBoundsInRoot()
+        val restoredHeaderBounds = composeRule.onNodeWithTag("offline_build_prim_count").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Inspector scroll position must not reset to top after round-trip transitions " +
+                "(headerTop=${restoredHeaderBounds.top}, inspectorTop=${restoredInspectorBounds.top})",
+            restoredHeaderBounds.top < restoredInspectorBounds.top,
+        )
     }
 
     @Test
