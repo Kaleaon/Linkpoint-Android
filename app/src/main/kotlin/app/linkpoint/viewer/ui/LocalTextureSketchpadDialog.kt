@@ -71,6 +71,7 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -464,7 +465,7 @@ internal fun LocalTextureSketchpadDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("sketchpad_dialog_root"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = targetSubtitle ?: stringResource(
@@ -481,7 +482,7 @@ internal fun LocalTextureSketchpadDialog(
             // Action toolbar: Brush/Eraser, Undo, Redo, Clear, Reset View
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
@@ -584,7 +585,7 @@ internal fun LocalTextureSketchpadDialog(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.sketchpad_cleared_undo_banner),
@@ -618,7 +619,7 @@ internal fun LocalTextureSketchpadDialog(
                         .fillMaxWidth()
                         .testTag("sketchpad_reload_error_banner"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = err,
@@ -644,8 +645,8 @@ internal fun LocalTextureSketchpadDialog(
 
             // UV overlay toggle bar: Off, Head, Upper, Lower
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (overlay in SecondLifeUvOverlay.entries) {
                     val labelRes = when (overlay) {
@@ -843,8 +844,8 @@ internal fun LocalTextureSketchpadDialog(
 
             // Color swatches
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 SKETCHPAD_SWATCHES.forEachIndexed { index, argb ->
                     val isSelected = !isEraser && selectedColorArgb == argb
@@ -880,7 +881,7 @@ internal fun LocalTextureSketchpadDialog(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.sketchpad_brush_size_label, brushRadiusPx.roundToInt()),
@@ -899,7 +900,7 @@ internal fun LocalTextureSketchpadDialog(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.sketchpad_opacity_label, (brushOpacity * 100f).roundToInt()),

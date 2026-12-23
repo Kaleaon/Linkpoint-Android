@@ -548,7 +548,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         ),
                     ) {
                         if (perfLagActive) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 WorldStatsAndPerformanceOverlay(
                                     perfMonitorEnabled = perfMonitorEnabled,
                                     showRenderStats = showRenderStats,
@@ -588,7 +588,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, it.height)
                     }
                     .padding(top = 8.dp + extraHudPadTop, end = 8.dp + extraHudPadH, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {

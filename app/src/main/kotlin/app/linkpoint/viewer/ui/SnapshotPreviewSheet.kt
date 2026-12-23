@@ -235,6 +235,7 @@ internal suspend fun requestSnapshotQuoteAndEncode(
     encodeJ2k: suspend () -> SnapshotJ2kPayload,
     requestQuote: suspend (cleanName: String, cleanDescription: String) -> AssetUploadQuote,
     unknownError: String,
+    mapError: (Throwable) -> String = { unknownError },
 ): SnapshotUploadState = try {
     val cleanName = sanitizeSnapshotName(name.trim()).ifBlank { SnapshotCapture.defaultSnapshotName() }
     val cleanDesc = sanitizeSnapshotDescription(description.trim())
@@ -244,8 +245,7 @@ internal suspend fun requestSnapshotQuoteAndEncode(
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
-    SnapshotUploadState.Failed(reason)
+    SnapshotUploadState.Failed(mapError(e))
 }
 
 /**
@@ -256,14 +256,14 @@ internal suspend fun confirmSnapshotUpload(
     quoted: SnapshotUploadState.Quoted,
     confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult,
     unknownError: String,
+    mapError: (Throwable) -> String = { unknownError },
 ): SnapshotUploadState = try {
     val result = confirmUpload(quoted.quote, quoted.payload.bytes)
     SnapshotUploadState.Uploaded(result)
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
-    SnapshotUploadState.Failed(reason)
+    SnapshotUploadState.Failed(mapError(e))
 }
 
 /**
@@ -712,8 +712,11 @@ fun SnapshotPreviewSheet(
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        val reason = e.message?.takeIf { it.isNotBlank() }
-                                            ?: ctx.getString(R.string.phototools_error_unknown)
+                                        val reason = e.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = R.string.phototools_error_unknown,
+                                            logTag = "SnapshotPreview",
+                                        )
                                         val msg = ctx.getString(R.string.snapshot_preview_profile_failed, reason)
                                         performHaptic(HapticEffect.REJECT)
                                         inlineStatus = msg
@@ -802,8 +805,11 @@ fun SnapshotPreviewSheet(
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        val reason = e.message?.takeIf { it.isNotBlank() }
-                                            ?: ctx.getString(R.string.phototools_error_unknown)
+                                        val reason = e.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = R.string.phototools_error_unknown,
+                                            logTag = "SnapshotPreview",
+                                        )
                                         val msg = ctx.getString(R.string.snapshot_preview_postcard_failed, reason)
                                         performHaptic(HapticEffect.REJECT)
                                         inlineStatus = msg
@@ -980,8 +986,11 @@ fun SnapshotPreviewSheet(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
-                                            val msg = e.message?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.phototools_status_snapshot_failed)
+                                            val msg = e.toUserFacingError(
+                                                context = ctx,
+                                                fallbackResId = R.string.phototools_status_snapshot_failed,
+                                                logTag = "SnapshotPreview",
+                                            )
                                             performHaptic(HapticEffect.REJECT)
                                             inlineStatus = msg
                                             inlineStatusIsError = true
@@ -1041,8 +1050,11 @@ fun SnapshotPreviewSheet(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
-                                            val msg = e.message?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.snapshot_preview_share_failed)
+                                            val msg = e.toUserFacingError(
+                                                context = ctx,
+                                                fallbackResId = R.string.snapshot_preview_share_failed,
+                                                logTag = "SnapshotPreview",
+                                            )
                                             performHaptic(HapticEffect.REJECT)
                                             inlineStatus = msg
                                             inlineStatusIsError = true
@@ -1170,6 +1182,13 @@ private fun SnapshotPreviewInventorySection(
                                 quoted = uploadState,
                                 confirmUpload = { q, bytes -> host.session.confirmAssetUpload(q, bytes) },
                                 unknownError = unknownError,
+                                mapError = { err ->
+                                    err.toUserFacingError(
+                                        context = ctx,
+                                        fallbackResId = R.string.phototools_error_unknown,
+                                        logTag = "SnapshotPreview",
+                                    )
+                                },
                             )
                             onUploadStateChange(next)
                             when (next) {
@@ -1251,6 +1270,13 @@ private fun SnapshotPreviewInventorySection(
                                     }
                                 },
                                 unknownError = unknownError,
+                                mapError = { err ->
+                                    err.toUserFacingError(
+                                        context = ctx,
+                                        fallbackResId = R.string.phototools_error_unknown,
+                                        logTag = "SnapshotPreview",
+                                    )
+                                },
                             )
                             onUploadStateChange(next)
                             if (next is SnapshotUploadState.Failed) {
