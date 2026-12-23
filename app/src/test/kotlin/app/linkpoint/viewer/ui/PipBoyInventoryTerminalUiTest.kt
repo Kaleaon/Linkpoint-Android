@@ -135,12 +135,24 @@ class PipBoyInventoryTerminalUiTest {
     }
 
     @Test
-    fun shouldSuppressTopSubViewBarOnlyForPipBoyInventory() {
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY))
+    fun shouldSuppressTopAndDockBottomSubViewBarForPipBoy() {
+        // Compact Pip-Boy suppresses top sub-view bar for all live shell screens and docks bottom bar for non-inventory.
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
+        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
+
+        // Wide / split-cockpit Pip-Boy keeps pane-local top bars for non-inventory screens while suppressing Inventory.
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = true))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
+
+        // Non-Pip-Boy themes never suppress top bars or dock bottom bars.
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
     }
 
     @Test
