@@ -1121,7 +1121,7 @@ internal fun Main(
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
                         val shellNavChrome = LocalLinkpointLayout.current.navChrome
-                        val shellIsWide = currentWindowClassForKeys.useWideRail
+                        val shellIsWide = currentLinkpointWindowClass().useWideRail
                         val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
                             navChrome = shellNavChrome,

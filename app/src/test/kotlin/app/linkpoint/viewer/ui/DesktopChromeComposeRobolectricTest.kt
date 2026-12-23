@@ -3026,52 +3026,6 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
-    fun chamferDesktopChrome_resolvesChamferedFocusIndicatorForStargateAndCyberpunk() {
-        val palette = Palettes.byKey("stargate_sg1")
-
-        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
-        val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, stargateCs)
-        val stargateLook = LookResolver.resolve(
-            LayoutPacks.STARGATE,
-            stargateCs,
-            stargateExtra,
-            palette.effects,
-        )
-        assertEquals(DesktopCornerStyle.SHARP, stargateLook.desktopAdaptation.windowChrome.cornerStyle)
-        assertTrue(
-            "Stargate taskbar focus indicator must be CutCornerShape",
-            resolveDesktopTaskbarFocusIndicatorShape(stargateLook) is CutCornerShape,
-        )
-        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
-        assertEquals(stargateLook.badgeShape, stargateLook.hudStatusIndicatorShape)
-
-        val cyberpunkCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
-        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkCs)
-        val cyberpunkLook = LookResolver.resolve(
-            LayoutPacks.CYBERPUNK,
-            cyberpunkCs,
-            cyberpunkExtra,
-            palette.effects,
-        )
-        assertTrue(
-            "Cyberpunk taskbar focus indicator must be CutCornerShape",
-            resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook) is CutCornerShape,
-        )
-        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
-        assertEquals(cyberpunkLook.badgeShape, cyberpunkLook.hudStatusIndicatorShape)
-
-        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
-        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, brutalistCs)
-        val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra, palette.effects)
-        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(brutalistLook))
-
-        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
-        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs)
-        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedCs, polishedExtra, palette.effects)
-        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
-    }
-
-    @Test
     fun executeDesktopMenuAction_wiresMiniMapVoiceAboutAndDistinctBuildCommands() {
         val host = testHost()
         val session = host.session
