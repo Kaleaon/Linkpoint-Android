@@ -91,11 +91,11 @@ class TextureLifecycleGuardTest {
         val destroyStart = src.indexOf("fun destroy()")
         assertTrue("destroy() located", destroyStart >= 0)
         val destroyBody = src.substring(destroyStart)
-        val terrainDestroy = destroyBody.indexOf("\n        terrain.destroy()")
-        val envDestroy = destroyBody.indexOf("\n        environmentRenderer.destroy()")
-        val waterDestroy = destroyBody.indexOf("\n        waterPrimRenderer.destroy()")
-        val matsDestroy = destroyBody.indexOf("\n        materials.destroy()")
-        val gpuTexDestroy = destroyBody.indexOf("\n        gpuTextures.destroy()")
+        val terrainDestroy = Regex("""(?m)^\s+terrain\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
+        val envDestroy = Regex("""(?m)^\s+environmentRenderer\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
+        val waterDestroy = Regex("""(?m)^\s+waterPrimRenderer\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
+        val matsDestroy = Regex("""(?m)^\s+materials\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
+        val gpuTexDestroy = Regex("""(?m)^\s+gpuTextures\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
         assertTrue("terrain destroyed before gpuTextures", terrainDestroy in 0 until gpuTexDestroy)
         assertTrue("environmentRenderer destroyed before gpuTextures", envDestroy in 0 until gpuTexDestroy)
         assertTrue("waterPrimRenderer destroyed before gpuTextures", waterDestroy in 0 until gpuTexDestroy)
@@ -152,7 +152,10 @@ class TextureLifecycleGuardTest {
         assertTrue("collector gathers terrain", collectorBody.contains("terrain.collectActiveTextures(active)"))
         assertTrue("collector gathers environmentRenderer", collectorBody.contains("environmentRenderer.collectActiveTextures(active)"))
         assertTrue("collector gathers waterPrimRenderer", collectorBody.contains("waterPrimRenderer.collectActiveTextures(active)"))
-        assertTrue("collector gathers particleBatchTextures", collectorBody.contains("particleBatchTextures.keys"))
+        assertTrue(
+            "collector gathers particleBatches",
+            collectorBody.contains("particleBatches") && collectorBody.contains("active += slot.textureId"),
+        )
 
         val destroyDrawnStart = src.indexOf("internal fun destroyDrawn(d: Drawn)")
         assertTrue("destroyDrawn located", destroyDrawnStart >= 0)

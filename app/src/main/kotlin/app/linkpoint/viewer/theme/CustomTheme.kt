@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.annotation.StringRes
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.R
@@ -234,6 +235,13 @@ object CustomThemeCodec {
         val g = (color.green.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
         val b = (color.blue.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
         return String.format(Locale.US, "#%02X%02X%02X", r, g, b)
+    }
+
+    private fun colorToArgbLong(color: Color): Long {
+        val r = (color.red.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toLong()
+        val g = (color.green.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toLong()
+        val b = (color.blue.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toLong()
+        return 0xFF000000L or (r shl 16) or (g shl 8) or b
     }
 
     /**
@@ -584,6 +592,54 @@ object CustomThemeCodec {
         name = normalizeThemeName(name),
         colors = fallbackColorsForPalette(palette),
     )
+
+    /**
+     * Converts a resolved dynamic Material You [ColorScheme] and [LinkpointColors] pair into a
+     * [PaletteDef] carrying all 15 [EDITABLE_THEME_TOKENS] and tonal surface containers while
+     * preserving [Palettes.MATERIAL_YOU_KEY], [Palettes.MATERIAL_YOU]'s display name, and
+     * polarity (`light = !darkTheme`).
+     */
+    fun paletteFromDynamicColors(
+        scheme: ColorScheme,
+        extra: LinkpointColors,
+        darkTheme: Boolean,
+    ): PaletteDef {
+        val baseline = Palettes.dynamicFallbackFor(darkTheme = darkTheme)
+        val colors = LinkedHashMap<String, Long>(baseline.c.size + EDITABLE_THEME_TOKENS.size).apply {
+            putAll(baseline.c)
+            put("pri", colorToArgbLong(scheme.primary))
+            put("sec", colorToArgbLong(scheme.secondary))
+            put("sec2", colorToArgbLong(scheme.tertiary))
+            put("bg", colorToArgbLong(scheme.background))
+            put("surf", colorToArgbLong(scheme.surface))
+            put("surf2", colorToArgbLong(scheme.surfaceContainerHigh))
+            put("ink", colorToArgbLong(scheme.onSurface))
+            put("ink2", colorToArgbLong(scheme.onSurfaceVariant))
+            put("ok", colorToArgbLong(extra.ok))
+            put("warn", colorToArgbLong(extra.warn))
+            put("err", colorToArgbLong(scheme.error))
+            put("onerr", colorToArgbLong(scheme.onError))
+            put("onok", colorToArgbLong(extra.onOk))
+            put("onwarn", colorToArgbLong(extra.onWarn))
+            put("muted", colorToArgbLong(extra.mutedOnSurface))
+        }
+        return PaletteDef(
+            key = Palettes.MATERIAL_YOU_KEY,
+            name = Palettes.MATERIAL_YOU.name,
+            light = !darkTheme,
+            note = Palettes.MATERIAL_YOU.note,
+            c = colors,
+            surfaceDim = colorToArgbLong(scheme.surfaceDim),
+            surfaceContainerLowest = colorToArgbLong(scheme.surfaceContainerLowest),
+            surfaceContainerLow = colorToArgbLong(scheme.surfaceContainerLow),
+            surfaceContainer = colorToArgbLong(scheme.surfaceContainer),
+            surfaceContainerHigh = colorToArgbLong(scheme.surfaceContainerHigh),
+            surfaceContainerHighest = colorToArgbLong(scheme.surfaceContainerHighest),
+            surfaceBright = colorToArgbLong(scheme.surfaceBright),
+            effects = baseline.effects,
+            desktopAdaptation = baseline.desktopAdaptation,
+        )
+    }
 
     /**
      * Infers light polarity by comparing foreground [ink] luminance against [surf] and [bg]

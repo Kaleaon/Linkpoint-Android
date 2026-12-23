@@ -166,7 +166,23 @@
     <string name="event_action_remind_me">Remind Me</string>
     <string name="event_action_reminder_set">Reminder Set</string>
     <string name="event_action_save_to_calendar">Save to Calendar</string>
+    <string name="event_calendar_default_event_summary">Second Life Event</string>
+    <string name="event_calendar_fallback_event_title">Event #%1$s</string>
+    <string name="event_calendar_meta_category">Category: %1$s</string>
+    <string name="event_calendar_meta_cover">Cover: %1$s</string>
+    <string name="event_calendar_meta_host">Host: %1$s</string>
+    <string name="event_calendar_rent_due_title">Rent Due: %1$s</string>
+    <string name="event_calendar_rent_lease_fallback">Rent Lease</string>
+    <string name="event_calendar_rent_meta_cycle">Cycle: %1$dd</string>
+    <string name="event_calendar_rent_meta_landlord">Landlord: %1$s</string>
+    <string name="event_calendar_rent_meta_parcel">Parcel: %1$s</string>
+    <string name="event_calendar_rent_meta_rent">Rent: %1$s</string>
     <string name="event_error_share_failed">Unable to share calendar event on this device.</string>
+    <string name="event_ics_default_summary">Second Life notice</string>
+    <string name="event_ics_from_header">From: %1$s</string>
+    <string name="event_ics_group_header">Group: %1$s</string>
+    <string name="event_ics_group_notice_default_summary">Second Life group notice</string>
+    <string name="event_ics_valarm_description">Reminder</string>
     <string name="event_planner_new_event_action">New Event</string>
     <string name="event_planner_new_event_title">New Event</string>
     <string name="event_planner_reminder_meta">%1$s · Alert %2$d min before</string>
@@ -436,6 +452,8 @@
     <string name="offline_build_shape_sphere">Sphere</string>
     <string name="offline_build_shape_torus">Torus</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Blank</string>
+    <string name="offline_build_studio_clear_texture">Clear</string>
     <string name="offline_build_studio_create_prim">Create Prim</string>
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
@@ -446,6 +464,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
+    <string name="offline_build_studio_texture_label">Texture: %1$s</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_build_studio_viewport_cd">Offline Build Studio 3D viewport</string>
     <string name="offline_build_studio_viewport_fallback_body">3D preview is paused or unavailable on this device. Numeric Object, Texture, and Align controls remain fully active.</string>
