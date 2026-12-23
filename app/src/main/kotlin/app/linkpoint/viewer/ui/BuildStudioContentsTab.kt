@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ScriptRunStatus
@@ -75,14 +74,14 @@ private enum class BulkScriptAction {
 
 @Composable
 internal fun BuildStudioContentsTab(
-    host: ViewerHost,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     inspectInfo: ObjectInspectInfo?,
     items: List<TaskInventoryItem>?,
     loadState: TaskInventoryLoadState?,
     scriptStatusMap: Map<Pair<UUID, UUID>, ScriptRunStatus>,
-    isConnected: Boolean,
-    disconnectedMsg: String,
+    isConnected: Boolean = backend.canMutate,
+    host: ViewerHost? = null,
     copyingContents: Boolean = false,
     copyWearFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
     onClearCopyWearError: () -> Unit = {},
@@ -93,19 +92,36 @@ internal fun BuildStudioContentsTab(
     onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
 ) {
-    val session = host.session
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val resources = context.resources
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
-    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
+    val canMutate = isConnected
+    val supportsLiveScripts = backend.supportsLiveScriptExecution
+    val supportsServerInventory = backend.supportsServerInventory
+    val activeGroupId = if (host != null) {
+        host.session.activeGroupId.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val selfId = host?.session?.selfId ?: UUID(0L, 0L)
     val canModify =
-        remember(inspectInfo, session.selfId, activeGroupId) {
-            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId) {
+            if (!backend.isLiveSession) {
+                true
+            } else {
+                ObjectPermissionsLogic.canModifyObject(inspectInfo, selfId, activeGroupId)
+            }
         }
-    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val canMutateContents = if (!backend.isLiveSession) {
+        canMutate
+    } else {
+        canMutateTaskContents(canMutate, inspectInfo, selfId, activeGroupId)
+    }
+    val canControlLiveScripts = canMutateContents && supportsLiveScripts
     val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val boxName = inspectInfo?.name?.ifBlank { null } ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
     var pendingBulkScriptAction by remember(selectedObject.localId) {
@@ -133,15 +149,9 @@ internal fun BuildStudioContentsTab(
             stringResource(R.string.world_build_studio_object_contents_count, items?.size?.toString() ?: "…"),
         )
         ThemedIconButton(
-            enabled = isConnected,
+            enabled = canMutate && backend.isLiveSession,
             onClick = {
-                val _ = runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    session.requestTaskInventory(selectedObject.localId)
-                }
+                val _ = backend.requestTaskInventory(selectedObject.localId) { onStatus(it, true) }
             },
             modifier =
             Modifier
@@ -160,6 +170,14 @@ internal fun BuildStudioContentsTab(
             testTag = "contents_read_only_banner",
         )
     }
+    if (!supportsLiveScripts) {
+        Text(
+            text = OfflineSceneBuildBackend.OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("contents_offline_notice"),
+        )
+    }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -172,14 +190,7 @@ internal fun BuildStudioContentsTab(
                     onStatus(readOnlyMsg, true)
                 } else {
                     try {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { onStatus(it, true) },
-                            ) {
-                                session.createTaskScript(selectedObject.localId)
-                            }
-                        ) {
+                        if (backend.createTaskScript(selectedObject.localId) { onStatus(it, true) }) {
                             onStatus(resources.getString(R.string.world_build_studio_status_created_new_script), false)
                         }
                     } catch (e: IllegalArgumentException) {
@@ -205,7 +216,7 @@ internal fun BuildStudioContentsTab(
             Text(stringResource(R.string.world_build_studio_new_script))
         }
         ThemedButton(
-            enabled = canMutateContents,
+            enabled = canMutateContents && supportsServerInventory,
             onClick = onShowAddItemDialog,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_item"),
             variant = ThemedButtonVariant.OUTLINED,
@@ -246,7 +257,7 @@ internal fun BuildStudioContentsTab(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
-                        enabled = canMutateContents,
+                        enabled = canControlLiveScripts,
                         onClick = { pendingBulkScriptAction = BulkScriptAction.RESET_ALL },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_reset_all"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -259,22 +270,26 @@ internal fun BuildStudioContentsTab(
                         Text(stringResource(R.string.world_build_studio_scripts_reset_all))
                     }
                     ThemedButton(
-                        enabled = canMutateContents,
+                        enabled = canControlLiveScripts,
                         onClick = {
                             if (!canModify) {
                                 onStatus(readOnlyMsg, true)
                             } else {
                                 try {
-                                    if (runConnectedSessionAction(
-                                            session = session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { onStatus(it, true) },
-                                        ) {
-                                            for (script in scriptItems) {
-                                                session.setScriptRunning(objId, script.itemId, running = true)
-                                            }
+                                    var failureMessage: String? = null
+                                    for (script in scriptItems) {
+                                        val ok = backend.setScriptRunning(objId, script.itemId, running = true) {
+                                            failureMessage = it
                                         }
-                                    ) {
+                                        if (!ok) {
+                                            if (failureMessage == null) failureMessage = readOnlyMsg
+                                            break
+                                        }
+                                    }
+                                    val err = failureMessage
+                                    if (err != null) {
+                                        onStatus(err, true)
+                                    } else {
                                         onStatus(runAllStatusMsg, false)
                                     }
                                 } catch (e: IllegalArgumentException) {
@@ -300,7 +315,7 @@ internal fun BuildStudioContentsTab(
                         Text(stringResource(R.string.world_build_studio_scripts_run_all))
                     }
                     ThemedButton(
-                        enabled = canMutateContents,
+                        enabled = canControlLiveScripts,
                         onClick = { pendingBulkScriptAction = BulkScriptAction.STOP_ALL },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_stop_all"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -313,11 +328,11 @@ internal fun BuildStudioContentsTab(
                         Text(stringResource(R.string.world_build_studio_scripts_stop_all))
                     }
                     ThemedButton(
-                        enabled = canMutateContents,
+                        enabled = canControlLiveScripts && host != null,
                         onClick = {
                             if (!canModify) {
                                 onStatus(readOnlyMsg, true)
-                            } else if (!isConnected) {
+                            } else if (!canMutate) {
                                 onStatus(disconnectedMsg, true)
                             } else {
                                 showRecompileSheet = true
@@ -337,18 +352,18 @@ internal fun BuildStudioContentsTab(
             }
         }
     }
-    if (!items.isNullOrEmpty()) {
+    if (!items.isNullOrEmpty() && supportsServerInventory && host != null) {
         val bulkUnpackEligibility =
-            remember(inspectInfo, selectedObject.ownerId, items, session.selfId, activeGroupId) {
+            remember(inspectInfo, selectedObject.ownerId, items, selfId, activeGroupId) {
                 ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
                     objectProperties = inspectInfo,
                     objectOwnerId = selectedObject.ownerId,
                     items = items,
-                    agentId = session.selfId,
+                    agentId = selfId,
                     activeGroupId = activeGroupId,
                 )
             }
-        val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
+        val canBulkCopyContents = canMutate && !copyingContents && bulkUnpackEligibility.hasEligibleItems
         val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -359,17 +374,11 @@ internal fun BuildStudioContentsTab(
                 enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = {
-                                onCopyWearError(it)
-                                onStatus(it, true)
-                            },
-                        ) {
-                            host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
-                        }
-                    ) {
+                    if (!backend.canMutate) {
+                        onCopyWearError(disconnectedMsg)
+                        onStatus(disconnectedMsg, true)
+                    } else {
+                        host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
                         onStatus(
                             resources.getQuantityString(R.plurals.world_build_studio_copying_items, eligibleCopyCount, eligibleCopyCount),
                             false,
@@ -388,17 +397,11 @@ internal fun BuildStudioContentsTab(
                 enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = {
-                                onCopyWearError(it)
-                                onStatus(it, true)
-                            },
-                        ) {
-                            host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
-                        }
-                    ) {
+                    if (!backend.canMutate) {
+                        onCopyWearError(disconnectedMsg)
+                        onStatus(disconnectedMsg, true)
+                    } else {
+                        host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                         onStatus(
                             resources.getQuantityString(
                                 R.plurals.world_build_studio_copying_wearing_items,
@@ -420,12 +423,12 @@ internal fun BuildStudioContentsTab(
     }
     if (copyWearFeedback is AsyncActionFeedback.Running) {
         val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
-        val runningLabel = copyWearFeedback.label
+        val runningLabelText = copyWearFeedback.label
             ?.takeIf { it.isNotBlank() }
             ?: copyingContentsLabel
         LinkpointLoadingState(
             layout = LinkpointLoadingLayout.Inline,
-            label = runningLabel,
+            label = runningLabelText,
             modifier = Modifier.testTag("contents_copying_indicator"),
         )
     } else {
@@ -433,7 +436,7 @@ internal fun BuildStudioContentsTab(
             feedback = copyWearFeedback,
             onDismiss = {
                 onClearCopyWearError()
-                host.dismissUnpackProgress()
+                host?.dismissUnpackProgress()
             },
             testTag = "contents_copy_wear_feedback",
         )
@@ -470,15 +473,9 @@ internal fun BuildStudioContentsTab(
                         modifier = Modifier.weight(1f),
                     )
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = isConnected && backend.isLiveSession,
                         onClick = {
-                            val _ = runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { onStatus(it, true) },
-                            ) {
-                                session.requestTaskInventory(selectedObject.localId)
-                            }
+                            val _ = backend.requestTaskInventory(selectedObject.localId) { onStatus(it, true) }
                         },
                         modifier =
                         Modifier
@@ -489,7 +486,7 @@ internal fun BuildStudioContentsTab(
                     ) {
                         Text(
                             stringResource(R.string.action_retry),
-                            color = cs.onErrorContainer.copy(alpha = if (isConnected) 1f else 0.5f),
+                            color = cs.onErrorContainer.copy(alpha = if (canMutate && backend.isLiveSession) 1f else 0.5f),
                         )
                     }
                 }
@@ -570,7 +567,8 @@ internal fun BuildStudioContentsTab(
                                 )
                                 val runSuffix = when {
                                     !item.isScript -> ""
-                                    runStatus == null -> " · " + if (isConnected) checkingLabel else unknownLabel
+                                    !supportsLiveScripts -> " · $unknownLabel"
+                                    runStatus == null -> " · " + if (canMutate) checkingLabel else unknownLabel
                                     else -> " · " + if (runStatus.running) runningLabel else stoppedLabel
                                 }
                                 Text(
@@ -588,14 +586,18 @@ internal fun BuildStudioContentsTab(
                             if (item.isScript) {
                                 val isStatusKnown = runStatus != null
                                 val isScriptRunning = runStatus?.running == true
-                                val canEditScript = ObjectPermissionsLogic.canModifyTaskItem(
-                                    inspectInfo = inspectInfo,
-                                    item = item,
-                                    agentId = session.selfId,
-                                    activeGroupId = activeGroupId,
-                                )
+                                val canEditScript = if (!backend.isLiveSession) {
+                                    true
+                                } else {
+                                    ObjectPermissionsLogic.canModifyTaskItem(
+                                        inspectInfo = inspectInfo,
+                                        item = item,
+                                        agentId = selfId,
+                                        activeGroupId = activeGroupId,
+                                    )
+                                }
                                 ThemedIconButton(
-                                    enabled = canMutateContents && objId != null && isStatusKnown,
+                                    enabled = canControlLiveScripts && objId != null && isStatusKnown,
                                     onClick = {
                                         if (!isStatusKnown) return@ThemedIconButton
                                         if (!canModify) {
@@ -605,12 +607,8 @@ internal fun BuildStudioContentsTab(
                                         val targetObjectId = objId ?: return@ThemedIconButton
                                         val nextRunning = !isScriptRunning
                                         try {
-                                            if (runConnectedSessionAction(
-                                                    session = session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { onStatus(it, true) },
-                                                ) {
-                                                    session.setScriptRunning(targetObjectId, item.itemId, nextRunning)
+                                            if (backend.setScriptRunning(targetObjectId, item.itemId, nextRunning) {
+                                                    onStatus(it, true)
                                                 }
                                             ) {
                                                 onStatus(
@@ -643,7 +641,7 @@ internal fun BuildStudioContentsTab(
                                             else -> Icons.Filled.PlayArrow
                                         },
                                         contentDescription = when {
-                                            !isStatusKnown -> if (isConnected) checkingContentDesc else unknownContentDesc
+                                            !isStatusKnown -> if (canMutate && supportsLiveScripts) checkingContentDesc else unknownContentDesc
                                             isScriptRunning -> stopScriptContentDesc
                                             else -> runScriptContentDesc
                                         },
@@ -655,7 +653,7 @@ internal fun BuildStudioContentsTab(
                                     )
                                 }
                                 ThemedIconButton(
-                                    enabled = canMutateContents && objId != null,
+                                    enabled = canControlLiveScripts && objId != null,
                                     onClick = {
                                         if (!canModify) {
                                             onStatus(readOnlyMsg, true)
@@ -663,14 +661,7 @@ internal fun BuildStudioContentsTab(
                                         }
                                         val targetObjectId = objId ?: return@ThemedIconButton
                                         try {
-                                            if (runConnectedSessionAction(
-                                                    session = session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { onStatus(it, true) },
-                                                ) {
-                                                    session.resetScript(targetObjectId, item.itemId)
-                                                }
-                                            ) {
+                                            if (backend.resetScript(targetObjectId, item.itemId) { onStatus(it, true) }) {
                                                 onStatus(scriptResetMsg, false)
                                             }
                                         } catch (e: IllegalArgumentException) {
@@ -698,6 +689,7 @@ internal fun BuildStudioContentsTab(
                                     )
                                 }
                                 ThemedButton(
+                                    enabled = backend.isLiveSession,
                                     onClick = { onEditScript(item) },
                                     modifier =
                                     Modifier
@@ -718,6 +710,7 @@ internal fun BuildStudioContentsTab(
                                 }
                             } else if (item.isNotecard) {
                                 ThemedButton(
+                                    enabled = backend.isLiveSession,
                                     onClick = { onViewNotecard(item) },
                                     modifier =
                                     Modifier
@@ -727,60 +720,62 @@ internal fun BuildStudioContentsTab(
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) { Text(stringResource(R.string.world_build_studio_read)) }
                             }
-                            ThemedIconButton(
-                                enabled = isConnected,
-                                onClick = {
-                                    if (!session.isConnected()) {
-                                        onStatus(disconnectedMsg, true)
-                                        return@ThemedIconButton
-                                    }
-                                    scope.launch {
-                                        val copyResult = runCatching {
-                                            host.copyTaskItemToInventory(selectedObject, item)
+                            if (supportsServerInventory && host != null) {
+                                ThemedIconButton(
+                                    enabled = canMutate,
+                                    onClick = {
+                                        if (!backend.canMutate) {
+                                            onStatus(disconnectedMsg, true)
+                                            return@ThemedIconButton
                                         }
-                                        val err = copyResult.exceptionOrNull()
-                                        if (err is CancellationException) throw err
-                                        if (err != null) {
-                                            onStatus(
-                                                if (err is IllegalStateException && !session.isConnected()) {
-                                                    disconnectedMsg
-                                                } else {
-                                                    err.toUserFacingError(
-                                                        context = context,
-                                                        fallbackMessage = resources.getString(R.string.world_build_studio_copy_to_inventory_failed, item.name),
-                                                        logTag = "BuildStudioContents",
-                                                    )
-                                                },
-                                                true,
-                                            )
-                                        } else {
-                                            handleTaskItemCopyOutcome(
-                                                outcome = copyResult.getOrThrow(),
-                                                itemName = item.name,
-                                                context = context,
-                                                onStatus = onStatus,
-                                            )
+                                        val _ = scope.launch {
+                                            val copyResult = runCatching {
+                                                host.copyTaskItemToInventory(selectedObject, item)
+                                            }
+                                            val err = copyResult.exceptionOrNull()
+                                            if (err is CancellationException) throw err
+                                            if (err != null) {
+                                                onStatus(
+                                                    if (err is IllegalStateException && !backend.canMutate) {
+                                                        disconnectedMsg
+                                                    } else {
+                                                        err.toUserFacingError(
+                                                            context = context,
+                                                            fallbackMessage = resources.getString(R.string.world_build_studio_copy_to_inventory_failed, item.name),
+                                                            logTag = "BuildStudioContents",
+                                                        )
+                                                    },
+                                                    true,
+                                                )
+                                            } else {
+                                                handleTaskItemCopyOutcome(
+                                                    outcome = copyResult.getOrThrow(),
+                                                    itemName = item.name,
+                                                    context = context,
+                                                    onStatus = onStatus,
+                                                )
+                                            }
                                         }
-                                    }
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minWidth = 48.dp,
-                                        minHeight = 48.dp,
-                                    ).testTag("contents_copy_item"),
-                            ) {
-                                Icon(
-                                    Icons.Filled.ContentCopy,
-                                    contentDescription = stringResource(
-                                        if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
-                                            R.string.world_build_move_to_inventory_cd
-                                        } else {
-                                            R.string.world_build_copy_to_inventory_cd
-                                        },
-                                    ),
-                                    tint = cs.primary,
-                                )
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(
+                                            minWidth = 48.dp,
+                                            minHeight = 48.dp,
+                                        ).testTag("contents_copy_item"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ContentCopy,
+                                        contentDescription = stringResource(
+                                            if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
+                                                R.string.world_build_move_to_inventory_cd
+                                            } else {
+                                                R.string.world_build_copy_to_inventory_cd
+                                            },
+                                        ),
+                                        tint = cs.primary,
+                                    )
+                                }
                             }
                             ThemedIconButton(
                                 enabled = canMutateContents,
@@ -813,17 +808,16 @@ internal fun BuildStudioContentsTab(
         boxName = boxName,
         canModify = canModify,
         readOnlyMsg = readOnlyMsg,
-        session = session,
-        disconnectedMsg = disconnectedMsg,
+        backend = backend,
         onStatus = onStatus,
     )
-    if (showRecompileSheet && scriptItems.isNotEmpty() && objId != null) {
+    if (showRecompileSheet && scriptItems.isNotEmpty() && objId != null && host != null) {
         BuildStudioBulkScriptRecompileSheet(
             scriptItems = scriptItems,
             objId = objId,
             boxName = boxName,
-            session = session,
-            isConnected = isConnected,
+            session = host.session,
+            isConnected = canMutate,
             disconnectedMsg = disconnectedMsg,
             onStatus = onStatus,
             onDismiss = { showRecompileSheet = false },
@@ -840,8 +834,7 @@ private fun BuildStudioBulkScriptConfirmDialog(
     boxName: String,
     canModify: Boolean,
     readOnlyMsg: String,
-    session: ViewerSession,
-    disconnectedMsg: String,
+    backend: BuildMutationBackend,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -896,19 +889,26 @@ private fun BuildStudioBulkScriptConfirmDialog(
                     onStatus(readOnlyMsg, true)
                 } else {
                     try {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { onStatus(it, true) },
-                            ) {
-                                for (script in scriptItems) {
-                                    when (bulkAction) {
-                                        BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
-                                        BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
-                                    }
+                        var failureMessage: String? = null
+                        for (script in scriptItems) {
+                            val ok = when (bulkAction) {
+                                BulkScriptAction.RESET_ALL -> backend.resetScript(objId, script.itemId) {
+                                    failureMessage = it
+                                }
+
+                                BulkScriptAction.STOP_ALL -> backend.setScriptRunning(objId, script.itemId, running = false) {
+                                    failureMessage = it
                                 }
                             }
-                        ) {
+                            if (!ok) {
+                                if (failureMessage == null) failureMessage = readOnlyMsg
+                                break
+                            }
+                        }
+                        val err = failureMessage
+                        if (err != null) {
+                            onStatus(err, true)
+                        } else {
                             onStatus(statusMsg, false)
                         }
                     } catch (e: IllegalArgumentException) {

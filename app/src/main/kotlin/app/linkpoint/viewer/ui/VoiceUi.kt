@@ -115,7 +115,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
-import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -309,7 +308,7 @@ fun VoiceCockpitPill(
             val containerColor = if (pttActive) {
                 baseBg
             } else {
-                resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
+                resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
             }
             val border = if (pttActive) {
                 resolvedLook.borderStroke(
@@ -319,7 +318,7 @@ fun VoiceCockpitPill(
                         colorScheme = cs,
                         extra = lp,
                     ),
-                    width = hudChipActiveCueThickness(pack.navChrome),
+                    width = resolvedLook.hudChipActiveBorderWidth,
                 )
             } else {
                 resolvedLook.borderStroke(
@@ -360,15 +359,14 @@ fun VoiceCockpitPill(
                     )
                     Text(
                         text = displayLabel,
-                        style = voiceControlLabelStyle(
-                            baseStyle = MaterialTheme.typography.labelMedium,
-                            pack = pack,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = resolvedLook.hudChipLabelFontFamily,
                             fontWeight = if (pttActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
                                 FontWeight.Bold
                             } else {
                                 FontWeight.SemiBold
                             },
-                            fallbackLetterSpacing = 0.sp,
+                            letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
                         ),
                         color = fg,
                         maxLines = 1,

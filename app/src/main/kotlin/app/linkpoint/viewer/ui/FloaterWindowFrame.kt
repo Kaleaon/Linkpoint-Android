@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -280,6 +281,7 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
@@ -289,7 +291,21 @@ internal fun FloaterWindowFrame(
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (chrome.isStargateTacticalFrame) {
+                        Modifier.stargateTacticalFrameForSurface(
+                            accentColor = stargateAccentColor,
+                            containerColor = chrome.windowSurface,
+                            colorScheme = cs,
+                            chamferSize = if (shaded) 4.dp else 6.dp,
+                            showChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
@@ -425,8 +441,8 @@ internal fun FloaterWindowFrame(
                                 contentDescription = geometryCd,
                                 stateDescription = geometryStateDescription,
                                 chromeTestTag = "floater_geometry_chrome_$panelId",
+                                sound = UiInteractionSound.SELECTION_TICK,
                                 onClick = {
-                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     onFocus()
                                     if (geometryPopoverOpen) {
                                         geometryPopoverOpen = false

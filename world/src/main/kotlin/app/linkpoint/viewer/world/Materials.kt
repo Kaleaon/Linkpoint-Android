@@ -2864,11 +2864,15 @@ class Materials(
         for (mi in litBlendInstances.values) action(mi)
     }
 
-    private inline fun forEachLitPrimInstance(action: (MaterialInstance) -> Unit) {
-        forEachActiveLitPrimInstance(action)
+    private inline fun forEachRetiredLitPrimInstance(action: (MaterialInstance) -> Unit) {
         for (mi in retiredLitInstances) action(mi)
         for (mi in retiredLitMaskedInstances) action(mi)
         for (mi in retiredLitBlendInstances) action(mi)
+    }
+
+    private inline fun forEachLitPrimInstance(action: (MaterialInstance) -> Unit) {
+        forEachActiveLitPrimInstance(action)
+        forEachRetiredLitPrimInstance(action)
     }
 
     private inline fun forEachLitAndMaskedInstance(action: (MaterialInstance) -> Unit) {
@@ -4052,10 +4056,11 @@ class Materials(
     }
 
     /**
-     * Bind or unbind the active oriented box reflection probe cubemap and volume parameters across
-     * all cached and retired lit prim [MaterialInstance]s. Passing `probeTexture = null`,
-     * `uniforms = null`, or `weight <= 0` resets `uLocalProbeWeight` to `0f` and rebinds
-     * `uLocalProbeMap` back to [whiteCubemap].
+     * Bind or unbind the active oriented box reflection probe cubemap and volume parameters.
+     * Active bindings update only active cached lit prim [MaterialInstance]s (skipping retired
+     * pools), while passing `probeTexture = null`, `uniforms = null`, or `weight <= 0` resets
+     * `uLocalProbeWeight` to `0f` and rebinds `uLocalProbeMap` back to [whiteCubemap] across both
+     * active and retired pools so deferred destruction never leaves dangling sampler handles.
      */
     internal fun bindLocalBoxProbe(
         probeTexture: Texture?,
@@ -4066,11 +4071,13 @@ class Materials(
         if (!delta.hasChanges) return
         val boundTex = localBoxProbeState.currentTexture
         val boundUniforms = localBoxProbeState.currentUniforms
-        forEachLitPrimInstance { mi ->
-            if (safeMaterialNativeObject(mi) != 0L) {
-                applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms, delta)
-            }
-        }
+        val _ = LocalBoxProbeBindingLogic.dispatchBoxProbeUpdate(
+            delta = delta,
+            forEachActive = { action -> forEachActiveLitPrimInstance(action) },
+            forEachRetired = { action -> forEachRetiredLitPrimInstance(action) },
+            isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+            applyToInstance = { mi -> applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms, delta) },
+        )
     }
 
     /**

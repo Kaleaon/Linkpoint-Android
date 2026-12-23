@@ -5,7 +5,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -17,15 +16,14 @@ import java.util.UUID
 
 @Composable
 internal fun BuildStudioPermissionsTab(
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     inspectInfo: ObjectInspectInfo?,
     groups: List<GroupInfo>,
     knownNames: Map<UUID, String>,
-    isConnected: Boolean,
-    disconnectedMsg: String,
-    onOpenGroupPicker: () -> Unit,
-    onOpenDeedConfirm: () -> Unit,
+    isConnected: Boolean = backend.canMutate,
+    onOpenGroupPicker: () -> Unit = {},
+    onOpenDeedConfirm: () -> Unit = {},
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -68,6 +66,7 @@ internal fun BuildStudioPermissionsTab(
         groups = groups,
         knownNames = knownNames,
         isConnected = isConnected,
+        supportsGroupDeed = backend.supportsGroupDeed,
         onOpenGroupPicker = onOpenGroupPicker,
         onOpenDeedConfirm = onOpenDeedConfirm,
     )
@@ -78,18 +77,13 @@ internal fun BuildStudioPermissionsTab(
         testTag = "build_perm_group_share",
     ) { enabled ->
         val nextGroupMask = ObjectPermissionsLogic.sanitizeGroupMask(ownerMask, enabled)
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_GROUP,
-                    newMask = nextGroupMask,
-                    previousMask = groupMask,
-                )
-            }
+        if (backend.setObjectPermissionMask(
+                localId = selectedObject.localId,
+                field = ObjectPermissionsLogic.FIELD_GROUP,
+                newMask = nextGroupMask,
+                previousMask = groupMask,
+                onError = { onStatus(it, true) },
+            )
         ) {
             onStatus(resources.getString(R.string.world_build_studio_status_updated_group_perms), false)
         }
@@ -109,18 +103,13 @@ internal fun BuildStudioPermissionsTab(
                 allowCopy,
                 everyoneMove,
             )
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_EVERYONE,
-                    newMask = nextEveryone,
-                    previousMask = everyoneMask,
-                )
-            }
+        if (backend.setObjectPermissionMask(
+                localId = selectedObject.localId,
+                field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                newMask = nextEveryone,
+                previousMask = everyoneMask,
+                onError = { onStatus(it, true) },
+            )
         ) {
             onStatus(resources.getString(R.string.world_build_studio_status_updated_everyone_perms), false)
         }
@@ -137,18 +126,13 @@ internal fun BuildStudioPermissionsTab(
                 everyoneCopy,
                 allowMove,
             )
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_EVERYONE,
-                    newMask = nextEveryone,
-                    previousMask = everyoneMask,
-                )
-            }
+        if (backend.setObjectPermissionMask(
+                localId = selectedObject.localId,
+                field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                newMask = nextEveryone,
+                previousMask = everyoneMask,
+                onError = { onStatus(it, true) },
+            )
         ) {
             onStatus(resources.getString(R.string.world_build_studio_status_updated_everyone_perms), false)
         }
@@ -164,18 +148,13 @@ internal fun BuildStudioPermissionsTab(
                 desiredNextOwnerMask = desired,
                 toggledBit = bit,
             )
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { onStatus(it, true) },
-            ) {
-                session.setObjectPermissionMask(
-                    localId = selectedObject.localId,
-                    field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
-                    newMask = sanitized,
-                    previousMask = nextOwnerMask,
-                )
-            }
+        if (backend.setObjectPermissionMask(
+                localId = selectedObject.localId,
+                field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                newMask = sanitized,
+                previousMask = nextOwnerMask,
+                onError = { onStatus(it, true) },
+            )
         ) {
             onStatus(resources.getString(R.string.world_build_studio_status_updated_next_owner_perms), false)
         }

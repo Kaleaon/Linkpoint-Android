@@ -2,7 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -10,23 +15,36 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpToolCategory
+import app.linkpoint.core.tools.HopItinerary
+import app.linkpoint.core.tools.HopItineraryStop
+import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
@@ -34,12 +52,14 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadioControlStyle
@@ -49,9 +69,16 @@ import app.linkpoint.viewer.theme.SkinControlProfile
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
+import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.HudTapMacro
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -61,6 +88,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose contract tests verifying all seven Brutalist UI `testTag`
@@ -361,6 +389,258 @@ class BrutalistLayoutContractRobolectricTest {
             ),
             look.controlProfile,
         )
+
+        // Brutalist HUD chip and viewport overlay tokens
+        assertEquals(1.dp, look.hudChipActiveBorderWidth)
+        assertEquals(1.0f, look.hudChipInactiveAlpha, 0.0001f)
+        assertEquals(FontFamily.Monospace, look.hudChipLabelFontFamily)
+        assertEquals(0.0.em, look.hudChipLabelLetterSpacing)
+        assertEquals(1.dp, look.hudOverlayBorderWidth)
+        assertEquals(1.0f, look.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(1.0f, look.hudBannerSurfaceAlpha, 0.0001f)
+        assertEquals(1.0f, look.hudMacroStripSurfaceAlpha, 0.0001f)
+        assertEquals(1.0f, look.hudBannerBorderAlpha, 0.0001f)
+        assertEquals(1.0f, look.hudOverlayBorderAlpha, 0.0001f)
+        assertEquals(RectangleShape, look.hudStatusIndicatorShape)
+
+        // Non-Brutalist packs keep their existing translucent overlay & tracking tokens
+        val liquidGlassPack = LayoutPacks.LIQUID_GLASS
+        val lgScheme = buildLinkpointColorScheme(Palettes.ALL.first(), liquidGlassPack)
+        val lgExtra = buildLinkpointExtraColors(Palettes.ALL.first(), liquidGlassPack)
+        val lgLook = LookResolver.resolve(liquidGlassPack, lgScheme, lgExtra)
+        assertEquals(2.dp, lgLook.hudChipActiveBorderWidth)
+        assertEquals(0.88f, lgLook.hudChipInactiveAlpha, 0.0001f)
+        assertEquals(liquidGlassPack.bodyFontFamily, lgLook.hudChipLabelFontFamily)
+        assertEquals(0.sp, lgLook.hudChipLabelLetterSpacing)
+        assertEquals(1.5.dp, lgLook.hudOverlayBorderWidth)
+        assertEquals(0.94f, lgLook.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgLook.hudBannerSurfaceAlpha, 0.0001f)
+        assertEquals(0.82f, lgLook.hudMacroStripSurfaceAlpha, 0.0001f)
+        assertEquals(0.85f, lgLook.hudBannerBorderAlpha, 0.0001f)
+        assertEquals(0.55f, lgLook.hudOverlayBorderAlpha, 0.0001f)
+        assertEquals(CircleShape, lgLook.hudStatusIndicatorShape)
+    }
+
+    @Test
+    fun hudChipAndVoiceCockpitPill_renderBrutalistMonospaceZeroTrackingAnd48dpTargets() {
+        var observedLook: ResolvedLook? = null
+        var observedScheme: ColorScheme? = null
+        var chipClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = brutalistPack,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                observedScheme = MaterialTheme.colorScheme
+                Column {
+                    ThemedHudChip(
+                        label = "Radar",
+                        active = true,
+                        selected = true,
+                        role = Role.Tab,
+                        onClick = { chipClicks++ },
+                        modifier = Modifier.testTag("brutalist_active_hud_chip"),
+                    )
+                    ThemedHudChip(
+                        label = "Camera",
+                        active = false,
+                        selected = false,
+                        role = Role.Tab,
+                        onClick = {},
+                        modifier = Modifier.testTag("brutalist_inactive_hud_chip"),
+                    )
+                    VoiceCockpitPill(
+                        host = testHost(),
+                        onOpenControls = {},
+                    )
+                }
+            }
+        }
+
+        val look = requireNotNull(observedLook)
+        val cs = requireNotNull(observedScheme)
+
+        // Verify Brutalist HUD chip helper contracts: 1dp active border, 1.0f opaque inactive fill
+        val inactiveBg = hudChipBackgroundColor(
+            pack = brutalistPack,
+            isActive = false,
+            enabled = true,
+            activeBaseBg = cs.primary,
+            resolvedLook = look,
+            colorScheme = cs,
+        )
+        assertEquals(1.0f, inactiveBg.alpha, 0.0001f)
+        val activeBorder = hudChipBorder(
+            showStatefulActiveCue = true,
+            navChrome = NavChrome.BRUTALIST,
+            resolvedLook = look,
+            chipBorderColor = cs.outlineVariant,
+            activeCueColor = cs.onPrimary,
+        )
+        assertEquals(1.dp, activeBorder?.width)
+
+        // Verify rendered monospace typography, 0em tracking, and >= 48dp touch targets
+        val activeChip = composeRule.onNodeWithTag("brutalist_active_hud_chip")
+        val _ = activeChip.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("brutalist_inactive_hud_chip").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("voice_cockpit_pill").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = composeRule.onNodeWithText("RADAR", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue("Expected GetTextLayoutResult on Brutalist HUD chip", action.action?.invoke(layouts) == true)
+        assertTrue("Expected non-empty TextLayoutResult on Brutalist HUD chip", layouts.isNotEmpty())
+        assertEquals(FontFamily.Monospace, layouts.first().layoutInput.style.fontFamily)
+        assertEquals(0.0.em, layouts.first().layoutInput.style.letterSpacing)
+
+        val _ = activeChip.performClick()
+        assertEquals(1, chipClicks)
+    }
+
+    @Test
+    fun viewportOverlaysAndModeBanners_renderBrutalistOpaqueSharpControlsWith48dpTargets() {
+        var zenToggled = 0
+        var restoreClicks = 0
+        var quickPrefsClicks = 0
+        var adjustDoneClicks = 0
+        var pickCancelClicks = 0
+        var fallbackDismissClicks = 0
+        var macroClicks = 0
+        var hopNextClicks = 0
+
+        val pendingApproval = McpPendingApproval(
+            id = "req-brutalist",
+            clientName = "Test Agent",
+            toolName = "send_local_chat",
+            toolTitle = "Send Local Chat",
+            category = McpToolCategory.SOCIAL,
+            argumentsSummary = "message=\"Hello\"",
+            createdAtMs = System.currentTimeMillis(),
+            expiresAtMs = System.currentTimeMillis() + 60_000L,
+            canApproveForSession = true,
+            extensionsUsed = 0,
+            maxExtensions = 2,
+        )
+        val macros = listOf(
+            HudTapMacro(
+                id = "m-brutalist",
+                label = "AO Sit",
+                hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+                hudLabel = "AO HUD",
+            ),
+        )
+        val itinerary = HopItinerary(
+            id = "hop-brutalist",
+            name = "Brutalist Tour",
+            stops = listOf(
+                HopItineraryStop(id = "s1", title = "Grid Plaza", regionName = "Alpha", status = HopStopStatus.PENDING),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = brutalistPack,
+            ) {
+                val quickPrefsFocus = remember { FocusRequester() }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Row {
+                        WorldHudRestoreControls(
+                            quickPrefsOpen = false,
+                            quickPrefsTriggerFocusRequester = quickPrefsFocus,
+                            onToggleQuickPrefs = { quickPrefsClicks++ },
+                            onRestoreAllHud = { restoreClicks++ },
+                        )
+                        WorldZenToggleButton(
+                            zenMode = false,
+                            onToggleZen = { zenToggled++ },
+                            modifier = Modifier.testTag("brutalist_zen_toggle"),
+                        )
+                    }
+                    McpApprovalOverlayCard(
+                        pending = pendingApproval,
+                        queueCount = 1,
+                        onDecision = { _, _ -> },
+                        onKillSwitch = {},
+                    )
+                    HudAdjustModeBanner(
+                        activeHudLabel = "AO HUD",
+                        hudScalePercent = 100,
+                        onReset = {},
+                        onDone = { adjustDoneClicks++ },
+                    )
+                    DiagnosticPickModeBanner(
+                        onInspectReticle = {},
+                        onCancel = { pickCancelClicks++ },
+                    )
+                    RenderFallbackModeBanner(
+                        fallbackMessage = "Fallback active",
+                        onOpenSettings = {},
+                        onDismiss = { fallbackDismissClicks++ },
+                    )
+                    HudMacroStripOverlay(
+                        macros = macros,
+                        canShowHuds = true,
+                        recordModeEnabled = false,
+                        onTriggerMacro = { macroClicks++ },
+                        onToggleRecordMode = {},
+                        onCollapse = {},
+                    )
+                    HopItineraryHudPill(
+                        itinerary = itinerary,
+                        paused = false,
+                        collapsed = false,
+                        onToggleCollapsed = {},
+                        onNextStop = { hopNextClicks++ },
+                        onSkipStop = {},
+                        onTogglePause = {},
+                        onExit = {},
+                        reducedMotionOverride = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_quick_prefs_restore_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("world_hud_restore_chip")
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("brutalist_zen_toggle")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("mcp_approval_card").assertExists()
+        val _ = composeRule.onNodeWithTag("world_hud_adjust_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("world_hud_adjust_done")
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("world_diagnostic_pick_banner").assertExists()
+        val _ = composeRule.onNodeWithTag("world_diagnostic_pick_cancel")
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("render_fallback_banner").assertExists()
+        val _ = composeRule.onNodeWithTag("world_hud_macro_strip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_hud_macro_chip_m-brutalist")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("hop_itinerary_hud_pill").assertExists()
+        val _ = composeRule.onNodeWithTag("hop_hud_next_stop")
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+
+        composeRule.waitForIdle()
+        assertEquals(1, quickPrefsClicks)
+        assertEquals(1, restoreClicks)
+        assertEquals(1, zenToggled)
+        assertEquals(1, adjustDoneClicks)
+        assertEquals(1, pickCancelClicks)
+        assertEquals(0, fallbackDismissClicks)
+        assertEquals(1, macroClicks)
+        assertEquals(1, hopNextClicks)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -417,7 +697,7 @@ class BrutalistLayoutContractRobolectricTest {
             assertTrue("Expected GetTextLayoutResult on cockpit PTT pill", pttAction.action?.invoke(pttLayouts) == true)
             assertTrue("Expected TextLayoutResult for cockpit PTT pill", pttLayouts.isNotEmpty())
             assertEquals(FontFamily.Monospace, pttLayouts.first().layoutInput.style.fontFamily)
-            assertEquals(0.sp, pttLayouts.first().layoutInput.style.letterSpacing)
+            assertEquals(0.0.em, pttLayouts.first().layoutInput.style.letterSpacing)
         } finally {
             setVoiceState(host.session.voice, VoiceSessionState.IDLE)
         }
