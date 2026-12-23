@@ -1,0 +1,85 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class OfflineOutboxStagingTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun queueingSameProjectIdAcrossDistinctAccountsProducesIsolatedFilesWithoutOverwriting() {
+        val filesDir = tempFolder.newFolder("files")
+        val aliceProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "shared-project-id", projectName = "Alice Tower"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Alice Pillar", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 2f),
+            ),
+        )
+        val bobProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "shared-project-id", projectName = "Bob Cottage"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Bob Wall", x = 130f, y = 128f, z = 25f, sx = 4f, sy = 0.2f, sz = 3f),
+            ),
+        )
+
+        val aliceFile = stageOfflineOutboxBuild(
+            filesDir = filesDir,
+            accountScope = "agni_alice",
+            project = aliceProject,
+        )
+        val bobFile = stageOfflineOutboxBuild(
+            filesDir = filesDir,
+            accountScope = "agni_bob",
+            project = bobProject,
+        )
+
+        assertTrue(aliceFile.isFile)
+        assertTrue(bobFile.isFile)
+        assertNotEquals(aliceFile.canonicalPath, bobFile.canonicalPath)
+        assertNotEquals(aliceFile.parentFile?.canonicalPath, bobFile.parentFile?.canonicalPath)
+        assertFalse(File(aliceFile.parentFile, "${aliceFile.name}.tmp").exists())
+        assertFalse(File(bobFile.parentFile, "${bobFile.name}.tmp").exists())
+
+        val decodedAlice = aliceFile.inputStream().use { PrimforgeProjectCodec.read(it).project }
+        val decodedBob = bobFile.inputStream().use { PrimforgeProjectCodec.read(it).project }
+        assertEquals("Alice Tower", decodedAlice.manifest.projectName)
+        assertEquals("Bob Cottage", decodedBob.manifest.projectName)
+    }
+
+    @Test
+    fun queueingSameProjectTwiceForSameAccountProducesUniqueFiles() {
+        val filesDir = tempFolder.newFolder("files-same-account")
+        val v1 = PrimforgeProject(
+            manifest = PfsManifest(projectId = "same-project", projectName = "Draft 1"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Cube V1", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+        val v2 = PrimforgeProject(
+            manifest = PfsManifest(projectId = "same-project", projectName = "Draft 2"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Cube V2", x = 128f, y = 128f, z = 25f, sx = 2f, sy = 2f, sz = 2f),
+            ),
+        )
+
+        val file1 = stageOfflineOutboxBuild(filesDir = filesDir, accountScope = "agni_alice", project = v1)
+        val file2 = stageOfflineOutboxBuild(filesDir = filesDir, accountScope = "agni_alice", project = v2)
+
+        assertEquals(file1.parentFile?.canonicalPath, file2.parentFile?.canonicalPath)
+        assertNotEquals(file1.name, file2.name)
+        assertEquals("Draft 1", file1.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
+        assertEquals("Draft 2", file2.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
+    }
+}

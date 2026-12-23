@@ -7,6 +7,7 @@ import android.media.SoundPool
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.net.toUri
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.NavChrome
@@ -849,6 +850,132 @@ class LocalUiSounds constructor(
         policyCoordinator?.abandonFocusOnBackground()
     }
 
+    /** Returns the total bytes currently occupied by cached WAV files in [cacheDir]. */
+    fun cachedWavBytesUsed(): Long = synchronized(cacheIoLock) {
+        if (!cacheDir.isDirectory) return@synchronized 0L
+        var total = 0L
+        for (file in cacheDir.listFiles().orEmpty()) {
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        total
+    }
+
+    /**
+     * Releases idle [SoundPool] resources and in-memory PCM caches under memory pressure.
+     * When [aggressive] is true, also sweeps stale temporary/wrong-version files and idle cached
+     * WAV files on [ioDispatcher] so they are re-synthesized cleanly on next playback.
+     */
+    fun trimMemory(aggressive: Boolean) {
+        val releasedIdlePool = resetSoundPoolAndMemoryCaches(onlyWhenIdle = true)
+        if (aggressive) {
+            val _ = scope.launch(ioDispatcher) {
+                if (synchronized(lock) { released }) return@launch
+                if (releasedIdlePool) {
+                    val _ = deleteCachedWavFiles(bytesToFree = Long.MAX_VALUE, staleOnly = false)
+                } else {
+                    val _ = deleteCachedWavFiles(bytesToFree = Long.MAX_VALUE, staleOnly = true)
+                }
+            }
+        }
+    }
+
+    /**
+     * Safely resets cached [SoundPool] references and in-memory PCM caches, then deletes up to
+     * [bytesToFree] bytes of cached WAV files (oldest first) from [cacheDir] so future cues
+     * re-synthesize cleanly on demand.
+     */
+    fun reclaimCachedWavs(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val _ = resetSoundPoolAndMemoryCaches(onlyWhenIdle = false)
+        return deleteCachedWavFiles(bytesToFree = bytesToFree, staleOnly = false)
+    }
+
+    /**
+     * Clears [cueCache] and resets/releases the [SoundPool] without marking this instance
+     * permanently [released], allowing future cues to re-create the pool and re-synthesize WAVs
+     * on demand. When [onlyWhenIdle] is true, preserves an actively playing or loading pool and
+     * returns `false`.
+     */
+    private fun resetSoundPoolAndMemoryCaches(onlyWhenIdle: Boolean): Boolean {
+        val activePool: UiSoundPoolHandle?
+        val streamsToStop: List<Int>
+        synchronized(lock) {
+            if (released) return false
+            cueCache.clear()
+            if (onlyWhenIdle) {
+                pruneExpiredStreamsLocked(clockMs())
+                val busy = activeStreams.isNotEmpty() ||
+                    inFlightPlays > 0 ||
+                    pendingEffects.isNotEmpty() ||
+                    pendingInteractions.isNotEmpty() ||
+                    loadingEffects.isNotEmpty() ||
+                    loadingInteractions.isNotEmpty()
+                if (busy) return false
+            }
+            backgroundGeneration++
+            activePool = pool
+            pool = null
+            streamsToStop = activeStreams.map { it.streamId }
+            activeStreams.clear()
+            sampleIds.clear()
+            sampleToEffect.clear()
+            interactionSampleIds.clear()
+            sampleToInteraction.clear()
+            readySamples.clear()
+            failedLoadSamples.clear()
+            pendingUnloadSamples.clear()
+            loadingEffects.clear()
+            pendingEffects.clear()
+            loadingInteractions.clear()
+            pendingInteractions.clear()
+            activeInteractionProfile = null
+        }
+        if (activePool != null) {
+            for (streamId in streamsToStop) {
+                val _ = runCatching { activePool.stop(streamId) }
+            }
+            val _ = runCatching { activePool.release() }
+        }
+        return true
+    }
+
+    private fun deleteCachedWavFiles(
+        bytesToFree: Long,
+        staleOnly: Boolean,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(cacheIoLock) {
+            if (!cacheDir.isDirectory) return@synchronized PurgeResult()
+            val versionSuffix = "_v$SYNTH_CACHE_VERSION.wav"
+            val candidates = cacheDir.listFiles()
+                .orEmpty()
+                .filter { it.isFile }
+                .sortedBy { it.lastModified() }
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for (file in candidates) {
+                if (bytesFreed >= bytesToFree) break
+                if (staleOnly) {
+                    val name = file.name
+                    val isStaleTmp = name.endsWith(".tmp")
+                    val isStaleOrInvalidWav = name.endsWith(".wav") && (!name.endsWith(versionSuffix) || !isValidMonoWavFile(file))
+                    if (!isStaleTmp && !isStaleOrInvalidWav) continue
+                }
+                val size = file.length().coerceAtLeast(0L)
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    filesRemoved++
+                    bytesFreed += size
+                }
+            }
+            if (!staleOnly && filesRemoved > 0) {
+                cachePruned = false
+            }
+            PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+    }
+
     fun isAllowedByPolicy(
         effect: UiSoundEffect,
         volume: Float,
@@ -882,7 +1009,7 @@ class LocalUiSounds constructor(
                 var playDispatch: PlayDispatch? = null
                 synchronized(lock) {
                     val _ = loadingEffects.remove(effect)
-                    if (released) {
+                    if (released || pool !== activePool) {
                         val _ = pendingEffects.remove(effect)
                         return@synchronized
                     }
@@ -983,7 +1110,7 @@ class LocalUiSounds constructor(
                 var staleSampleToUnload: Int? = null
                 synchronized(lock) {
                     val _ = loadingInteractions.remove(key)
-                    if (released) {
+                    if (released || pool !== activePool) {
                         val _ = pendingInteractions.remove(key)
                         return@synchronized
                     }

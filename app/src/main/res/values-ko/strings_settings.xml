@@ -637,6 +637,7 @@
     <string name="settings_cache_shared_bug_reports_label">진단 버그 리포트</string>
     <string name="settings_cache_shared_build_studio_projects_label">빌드 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
+    <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
@@ -652,7 +653,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">빌드 스튜디오 로컬 텍스처</string>
     <string name="settings_cache_shared_track_journal_label">트랙 저널</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI 사운드 캐시</string>
     <string name="settings_cache_shared_unknown_contributor_label">기타 앱 저장 공간</string>
+    <string name="settings_cache_shared_update_apks_label">앱 업데이트 패키지</string>
     <string name="settings_cache_shared_webview_overhead_label">공유 WebView 오버헤드</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
