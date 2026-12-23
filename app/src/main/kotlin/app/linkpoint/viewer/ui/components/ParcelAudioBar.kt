@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +18,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -452,13 +449,13 @@ fun ParcelAudioBarContent(
         else -> Modifier
     }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .then(surfaceTreatmentModifier)
             .testTag("parcel_audio_bar"),
         shape = RectangleShape,
-        color = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
+        containerColor = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
         tonalElevation = barElevation,
         shadowElevation = barElevation,
     ) {
@@ -629,8 +626,8 @@ fun ParcelAudioBarContent(
             if (alertText != null) {
                 val alertContainerColor = if (isErrorAlert) cs.errorContainer else cs.secondaryContainer
                 val alertContentColor = if (isErrorAlert) cs.onErrorContainer else cs.onSecondaryContainer
-                Surface(
-                    color = alertContainerColor,
+                ThemedSurface(
+                    containerColor = alertContainerColor,
                     shape = look.badgeShape,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -699,7 +696,7 @@ private fun ParcelAudioBarActionButton(
                 .alpha(if (enabled) 1f else 0.5f)
                 .clip(shape)
                 .background(containerColor, shape)
-                .border(BorderStroke(borderWidth, borderColor), shape)
+                .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = borderWidth), shape = shape)
                 .audioClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -812,7 +809,7 @@ private fun ParcelAudioToggleButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(containerColor, shape)
-                .border(BorderStroke(borderWidth, borderColor), shape)
+                .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = borderWidth), shape = shape)
                 .audioToggleable(
                     value = checked,
                     role = Role.Switch,
