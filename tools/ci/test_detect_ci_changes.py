@@ -2768,7 +2768,6 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_workload_select_step_gates_profiles_by_event(self) -> None:
         all_profiles = ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn")
-        pr_profiles = {"sparse-baseline", "teleport-churn"}
 
         for event_name in ("pull_request", "merge_group"):
             for profile in all_profiles:
@@ -2777,8 +2776,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                         "EVENT_NAME": event_name,
                         "MATRIX_PROFILE": profile,
                     })
-                    expected = "true" if profile in pr_profiles else "false"
-                    self.assertEqual(out, {"run_profile": expected})
+                    self.assertEqual(out, {"run_profile": "true"})
 
         for profile in all_profiles:
             with self.subTest(event="schedule", profile=profile):
@@ -2832,7 +2830,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("python3 tools/opensim/live.py", run_cmd)
         self.assertIn('--profile "${{ matrix.profile }}"', run_cmd)
         self.assertIn('--samples "${WORKLOAD_SAMPLES}"', run_cmd)
-        self.assertIn("WORKLOAD_SAMPLES=3", run_cmd)
+        self.assertIn("WORKLOAD_SAMPLES=5", run_cmd)
         self.assertIn('--report-dir "build/opensim-workload-reports/${{ matrix.profile }}"', run_cmd)
         self.assertNotIn("REFRESH_BASELINE", run_cmd)
 
@@ -2854,6 +2852,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
         self.assertIn('--suite "${{ matrix.profile }}"', cmp_cmd)
         self.assertIn('--min-samples "${WORKLOAD_SAMPLES}"', cmp_cmd)
+        self.assertNotIn("--min-samples 1", cmp_cmd)
         self.assertIn("--fail-on-new", cmp_cmd)
         self.assertNotIn("REFRESH_BASELINE", cmp_cmd)
 
@@ -3848,6 +3847,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             root
             for root in (
                 cls.MAIN_KOTLIN_ROOT,
+                cls.REPO_ROOT / "viewer-contracts/src/main/kotlin",
                 cls.REPO_ROOT / "world/src/main/kotlin",
                 cls.REPO_ROOT / "viewer-data/src/main/kotlin",
                 cls.REPO_ROOT / "media-audio/src/main/kotlin",
