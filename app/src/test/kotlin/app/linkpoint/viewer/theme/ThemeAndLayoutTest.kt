@@ -542,6 +542,12 @@ class ThemeAndLayoutTest {
         assertNotNull("Expected Art Deco (RULE_RAIL + deco) in FEATURED_COMBOS", artDecoCombo)
         assertEquals("Art Deco", artDecoCombo?.label)
 
+        val skeuomorphCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
+            it.layoutKey == LayoutPacks.SKEUOMORPH.key && it.paletteKey == "cassette"
+        }
+        assertNotNull("Expected Skeuomorph (SKEUOMORPH + cassette) in FEATURED_COMBOS", skeuomorphCombo)
+        assertEquals("Skeuomorph", skeuomorphCombo?.label)
+
         val decoExtra = buildLinkpointExtraColors(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL)
         val decoMetallic = requireNotNull(decoExtra.metallic) {
             "Expected paletteDeco metallic effect on LinkpointColors"
