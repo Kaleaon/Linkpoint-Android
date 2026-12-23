@@ -1,10 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="wear_action_accept">Accept</string>
     <string name="wear_action_away">Away</string>
     <string name="wear_action_back">Back</string>
     <string name="wear_action_busy">Busy</string>
     <string name="wear_action_cancel">Cancel</string>
     <string name="wear_action_confirm_tp">Teleport</string>
+    <string name="wear_action_decline">Decline</string>
     <string name="wear_action_mute">Mute mic</string>
     <string name="wear_action_online">Online</string>
     <string name="wear_action_shutter">Shutter</string>
@@ -68,6 +70,16 @@
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
     </plurals>
+    <string name="wear_nav_offers">Offers</string>
+    <plurals name="wear_nav_offers_count_summary">
+        <item quantity="one">%1$d pending</item>
+        <item quantity="other">%1$d pending</item>
+    </plurals>
+    <string name="wear_nav_outfits">Outfits</string>
+    <plurals name="wear_nav_outfits_count_summary">
+        <item quantity="one">%1$d saved</item>
+        <item quantity="other">%1$d saved</item>
+    </plurals>
     <string name="wear_nav_radar">Radar</string>
     <plurals name="wear_nav_radar_count_summary">
         <item quantity="one">%1$d nearby</item>
@@ -78,6 +90,23 @@
         <item quantity="one">%1$d available</item>
         <item quantity="other">%1$d available</item>
     </plurals>
+    <string name="wear_offer_confirm_group_fee_body">Join %1$s for L$%2$d?</string>
+    <string name="wear_offer_confirm_group_fee_title">Join Paid Group?</string>
+    <string name="wear_offer_confirm_lure_body">Accept teleport lure from %1$s?</string>
+    <string name="wear_offer_confirm_lure_title">Accept Teleport?</string>
+    <string name="wear_offer_kind_conference">Conference</string>
+    <string name="wear_offer_kind_friend">Friend</string>
+    <string name="wear_offer_kind_group">Group</string>
+    <string name="wear_offer_kind_inventory">Inventory</string>
+    <string name="wear_offer_kind_lure">Teleport Lure</string>
+    <string name="wear_offer_kind_tp_request">TP Request</string>
+    <string name="wear_offers_empty">No pending offers</string>
+    <string name="wear_offers_fee_linden">Fee: L$%1$d</string>
+    <string name="wear_offers_title">Pending Offers</string>
+    <string name="wear_outfits_active_badge">Active</string>
+    <string name="wear_outfits_empty">No saved outfits</string>
+    <string name="wear_outfits_title">Saved Outfits</string>
+    <string name="wear_outfits_wearing_hint">Currently worn outfit</string>
     <string name="wear_presence_away">Away</string>
     <string name="wear_presence_busy">Busy</string>
     <string name="wear_presence_offline">Offline</string>
@@ -97,6 +126,10 @@
     <string name="wear_teleport_confirm_title">Teleport Home?</string>
     <string name="wear_tile_description">Monitor Second Life status and toggle voice mute or Away.</string>
     <string name="wear_tile_label">Linkpoint Presence</string>
+    <plurals name="wear_tile_offers_count">
+        <item quantity="one">%1$d offer</item>
+        <item quantity="other">%1$d offers</item>
+    </plurals>
     <string name="wear_unread_im_count">%1$d IM</string>
     <string name="wear_voice_live">Mic live</string>
     <string name="wear_voice_muted">Muted</string>
