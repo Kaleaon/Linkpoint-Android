@@ -71,6 +71,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -112,6 +113,7 @@ data class FormFactorMatrixConfig(
     val sidePaneVisible: Boolean = true,
     val densityProfile: DensityProfile? = null,
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
+    val palette: PaletteDef = Palettes.ALL.first(),
 )
 
 /**
@@ -1107,111 +1109,115 @@ object CatalogScreenRegistry {
             LocalWindowLayoutClass provides windowLayoutClass,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = effectiveLayout) {
+            LinkpointTheme(palette = config.palette, layout = effectiveLayout) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("$HOST_ROOT_TAG_PREFIX${entry.id}"),
                 ) {
                     val splitDestination = entry.splitDestination
-                    when {
-                        config.useSplitHost &&
-                            config.postureKind == DevicePostureKind.BOOK &&
-                            splitDestination != null -> {
-                            NonWorldSplitHost(
-                                host = host,
-                                destination = splitDestination,
-                                splitMode = SplitCockpitMode.BOOK,
-                                posture = posture,
-                                containerOriginInWindow = Offset.Zero,
-                                containerWidthPx = viewportWidthPx.toFloat(),
-                                containerHeightPx = viewportHeightPx.toFloat(),
-                                paneMode = PersistentSidePaneMode.BOTH,
-                                onCyclePaneMode = {},
-                                onSelectPaneMode = {},
-                            ) {
-                                entry.content(host)
-                            }
-                        }
-
-                        config.useSplitHost &&
-                            config.postureKind == DevicePostureKind.TABLETOP &&
-                            splitDestination != null -> {
-                            NonWorldSplitHost(
-                                host = host,
-                                destination = splitDestination,
-                                splitMode = SplitCockpitMode.TABLETOP,
-                                posture = posture,
-                                containerOriginInWindow = Offset.Zero,
-                                containerWidthPx = viewportWidthPx.toFloat(),
-                                containerHeightPx = viewportHeightPx.toFloat(),
-                                paneMode = PersistentSidePaneMode.BOTH,
-                                onCyclePaneMode = {},
-                                onSelectPaneMode = {},
-                                sidePaneVisible = config.sidePaneVisible,
-                            ) {
-                                entry.content(host)
-                            }
-                        }
-
-                        config.useSplitHost &&
-                            config.postureKind == DevicePostureKind.FLAT &&
-                            resolveNonWorldSplitMode(
-                                availWidthDp = config.viewportWidthDp,
-                                posture = posture,
-                                availHeightDp = config.viewportHeightDp,
-                            ) == SplitCockpitMode.WIDE_HORIZONTAL &&
-                            splitDestination != null -> {
-                            NonWorldSplitHost(
-                                host = host,
-                                destination = splitDestination,
-                                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
-                                posture = posture,
-                                containerOriginInWindow = Offset.Zero,
-                                containerWidthPx = viewportWidthPx.toFloat(),
-                                containerHeightPx = viewportHeightPx.toFloat(),
-                                paneMode = PersistentSidePaneMode.BOTH,
-                                onCyclePaneMode = {},
-                                onSelectPaneMode = {},
-                            ) {
-                                entry.content(host)
-                            }
-                        }
-
-                        config.useShellChrome && entry.id != "login" -> {
-                            val layout = LocalLinkpointLayout.current
-                            val look = LocalLinkpointLook.current
-                            val selectedDestination = entry.splitDestination ?: NavDestination.WORLD
-                            LinkpointNavChromeShell(
-                                navChrome = layout.navChrome,
-                                state = ShellChromeState(
-                                    title = entry.displayName,
-                                    subtitle = "Ahern · 128,128",
-                                    balance = "L$1,250",
-                                    isWide = config.viewportWidthDp >= 600f,
-                                    isCompactHeight = config.viewportHeightDp < 480f,
-                                    snack = remember { SnackbarHostState() },
+                    val screenBody: @Composable () -> Unit = {
+                        when {
+                            config.useSplitHost &&
+                                config.postureKind == DevicePostureKind.BOOK &&
+                                splitDestination != null -> {
+                                NonWorldSplitHost(
                                     host = host,
-                                    onOpenBalance = {},
-                                    onOpenMyProfile = {},
-                                    onOpenAppearance = {},
-                                    onLogout = {},
-                                    selectedDestination = selectedDestination,
-                                    onSelectDestination = {},
-                                    layout = layout,
-                                    look = look,
-                                ),
+                                    destination = splitDestination,
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    posture = posture,
+                                    containerOriginInWindow = Offset.Zero,
+                                    containerWidthPx = viewportWidthPx.toFloat(),
+                                    containerHeightPx = viewportHeightPx.toFloat(),
+                                    paneMode = PersistentSidePaneMode.BOTH,
+                                    onCyclePaneMode = {},
+                                    onSelectPaneMode = {},
+                                ) {
+                                    entry.content(host)
+                                }
+                            }
+
+                            config.useSplitHost &&
+                                config.postureKind == DevicePostureKind.TABLETOP &&
+                                splitDestination != null -> {
+                                NonWorldSplitHost(
+                                    host = host,
+                                    destination = splitDestination,
+                                    splitMode = SplitCockpitMode.TABLETOP,
+                                    posture = posture,
+                                    containerOriginInWindow = Offset.Zero,
+                                    containerWidthPx = viewportWidthPx.toFloat(),
+                                    containerHeightPx = viewportHeightPx.toFloat(),
+                                    paneMode = PersistentSidePaneMode.BOTH,
+                                    onCyclePaneMode = {},
+                                    onSelectPaneMode = {},
+                                    sidePaneVisible = config.sidePaneVisible,
+                                ) {
+                                    entry.content(host)
+                                }
+                            }
+
+                            config.useSplitHost &&
+                                config.postureKind == DevicePostureKind.FLAT &&
+                                resolveNonWorldSplitMode(
+                                    availWidthDp = config.viewportWidthDp,
+                                    posture = posture,
+                                    availHeightDp = config.viewportHeightDp,
+                                ) == SplitCockpitMode.WIDE_HORIZONTAL &&
+                                splitDestination != null -> {
+                                NonWorldSplitHost(
+                                    host = host,
+                                    destination = splitDestination,
+                                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                    posture = posture,
+                                    containerOriginInWindow = Offset.Zero,
+                                    containerWidthPx = viewportWidthPx.toFloat(),
+                                    containerHeightPx = viewportHeightPx.toFloat(),
+                                    paneMode = PersistentSidePaneMode.BOTH,
+                                    onCyclePaneMode = {},
+                                    onSelectPaneMode = {},
+                                ) {
+                                    entry.content(host)
+                                }
+                            }
+
+                            else -> Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = MaterialTheme.colorScheme.background,
                             ) {
                                 entry.content(host)
                             }
                         }
+                    }
 
-                        else -> Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
+                    if (config.useShellChrome && entry.id != "login") {
+                        val layout = LocalLinkpointLayout.current
+                        val look = LocalLinkpointLook.current
+                        val selectedDestination = entry.splitDestination ?: NavDestination.WORLD
+                        LinkpointNavChromeShell(
+                            navChrome = layout.navChrome,
+                            state = ShellChromeState(
+                                title = entry.displayName,
+                                subtitle = "Ahern · 128,128",
+                                balance = "L$1,250",
+                                isWide = config.viewportWidthDp >= 600f,
+                                isCompactHeight = config.viewportHeightDp < 480f,
+                                snack = remember { SnackbarHostState() },
+                                host = host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = {},
+                                layout = layout,
+                                look = look,
+                            ),
                         ) {
-                            entry.content(host)
+                            screenBody()
                         }
+                    } else {
+                        screenBody()
                     }
                 }
             }

@@ -59,7 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
@@ -360,7 +359,6 @@ internal fun DesktopMenuButtonsRow(
                                         text = shortcut,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp,
                                         ),
                                         color = cs.onSurfaceVariant,
                                         maxLines = 1,
@@ -769,7 +767,6 @@ internal fun DesktopTaskbar(
                             text = btn.id.label,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
                             ),
                             fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
                             color = if (btn.active) cs.onPrimaryContainer else cs.onSurface,
