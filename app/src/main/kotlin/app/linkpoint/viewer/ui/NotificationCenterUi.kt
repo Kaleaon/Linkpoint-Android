@@ -223,7 +223,7 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
-        val floatingColors = resolveNotificationBellFloatingColors(cs, hasCaution)
+        val floatingColors = resolveNotificationBellFloatingColors(cs, LocalLinkpointLook.current, hasCaution)
         ThemedFilledTonalIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -251,12 +251,13 @@ fun NotificationBellButton(
 
 internal fun resolveNotificationBellFloatingColors(
     colorScheme: ColorScheme,
+    look: ResolvedLook,
     hasCaution: Boolean,
 ): ContrastSafeContainerColors = if (hasCaution) {
     colorScheme.opaqueContainerColors(ContainerTone.ERROR)
 } else {
     ContrastSafeContainerColors(
-        container = colorScheme.hudOverlaySurface(),
+        container = colorScheme.hudOverlaySurface(look),
         content = colorScheme.onSurface,
     )
 }

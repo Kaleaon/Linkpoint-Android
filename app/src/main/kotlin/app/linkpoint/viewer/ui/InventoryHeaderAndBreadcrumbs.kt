@@ -1213,7 +1213,7 @@ private fun CompactStickyToolbarActions(
                     )
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.shell_redo_action)) },
-                        leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null) },
                         enabled = !mutationBusy && isConnected && canRedo,
                         onClick = {
                             folderActionsMenuExpanded = false
