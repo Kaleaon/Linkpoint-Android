@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Map
@@ -54,7 +53,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -106,7 +104,6 @@ import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.MapBlockInfo
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.MapTiles
@@ -114,6 +111,7 @@ import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.HopItineraryController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -167,6 +165,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -1112,6 +1111,8 @@ fun PlacesDrawer(
                 }
 
                 PlacesTab.ITINERARIES -> {
+                    val ctx = LocalContext.current
+                    val snack = LocalSnackbarHostState.current
                     HopItineraryPanel(
                         state = hopItineraryState,
                         canTeleport = canLocationTeleport,
@@ -1123,12 +1124,37 @@ fun PlacesDrawer(
                         onDuplicateItinerary = { id ->
                             val _ = host.hopItineraryController.duplicateItinerary(id)
                         },
-                        onDeleteItinerary = host.hopItineraryController::deleteItinerary,
+                        onDeleteItinerary = { itineraryId ->
+                            if (snack != null) {
+                                deleteHopItineraryWithUndo(
+                                    controller = host.hopItineraryController,
+                                    scope = host.scope,
+                                    context = ctx,
+                                    snack = snack,
+                                    itineraryId = itineraryId,
+                                )
+                            } else {
+                                host.hopItineraryController.deleteItinerary(itineraryId)
+                            }
+                        },
                         onStartItinerary = host.hopItineraryController::startItinerary,
                         onExitItinerary = host.hopItineraryController::exitActiveItinerary,
                         onToggleStopVisited = host.hopItineraryController::toggleStopVisited,
                         onMoveStop = host.hopItineraryController::moveStop,
-                        onRemoveStop = host.hopItineraryController::removeStop,
+                        onRemoveStop = { itineraryId, stopId ->
+                            if (snack != null) {
+                                removeHopStopWithUndo(
+                                    controller = host.hopItineraryController,
+                                    scope = host.scope,
+                                    context = ctx,
+                                    snack = snack,
+                                    itineraryId = itineraryId,
+                                    stopId = stopId,
+                                )
+                            } else {
+                                host.hopItineraryController.removeStop(itineraryId, stopId)
+                            }
+                        },
                         onTeleportToStop = { itineraryId, stopId ->
                             val launched = host.hopItineraryController.teleportToStop(itineraryId, stopId)
                             if (launched) {
@@ -1544,8 +1570,8 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("places_favorites_grid"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             item(key = "places_favorites_quick_header", span = { GridItemSpan(maxLineSpan) }) {
                 headerContent()
@@ -1576,7 +1602,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("places_favorites_list"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             item(key = "places_favorites_quick_header") {
                 headerContent()
@@ -1645,7 +1671,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     val isSearchingLandmarks = landmarkFilter.isNotBlank()
     val filterRow: @Composable () -> Unit = {
         AdaptiveContentActionRow(
-            horizontalSpacing = 8.dp,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             content = {
                 ThemedTextField(
                     value = landmarkFilter,
@@ -1902,11 +1928,11 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                     .padding(top = 6.dp)
                     .testTag("places_landmarks_favorites_order_strip"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.world_places_favorites_bar_order),
@@ -1914,7 +1940,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         color = cs.onSurfaceVariant,
                     )
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         items(favorites, key = { "order_chip_${it.id}" }) { fav ->
                             ThemedSurface(
@@ -1954,8 +1980,8 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("places_landmarks_grid"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             item(key = "places_landmarks_quick_header", span = { GridItemSpan(maxLineSpan) }) {
                 headerContent()
@@ -2020,7 +2046,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("places_landmarks_list"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             item(key = "places_landmarks_quick_header") {
                 headerContent()
@@ -2096,7 +2122,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
             .weight(1f)
             .fillMaxWidth()
             .testTag("places_history_list"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         item(key = "places_history_quick_header") {
             headerContent()
@@ -2264,7 +2290,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp)
                 .testTag("places_destinations_empty_state"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             headerContent()
             Text(
@@ -2281,7 +2307,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -2349,7 +2375,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Public,
@@ -2423,7 +2449,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -2477,138 +2503,6 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PlacesCreateLandmarkDialog(
-    host: ViewerHost,
-    landmarkTree: LandmarkFolderTree,
-    isConnected: Boolean,
-    createNameInput: String,
-    onCreateNameChange: (String) -> Unit,
-    createDescInput: String,
-    onCreateDescChange: (String) -> Unit,
-    createPinToFavorites: Boolean,
-    onCreatePinChange: (Boolean) -> Unit,
-    createTargetFolderId: UUID?,
-    onCreateTargetFolderChange: (UUID) -> Unit,
-    disconnectedMsg: String,
-    createdMsg: String,
-    createdPinnedMsg: String,
-    createFailedMsg: String,
-    onDismiss: () -> Unit,
-    onFolderExpanded: (UUID) -> Unit,
-    onStatus: (isError: Boolean, message: String) -> Unit,
-) {
-    val destinationFolders = landmarkTree.destinationFolders
-    val effectiveFolderId = createTargetFolderId
-        ?.takeIf { id -> destinationFolders.any { it.folderId == id } }
-        ?: landmarkTree.rootFolderId
-        ?: destinationFolders.firstOrNull()?.folderId
-    var folderMenuExpanded by remember { mutableStateOf(false) }
-    val selectedFolderLabel = destinationFolders.firstOrNull { it.folderId == effectiveFolderId }?.path
-        ?: stringResource(R.string.world_places_tab_landmarks)
-
-    ThemedDialog(
-        title = stringResource(R.string.world_map_bookmark_dialog_title),
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("places_create_landmark_dialog"),
-        confirmButton = {
-            ThemedButton(
-                enabled = isConnected,
-                onClick = {
-                    val pinned = createPinToFavorites
-                    val cleanName = PlacesUiLogic.sanitizeLandmarkName(createNameInput).ifEmpty { null }
-                    val cleanDesc = PlacesUiLogic.sanitizeLandmarkDescription(createDescInput).ifEmpty { null }
-                    var createdId: UUID? = null
-                    if (runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { msg -> onStatus(true, msg) },
-                        ) {
-                            createdId = host.session.createLandmarkHere(
-                                customName = cleanName,
-                                customDescription = cleanDesc,
-                                addToFavorites = pinned,
-                                targetFolderId = effectiveFolderId,
-                            )
-                        }
-                    ) {
-                        onDismiss()
-                        if (createdId == null) {
-                            onStatus(true, createFailedMsg)
-                        } else {
-                            if (effectiveFolderId != null && effectiveFolderId != landmarkTree.rootFolderId) {
-                                onFolderExpanded(effectiveFolderId)
-                            }
-                            onStatus(false, if (pinned) createdPinnedMsg else createdMsg)
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_create_landmark_save_button"),
-            ) {
-                Text(stringResource(R.string.world_map_bookmark_save))
-            }
-        },
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_create_landmark_cancel_button"),
-            ) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    ) {
-        ThemedTextField(
-            value = createNameInput,
-            onValueChange = { onCreateNameChange(it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)) },
-            label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("places_create_landmark_name_input"),
-        )
-        Spacer(Modifier.height(8.dp))
-        ThemedTextField(
-            value = createDescInput,
-            onValueChange = { onCreateDescChange(it.take(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH)) },
-            label = { Text(stringResource(R.string.world_places_landmark_description_label)) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("places_create_landmark_description_input"),
-        )
-        if (destinationFolders.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            LandmarkDestinationFolderPicker(
-                label = stringResource(R.string.world_places_destination_folder_label),
-                selectedPath = selectedFolderLabel,
-                folders = destinationFolders,
-                expanded = folderMenuExpanded,
-                onExpandedChange = { folderMenuExpanded = it },
-                onSelect = { folder ->
-                    onCreateTargetFolderChange(folder.folderId)
-                    folderMenuExpanded = false
-                },
-                selectorTag = "places_create_landmark_folder_selector",
-                optionTagPrefix = "places_create_landmark_folder_option_",
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        ThemedSwitchRow(
-            title = stringResource(R.string.world_map_bookmark_pin_to_favorites),
-            checked = createPinToFavorites,
-            onCheckedChange = onCreatePinChange,
-            modifier = Modifier.testTag("places_create_landmark_pin_switch"),
-        )
     }
 }
 
@@ -2741,7 +2635,7 @@ private fun PlacesMoveLandmarkDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             for (folder in destinationFolders) {
                 val isCurrent = folder.folderId == targetItem.parentId
@@ -2777,7 +2671,7 @@ private fun PlacesMoveLandmarkDialog(
                             .fillMaxWidth()
                             .padding(start = (12 + folder.depth * 14).dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Folder,
@@ -2815,6 +2709,41 @@ internal fun clearRecentTeleportHistoryWithUndo(
     host.scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             host.restoreRecentTeleportLocations(gridKey, snapshot)
+        }
+    }
+}
+
+internal fun deleteHopItineraryWithUndo(
+    controller: HopItineraryController,
+    scope: CoroutineScope,
+    context: Context,
+    snack: SnackbarHostState,
+    itineraryId: String,
+) {
+    val deleted = controller.deleteItineraryWithUndo(itineraryId) ?: return
+    val msg = context.getString(R.string.hop_itinerary_deleted_undo_message, deleted.itinerary.name)
+    val undoLabel = context.getString(R.string.shell_undo_action)
+    scope.launch(Dispatchers.Main.immediate) {
+        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            val _ = controller.restoreItinerary(deleted)
+        }
+    }
+}
+
+internal fun removeHopStopWithUndo(
+    controller: HopItineraryController,
+    scope: CoroutineScope,
+    context: Context,
+    snack: SnackbarHostState,
+    itineraryId: String,
+    stopId: String,
+) {
+    val deleted = controller.removeStopWithUndo(itineraryId, stopId) ?: return
+    val msg = context.getString(R.string.hop_itinerary_stop_removed_undo_message, deleted.stop.title)
+    val undoLabel = context.getString(R.string.shell_undo_action)
+    scope.launch(Dispatchers.Main.immediate) {
+        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            val _ = controller.restoreStop(deleted)
         }
     }
 }
@@ -3053,7 +2982,7 @@ private fun placesHistoryRegionHealth(
 }
 
 @Composable
-private fun LandmarkDestinationFolderPicker(
+internal fun LandmarkDestinationFolderPicker(
     label: String,
     selectedPath: String,
     folders: List<LandmarkDestinationFolder>,
@@ -3084,7 +3013,7 @@ private fun LandmarkDestinationFolderPicker(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Folder,
@@ -3184,7 +3113,7 @@ private fun PlacesLandmarkFolderRow(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandMore else LinkpointIcons.Nav.ChevronRight,
@@ -3245,110 +3174,6 @@ private fun PlacesPanelHeaderActions(
 }
 
 @Composable
-internal fun PlacesHomeActionsBar(
-    currentRegion: RegionInfo?,
-    currentPosition: Vec3?,
-    canTeleportHome: Boolean,
-    canSetHome: Boolean,
-    onTeleportHome: () -> Unit,
-    onSetHome: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val regionName = currentRegion?.name?.trim()?.takeIf { it.isNotEmpty() }
-    val locationLabel = when {
-        regionName != null && currentPosition != null ->
-            "$regionName (${currentPosition.x.toInt()}, ${currentPosition.y.toInt()}, ${currentPosition.z.toInt()})"
-
-        regionName != null -> regionName
-
-        else -> null
-    }
-    ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("places_home_actions_bar"),
-    ) {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 4.dp,
-        ) {
-            if (locationLabel != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        .testTag("places_home_current_location"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Place,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = locationLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            ThemedButton(
-                enabled = canTeleportHome,
-                variant = ThemedButtonVariant.PRIMARY,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                onClick = onTeleportHome,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_teleport_home_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Home,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_map_teleport_home),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                enabled = canSetHome,
-                variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                onClick = onSetHome,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_set_home_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PushPin,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_map_set_home),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun PlacesLandmarkRow(
     item: InventoryItem,
     isPinned: Boolean,
@@ -3388,7 +3213,7 @@ internal fun PlacesLandmarkRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             PlacesLandmarkCardHeader(
                 item = item,
