@@ -2489,7 +2489,6 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
-    enabled: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     enabled: Boolean = true,
     content: @Composable () -> Unit,
