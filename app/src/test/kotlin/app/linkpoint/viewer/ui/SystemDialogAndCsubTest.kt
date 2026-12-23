@@ -515,7 +515,8 @@ class SystemDialogAndCsubTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.FRIENDS.name))
         assertEquals(ScreenSubViewRegistry.SCREEN_RADAR, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.NEARBY.name))
         assertEquals(ScreenSubViewRegistry.SCREEN_GROUPS, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.GROUPS.name))
-        assertNull(resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.CONTACTS.name))
+        assertEquals(ScreenSubViewRegistry.SCREEN_CONTACTS, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.CONTACTS.name))
+        assertNull(resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.RECENT.name))
 
         // More subscreen routing
         assertEquals(ScreenSubViewRegistry.SCREEN_GROUPS, resolveSubViewKey(NavDestination.MORE, "GROUPS", null))
@@ -866,10 +867,11 @@ class SystemDialogAndCsubTest {
         val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt")
         assertFalse("ChatScreen must rely on shell-hosted ThemedSegmentedSubViewBar", chat.contains("ThemedSegmentedSubViewBar("))
 
-        val outfits = readAppSource("app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfits = readAppSource("app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" +
+            readAppSource("app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         assertFalse("OutfitsAppearanceScreen must rely on shell-hosted ThemedSegmentedSubViewBar", outfits.contains("ThemedSegmentedSubViewBar("))
 
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt")
         assertTrue("BuildStudioSheet must use ThemedSegmentedSubViewBar", buildStudio.contains("ThemedSegmentedSubViewBar("))
 
         val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
@@ -953,12 +955,13 @@ class SystemDialogAndCsubTest {
                 resolveSubViewKey(NavDestination.MORE, sub, null, null)?.let(::add)
             }
         }
-        assertEquals(20, mappedKeys.size)
+        assertEquals(21, mappedKeys.size)
         assertEquals(ScreenSubViewRegistry.LIVE_SHELL_SCREENS, mappedKeys)
 
         val consumerFilesByKey = mapOf(
             ScreenSubViewRegistry.SCREEN_CHAT to "app/linkpoint/viewer/ui/ChatScreen.kt",
             ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
+            ScreenSubViewRegistry.SCREEN_CONTACTS to "app/linkpoint/viewer/ui/ContactsScreen.kt",
             ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
             ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/GroupsScreen.kt",
@@ -1064,6 +1067,7 @@ class SystemDialogAndCsubTest {
         val expectedLive = setOf(
             ScreenSubViewRegistry.SCREEN_CHAT,
             ScreenSubViewRegistry.SCREEN_PEOPLE,
+            ScreenSubViewRegistry.SCREEN_CONTACTS,
             ScreenSubViewRegistry.SCREEN_RADAR,
             ScreenSubViewRegistry.SCREEN_PROFILE,
             ScreenSubViewRegistry.SCREEN_GROUPS,
@@ -1130,7 +1134,11 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_GROUPS,
             resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.GROUPS.name),
         )
-        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.CONTACTS.name))
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_CONTACTS,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.CONTACTS.name),
+        )
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.RECENT.name))
         assertEquals(
             ScreenSubViewRegistry.SCREEN_INVENTORY,
             resolveSplitCockpitSubViewKey(SplitCockpitPane.INVENTORY),

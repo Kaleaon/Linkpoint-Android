@@ -47,6 +47,7 @@ object BlockKeypadLogic {
     const val MIN_COORD: Int = 0
     const val MAX_COORD: Int = 512
     const val MAX_DIGITS: Int = 4
+    private const val FALLBACK_REGION_SEGMENT: String = "Region"
     val PRESETS: List<Int> = listOf(64, 128, 192, 256)
 
     fun appendDigit(current: String, digit: Int): String {
@@ -114,9 +115,7 @@ object BlockKeypadLogic {
     ): String {
         val clamped = coordValue.coerceIn(MIN_COORD, MAX_COORD)
         val (prefix, segments) = splitSlurlPrefixAndSegments(currentSlurl)
-        val region = segments.firstOrNull()?.takeIf { it.isNotBlank() }
-            ?: defaultRegion.trim().takeIf { it.isNotEmpty() }
-            ?: "Region"
+        val region = resolveRegionSegment(segments, defaultRegion)
         val existingX = segments.getOrNull(1)?.toIntOrNull()
         val existingY = segments.getOrNull(2)?.toIntOrNull()
         val existingZ = segments.getOrNull(3)?.toIntOrNull()
@@ -165,9 +164,7 @@ object BlockKeypadLogic {
         defaultRegion: String = "",
     ): String {
         val (prefix, segments) = splitSlurlPrefixAndSegments(currentSlurl)
-        val region = segments.firstOrNull()?.takeIf { it.isNotBlank() }
-            ?: defaultRegion.trim().takeIf { it.isNotEmpty() }
-            ?: "Region"
+        val region = resolveRegionSegment(segments, defaultRegion)
         val coordParts = buildList {
             if (x != null || y != null || z != null) {
                 add((x ?: 128).coerceIn(MIN_COORD, MAX_COORD).toString())
@@ -184,6 +181,14 @@ object BlockKeypadLogic {
         } else {
             "$prefix$region/${coordParts.joinToString("/")}"
         }
+    }
+
+    private fun resolveRegionSegment(segments: List<String>, defaultRegion: String): String {
+        val fromSlurl = segments.firstOrNull()?.trim().orEmpty()
+        if (fromSlurl.isNotEmpty()) return fromSlurl
+        val fromDefault = defaultRegion.trim()
+        if (fromDefault.isNotEmpty()) return fromDefault
+        return FALLBACK_REGION_SEGMENT
     }
 
     private fun splitSlurlPrefixAndSegments(raw: String): Pair<String, List<String>> {

@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
@@ -10,9 +11,11 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -21,6 +24,7 @@ import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -119,8 +123,14 @@ class OpenSimWorkloadBenchmarkTest {
         val session: ViewerSession,
     )
 
-    private val prettyJson = Json { prettyPrint = true }
-    private val compactJson = Json { prettyPrint = false }
+    private val prettyJson = Json {
+        prettyPrint = true
+        encodeDefaults = true
+    }
+    private val compactJson = Json {
+        prettyPrint = false
+        encodeDefaults = true
+    }
 
     private fun parseAccounts(): List<AccountCredential> {
         val raw = System.getenv("OPENSIM_ACCOUNTS")?.trim().orEmpty()
@@ -195,27 +205,33 @@ class OpenSimWorkloadBenchmarkTest {
         session: ViewerSession,
         minStableSeconds: Int = 4,
         maxWaitMs: Long = 60_000,
+        pollIntervalMs: Long = 100L,
     ): Long {
         val t0 = System.currentTimeMillis()
         var lastChangeAtMs = t0
-        var last = -1
-        var stable = 0
-        while (stable < minStableSeconds && System.currentTimeMillis() - t0 < maxWaitMs) {
-            delay(1_000)
+        var last = session.scene.size
+        val minStableMs = minStableSeconds * 1_000L
+        while (System.currentTimeMillis() - t0 < maxWaitMs) {
             val now = System.currentTimeMillis()
             val current = session.scene.size
-            if (current == last && current > 0) {
-                stable++
-            } else {
-                stable = 0
-                if (current != last) {
-                    last = current
-                    lastChangeAtMs = now
-                }
+            if (current != last) {
+                last = current
+                lastChangeAtMs = now
+            } else if (current > 0 && now - lastChangeAtMs >= minStableMs) {
+                break
             }
+            delay(pollIntervalMs)
         }
         return (lastChangeAtMs - t0).coerceAtLeast(0L)
     }
+
+    private fun encodeGltfMaterialAsset(material: GltfMaterial): ByteArray = LlsdBinary.encode(
+        mapOf(
+            "version" to "1.1",
+            "type" to GltfMaterial.ASSET_TYPE,
+            "data" to material.toGltfJson(),
+        ),
+    )
 
     private fun extractDistinctTextures(objs: List<SimObject>): List<UUID> {
         val ids = LinkedHashSet<UUID>()
@@ -344,7 +360,43 @@ class OpenSimWorkloadBenchmarkTest {
             val meshIds = nonAvatars.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind == SculptKind.MESH }?.assetId }.distinct()
             val sculptObjs = nonAvatars.filter { it.sculpt != null && it.sculpt.kind == SculptKind.SCULPT }
             val sculptIds = sculptObjs.map { it.sculpt!!.assetId }.distinct()
-            val materialIds = nonAvatars.flatMap { it.materialIds }.distinct()
+            val materialIds = nonAvatars.flatMap { it.materialIds }.distinct().toMutableList()
+            if (profile == "dense-pbr" && pbrObjects.isEmpty()) {
+                val _ =
+                    eventually(timeoutMs = 30_000, what = "ViewerAsset and NewFileAgentInventory capabilities") {
+                        s.capabilities.value.takeIf { "ViewerAsset" in it && "NewFileAgentInventory" in it }
+                    }
+                val sampleTexIds = texIds.ifEmpty { listOf(FaceAppearance.BLANK_ID) }
+                val targetObjectIds = nonAvatars.mapNotNull { it.fullId }
+                for (m in 0 until 6) {
+                    val baseTex = sampleTexIds[(m * 3) % sampleTexIds.size]
+                    val normalTex = sampleTexIds[(m * 3 + 1) % sampleTexIds.size]
+                    val mrTex = sampleTexIds[(m * 3 + 2) % sampleTexIds.size]
+                    val mat =
+                        GltfMaterial(
+                            baseColor = floatArrayOf(0.85f, 0.75f + (m % 3) * 0.08f, 0.65f + (m % 2) * 0.2f, 1f),
+                            metallicFactor = if (m % 2 == 0) 0.85f else 0.15f,
+                            roughnessFactor = 0.2f + (m % 4) * 0.2f,
+                            alphaMode = if (m == 5) AlphaMode.BLEND else AlphaMode.OPAQUE,
+                            textures =
+                            mapOf(
+                                TextureSlot.BASE_COLOR to baseTex,
+                                TextureSlot.NORMAL to normalTex,
+                                TextureSlot.METALLIC_ROUGHNESS to mrTex,
+                            ),
+                        )
+                    val uploaded =
+                        s.uploadMaterialAsset(
+                            name = "DensePbrMaterial-$m",
+                            gltfMaterialBytes = encodeGltfMaterialAsset(mat),
+                        )
+                    if (targetObjectIds.isNotEmpty()) {
+                        val targetObjectId = targetObjectIds[m % targetObjectIds.size]
+                        val _ = s.commitFacesMaterialEdit(targetObjectId, listOf(0), mat)
+                    }
+                    materialIds += uploaded.assetId
+                }
+            }
 
             val textures = TextureFetcher(primary.http, primary.scope, { s.capabilities.value["GetTexture"] })
             val meshes = MeshFetcher(primary.http, primary.scope, { s.capabilities.value["GetMesh2"] ?: s.capabilities.value["GetMesh"] })
@@ -693,22 +745,15 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Expected sculpt decoded", report.sculptsDecoded >= 1)
                     assertEquals("Expected zero PBR material 404s", 0, report.material404Count)
                     assertEquals("Expected zero PBR material decode failures", 0, report.materialsFailed)
-                    if (report.pbrMaterialObjectsCount > 0) {
-                        assertTrue(
-                            "Expected >= 6 PBR materials requested when OpenSim echoes PARAMS_RENDER_MATERIAL, got ${report.materialsRequested}",
-                            report.materialsRequested >= 6,
-                        )
-                        assertEquals(
-                            "Expected all requested PBR materials to decode cleanly",
-                            report.materialsRequested,
-                            report.materialsDecoded,
-                        )
-                    } else {
-                        println(
-                            "[OpenSimWorkloadBenchmarkTest] dense-pbr: OpenSim omitted PARAMS_RENDER_MATERIAL " +
-                                "echo blocks on OAR load (pbrMaterialObjectsCount=0); verified material404Count=0 and materialsFailed=0.",
-                        )
-                    }
+                    assertTrue(
+                        "Expected >= 6 PBR materials requested, got ${report.materialsRequested}",
+                        report.materialsRequested >= 6,
+                    )
+                    assertEquals(
+                        "Expected all requested PBR materials to decode cleanly",
+                        report.materialsRequested,
+                        report.materialsDecoded,
+                    )
                 }
 
                 "crowded-avatars" -> {

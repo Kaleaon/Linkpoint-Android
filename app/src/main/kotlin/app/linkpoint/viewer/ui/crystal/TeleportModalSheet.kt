@@ -98,6 +98,7 @@ internal fun teleportFailureReasonResId(reasonCode: String?): Int? = when (reaso
     TeleportMessages.CODE_PARCEL_FULL -> R.string.teleport_error_parcel_full
     TeleportMessages.CODE_REGION_RESTARTING -> R.string.teleport_error_region_restarting
     TeleportMessages.CODE_ACCESS_DENIED -> R.string.teleport_error_access_denied
+    TeleportMessages.CODE_BLOCKED -> R.string.teleport_error_access_denied
     TeleportMessages.CODE_MATURITY_RESTRICTED -> R.string.teleport_error_maturity_restricted
     TeleportMessages.CODE_PAYMENT_INFO_REQUIRED -> R.string.teleport_error_payment_info_required
     TeleportMessages.CODE_IN_PROGRESS -> R.string.teleport_error_in_progress

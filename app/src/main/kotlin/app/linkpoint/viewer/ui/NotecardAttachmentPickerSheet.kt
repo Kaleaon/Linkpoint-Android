@@ -112,11 +112,15 @@ internal fun NotecardAttachmentPickerSheet(
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = stringResource(R.string.notecard_attach_picker_title)
+    val closeCd = stringResource(R.string.notecard_close_cd)
 
     ThemedBottomSheet(
+        title = title,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        paneTitleText = title,
+        onClose = onDismiss,
+        closeTestTag = "notecard_attach_picker_close",
+        closeContentDescription = closeCd,
         modifier = modifier.testTag("notecard_attach_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -131,6 +135,7 @@ internal fun NotecardAttachmentPickerSheet(
             rlvaInventoryLocked = rlvaInventoryLocked,
             onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
             onRlvaDisable = { host.setRlvaEnabled(false) },
+            showHeader = false,
         )
     }
 }
@@ -148,6 +153,7 @@ internal fun NotecardAttachmentPickerSheetContent(
     rlvaInventoryLocked: Boolean = false,
     onRlvaEmergencyClear: () -> Unit = {},
     onRlvaDisable: () -> Unit = {},
+    showHeader: Boolean = true,
 ) {
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(R.string.notecard_attach_picker_title)
@@ -165,6 +171,7 @@ internal fun NotecardAttachmentPickerSheetContent(
         title = title,
         closeContentDescription = closeCd,
         testTagPrefix = "notecard_attach_picker",
+        showHeader = showHeader,
         guardMessage = null,
         inlineFeedback = inlineFeedback,
         onDismissInlineFeedback = { inlineFeedback = AsyncActionFeedback.Idle },

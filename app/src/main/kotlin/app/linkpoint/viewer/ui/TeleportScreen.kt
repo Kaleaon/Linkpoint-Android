@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -74,10 +75,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.UUID
 
 internal data class TeleportLandmarkMetadata(
@@ -1027,11 +1024,8 @@ private fun TeleportHistoryCard(
     } else {
         "${entry.regionName} <${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()}>"
     }
-    val timeFormatter = remember {
-        DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()).withZone(ZoneId.systemDefault())
-    }
     val timestampLabel = remember(entry.timestampMs) {
-        if (entry.timestampMs > 0L) timeFormatter.format(Instant.ofEpochMilli(entry.timestampMs)) else "—"
+        if (entry.timestampMs > 0L) LocaleFormatters.formatLocalizedShortTime(entry.timestampMs) else "—"
     }
 
     ThemedSurface(

@@ -1,0 +1,24 @@
+package app.linkpoint.viewer.world.shared
+
+import app.linkpoint.core.diagnostics.CoreTrace
+
+/**
+ * Unified Perfetto trace sections shared by Filament (`WorldRenderer.doFrame`,
+ * `WorldRenderer.renderExternalOnlyFrame`) and OpenGL ES (`GlesWorldRenderer.doFrame`) so
+ * `ResilientFrameTimingMetric` captures identical frame, render, and swap slices across all
+ * render paths and skips tracing cleanly when disabled.
+ */
+internal object WorldFrameTrace {
+    const val SECTION_FRAME: String = "Linkpoint.Frame"
+    const val SECTION_RENDER: String = "Linkpoint.Render"
+    const val SECTION_SWAP: String = "Linkpoint.Swap"
+    const val SECTION_GPU_SUBMIT_SWAP: String = "Linkpoint.GpuSubmitSwap"
+
+    inline fun <T> frame(block: () -> T): T = CoreTrace.section(SECTION_FRAME, block)
+
+    inline fun <T> render(block: () -> T): T = CoreTrace.section(SECTION_RENDER, block)
+
+    inline fun <T> swapAndSubmit(block: () -> T): T = CoreTrace.section(SECTION_SWAP) {
+        CoreTrace.section(SECTION_GPU_SUBMIT_SWAP, block)
+    }
+}
