@@ -555,7 +555,7 @@ open class LocalGridService : Service() {
     }
 
     internal open fun resolveStudioFilesDir(): File? = runCatching { filesDir }.getOrNull()
-        ?: resolveStorageFile().parentFile
+        ?: runCatching { resolveStorageFile().parentFile }.getOrNull()
 
     internal open fun resolveDeviceTierDefaults(): DeviceTierDefaults = runCatching {
         LocalGridRuntime.resolveDeviceTierDefaults(this)
