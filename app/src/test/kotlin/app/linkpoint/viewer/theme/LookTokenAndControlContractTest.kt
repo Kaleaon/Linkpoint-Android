@@ -4385,6 +4385,76 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun artDecoResolvesSteppedDesktopAdaptationAndSharpFloaterChromeAcrossAll64Palettes() {
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        val canonicalDecoAdaptation = requireNotNull(Palettes.byKey("deco").desktopAdaptation)
+        assertEquals(canonicalDecoAdaptation, artDecoPack.desktopAdaptation)
+        assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, artDecoPack.desktopAdaptation.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.SHARP, artDecoPack.desktopAdaptation.windowChrome.cornerStyle)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.windowChrome.controlRadius)
+        assertEquals(0.18f, artDecoPack.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.taskbar.buttonRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.cameraHud.panelRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.cameraHud.buttonRadius)
+        assertFalse(artDecoPack.desktopAdaptation.sweep.showElbowBar)
+        assertTrue("LayoutPacks.ALL must expose overridden RULE_RAIL", artDecoPack in LayoutPacks.ALL)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, artDecoPack)
+            val extra = buildLinkpointExtraColors(palette, artDecoPack, scheme)
+            val resolvedLook = LookResolver.resolve(artDecoPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            assertEquals(
+                "${palette.key} must preserve pack-owned Art Deco desktopAdaptation",
+                artDecoPack.desktopAdaptation,
+                resolvedLook.desktopAdaptation,
+            )
+
+            val allFourStates = listOf(
+                resolvedLook.resolveFloaterChrome(isActive = true, isShaded = false),
+                resolvedLook.resolveFloaterChrome(isActive = true, isShaded = true),
+                resolvedLook.resolveFloaterChrome(isActive = false, isShaded = false),
+                resolvedLook.resolveFloaterChrome(isActive = false, isShaded = true),
+            )
+            for (chrome in allFourStates) {
+                val stateTag = "${palette.key} active=${chrome.isActive} shaded=${chrome.isShaded}"
+                assertTrue("$stateTag must enable isGeometricStepped", chrome.isGeometricStepped)
+                assertFalse("$stateTag must disable isGlassChrome", chrome.isGlassChrome)
+                assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                assertEquals(RectangleShape, chrome.shape)
+                assertEquals(RectangleShape, chrome.actionButtonShape)
+                assertMinContrast(
+                    "$stateTag titleBarForeground on titleBarBackground",
+                    chrome.titleBarForeground,
+                    chrome.titleBarBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "$stateTag actionButtonForeground on titleBarBackground",
+                    chrome.actionButtonForeground,
+                    chrome.titleBarBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+
+        // Direct resolveFloaterChrome call with a glass desktopAdaptation still guards Art Deco
+        val aeroPalette = Palettes.byKey("aero")
+        val aeroScheme = buildLinkpointColorScheme(aeroPalette, artDecoPack)
+        val directGlassOverride = LookResolver.resolveFloaterChrome(
+            layout = artDecoPack,
+            colorScheme = aeroScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = requireNotNull(aeroPalette.desktopAdaptation),
+        )
+        assertTrue("Direct resolveFloaterChrome on RULE_RAIL must keep isGeometricStepped", directGlassOverride.isGeometricStepped)
+        assertFalse("Direct resolveFloaterChrome on RULE_RAIL must suppress isGlassChrome", directGlassOverride.isGlassChrome)
+        assertEquals(RectangleShape, directGlassOverride.shape)
+    }
+
+    @Test
     fun pressResolvesEditorialDesktopAdaptationAndGuardedFloaterChromeAcrossAll64Palettes() {
         val pressPack = LayoutPacks.PRESS
         val pressDa = pressPack.desktopAdaptation
@@ -4873,6 +4943,66 @@ class LookTokenAndControlContractTest {
                 )
                 assertTrue("${pack.key} active floater must preserve enabled shadow", activeFloater.shadow.enabled)
                 assertTrue("${pack.key} inactive floater must preserve enabled shadow", inactiveFloater.shadow.enabled)
+            }
+        }
+    }
+
+    @Test
+    fun resolveFloaterChromeMacAquaEnforcesTokensAndContrastAcrossAllPalettes() {
+        val pack = CanonicalLayoutPacks.MAC_AQUA
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            val resolvedLook = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            val pinstripeBase = scheme.surfaceContainerHigh
+            val pinstripeStripe = ColorContrast.compositeOver(
+                foreground = scheme.onSurface.copy(alpha = 0.10f),
+                background = pinstripeBase,
+            )
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "${palette.key}/mac_aqua active=$isActive shaded=$isShaded"
+                    assertTrue("$tag must enable isMacAquaChrome", chrome.isMacAquaChrome)
+                    assertFalse("$tag must not be glass chrome", chrome.isGlassChrome)
+                    assertFalse("$tag must not be bevel frame", chrome.isBevelFrame)
+                    assertEquals("$tag must use TRAFFIC_LIGHT action style", FloaterActionButtonStyle.TRAFFIC_LIGHT, chrome.actionButtonStyle)
+                    assertEquals("$tag must use porcelain surfaceContainerLowest body", scheme.surfaceContainerLowest, chrome.windowSurface)
+                    val expectedShape = RoundedCornerShape(if (isShaded) pack.cornerSmall else pack.cornerMedium)
+                    assertEquals("$tag shape", expectedShape, chrome.shape)
+                    assertEquals(
+                        "$tag titleBarBackground",
+                        if (isActive) scheme.surfaceContainerHigh else scheme.surfaceContainer,
+                        chrome.titleBarBackground,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on titleBarBackground",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on pinstripeBase",
+                        chrome.titleBarForeground,
+                        pinstripeBase,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on pinstripeStripe",
+                        chrome.titleBarForeground,
+                        pinstripeStripe,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val borderBrush = chrome.border?.brush as? SolidColor
+                    assertNotNull("$tag must emit solid border", borderBrush)
+                    assertMinContrast(
+                        "$tag border on windowSurface",
+                        borderBrush!!.value,
+                        chrome.windowSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
         }
     }

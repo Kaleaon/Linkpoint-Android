@@ -36,8 +36,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,12 +55,17 @@ import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
@@ -78,12 +85,10 @@ enum class PersistentSidePaneMode {
     }
 }
 
-/** Destinations that host a contextual two-pane detail split on wide/foldable layouts. */
+/** Destinations that host a contextual two-pane detail inspector on wide/foldable layouts. */
 internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
     NavDestination.CHAT,
     NavDestination.INVENTORY,
-    NavDestination.RADAR,
-    NavDestination.MAP,
     NavDestination.OUTFITS,
     NavDestination.OBJECTS,
     NavDestination.PARCEL,
@@ -107,13 +112,14 @@ internal fun resolveEffectiveSplitDestination(
     activeMoreSubscreen: String?,
 ): NavDestination {
     if (destination != NavDestination.MORE) return destination
-    return when (activeMoreSubscreen?.uppercase(Locale.ROOT)) {
-        MoreScreen.INVENTORY.name -> NavDestination.INVENTORY
-        MoreScreen.OUTFITS.name -> NavDestination.OUTFITS
-        MoreScreen.AREA_SEARCH.name -> NavDestination.OBJECTS
-        MoreScreen.PARCEL.name -> NavDestination.PARCEL
-        MoreScreen.TRANSACTIONS.name -> NavDestination.TRANSACTIONS
-        MoreScreen.BLOCKED.name -> NavDestination.MUTE_LIST
+    val normalized = MoreScreen.entries.firstOrNull { it.name.equals(activeMoreSubscreen, ignoreCase = true) }
+    return when (normalized) {
+        MoreScreen.INVENTORY -> NavDestination.INVENTORY
+        MoreScreen.OUTFITS -> NavDestination.OUTFITS
+        MoreScreen.AREA_SEARCH -> NavDestination.OBJECTS
+        MoreScreen.PARCEL -> NavDestination.PARCEL
+        MoreScreen.TRANSACTIONS -> NavDestination.TRANSACTIONS
+        MoreScreen.BLOCKED -> NavDestination.MUTE_LIST
         else -> NavDestination.MORE
     }
 }
@@ -150,18 +156,58 @@ internal fun complementaryDefaultSidePaneModeFor(
 }
 
 /**
+ * Returns the allowed [PersistentSidePaneMode] options for [destination].
+ *
+ * On [NavDestination.RADAR] and [NavDestination.MAP], only the complementary spatial view is
+ * permitted so the secondary pane never duplicates the primary screen.
+ */
+internal fun allowedSidePaneModesFor(
+    destination: NavDestination,
+): List<PersistentSidePaneMode> = when (destination) {
+    NavDestination.RADAR -> listOf(PersistentSidePaneMode.MAP)
+
+    NavDestination.MAP -> listOf(PersistentSidePaneMode.RADAR)
+
+    else -> listOf(
+        PersistentSidePaneMode.BOTH,
+        PersistentSidePaneMode.RADAR,
+        PersistentSidePaneMode.MAP,
+    )
+}
+
+/**
+ * Cycles [currentMode] to the next mode allowed for [destination].
+ */
+internal fun nextAllowedSidePaneMode(
+    destination: NavDestination,
+    currentMode: PersistentSidePaneMode,
+): PersistentSidePaneMode {
+    val allowed = allowedSidePaneModesFor(destination)
+    val currentIndex = allowed.indexOf(currentMode)
+    return if (currentIndex >= 0) {
+        allowed[(currentIndex + 1) % allowed.size]
+    } else {
+        allowed.first()
+    }
+}
+
+/**
  * Resolves the effective [PersistentSidePaneMode] for [destination], applying the complementary
- * default on [NavDestination.RADAR] and [NavDestination.MAP] until the user explicitly selects
- * or cycles a mode on that destination.
+ * default on [NavDestination.RADAR] and [NavDestination.MAP] and clamping to
+ * [allowedSidePaneModesFor] so the side pane never duplicates the primary screen.
  */
 internal fun resolveEffectiveSidePaneMode(
     destination: NavDestination,
     paneMode: PersistentSidePaneMode,
     hasExplicitModeForDestination: Boolean,
-): PersistentSidePaneMode = if (hasExplicitModeForDestination) {
-    paneMode
-} else {
-    complementaryDefaultSidePaneModeFor(destination) ?: paneMode
+): PersistentSidePaneMode {
+    val allowed = allowedSidePaneModesFor(destination)
+    val candidate = if (hasExplicitModeForDestination) {
+        paneMode
+    } else {
+        complementaryDefaultSidePaneModeFor(destination) ?: paneMode
+    }
+    return if (candidate in allowed) candidate else allowed.first()
 }
 
 /**
@@ -254,8 +300,10 @@ internal fun NonWorldSplitHost(
     val isBookMode = splitMode == SplitCockpitMode.BOOK
     val isTabletopMode = splitMode == SplitCockpitMode.TABLETOP
     val useCompactSplitChrome = isBookMode || isTabletopMode
+    val useHeaderCollapse =
+        isBookMode || isTabletopMode || splitMode == SplitCockpitMode.WIDE_HORIZONTAL
     val headerCollapseAction: (() -> Unit)? =
-        if (useCompactSplitChrome && sidePaneVisible) onToggleSidePaneVisible else null
+        if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
         if (isTabletopMode) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
     val isSplitDetailActive = splitMode != SplitCockpitMode.NONE &&
@@ -295,25 +343,30 @@ internal fun NonWorldSplitHost(
         hasExplicitModeForDestination = effectiveHasExplicitMode,
     )
     val handleCyclePaneMode: () -> Unit = {
-        if (hasExplicitPaneMode != null) {
-            onCyclePaneMode()
-        } else {
-            val nextMode = effectivePaneMode.next()
-            localExplicitMode = true
-            lastObservedPaneMode = nextMode
-            if (paneMode == effectivePaneMode) {
+        val allowed = allowedSidePaneModesFor(effectiveDestination)
+        if (allowed.size > 1) {
+            if (hasExplicitPaneMode != null) {
                 onCyclePaneMode()
             } else {
-                onSelectPaneMode(nextMode)
+                val nextMode = nextAllowedSidePaneMode(effectiveDestination, effectivePaneMode)
+                localExplicitMode = true
+                lastObservedPaneMode = nextMode
+                if (paneMode == effectivePaneMode) {
+                    onCyclePaneMode()
+                } else {
+                    onSelectPaneMode(nextMode)
+                }
             }
         }
     }
     val handleSelectPaneMode: (PersistentSidePaneMode) -> Unit = { selected ->
-        if (hasExplicitPaneMode == null) {
-            localExplicitMode = true
-            lastObservedPaneMode = selected
+        if (selected in allowedSidePaneModesFor(effectiveDestination)) {
+            if (hasExplicitPaneMode == null) {
+                localExplicitMode = true
+                lastObservedPaneMode = selected
+            }
+            onSelectPaneMode(selected)
         }
-        onSelectPaneMode(selected)
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
@@ -479,8 +532,8 @@ internal fun NonWorldSplitHost(
         verticalDividerColor = verticalBorderColor,
         hingeSpacerModifier = hingeSpacerModifier,
         tabletopHingeCenterContent = tabletopHingeCenter,
-        trailingHorizontalRail = if (isBookMode && sidePaneVisible) null else sidePaneToggleRail,
-        trailingTabletopBar = if (sidePaneVisible) null else sidePaneToggleBar,
+        trailingHorizontalRail = if (useHeaderCollapse && sidePaneVisible) null else sidePaneToggleRail,
+        trailingTabletopBar = if (useHeaderCollapse && sidePaneVisible) null else sidePaneToggleBar,
         primaryContent = { paneModifier ->
             Box(
                 modifier = paneModifier.testTag("non_world_split_primary_pane"),
@@ -512,6 +565,8 @@ internal fun NonWorldSplitHost(
                             paneMode = effectivePaneMode,
                             onCyclePaneMode = handleCyclePaneMode,
                             onSelectPaneMode = handleSelectPaneMode,
+                            destination = effectiveDestination,
+                            selectionState = selectionState,
                             compactChrome = useCompactSplitChrome,
                             onCollapseSidePane = headerCollapseAction,
                             collapseIcon = headerCollapseIcon,
@@ -814,8 +869,12 @@ internal fun NonWorldDetailSidePane(
 }
 
 /**
- * Persistent Radar & Map side pane rendered on non-detail destinations with a mode chip
- * cycling `BOTH` -> `RADAR` -> `MAP` (`>= 48.dp` touch target).
+ * Persistent Radar & Map side pane rendered on non-detail destinations (and directly on
+ * [NavDestination.RADAR] and [NavDestination.MAP]) with a single header showing the active mode
+ * title, live avatar and chat-range census, filtered mode switch controls, and collapse action.
+ *
+ * In [PersistentSidePaneMode.BOTH], renders the lightweight shared [RadarScope] and compact
+ * [MapMiniReadout] without mounting full [RadarScreen] or [MapScreen].
  */
 @Composable
 internal fun PersistentRadarMapPane(
@@ -824,39 +883,90 @@ internal fun PersistentRadarMapPane(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
+    destination: NavDestination? = null,
+    selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     compactChrome: Boolean = false,
     onCollapseSidePane: (() -> Unit)? = null,
     collapseIcon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
     val cs = MaterialTheme.colorScheme
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
+    val refX = agentPos?.x ?: 128f
+    val refY = agentPos?.y ?: 128f
+    val inChatCount = remember(nearby, refX, refY) {
+        nearby.count {
+            RadarAccessibility.isInChatRange(
+                RadarFilterSortLogic.avatarDistanceMeters(it, refX, refY),
+            )
+        }
+    }
+
+    val allowedModes = remember(destination) {
+        destination?.let(::allowedSidePaneModesFor)
+            ?: listOf(
+                PersistentSidePaneMode.BOTH,
+                PersistentSidePaneMode.RADAR,
+                PersistentSidePaneMode.MAP,
+            )
+    }
+    val effectiveMode = if (paneMode in allowedModes) paneMode else allowedModes.first()
+
     val radarLabel = stringResource(R.string.tab_radar)
     val mapLabel = stringResource(R.string.tab_map)
-    val bothLabel = "$radarLabel + $mapLabel"
-    val activeModeLabel = when (paneMode) {
-        PersistentSidePaneMode.BOTH -> bothLabel
+    val locale = Locale.getDefault()
+    val headerTitle = when (effectiveMode) {
+        PersistentSidePaneMode.BOTH -> "${radarLabel.uppercase(locale)} · ${mapLabel.uppercase(locale)}"
+        PersistentSidePaneMode.RADAR -> radarLabel.uppercase(locale)
+        PersistentSidePaneMode.MAP -> mapLabel.uppercase(locale)
+    }
+    val censusLabel = pluralStringResource(
+        R.plurals.radar_avatar_census,
+        nearby.size,
+        nearby.size,
+        inChatCount,
+    )
+    val bothChipLabel = "$radarLabel · $mapLabel"
+    val activeChipLabel = when (effectiveMode) {
+        PersistentSidePaneMode.BOTH -> bothChipLabel
         PersistentSidePaneMode.RADAR -> radarLabel
         PersistentSidePaneMode.MAP -> mapLabel
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(cs.surfaceContainerLow)
             .testTag("persistent_radar_map_pane"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(cs.surfaceContainer)
-                .padding(
-                    horizontal = if (compactChrome) 6.dp else 10.dp,
-                    vertical = if (compactChrome) 4.dp else 6.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
-        ) {
+        val wideHeader = maxWidth.value >= PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP
+        val headerTitleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
+            Column(
+                modifier = titleModifier,
+                verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between title and census subtitle
+            ) {
+                Text(
+                    text = headerTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("persistent_pane_header_title"),
+                )
+                Text(
+                    text = censusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("persistent_pane_header_count"),
+                )
+            }
+        }
+        val modeChipsRow: @Composable (Modifier) -> Unit = { chipsModifier ->
             FlowRow(
-                modifier = Modifier.weight(1f),
+                modifier = chipsModifier,
                 horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 6.dp),
             ) {
@@ -865,7 +975,7 @@ internal fun PersistentRadarMapPane(
                     onClick = onCyclePaneMode,
                     label = {
                         Text(
-                            text = activeModeLabel,
+                            text = activeChipLabel,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -874,104 +984,342 @@ internal fun PersistentRadarMapPane(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("persistent_pane_mode_chip"),
                 )
-                ThemedChip(
-                    selected = paneMode == PersistentSidePaneMode.RADAR,
-                    onClick = { onSelectPaneMode(PersistentSidePaneMode.RADAR) },
-                    label = { Text(radarLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("persistent_pane_mode_radar"),
-                )
-                ThemedChip(
-                    selected = paneMode == PersistentSidePaneMode.MAP,
-                    onClick = { onSelectPaneMode(PersistentSidePaneMode.MAP) },
-                    label = { Text(mapLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("persistent_pane_mode_map"),
-                )
-            }
-            if (onCollapseSidePane != null) {
-                SidePaneCollapseButton(onCollapse = onCollapseSidePane, icon = collapseIcon)
+                if (PersistentSidePaneMode.RADAR in allowedModes) {
+                    ThemedChip(
+                        selected = effectiveMode == PersistentSidePaneMode.RADAR,
+                        onClick = { onSelectPaneMode(PersistentSidePaneMode.RADAR) },
+                        label = { Text(radarLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("persistent_pane_mode_radar"),
+                    )
+                }
+                if (PersistentSidePaneMode.MAP in allowedModes) {
+                    ThemedChip(
+                        selected = effectiveMode == PersistentSidePaneMode.MAP,
+                        onClick = { onSelectPaneMode(PersistentSidePaneMode.MAP) },
+                        label = { Text(mapLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("persistent_pane_mode_map"),
+                    )
+                }
             }
         }
-        ThemedHorizontalDivider()
-        when (paneMode) {
-            PersistentSidePaneMode.BOTH -> {
-                BoxWithConstraints(
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (wideHeader) {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    if (shouldStackPersistentBothHorizontally(
-                            availableWidthDp = maxWidth.value,
-                            availableHeightDp = maxHeight.value,
+                        .fillMaxWidth()
+                        .background(cs.surfaceContainer)
+                        .padding(
+                            horizontal = if (compactChrome) 8.dp else 10.dp,
+                            vertical = if (compactChrome) 4.dp else 6.dp,
                         )
+                        .testTag("persistent_radar_map_header"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
+                ) {
+                    headerTitleBlock(Modifier.weight(1f))
+                    if (allowedModes.size > 1) {
+                        modeChipsRow(Modifier)
+                    }
+                    if (onCollapseSidePane != null) {
+                        SidePaneCollapseButton(onCollapse = onCollapseSidePane, icon = collapseIcon)
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.surfaceContainer)
+                        .padding(
+                            horizontal = if (compactChrome) 8.dp else 10.dp,
+                            vertical = if (compactChrome) 4.dp else 6.dp,
+                        )
+                        .testTag("persistent_radar_map_header"),
+                    verticalArrangement = Arrangement.spacedBy(if (compactChrome) 2.dp else 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
                     ) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .testTag("persistent_pane_radar_section"),
-                            ) {
-                                RadarScreen(host = host)
-                            }
-                            ThemedVerticalDivider()
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .testTag("persistent_pane_map_section"),
-                            ) {
-                                MapScreen(host = host)
-                            }
+                        headerTitleBlock(Modifier.weight(1f))
+                        if (onCollapseSidePane != null) {
+                            SidePaneCollapseButton(onCollapse = onCollapseSidePane, icon = collapseIcon)
                         }
-                    } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .testTag("persistent_pane_radar_section"),
-                            ) {
-                                RadarScreen(host = host)
+                    }
+                    if (allowedModes.size > 1) {
+                        modeChipsRow(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            ThemedHorizontalDivider()
+            when (effectiveMode) {
+                PersistentSidePaneMode.BOTH -> {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        val contentPadding = if (compactChrome) 6.dp else 8.dp
+                        if (shouldStackPersistentBothHorizontally(
+                                availableWidthDp = maxWidth.value,
+                                availableHeightDp = maxHeight.value,
+                            )
+                        ) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .testTag("persistent_pane_radar_section")
+                                        .padding(contentPadding),
+                                ) {
+                                    RadarScope(
+                                        host = host,
+                                        selectedAvatarId = selectionState.selectedRadarAvatarId,
+                                        onSelectAvatar = { avatarId -> selectionState.selectRadarAvatar(avatarId) },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                ThemedVerticalDivider()
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .testTag("persistent_pane_map_section")
+                                        .padding(contentPadding),
+                                    contentAlignment = Alignment.TopCenter,
+                                ) {
+                                    MapMiniReadout(
+                                        host = host,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
-                            ThemedHorizontalDivider()
-                            Box(
+                        } else {
+                            Column(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .testTag("persistent_pane_map_section"),
+                                    .fillMaxSize()
+                                    .padding(contentPadding),
+                                verticalArrangement = Arrangement.spacedBy(contentPadding),
                             ) {
-                                MapScreen(host = host)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .testTag("persistent_pane_radar_section"),
+                                ) {
+                                    RadarScope(
+                                        host = host,
+                                        selectedAvatarId = selectionState.selectedRadarAvatarId,
+                                        onSelectAvatar = { avatarId -> selectionState.selectRadarAvatar(avatarId) },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("persistent_pane_map_section"),
+                                ) {
+                                    MapMiniReadout(
+                                        host = host,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            PersistentSidePaneMode.RADAR -> {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("persistent_pane_radar_section"),
-                ) {
-                    RadarScreen(host = host)
+                PersistentSidePaneMode.RADAR -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("persistent_pane_radar_section"),
+                    ) {
+                        RadarScreen(host = host)
+                    }
                 }
-            }
 
-            PersistentSidePaneMode.MAP -> {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("persistent_pane_map_section"),
-                ) {
-                    MapScreen(host = host)
+                PersistentSidePaneMode.MAP -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("persistent_pane_map_section"),
+                    ) {
+                        MapScreen(host = host)
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * Formats an avatar's Second Life body yaw (radians; `0` = East, `PI/2` = North) as a north-up
+ * compass heading string (`0°` = North, `90°` = East, `180°` = South, `270°` = West).
+ */
+internal fun formatHeadingReadout(
+    bodyYawRadians: Float,
+    compassLabel: String?,
+): String {
+    if (!bodyYawRadians.isFinite()) return "—"
+    val compassDeg = (((90.0 - Math.toDegrees(bodyYawRadians.toDouble())) % 360.0) + 360.0) % 360.0
+    val rounded = compassDeg.roundToInt() % 360
+    return if (compassLabel.isNullOrBlank()) {
+        "$rounded°"
+    } else {
+        "$rounded° $compassLabel"
+    }
+}
+
+/**
+ * Compact Map MINI position readout displaying `REGION`, `POSITION`, `HEADING`, `DRAW`, and a
+ * north-up draw-distance footer caption for [PersistentRadarMapPane] in `BOTH` mode.
+ */
+@Composable
+internal fun MapMiniReadout(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
+
+    val regionText = if (hideLocation) {
+        "—"
+    } else {
+        region?.name?.ifBlank { null } ?: "—"
+    }
+    val positionText = if (hideLocation) {
+        "—"
+    } else {
+        agentPos?.let { "${it.x.roundToInt()}, ${it.y.roundToInt()}, ${it.z.roundToInt()}" } ?: "—"
+    }
+    val yaw = host.session.bodyYawRadians
+    val compassRes = remember(yaw) {
+        if (yaw.isFinite()) {
+            RadarAccessibility.compassBearing(
+                dx = cos(yaw.toDouble()),
+                dy = sin(yaw.toDouble()),
+            )
+        } else {
+            null
+        }
+    }
+    val compassLabel = compassRes?.let { stringResource(it) }
+    val headingText = formatHeadingReadout(
+        bodyYawRadians = yaw,
+        compassLabel = compassLabel,
+    )
+    val drawMeters = if (drawDistanceMeters.isFinite()) drawDistanceMeters.roundToInt() else 0
+    val drawText = "$drawMeters m"
+    val footerText = stringResource(R.string.persistent_map_mini_footer, drawMeters)
+    val locale = Locale.getDefault()
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        modifier = modifier.testTag("map_mini_readout"),
+        shape = look.cardShape,
+        containerColor = look.tileSurface,
+        border = look.cardBorder,
+        borderColor = cs.outlineVariant,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                MapMiniMetricCell(
+                    label = stringResource(R.string.split_detail_label_region).uppercase(locale),
+                    value = regionText,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("map_mini_region"),
+                )
+                MapMiniMetricCell(
+                    label = stringResource(R.string.split_detail_label_position).uppercase(locale),
+                    value = positionText,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("map_mini_position"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                MapMiniMetricCell(
+                    label = stringResource(R.string.split_detail_label_heading).uppercase(locale),
+                    value = headingText,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("map_mini_heading"),
+                )
+                MapMiniMetricCell(
+                    label = stringResource(R.string.world_inline_gfx_draw_label).uppercase(locale),
+                    value = drawText,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("map_mini_draw"),
+                )
+            }
+            ThemedHorizontalDivider()
+            Text(
+                text = footerText,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("map_mini_footer"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MapMiniMetricCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between metric label and value
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

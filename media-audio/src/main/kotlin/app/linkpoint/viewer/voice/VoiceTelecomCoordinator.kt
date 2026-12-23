@@ -301,8 +301,13 @@ class VoiceTelecomCoordinator internal constructor(
         // spatial voice. Direct/group calls and incoming invites keep full Telecom call control.
         if (isSpatialChannel && headsetHookPttActive) {
             val current = synchronized(lock) { activeSession }
-            if (current != null && !current.disconnected.get() && current.isSpatial) {
-                disconnectSessionAsync(current, DisconnectCause.LOCAL)
+            if (current != null && !current.disconnected.get()) {
+                val cause = if (current.isIncoming && !current.answered) {
+                    DisconnectCause.CANCELED
+                } else {
+                    DisconnectCause.LOCAL
+                }
+                disconnectSessionAsync(current, cause)
             }
             return
         }

@@ -40,7 +40,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +117,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     onSizeChanged: (Int, Int) -> Unit,
     hudLowerOffsetActive: Boolean = false,
     onToggleHudLowerOffset: (() -> Unit)? = null,
+    inlineCamGfxOverlayVisible: Boolean = false,
+    onToggleInlineCamGfxOverlay: (() -> Unit)? = null,
 ) {
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
@@ -162,6 +166,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             performHaptic(HapticEffect.SLIDER_STEP)
                             renderer.nudgeHudOffset(0f, HUD_PAN_STEP)
                         },
+                        enabled = inputEnabled,
                         modifier = hudIconButtonSize.testTag("world_hud_pan_up"),
                     ) {
                         Icon(
@@ -178,6 +183,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(HUD_PAN_STEP, 0f)
                             },
+                            enabled = inputEnabled,
                             modifier = hudIconButtonSize.testTag("world_hud_pan_left"),
                         ) {
                             Icon(
@@ -190,6 +196,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(0f, -HUD_PAN_STEP)
                             },
+                            enabled = inputEnabled,
                             modifier = hudIconButtonSize.testTag("world_hud_pan_down"),
                         ) {
                             Icon(
@@ -202,6 +209,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(-HUD_PAN_STEP, 0f)
                             },
+                            enabled = inputEnabled,
                             modifier = hudIconButtonSize.testTag("world_hud_pan_right"),
                         ) {
                             Icon(
@@ -218,6 +226,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         performHaptic(HapticEffect.CHIP_TAP)
                         onHudPanExpandedChange(!hudPanExpanded)
                     },
+                    enabled = inputEnabled,
                     active = hudPanExpanded || hudEditLayoutMode,
                     modifier = hudIconButtonSize.testTag("world_hud_pan_toggle"),
                 ) {
@@ -233,6 +242,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         renderer.adjustHudScale(-HUD_SCALE_STEP)
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
+                    enabled = inputEnabled,
                     modifier = hudIconButtonSize.testTag("world_hud_scale_down"),
                 ) {
                     Icon(LinkpointIcons.Action.Decrease, contentDescription = stringResource(R.string.world_hud_scale_decrease_cd))
@@ -244,6 +254,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         renderer.adjustHudScale(HUD_SCALE_STEP)
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
+                    enabled = inputEnabled,
                     modifier = hudIconButtonSize.testTag("world_hud_scale_up"),
                 ) {
                     Icon(LinkpointIcons.Action.Add, contentDescription = stringResource(R.string.world_hud_scale_increase_cd))
@@ -255,6 +266,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         renderer.resetHudLayout()
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
+                    enabled = inputEnabled,
                     modifier = hudIconButtonSize.testTag("world_hud_reset_layout"),
                 ) {
                     Icon(Icons.Filled.CenterFocusWeak, contentDescription = stringResource(R.string.world_hud_scale_reset_cd))
@@ -275,6 +287,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onClick = onToggle,
                         icon = Icons.Filled.ViewInAr,
                         selected = hudLowerOffsetActive,
+                        enabled = inputEnabled,
                         contentDescription = lowerOffsetCd,
                         stateDescription = lowerOffsetState,
                         modifier = Modifier
@@ -320,6 +333,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onClick = { onHudEditLayoutModeChange(!hudEditLayoutMode) },
                         icon = LinkpointIcons.Action.MoveObject,
                         selected = hudEditLayoutMode,
+                        enabled = inputEnabled,
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                             .testTag("world_hud_adjust_toggle"),
@@ -336,6 +350,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onClick = { onHudEditLayoutModeChange(!hudEditLayoutMode) },
                         icon = LinkpointIcons.Action.MoveObject,
                         selected = hudEditLayoutMode,
+                        enabled = inputEnabled,
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                             .testTag("world_hud_adjust_toggle"),
@@ -402,14 +417,31 @@ internal fun BoxScope.WorldCamFlyActionCluster(
         }
 
         val renderCamChip: @Composable () -> Unit = {
+            val toggleInlineStripLabel = stringResource(R.string.world_cam_toggle_inline_strip_action)
             ThemedHudChip(
                 label = stringResource(R.string.world_world_cam),
                 onClick = onToggleCameraControls,
                 icon = LinkpointIcons.Media.Video,
-                selected = camControlsExpanded || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
+                selected = camControlsExpanded || inlineCamGfxOverlayVisible || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
+                enabled = inputEnabled,
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
+                    .then(
+                        if (inputEnabled && onToggleInlineCamGfxOverlay != null) {
+                            Modifier.semantics {
+                                customActions = listOf(
+                                    CustomAccessibilityAction(toggleInlineStripLabel) {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        onToggleInlineCamGfxOverlay()
+                                        true
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .testTag("world_cam_controls_toggle"),
             )
         }
@@ -438,7 +470,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     }
                 },
                 selected = false,
-                enabled = sitEnabled,
+                enabled = inputEnabled && sitEnabled,
                 stateDescription = if (sitRlvaLocked) sitLockedState else null,
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
@@ -477,7 +509,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         }
                     },
                     selected = isFlying,
-                    enabled = flyEnabled,
+                    enabled = inputEnabled && flyEnabled,
                     contentDescription = flyContentDescription,
                     stateDescription = if (flyRlvaLocked) flyLockedState else null,
                     modifier = Modifier
@@ -495,6 +527,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 },
                 onClick = onOpenHudMenu,
                 selected = visibleHudIds.isNotEmpty(),
+                enabled = inputEnabled,
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                     .testTag("world_hud_button"),
@@ -515,6 +548,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         performHaptic(HapticEffect.CHIP_TAP)
                         postureExpanded = !postureExpanded
                     },
+                    enabled = inputEnabled,
                     active = postureExpanded,
                     modifier = Modifier
                         .size(resolvedActionChipMinHeight)
