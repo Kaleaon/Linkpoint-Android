@@ -993,6 +993,7 @@ class LocalizedContextAndStringsTest {
             "ui/BuildStudioSections.kt",
             "ui/BuildStudioControlRows.kt",
             "ui/PeopleScreens.kt",
+            "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
             "ui/ResourceInfoComponents.kt",
         )

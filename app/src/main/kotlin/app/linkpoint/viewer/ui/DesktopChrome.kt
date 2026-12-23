@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
@@ -49,6 +50,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
@@ -618,6 +621,8 @@ internal fun DesktopTaskbar(
                             text = btn.id.label,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = look.monoFontFamily,
+                                fontSize = metadataFontSize(10.sp),
+                                lineHeight = metadataLineHeight(10.sp, 14.sp),
                             ),
                             fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
                             color = contentColor,

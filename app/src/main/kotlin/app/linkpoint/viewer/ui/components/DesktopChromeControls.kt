@@ -58,10 +58,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 
 /**
  * WCAG 2.2 SC 2.5.8 minimum pointer target size (24dp x 24dp) for compact desktop chrome controls
@@ -255,6 +258,8 @@ internal fun DesktopDropdownMenuItemRow(
                 text = shortcutLabel,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = look.monoFontFamily,
+                    fontSize = metadataFontSize(10.sp),
+                    lineHeight = metadataLineHeight(10.sp, 14.sp),
                 ),
                 color = cs.onSurfaceVariant,
                 maxLines = 1,

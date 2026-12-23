@@ -15,11 +15,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -50,12 +55,15 @@ import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.HudTapMacro
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -190,9 +198,21 @@ internal fun WornHudPanel(
     onDropHud: (HudOption) -> Unit = {},
     showAllTestTag: String = "world_hud_show_all",
     hideAllTestTag: String = "world_hud_hide_all",
+    loupeModeEnabled: Boolean = false,
+    onToggleLoupeMode: () -> Unit = {},
+    macroRecordModeEnabled: Boolean = false,
+    onToggleMacroRecordMode: () -> Unit = {},
+    macroStripVisible: Boolean = true,
+    onToggleMacroStripVisible: (Boolean) -> Unit = {},
+    hudTapMacros: List<HudTapMacro> = emptyList(),
+    onTriggerMacro: (HudTapMacro) -> Unit = {},
+    onRenameMacro: (String, String) -> Unit = { _, _ -> },
+    onMoveMacro: (String, Int) -> Unit = { _, _ -> },
+    onDeleteMacro: (String) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
+    var renamingMacro by remember { mutableStateOf<HudTapMacro?>(null) }
     ThemedToolPanel(
         title = stringResource(R.string.world_hud_panel_title),
         accentColor = cs.primary,
@@ -278,6 +298,30 @@ internal fun WornHudPanel(
                 Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_menu_scale_padding))
+            }
+            ThemedButton(
+                onClick = onToggleLoupeMode,
+                enabled = canShowHuds && wornHuds.isNotEmpty(),
+                variant = if (loupeModeEnabled) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_hud_loupe_toggle"),
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.world_hud_loupe_toggle))
+            }
+            ThemedButton(
+                onClick = onToggleMacroRecordMode,
+                enabled = canShowHuds && wornHuds.isNotEmpty(),
+                variant = if (macroRecordModeEnabled) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_hud_macro_record_toggle"),
+            ) {
+                Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.world_hud_loupe_pin_macro))
             }
         }
 
@@ -493,6 +537,139 @@ internal fun WornHudPanel(
             }
         }
 
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "${stringResource(R.string.world_hud_macros_section)} (${hudTapMacros.size})",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_hud_macros_section"),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_hud_macro_strip_toggle_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                val stripToggleCd = stringResource(R.string.world_hud_macro_strip_toggle_label)
+                ThemedSwitch(
+                    checked = macroStripVisible,
+                    onCheckedChange = onToggleMacroStripVisible,
+                    modifier = Modifier
+                        .semantics { contentDescription = stripToggleCd }
+                        .testTag("world_hud_macro_strip_switch"),
+                )
+            }
+        }
+
+        if (hudTapMacros.isEmpty()) {
+            Text(
+                text = stringResource(R.string.world_hud_macros_empty_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_hud_macros_empty"),
+            )
+        } else {
+            val moveUpCd = stringResource(R.string.world_hud_macro_move_up_cd)
+            val moveDownCd = stringResource(R.string.world_hud_macro_move_down_cd)
+            val renameCd = stringResource(R.string.world_hud_macro_rename_cd)
+            val deleteCd = stringResource(R.string.world_hud_macro_delete_cd)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                hudTapMacros.forEachIndexed { idx, macro ->
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("world_hud_macro_row_${macro.id}"),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            ThemedChip(
+                                onClick = { onTriggerMacro(macro) },
+                                enabled = canShowHuds,
+                                label = {
+                                    Text(
+                                        text = macro.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_hud_panel_macro_trigger_${macro.id}"),
+                            )
+                            ThemedIconButton(
+                                onClick = { onMoveMacro(macro.id, -1) },
+                                enabled = idx > 0,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("world_hud_panel_macro_up_${macro.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ArrowUpward,
+                                    contentDescription = moveUpCd,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            ThemedIconButton(
+                                onClick = { onMoveMacro(macro.id, 1) },
+                                enabled = idx < hudTapMacros.lastIndex,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("world_hud_panel_macro_down_${macro.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ArrowDownward,
+                                    contentDescription = moveDownCd,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            ThemedIconButton(
+                                onClick = { renamingMacro = macro },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("world_hud_panel_macro_rename_${macro.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = renameCd,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            ThemedIconButton(
+                                onClick = { onDeleteMacro(macro.id) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("world_hud_panel_macro_delete_${macro.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = deleteCd,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (detachedHuds.isNotEmpty()) {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Text(
@@ -588,6 +765,20 @@ internal fun WornHudPanel(
                 onDropHud(target)
             },
             onDismiss = { pendingDropHud = null },
+        )
+    }
+
+    renamingMacro?.let { target ->
+        HudTapMacroNameDialog(
+            title = stringResource(R.string.world_hud_macro_rename_title),
+            initialLabel = target.label,
+            hudLabel = target.hudLabel.ifBlank { target.label },
+            confirmLabel = stringResource(R.string.world_hud_macro_save_button),
+            onConfirm = { nextLabel ->
+                renamingMacro = null
+                onRenameMacro(target.id, nextLabel)
+            },
+            onDismiss = { renamingMacro = null },
         )
     }
 }
