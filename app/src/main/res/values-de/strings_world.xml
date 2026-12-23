@@ -87,7 +87,7 @@
     <string name="automation_match_bt_device_label">Bluetooth-Gerätenamenfilter (optional)</string>
     <string name="automation_match_parcel_label">Parzellenfilter (leer für alle)</string>
     <string name="automation_match_region_label">Regionsfilter (leer für alle)</string>
-    <string name="automation_maturity_adult">Adult</string>
+    <string name="automation_maturity_adult">Erwachsene</string>
     <string name="automation_maturity_general">Allgemein</string>
     <string name="automation_maturity_moderate">Moderat</string>
     <string name="automation_maturity_tiers_label">Regions-Einstufungen</string>
@@ -635,10 +635,14 @@
     <string name="render_fallback_vulkan_unsupported">Dieses Gerät meldet Vulkan %1$d.%2$d, während Linkpoint Vulkan 1.1+ benötigt. Filament wechselt automatisch zu OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Größe: %1$d px</string>
     <string name="sketchpad_clear_cd">Skizzenblock-Leinwand leeren</string>
+    <string name="sketchpad_clear_undo_action">Rückgängig</string>
+    <string name="sketchpad_cleared_undo_banner">Leinwand geleert</string>
     <string name="sketchpad_color_swatch_cd">Pinselfarbe %1$d auswählen</string>
     <string name="sketchpad_opacity_label">Deckkraft: %1$d%%</string>
     <string name="sketchpad_promote_action">Hochladen</string>
     <string name="sketchpad_redo_cd">Strich wiederholen</string>
+    <string name="sketchpad_reload_error">Live-Texturvorschau konnte nicht aktualisiert werden. Deine Striche sind sicher — versuche es erneut.</string>
+    <string name="sketchpad_reload_retry_action">Erneut versuchen</string>
     <string name="sketchpad_reset_view_cd">Zoom und Ansicht zurücksetzen</string>
     <string name="sketchpad_resolution_status">Leinwand: %1$d×%2$d px (Stufenlimit %3$d px) · L$0 Live-Reload</string>
     <string name="sketchpad_status_finger_fallback">Tippen zeichnet · 2 Finger schwenken/zoomen · Live-Reloads: %1$d</string>
@@ -708,7 +712,7 @@
     <string name="teleport_recovery_retry_transfer">Transfer wiederholen</string>
     <string name="teleport_recovery_target_label">ZIEL: %1$s</string>
     <string name="teleport_recovery_timed_out_title">Teleport-Zeitüberschreitung</string>
-    <string name="teleport_screen_agents_in_region">%1$d in Region</string>
+    <string name="teleport_screen_agents_in_region">%1$d in der Region</string>
     <string name="teleport_screen_current_region_label">Aktuelle Region: %1$s</string>
     <string name="teleport_screen_filter_all">Alle</string>
     <string name="teleport_screen_filter_favorites">Favoriten</string>
@@ -3322,7 +3326,7 @@
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
     <string name="world_pose_stand_ao_paused">AO pausiert</string>
-    <string name="world_pose_stand_auto_stand">Auto-Stand</string>
+    <string name="world_pose_stand_auto_stand">Auto-Standpose</string>
     <string name="world_pose_stand_hud_ao_default_name">HUD-AO</string>
     <string name="world_pose_stand_hud_ao_hint">Ein geskripteter HUD-AO (%1$s) kann den Posierständer überschreiben, bis er pausiert wird.</string>
     <string name="world_pose_stand_local_preview">Lokale Vorschau · %1$s</string>
@@ -3334,7 +3338,7 @@
     <string name="world_pose_stand_stance_arms_upward">Arme oben</string>
     <string name="world_pose_stand_stance_neutral_sit">Sitzen</string>
     <string name="world_pose_stand_stance_neutral_stand">Stehen</string>
-    <string name="world_pose_stand_stance_t_pose">T-Pose</string>
+    <string name="world_pose_stand_stance_t_pose">T-Haltung</string>
     <string name="world_pose_stand_title">Posierständer</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d Knochen lokal posiert</item>
@@ -3374,8 +3378,8 @@
     <string name="world_poser_capture_pose_action">Pose erfassen</string>
     <string name="world_poser_capture_processing">3D-Posenpunkte werden erkannt…</string>
     <plurals name="world_poser_capture_record_frames">
-        <item quantity="one">%1$d Frame</item>
-        <item quantity="other">%1$d Frames</item>
+        <item quantity="one">%1$d Einzelbild</item>
+        <item quantity="other">%1$d Einzelbilder</item>
     </plurals>
     <string name="world_poser_capture_record_limit_reached">Das 60-Sekunden-Animationslimit von Second Life wurde erreicht.</string>
     <string name="world_poser_capture_record_seamless_loop">Nahtloser Schleifenschluss</string>

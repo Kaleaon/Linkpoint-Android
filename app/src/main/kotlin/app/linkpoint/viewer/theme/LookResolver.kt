@@ -2134,6 +2134,11 @@ object LookResolver {
         val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
         val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+        val glossCardSurface = if (isGloss) {
+            ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)
+        } else {
+            cardContrastSurface
+        }
         val rawOverlay = paletteEffects?.overlays
         val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
         val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
@@ -2214,7 +2219,7 @@ object LookResolver {
             isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 rawBorderColor,
                 cardContrastSurface,
-                ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight),
+                glossCardSurface,
                 ColorContrast.WCAG_AA_CHROME,
             )
 
@@ -2349,40 +2354,65 @@ object LookResolver {
         } else {
             listOf(cardContrastSurface)
         }
-        val outlinedBtnBorder = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
-            ColorContrast.ensureMinContrastAgainstAll(
+        val outlinedBtnBorder = when {
+            surfaceTreatment == SurfaceTreatment.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
                 rawOutlinedBtnBorder,
                 outlinedBtnSurfaces,
                 ColorContrast.WCAG_AA_CHROME,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
+                rawOutlinedBtnBorder,
+                cardContrastSurface,
+                glossCardSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            else -> ColorContrast.ensureMinContrast(
                 rawOutlinedBtnBorder,
                 cardContrastSurface,
                 ColorContrast.WCAG_AA_CHROME,
             )
         }
-        val outlinedBtnFg = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
-            ColorContrast.ensureMinContrastAgainstAll(
+        val outlinedBtnFg = when {
+            surfaceTreatment == SurfaceTreatment.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.primary,
                 outlinedBtnSurfaces,
                 ColorContrast.WCAG_AA_TEXT,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
+                colorScheme.primary,
+                cardContrastSurface,
+                glossCardSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            else -> ColorContrast.ensureMinContrast(
                 colorScheme.primary,
                 cardContrastSurface,
                 ColorContrast.WCAG_AA_TEXT,
             )
         }
-        val textBtnFg = if (look.card == CardStyle.FROSTED) {
-            ColorContrast.ensureMinContrastAgainstAll(
+        val textBtnFg = when {
+            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.primary,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                listOf(
+                    cardContrastSurface,
+                    glossCardSurface,
+                    colorScheme.surface,
+                    ColorContrast.aeroGlossCompositedSurface(colorScheme.surface, glossHighlight),
+                ),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            else -> ColorContrast.ensureMinContrast(
                 colorScheme.primary,
                 cardContrastSurface,
                 ColorContrast.WCAG_AA_TEXT,
@@ -2460,33 +2490,65 @@ object LookResolver {
             ColorContrast.WCAG_AA_CHROME,
         )
 
-        // Chip / segmented colors (WCAG 2.2 AA verified)
+        // Chip / segmented colors (WCAG 2.2 AA verified, including peak gloss compositing on GLOSS skins)
         val chipActiveBg = colorScheme.primary
-        val chipActiveFg = ColorContrast.bestOnColor(chipActiveBg, colorScheme.onPrimary, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        val chipActiveFg = if (isGloss) {
+            ColorContrast.bestOnGlossedColor(
+                base = chipActiveBg,
+                highlight = glossHighlight,
+                preferred = colorScheme.onPrimary,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.bestOnColor(chipActiveBg, colorScheme.onPrimary, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        }
         val chipInactiveBg = when (look.card) {
             CardStyle.CAP -> colorScheme.surfaceContainerHigh
             CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerHigh else colorScheme.background
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
-        val chipInactiveFg = if (look.card == CardStyle.FROSTED) {
-            ColorContrast.ensureMinContrastAgainstAll(
+        val chipInactiveFg = when {
+            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
                 listOf(chipInactiveBg) + frostedCardEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            isGloss -> ColorContrast.bestOnGlossedColor(
+                base = chipInactiveBg,
+                highlight = glossHighlight,
+                preferred = colorScheme.onSurface,
+                alternate = colorScheme.onBackground,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+
+            else -> ColorContrast.ensureMinContrast(
                 colorScheme.onSurface,
                 chipInactiveBg,
                 ColorContrast.WCAG_AA_TEXT,
             )
         }
-        val chipBorderColor = ColorContrast.ensureMinContrast(
-            if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) colorScheme.primary else colorScheme.outlineVariant,
-            chipInactiveBg,
-            ColorContrast.WCAG_AA_CHROME,
-        )
+        val rawChipBorder = if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) {
+            colorScheme.primary
+        } else {
+            colorScheme.outlineVariant
+        }
+        val chipBorderColor = if (isGloss) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                rawChipBorder,
+                chipInactiveBg,
+                ColorContrast.aeroGlossCompositedSurface(chipInactiveBg, glossHighlight),
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                rawChipBorder,
+                chipInactiveBg,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        }
 
         val segActiveBg = when (look.seg) {
             SegStyle.FILL -> colorScheme.primary
@@ -2495,21 +2557,40 @@ object LookResolver {
         val segActiveFg = when (look.seg) {
             SegStyle.FILL -> chipActiveFg
 
-            SegStyle.PIVOT, SegStyle.TEXT -> ColorContrast.ensureMinContrast(
-                colorScheme.primary,
-                colorScheme.surface,
-                ColorContrast.WCAG_AA_TEXT,
-            )
+            SegStyle.PIVOT, SegStyle.TEXT -> if (isGloss) {
+                ColorContrast.ensureMinContrastAgainstBoth(
+                    colorScheme.primary,
+                    colorScheme.surface,
+                    ColorContrast.aeroGlossCompositedSurface(colorScheme.surface, glossHighlight),
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            } else {
+                ColorContrast.ensureMinContrast(
+                    colorScheme.primary,
+                    colorScheme.surface,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
         }
         val segInactiveBg = when (look.seg) {
             SegStyle.FILL -> colorScheme.surfaceContainerLow
             SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
         }
-        val segInactiveFg = ColorContrast.ensureMinContrast(
-            colorScheme.onSurfaceVariant,
-            if (segInactiveBg == Color.Transparent) colorScheme.surface else segInactiveBg,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val segInactiveRefBg = if (segInactiveBg == Color.Transparent) colorScheme.surface else segInactiveBg
+        val segInactiveFg = if (isGloss) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                colorScheme.onSurfaceVariant,
+                segInactiveRefBg,
+                ColorContrast.aeroGlossCompositedSurface(segInactiveRefBg, glossHighlight),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurfaceVariant,
+                segInactiveRefBg,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
 
         // Input field tokens
         val inputContainer = when (look.card) {

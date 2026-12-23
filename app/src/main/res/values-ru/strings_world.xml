@@ -643,10 +643,14 @@
     <string name="render_fallback_vulkan_unsupported">Устройство сообщает Vulkan %1$d.%2$d, а для Linkpoint требуется Vulkan 1.1+. Filament автоматически переключился на OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Размер: %1$d px</string>
     <string name="sketchpad_clear_cd">Очистить холст блокнота</string>
+    <string name="sketchpad_clear_undo_action">Отменить</string>
+    <string name="sketchpad_cleared_undo_banner">Холст очищен</string>
     <string name="sketchpad_color_swatch_cd">Выбрать цвет кисти %1$d</string>
     <string name="sketchpad_opacity_label">Непрозрачность: %1$d%%</string>
     <string name="sketchpad_promote_action">Опубликовать</string>
     <string name="sketchpad_redo_cd">Повторить штрих</string>
+    <string name="sketchpad_reload_error">Не удалось обновить предпросмотр текстуры в реальном времени. Ваши штрихи сохранены — повторите попытку.</string>
+    <string name="sketchpad_reload_retry_action">Повторить</string>
     <string name="sketchpad_reset_view_cd">Сбросить масштаб и сдвиг</string>
     <string name="sketchpad_resolution_status">Холст: %1$d×%2$d px (лимит %3$d px) · Обновление L$0</string>
     <string name="sketchpad_status_finger_fallback">Касание рисует · 2 пальца сдвиг/масштаб · Обновлений: %1$d</string>
@@ -3543,7 +3547,7 @@
     <string name="world_planet_leave_confirm_title">Выйти из мира?</string>
     <string name="world_pose_stand_ao_paused">AO на паузе</string>
     <string name="world_pose_stand_auto_stand">Автостойка</string>
-    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
+    <string name="world_pose_stand_hud_ao_default_name">AO для HUD</string>
     <string name="world_pose_stand_hud_ao_hint">Скриптовый HUD AO (%1$s) может перекрывать стойку поз, пока не поставлен на паузу.</string>
     <string name="world_pose_stand_local_preview">Локальный предпросмотр · %1$s</string>
     <string name="world_pose_stand_off">Стойка поз: выкл.</string>

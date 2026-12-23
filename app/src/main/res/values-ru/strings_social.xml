@@ -494,6 +494,9 @@
     <string name="radar_action_freeze">Заморозить</string>
     <string name="radar_action_moderation">Модерация</string>
     <string name="radar_action_mute_owner">Заглушить владельца</string>
+    <string name="radar_always_render_toggle_enable">Всегда отрисовывать</string>
+    <string name="radar_always_render_toggle_enable_cd">Всегда отрисовывать %1$s полностью</string>
+    <string name="radar_always_render_toggle_restore_cd">Восстановить автоматическую отрисовку для %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">

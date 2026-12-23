@@ -770,6 +770,7 @@
     <string name="hop_itinerary_new_tour">Neue Tour</string>
     <string name="hop_itinerary_no_stops_hint">Füge Stopps aus Favoriten, Landmarken, Verlauf, SLURL-Eingabe oder Kalendererinnerungen hinzu.</string>
     <string name="hop_itinerary_progress_summary">Besucht: %1$d/%2$d · Zurückgestellt: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Tour %1$s für die nächste Anmeldung vorgemerkt (Stopps: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Hop-Tour umbenennen</string>
     <string name="hop_itinerary_share_sheet_title">%1$s teilen</string>
     <string name="hop_itinerary_share_summary_preview">Stopp-Vorschau</string>
@@ -867,6 +868,7 @@
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
     <string name="inventory_bulk_past_moved">Bewegt</string>
+    <string name="inventory_bulk_past_permissions">Aktualisiert</string>
     <string name="inventory_bulk_past_restored">Wiederhergestellt</string>
     <string name="inventory_bulk_past_shared">Geteilt</string>
     <string name="inventory_bulk_past_trashed">Umzug nach Trash</string>
@@ -877,6 +879,56 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">Dauerhaft löschen</string>
     <string name="inventory_bulk_permanent_delete_title">Dauerhaft löschen?</string>
+    <string name="inventory_bulk_permissions">Berechtigungen</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="one">Auf %1$d Element anwenden</item>
+        <item quantity="other">Auf %1$d Elemente anwenden</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">Keine passenden Elemente</string>
+    <string name="inventory_bulk_permissions_asset_all">Alle</string>
+    <string name="inventory_bulk_permissions_asset_animations">Animationen</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">Körperteile</string>
+    <string name="inventory_bulk_permissions_asset_clothing">Kleidung</string>
+    <string name="inventory_bulk_permissions_asset_gestures">Gesten</string>
+    <string name="inventory_bulk_permissions_asset_materials">Materialien</string>
+    <string name="inventory_bulk_permissions_asset_notecards">Notizkarten</string>
+    <string name="inventory_bulk_permissions_asset_objects">Objekte</string>
+    <string name="inventory_bulk_permissions_asset_scripts">Skripte</string>
+    <string name="inventory_bulk_permissions_asset_settings">Einstellungen</string>
+    <string name="inventory_bulk_permissions_asset_sounds">Klänge</string>
+    <string name="inventory_bulk_permissions_asset_textures">Texturen</string>
+    <string name="inventory_bulk_permissions_asset_types">Elementtypen</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="one">Abgebrochen nach Aktualisierung von %1$d von %2$d Element</item>
+        <item quantity="other">Abgebrochen nach Aktualisierung von %1$d von %2$d Elementen</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">Abgebrochen, bevor Elemente aktualisiert wurden</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">Kopieren oder Übertragen muss aktiviert bleiben</string>
+    <string name="inventory_bulk_permissions_everyone_copy">Jeder darf kopieren</string>
+    <string name="inventory_bulk_permissions_failed">Berechtigungen konnten nicht aktualisiert werden. Bitte erneut versuchen.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="one">%1$d Ordner</item>
+        <item quantity="other">%1$d Ordner</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">Gruppe &amp; Jeder</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="one">%1$d Element gefunden</item>
+        <item quantity="other">%1$d Elemente gefunden</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="one">%1$d passendes Element</item>
+        <item quantity="other">%1$d passende Elemente</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">Unterordner werden geladen…</string>
+    <string name="inventory_bulk_permissions_next_owner">Nächster Eigentümer</string>
+    <string name="inventory_bulk_permissions_progress">Berechtigungen werden aktualisiert (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="one">%1$d schreibgeschütztes übersprungen</item>
+        <item quantity="other">%1$d schreibgeschützte übersprungen</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">Mit Gruppe teilen</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">Unterordner konnten zur Berechtigungsprüfung nicht geladen werden.</string>
+    <string name="inventory_bulk_permissions_title">Massenberechtigungen</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">Systemordner können nicht verschoben oder gelöscht werden.</string>
     <string name="inventory_bulk_restore">Wiederherstellen</string>
@@ -892,6 +944,7 @@
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
     <string name="inventory_bulk_verb_moving">Umzug</string>
+    <string name="inventory_bulk_verb_permissions">Berechtigungen werden aktualisiert</string>
     <string name="inventory_bulk_verb_purging">Wird dauerhaft gelöscht</string>
     <string name="inventory_bulk_verb_restoring">Wiederherstellung läuft</string>
     <string name="inventory_bulk_verb_sharing">Teilung</string>
