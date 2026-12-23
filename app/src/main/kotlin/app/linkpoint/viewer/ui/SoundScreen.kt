@@ -28,23 +28,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -109,6 +96,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.media.MediaPlayerRole
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
@@ -302,9 +290,9 @@ fun SoundScreen(host: ViewerHost) {
                             Icon(
                                 imageVector =
                                 if (cfg.masterMuted) {
-                                    Icons.AutoMirrored.Filled.VolumeOff
+                                    LinkpointIcons.Media.VolumeMuted
                                 } else {
-                                    Icons.AutoMirrored.Filled.VolumeUp
+                                    LinkpointIcons.Media.VolumeOn
                                 },
                                 contentDescription =
                                 if (cfg.masterMuted) {
@@ -566,7 +554,7 @@ fun SoundScreen(host: ViewerHost) {
                     ) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_chat),
-                            icon = if (chatToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
+                            icon = if (chatToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
                                 host.stopNotificationTonePreview()
                                 host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE)
@@ -578,7 +566,7 @@ fun SoundScreen(host: ViewerHost) {
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_im),
-                            icon = if (imToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
+                            icon = if (imToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
                                 host.stopNotificationTonePreview()
                                 host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)
@@ -590,7 +578,7 @@ fun SoundScreen(host: ViewerHost) {
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_offer),
-                            icon = if (offerToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
+                            icon = if (offerToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
                                 host.stopNotificationTonePreview()
                                 host.uiSounds.playPreview(UiSoundEffect.OFFER_RECEIVED)
@@ -602,7 +590,7 @@ fun SoundScreen(host: ViewerHost) {
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_payment),
-                            icon = Icons.Filled.PlayArrow,
+                            icon = LinkpointIcons.Media.Play,
                             onClick = {
                                 host.stopNotificationTonePreview()
                                 host.uiSounds.playPreview(UiSoundEffect.PAYMENT)
@@ -613,7 +601,7 @@ fun SoundScreen(host: ViewerHost) {
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_teleport),
-                            icon = Icons.Filled.PlayArrow,
+                            icon = LinkpointIcons.Media.Play,
                             onClick = {
                                 host.stopNotificationTonePreview()
                                 host.uiSounds.playPreview(UiSoundEffect.TELEPORT)
@@ -624,7 +612,7 @@ fun SoundScreen(host: ViewerHost) {
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_shutter),
-                            icon = Icons.Filled.PlayArrow,
+                            icon = LinkpointIcons.Media.Play,
                             onClick = {
                                 host.stopNotificationTonePreview()
                                 host.uiSounds.playPreview(UiSoundEffect.SNAPSHOT_SHUTTER)
@@ -717,7 +705,7 @@ fun SoundScreen(host: ViewerHost) {
                             .testTag("sound_manage_media_sites_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Shield,
+                            imageVector = LinkpointIcons.System.PermissionsShield,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -801,7 +789,7 @@ fun SoundScreen(host: ViewerHost) {
                                     ).testTag("sound_media_toggle_play"),
                             ) {
                                 Icon(
-                                    if (isMediaPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                    if (isMediaPlaying) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                                     contentDescription = null,
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -836,7 +824,7 @@ fun SoundScreen(host: ViewerHost) {
                                                     minHeight = 48.dp,
                                                 ).testTag("sound_media_play_video"),
                                         ) {
-                                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                            Icon(LinkpointIcons.Media.Play, contentDescription = null)
                                             Spacer(Modifier.width(4.dp))
                                             Text(stringResource(R.string.world_sound_watch_in_app))
                                         }
@@ -990,7 +978,7 @@ private fun ParcelMusicStreamPanel(
                     onClick = { host.parcelAudio.reconnectMusic() },
                     modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_music_reconnect"),
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_sound_reconnect_stream_cd))
+                    Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.settings_sound_reconnect_stream_cd))
                 }
             }
         }
@@ -998,7 +986,7 @@ private fun ParcelMusicStreamPanel(
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.sound_metered_audio_paused_notice),
                 tone = StatusBadgeTone.WARNING,
-                icon = Icons.Filled.Info,
+                icon = LinkpointIcons.Status.Info,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("sound_metered_paused_banner"),
                 bottomAction = {
@@ -1134,7 +1122,7 @@ private fun ParcelMusicStreamPanel(
                 onClick = { host.parcelAudio.setCustomMusicUrl(customUrlDraft) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
             ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Icon(LinkpointIcons.Media.Play, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.world_sound_play_stream))
             }
@@ -1146,7 +1134,7 @@ private fun ParcelMusicStreamPanel(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_bookmark"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.Bookmark, contentDescription = null)
+                Icon(LinkpointIcons.World.Bookmark, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.world_sound_save_bookmark))
             }
@@ -1266,19 +1254,19 @@ private fun ActiveTrackQuickActions(
         if (cleanTrack != null) {
             ThemedHudChip(
                 label = stringResource(R.string.world_sound_track_copy),
-                icon = Icons.Filled.ContentCopy,
+                icon = LinkpointIcons.Action.Copy,
                 onClick = { onCopy(cleanTrack) },
                 modifier = Modifier.testTag("sound_track_copy"),
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_sound_track_share),
-                icon = Icons.Filled.Share,
+                icon = LinkpointIcons.Action.Share,
                 onClick = { onShare(cleanTrack, station) },
                 modifier = Modifier.testTag("sound_track_share"),
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_sound_track_search),
-                icon = Icons.Filled.Search,
+                icon = LinkpointIcons.Action.Search,
                 onClick = { onSearch(cleanTrack) },
                 modifier = Modifier.testTag("sound_track_search"),
             )
@@ -1286,7 +1274,7 @@ private fun ActiveTrackQuickActions(
         if (playableUrl != null) {
             ThemedHudChip(
                 label = stringResource(R.string.world_sound_bookmark_stream),
-                icon = Icons.Filled.Bookmark,
+                icon = LinkpointIcons.World.Bookmark,
                 onClick = { onBookmarkStream(playableUrl) },
                 modifier = Modifier.testTag("sound_track_bookmark_stream"),
             )
@@ -1345,7 +1333,7 @@ private fun StreamBookmarksSection(
                             .testTag("sound_bookmark_play_${bookmark.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PlayArrow,
+                            imageVector = LinkpointIcons.Media.Play,
                             contentDescription = stringResource(R.string.world_sound_bookmark_play_cd, bookmark.label),
                         )
                     }
@@ -1356,7 +1344,7 @@ private fun StreamBookmarksSection(
                             .testTag("sound_bookmark_rename_${bookmark.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Edit,
+                            imageVector = LinkpointIcons.Action.Edit,
                             contentDescription = stringResource(R.string.world_sound_bookmark_rename_cd, bookmark.label),
                         )
                     }
@@ -1367,7 +1355,7 @@ private fun StreamBookmarksSection(
                             .testTag("sound_bookmark_delete_${bookmark.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Delete,
+                            imageVector = LinkpointIcons.Action.Trash,
                             contentDescription = stringResource(R.string.world_sound_bookmark_delete_cd, bookmark.label),
                         )
                     }
@@ -1469,7 +1457,7 @@ private fun RecentTracksSection(
                             .testTag("sound_recent_track_copy_${entry.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = stringResource(R.string.world_sound_track_copy_cd, entry.title),
                         )
                     }
@@ -1480,7 +1468,7 @@ private fun RecentTracksSection(
                             .testTag("sound_recent_track_share_${entry.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Share,
+                            imageVector = LinkpointIcons.Action.Share,
                             contentDescription = stringResource(R.string.world_sound_track_share_cd, entry.title),
                         )
                     }
@@ -1491,7 +1479,7 @@ private fun RecentTracksSection(
                             .testTag("sound_recent_track_search_${entry.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = LinkpointIcons.Action.Search,
                             contentDescription = stringResource(R.string.world_sound_track_search_cd, entry.title),
                         )
                     }
@@ -2030,7 +2018,7 @@ internal fun SoundExplorerSection(
                                 playInteractionSound = false,
                             ) {
                                 Icon(
-                                    imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                    imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                                     contentDescription = stringResource(
                                         if (isPreviewing) {
                                             R.string.world_sound_explorer_stop_locally
@@ -2077,7 +2065,7 @@ internal fun SoundExplorerSection(
                                     playInteractionSound = false,
                                 ) {
                                     Icon(
-                                        imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                        imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2135,7 +2123,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_blacklist_temp_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Block,
+                                        imageVector = LinkpointIcons.Action.BlockBan,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2152,7 +2140,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_blacklist_perm_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Block,
+                                        imageVector = LinkpointIcons.Action.BlockBan,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2170,7 +2158,7 @@ internal fun SoundExplorerSection(
                                             .testTag("sound_explorer_mute_source_${entry.id}"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                                            imageVector = LinkpointIcons.Media.VolumeMuted,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -2187,7 +2175,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_copy_uuid_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.ContentCopy,
+                                        imageVector = LinkpointIcons.Action.Copy,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2284,7 +2272,7 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.sound_spoken_readout_tts_unavailable_notice),
                 tone = StatusBadgeTone.WARNING,
-                icon = Icons.Filled.Info,
+                icon = LinkpointIcons.Status.Info,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("sound_spoken_readout_tts_unavailable_banner"),
             )
@@ -2296,7 +2284,7 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.sound_spoken_readout_tts_language_missing_notice, missingTag),
                 tone = StatusBadgeTone.WARNING,
-                icon = Icons.Filled.Info,
+                icon = LinkpointIcons.Status.Info,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("sound_spoken_readout_tts_language_missing_banner"),
             )

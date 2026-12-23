@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import java.time.Instant
 import java.time.LocalDate
@@ -129,7 +129,7 @@ fun ThemedDateTimePickerRow(
         DateTimePickerTriggerCard(
             label = timeLabel,
             valueText = formattedTime,
-            icon = Icons.Filled.Schedule,
+            icon = LinkpointIcons.Status.PresenceAway,
             onClick = { showTimePicker = true },
             modifier = Modifier
                 .weight(1f)

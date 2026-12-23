@@ -23,13 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -68,6 +62,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -525,7 +520,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                                         .testTag("contact_open_profile_${c.id}"),
                                                                 ) {
                                                                     Icon(
-                                                                        Icons.Filled.Person,
+                                                                        LinkpointIcons.Avatar.Profile,
                                                                         contentDescription = stringResource(
                                                                             R.string.social_contacts_open_profile_cd,
                                                                             c.name,
@@ -540,7 +535,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                                     .testTag("contact_edit_${c.id}"),
                                                             ) {
                                                                 Icon(
-                                                                    Icons.Filled.Edit,
+                                                                    LinkpointIcons.Action.Edit,
                                                                     contentDescription = stringResource(
                                                                         R.string.social_contacts_edit_cd,
                                                                         c.name,
@@ -567,7 +562,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                                     .testTag("contact_delete_${c.id}"),
                                                             ) {
                                                                 Icon(
-                                                                    Icons.Filled.Delete,
+                                                                    LinkpointIcons.Action.Trash,
                                                                     contentDescription = stringResource(
                                                                         R.string.social_contacts_delete_cd,
                                                                         c.name,
@@ -676,7 +671,7 @@ private fun ContactsDirectoryHeader(
             placeholder = { Text(stringResource(R.string.social_contacts_search_placeholder)) },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = LinkpointIcons.Action.Search,
                     contentDescription = null,
                 )
             },
@@ -711,7 +706,7 @@ private fun ContactsDirectoryHeader(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("contacts_add_button"),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.social_contacts_add_contact))
         }
@@ -847,7 +842,7 @@ private fun AddContactDialog(
                                 }
                                 if (isSelected) {
                                     Icon(
-                                        imageVector = Icons.Filled.Check,
+                                        imageVector = LinkpointIcons.Status.Confirm,
                                         contentDescription = null,
                                         tint = cs.onPrimaryContainer,
                                         modifier = Modifier.size(18.dp),

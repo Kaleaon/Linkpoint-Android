@@ -16,18 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -272,7 +264,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag(showAllTestTag),
             ) {
-                Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.VisibilityOn, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_show_all))
             }
@@ -284,7 +276,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag(hideAllTestTag),
             ) {
-                Icon(Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_hide_all))
             }
@@ -295,7 +287,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_open_layout_settings"),
             ) {
-                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.System.Sliders, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_menu_scale_padding))
             }
@@ -307,7 +299,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_loupe_toggle"),
             ) {
-                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_loupe_toggle))
             }
@@ -319,7 +311,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_macro_record_toggle"),
             ) {
-                Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_loupe_pin_macro))
             }
@@ -487,7 +479,7 @@ internal fun WornHudPanel(
                                         .testTag("world_hud_adjust_${option.localId}"),
                                 ) {
                                     Icon(
-                                        Icons.Filled.OpenWith,
+                                        LinkpointIcons.Action.MoveObject,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -647,7 +639,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_panel_macro_rename_${macro.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Edit,
+                                    imageVector = LinkpointIcons.Action.Edit,
                                     contentDescription = renameCd,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -659,7 +651,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_panel_macro_delete_${macro.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Delete,
+                                    imageVector = LinkpointIcons.Action.Trash,
                                     contentDescription = deleteCd,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -741,7 +733,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_reattach_${option.localId}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.Refresh,
+                                    LinkpointIcons.Action.Refresh,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )

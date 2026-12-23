@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +46,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
@@ -391,7 +389,7 @@ internal fun DesktopMenuTelemetryStrip(
             modifier = Modifier.testTag("desktop_status_theme_trigger"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Palette,
+                imageVector = LinkpointIcons.System.ThemeStudio,
                 contentDescription = stringResource(R.string.shell_desktop_theme_studio),
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
@@ -556,7 +554,7 @@ internal fun DesktopTaskbar(
                 modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
             ) { contentColor ->
                 Icon(
-                    imageVector = Icons.Filled.Videocam,
+                    imageVector = LinkpointIcons.Media.Video,
                     contentDescription = null,
                     tint = if (desktop.camHudActive) contentColor else cs.onSurfaceVariant,
                     modifier = Modifier.size(14.dp),

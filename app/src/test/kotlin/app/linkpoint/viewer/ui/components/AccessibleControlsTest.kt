@@ -1556,8 +1556,8 @@ class AccessibleControlsTest {
             chromeSrc.contains("Modifier.audioSelectable("),
         )
         assertTrue(
-            "ThemedHudChip must render 14.dp Icons.Filled.Check active cue",
-            chromeSrc.contains("Icons.Filled.Check") && chromeSrc.contains("14.dp"),
+            "ThemedHudChip must render 14.dp LinkpointIcons.Status.Confirm active cue",
+            chromeSrc.contains("LinkpointIcons.Status.Confirm") && chromeSrc.contains("14.dp"),
         )
         assertTrue(
             "ThemedHudChip must draw 3.dp TOP_PIVOT bottom bar",

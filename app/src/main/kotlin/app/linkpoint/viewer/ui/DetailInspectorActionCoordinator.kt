@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -232,7 +232,7 @@ internal fun DetailInspectorStatusBannerHost(
     val (badgeTone, icon) = when (banner.tone) {
         DetailInspectorStatusTone.ERROR -> StatusBadgeTone.ERROR to Icons.Filled.ErrorOutline
         DetailInspectorStatusTone.SUCCESS -> StatusBadgeTone.POSITIVE to Icons.Filled.CheckCircle
-        DetailInspectorStatusTone.INFO -> StatusBadgeTone.PRIMARY to Icons.Filled.Info
+        DetailInspectorStatusTone.INFO -> StatusBadgeTone.PRIMARY to LinkpointIcons.Status.Info
     }
     val undoLabel = banner.undoLabel
     val onUndo = banner.onUndo
