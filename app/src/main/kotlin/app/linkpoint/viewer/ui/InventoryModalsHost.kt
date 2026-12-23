@@ -34,8 +34,11 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 @Composable
 internal fun InventoryScreenModalsHost(
@@ -215,6 +218,8 @@ internal fun InventoryScreenModalsHost(
             ctx = ctx,
             uiState = uiState,
             inv = inv,
+            uiScope = uiScope,
+            snack = snack,
             selectedTargets = selectedTargets,
             bulkCaps = bulkCaps,
             runBulkOperation = runBulkOperation,
@@ -970,6 +975,8 @@ private fun InventoryBulkActionDialogsHost(
     ctx: android.content.Context,
     uiState: InventoryUiState,
     inv: InventoryState,
+    uiScope: CoroutineScope,
+    snack: SnackbarHostState,
     selectedTargets: List<InventoryTarget>,
     bulkCaps: InventoryBulkCapabilities,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
@@ -1223,6 +1230,157 @@ private fun InventoryBulkActionDialogsHost(
                             recipientName = recipientName,
                             onProgress = onProgress,
                         )
+                    }
+                },
+            )
+        }
+
+        // Bulk Permissions Bottom Sheet
+        if (showBulkPermissionsSheet && selectedTargets.isNotEmpty()) {
+            val bulkPermResolution = remember(inv, selectedTargets) {
+                InventoryActionLogic.resolveBulkPermissionTargets(inv, selectedTargets)
+            }
+            val eligibleFolderIds = bulkPermResolution.eligibleFolderIds
+            val bulkVerbPermissions = stringResource(R.string.inventory_bulk_verb_permissions)
+            val bulkPastPermissions = stringResource(R.string.inventory_bulk_past_permissions)
+            val permSubtreeLoadFailedMsg = stringResource(R.string.inventory_bulk_permissions_subtree_load_failed)
+            val permUpdateFailedMsg = stringResource(R.string.inventory_bulk_permissions_failed)
+            var permSubtreeLoadInProgress by remember(eligibleFolderIds) { mutableStateOf(false) }
+            var permSubtreeLoadError by remember(eligibleFolderIds) { mutableStateOf<String?>(null) }
+            var permSubtreeRetryNonce by remember(eligibleFolderIds) { mutableIntStateOf(0) }
+            var activePermissionsJob by remember { mutableStateOf<Job?>(null) }
+            var permissionsCancelledByUser by remember { mutableStateOf(false) }
+
+            LaunchedEffect(eligibleFolderIds, bulkPermResolution.hasUnloadedSubtree, permSubtreeRetryNonce) {
+                if (eligibleFolderIds.isNotEmpty() && bulkPermResolution.hasUnloadedSubtree && permSubtreeLoadError == null) {
+                    permSubtreeLoadInProgress = true
+                    try {
+                        host.session.fetchInventorySubtreesAsync(eligibleFolderIds)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        permSubtreeLoadError = e.toUserFacingError(ctx, fallbackMessage = permSubtreeLoadFailedMsg)
+                    } finally {
+                        permSubtreeLoadInProgress = false
+                    }
+                }
+            }
+
+            val isLoadingPermSubtrees =
+                permSubtreeLoadInProgress || (bulkPermResolution.hasUnloadedSubtree && permSubtreeLoadError == null)
+            val isApplyingPermissions = activePermissionsJob?.isActive == true
+
+            InventoryBulkPermissionsSheet(
+                resolution = bulkPermResolution,
+                loadingSubtrees = isLoadingPermSubtrees,
+                subtreeLoadError = permSubtreeLoadError,
+                applying = isApplyingPermissions,
+                applyProgress = bulkProgress,
+                onRetrySubtreeLoad = {
+                    permSubtreeLoadError = null
+                    permSubtreeRetryNonce++
+                },
+                onCancelApply = {
+                    permissionsCancelledByUser = true
+                    activePermissionsJob?.cancel()
+                },
+                onDismiss = {
+                    if (!isApplyingPermissions) {
+                        showBulkPermissionsSheet = false
+                    }
+                },
+                onApply = { request ->
+                    if (isApplyingPermissions || request.itemIds.isEmpty()) return@InventoryBulkPermissionsSheet
+                    permissionsCancelledByUser = false
+                    val totalCount = request.itemIds.size
+                    val updatedBeforeCancel = AtomicInteger(0)
+                    val lastProgressUpdateMs = AtomicLong(0L)
+                    activePermissionsJob = uiScope.launch {
+                        mutationBusy = true
+                        bulkActionVerb = bulkVerbPermissions
+                        bulkProgress = 0 to totalCount
+                        bulkFailureDetails = emptyList()
+                        error = null
+                        canRetryInventoryLoad = false
+                        lastFailedRefreshFolderId = null
+                        try {
+                            val result = host.session.updateInventoryPermissionsBulkAsync(
+                                itemIds = request.itemIds,
+                                nextOwnerMask = request.nextOwnerMask,
+                                groupMask = request.groupMask,
+                                everyoneMask = request.everyoneMask,
+                                onProgress = { done, total ->
+                                    val nowMs = System.currentTimeMillis()
+                                    val prevMs = lastProgressUpdateMs.get()
+                                    if (done == 0 || done == total || nowMs - prevMs >= 100L) {
+                                        lastProgressUpdateMs.set(nowMs)
+                                        bulkProgress = done to total
+                                    }
+                                },
+                                onItemUpdated = { _ ->
+                                    val _ = updatedBeforeCancel.incrementAndGet()
+                                },
+                            )
+                            showBulkPermissionsSheet = false
+                            selectionState = if (result.hasFailures) {
+                                selectionState.copy(selectedIds = result.failedIds)
+                            } else {
+                                selectionState.exitMultiSelect()
+                            }
+                            if (result.hasFailures) {
+                                bulkFailureDetails = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
+                                    .filter { it.isNotBlank() }
+                                    .distinct()
+                            }
+                            val summary = InventoryActionLogic.formatBulkActionSummary(
+                                actionPastTense = bulkPastPermissions,
+                                succeeded = result.succeeded,
+                                failed = result.failed,
+                            ).asString(ctx)
+                            snack.currentSnackbarData?.dismiss()
+                            val _ = snack.showSnackbar(
+                                message = summary,
+                                duration = SnackbarDuration.Short,
+                            )
+                        } catch (e: CancellationException) {
+                            if (permissionsCancelledByUser) {
+                                showBulkPermissionsSheet = false
+                                val updatedCount = updatedBeforeCancel.get()
+                                val cancelMsg = if (updatedCount > 0) {
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.inventory_bulk_permissions_cancelled,
+                                        updatedCount,
+                                        updatedCount,
+                                        totalCount,
+                                    )
+                                } else {
+                                    ctx.getString(R.string.inventory_bulk_permissions_cancelled_zero)
+                                }
+                                uiScope.launch {
+                                    snack.currentSnackbarData?.dismiss()
+                                    val _ = snack.showSnackbar(
+                                        message = cancelMsg,
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                }
+                            }
+                            throw e
+                        } catch (e: Exception) {
+                            showBulkPermissionsSheet = false
+                            val msg = e.toUserFacingError(ctx, fallbackMessage = permUpdateFailedMsg)
+                            error = msg
+                            snack.currentSnackbarData?.dismiss()
+                            val _ = snack.showSnackbar(
+                                message = msg,
+                                duration = SnackbarDuration.Short,
+                            )
+                        } finally {
+                            activePermissionsJob = null
+                            permissionsCancelledByUser = false
+                            bulkProgress = null
+                            bulkActionVerb = null
+                            mutationBusy = false
+                        }
                     }
                 },
             )

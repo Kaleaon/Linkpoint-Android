@@ -211,7 +211,7 @@
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
         <item quantity="zero">%1$d / %2$d بايت</item>
         <item quantity="one">%1$d / %2$d بايت</item>
-        <item quantity="two">%1$d / %2$d بايت</item>
+        <item quantity="two">%1$d / %2$d بايتان</item>
         <item quantity="few">%1$d / %2$d بايتات</item>
         <item quantity="many">%1$d / %2$d بايتًا</item>
         <item quantity="other">%1$d / %2$d بايت</item>
@@ -545,6 +545,7 @@
     <string name="upload_bulk_edit_done">تم</string>
     <string name="upload_bulk_edit_name_label">اسم الأصل</string>
     <string name="upload_bulk_empty_queue">لا توجد أصول في قائمة انتظار الرفع</string>
+    <string name="upload_bulk_error_spool_missing">بيانات الرفع المخزنة مؤقتًا مفقودة. أعد إضافة الملف للرفع.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="zero">%1$d عناصر · الرصيد %2$s</item>
         <item quantity="one">عنصر واحد (%1$d) · الرصيد %2$s</item>
@@ -565,6 +566,7 @@
     <string name="upload_bulk_mesh_not_supported">يجب رفع المجسمات ثلاثية الأبعاد بشكل فردي</string>
     <string name="upload_bulk_next_owner_label">المالك التالي</string>
     <string name="upload_bulk_preparing">جارٍ التحضير…</string>
+    <string name="upload_bulk_queue_limit_reached">تم بلوغ حد القائمة (%1$d كحد أقصى)</string>
     <string name="upload_bulk_queue_subtitle">قائمة انتظار الرفع الجماعي</string>
     <string name="upload_bulk_queue_summary">قائمة الرفع · %1$d متوافق، %2$d تم تخطيه</string>
     <string name="upload_bulk_queue_summary_compatible_only">قائمة الرفع · %1$d متوافق</string>
@@ -588,6 +590,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">تخطي</string>
     <string name="upload_bulk_skipped_prefix">تم التخطي · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">تم تجاوز حد ذاكرة التخزين المؤقت للدفعة (%1$s كحد أقصى)</string>
+    <string name="upload_bulk_spool_low_storage">مساحة التخزين المتاحة غير كافية لتجهيز الملف</string>
     <string name="upload_bulk_status_failed">فشل · %1$s</string>
     <string name="upload_bulk_status_uploaded">تم الرفع</string>
     <string name="upload_bulk_status_uploading">جارٍ الرفع…</string>

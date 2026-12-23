@@ -14,7 +14,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -22,6 +24,11 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
+
+internal fun shouldDrawWorldZenToggleExplicitBorder(
+    surfaceTreatment: SurfaceTreatment,
+    glassEnabled: Boolean,
+): Boolean = !(surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled)
 
 @Composable
 internal fun WorldZenToggleButton(
@@ -32,14 +39,24 @@ internal fun WorldZenToggleButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val hostWindowView = LocalView.current
     val performUiAudio = rememberUiAudioPerformer()
+    val drawExplicitBorder = shouldDrawWorldZenToggleExplicitBorder(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val borderColor = resolveHudFloatingButtonBorderColor(
         active = zenMode,
         accent = cs.primary,
         navChrome = look.navChrome,
         colorScheme = cs,
     )
+    val containerColor = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled) {
+        cs.surface.copy(alpha = 1f)
+    } else {
+        cs.surface.copy(alpha = 0.94f)
+    }
     ThemedFilledTonalIconButton(
         onClick = {
             val nextZen = !zenMode
@@ -49,12 +66,18 @@ internal fun WorldZenToggleButton(
         },
         shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.94f),
+            containerColor = containerColor,
             contentColor = cs.onSurface,
         ),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(1.5.dp, borderColor, look.buttonShape),
+            .then(
+                if (drawExplicitBorder) {
+                    Modifier.border(1.5.dp, borderColor, look.buttonShape)
+                } else {
+                    Modifier
+                },
+            ),
         playInteractionSound = false,
     ) {
         Icon(
