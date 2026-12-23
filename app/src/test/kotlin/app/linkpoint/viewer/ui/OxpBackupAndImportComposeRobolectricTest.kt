@@ -2,9 +2,11 @@ package app.linkpoint.viewer.ui
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -26,7 +28,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.AssetUploadQuote
@@ -64,8 +69,10 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
@@ -506,7 +513,7 @@ class OxpBackupAndImportComposeRobolectricTest {
             assertEquals(
                 app.getString(
                     R.string.world_oxp_import_load_error,
-                    app.getString(R.string.settings_backup_restore_too_large, 1L),
+                    app.getString(R.string.world_oxp_import_error_too_large, 1L),
                 ),
                 error.message,
             )
@@ -555,8 +562,9 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertIsDisplayed()
             .performClick()
 
-        val expectedMaxMb = (OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES / (1024L * 1024L)).coerceAtLeast(1L)
-        val expectedDetail = app.getString(R.string.settings_backup_restore_too_large, expectedMaxMb)
+        val tierMaxBytes = LocalGridRuntime.resolveDeviceTierDefaults(app).oxpReadLimits.maxTotalUncompressedBytes
+        val expectedMaxMb = (tierMaxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+        val expectedDetail = app.getString(R.string.world_oxp_import_error_too_large, expectedMaxMb)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithTag("oxp_import_load_error").assertIsDisplayed()
@@ -767,6 +775,185 @@ class OxpBackupAndImportComposeRobolectricTest {
         assertEquals(0, fakeSession.uploadCallCount)
     }
 
+    @Test
+    fun aggressiveTrimMemoryEvictsIdleSelectedArchiveAndShowsReloadPrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.randomUUID()
+        val archive = OxpArchive(
+            name = "Idle_Pavilion",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = Vec3(0f, 0f, 0f),
+                    scale = Vec3(1f, 1f, 1f),
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+            ),
+            assets = emptyMap(),
+        )
+        val fakeSession = FakeUiImportSession(selfId = selfId, pricePerAsset = 0)
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = archive,
+                    initialFileName = "Idle_Pavilion.oxp",
+                    deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+                    trimMemoryEvent = trimFlow,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_archive_name").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("oxp_import_rez_button").assertIsEnabled()
+
+        // Normal trim should keep the idle archive loaded.
+        trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.NORMAL)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_archive_name").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("oxp_import_rez_button").assertIsEnabled()
+
+        // Aggressive trim must evict idle selectedArchive and show the localized reload prompt.
+        trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 2L, tier = MemoryTrimTier.AGGRESSIVE)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_memory_trimmed_banner")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.world_oxp_import_memory_trimmed_notice))
+        val _ = composeRule.onNodeWithTag("oxp_import_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun importFilePickerRejectsOversizedOxpOnConstrainedTierWithoutOpeningStream() {
+        val authority = "app.linkpoint.test.oxp.oversized.constrained"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeOxpSafProvider::class.java)
+            .create(info)
+            .get()
+        provider.queryBehavior = {
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(
+                    arrayOf<Any?>(
+                        "massive_build.oxp",
+                        DeviceTierDefaults.CONSTRAINED.oxpReadLimits.maxTotalUncompressedBytes + 1L,
+                    ),
+                )
+            }
+        }
+        val oversizedUri = "content://$authority/massive_build.oxp".toUri()
+        val fakeSession = FakeUiImportSession(selfId = UUID.randomUUID(), pricePerAsset = 0)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(oversizedUri)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OxpImportWizardDialog(
+                        importSession = fakeSession,
+                        rlvaAllowsRez = true,
+                        onDismiss = {},
+                        deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("oxp_import_pick_file_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("oxp_import_load_error").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("oxp_import_load_error")
+            .assertTextContains("16 MB", substring = true)
+        assertEquals(0, provider.openFileCount)
+    }
+
+    @Test
+    fun importFilePickerStreamsValidOxpArchiveDirectly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.randomUUID()
+        val archive = OxpArchive(
+            name = "Streamed_Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = Vec3(0f, 0f, 0f),
+                    scale = Vec3(1f, 1f, 1f),
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+            ),
+            assets = emptyMap(),
+        )
+        val tempFile = File.createTempFile("streamed_oxp_", ".oxp", app.cacheDir)
+        try {
+            tempFile.writeBytes(OxpArchiveCodec.writeToBytes(archive))
+            val authority = "app.linkpoint.test.oxp.streamed"
+            val info = ProviderInfo().apply { this.authority = authority }
+            val provider = Robolectric.buildContentProvider(FakeOxpSafProvider::class.java)
+                .create(info)
+                .get()
+            provider.queryBehavior = {
+                MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                    addRow(arrayOf<Any?>("streamed_build.oxp", tempFile.length()))
+                }
+            }
+            provider.openFileBehavior = { _, _ ->
+                ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+            val uri = "content://$authority/streamed_build.oxp".toUri()
+            val fakeSession = FakeUiImportSession(selfId = selfId, pricePerAsset = 0)
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(uri)) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OxpImportWizardDialog(
+                            importSession = fakeSession,
+                            rlvaAllowsRez = true,
+                            onDismiss = {},
+                            deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+                        )
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("oxp_import_pick_file_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 3_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag("oxp_import_archive_name").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            val _ = composeRule.onNodeWithTag("oxp_import_archive_name")
+                .assertTextContains("streamed_build.oxp")
+            assertEquals(1, provider.openFileCount)
+        } finally {
+            val _ = tempFile.delete()
+        }
+    }
+
+    @Test
+    fun viewerHostTrimMemoryEmitsMonotonicOxpBackupTrimEvent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialSeq = host.oxpBackupTrimEvent.value.sequence
+
+        host.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(initialSeq + 1L, host.oxpBackupTrimEvent.value.sequence)
+        assertEquals(MemoryTrimTier.NORMAL, host.oxpBackupTrimEvent.value.tier)
+
+        host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(initialSeq + 2L, host.oxpBackupTrimEvent.value.sequence)
+        assertEquals(MemoryTrimTier.AGGRESSIVE, host.oxpBackupTrimEvent.value.tier)
+    }
+
     class OversizedOxpContentProvider : ContentProvider() {
         override fun onCreate(): Boolean = true
 
@@ -786,6 +973,44 @@ class OxpBackupAndImportComposeRobolectricTest {
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
     }
 
+    class FakeOxpSafProvider : ContentProvider() {
+        var queryBehavior: () -> Cursor? = { null }
+        var openFileBehavior: (Uri, String) -> ParcelFileDescriptor? = { _, _ -> null }
+        var openFileCount: Int = 0
+
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = queryBehavior()
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+            openFileCount++
+            return openFileBehavior(uri, mode)
+        }
+
+        override fun getType(uri: Uri): String = "application/octet-stream"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    }
+
+    private fun fakePickerRegistryOwner(uriToReturn: Uri): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                val _ = dispatchResult(requestCode, uriToReturn)
+            }
+        }
+    }
     private class FakeUiExportSession(
         override val selfId: UUID?,
         override val scene: SceneStore,

@@ -3138,12 +3138,14 @@
     <string name="world_oxp_backup_deny_not_creator">Created by another resident</string>
     <string name="world_oxp_backup_deny_not_owner">Not owned by you</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Export stopped: %1$s exceeds this device\'s %2$d MB per-asset limit.</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
     <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Bundle permitted scripts, notecards, sounds, and animations</string>
     <string name="world_oxp_backup_include_contents_title">Include object contents</string>
     <string name="world_oxp_backup_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during export (%1$d of %2$d assets downloaded).</string>
     <string name="world_oxp_backup_item_permitted">Permitted</string>
+    <string name="world_oxp_backup_limit_exceeded_summary" tools:ignore="PluralsCandidate">Export stopped: archive exceeded this device\'s %1$d MB limit (%2$d of %3$d assets downloaded).</string>
     <string name="world_oxp_backup_open_output_error">Could not open destination file for writing.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecting prims: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Downloading %1$d/%2$d: %3$s</string>
@@ -3201,6 +3203,7 @@
     <string name="world_oxp_import_error_missing_manifest">Archive is missing an LLSD manifest.</string>
     <string name="world_oxp_import_error_open_file">Could not open selected archive.</string>
     <string name="world_oxp_import_error_safety_limit">Archive exceeds decompression safety limits.</string>
+    <string name="world_oxp_import_error_too_large">Archive exceeds this device\'s %1$d MB limit.</string>
     <string name="world_oxp_import_error_unsupported_version">Unsupported .oxp format version %1$d (max %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Estimated upload fee:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Not quoted</string>
@@ -3214,6 +3217,7 @@
     <string name="world_oxp_import_legacy_coords_summary">Composes child prim positions and rotations relative to the root prim before rezzing.</string>
     <string name="world_oxp_import_legacy_coords_toggle">Recover legacy parent-local coordinates</string>
     <string name="world_oxp_import_load_error">Could not load .oxp archive: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">Loaded archive was cleared to free memory. Select the .oxp file again to continue.</string>
     <string name="world_oxp_import_parcel_label">Parcel: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Object creation: Allowed</string>
     <string name="world_oxp_import_permission_denied">Object creation: Denied</string>

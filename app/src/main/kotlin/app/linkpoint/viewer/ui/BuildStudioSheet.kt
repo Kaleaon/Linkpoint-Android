@@ -1547,6 +1547,8 @@ fun BuildStudioSheet(
                 )
                 queued is app.linkpoint.viewer.data.OfflineOutboxResult.Ok
             },
+            deviceTierDefaults = host.prefs.deviceTierDefaults,
+            oxpBackupTrimEvent = host.oxpBackupTrimEvent,
         )
     }
 
@@ -1556,6 +1558,8 @@ fun BuildStudioSheet(
             rlvaAllowsRez = rlvaAllowsRez,
             onDismiss = { showOxpImportWizard = false },
             onStatus = ::setStatus,
+            deviceTierDefaults = host.prefs.deviceTierDefaults,
+            trimMemoryEvent = host.oxpBackupTrimEvent,
         )
     }
 
@@ -1567,6 +1571,7 @@ fun BuildStudioSheet(
             fallbackName = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "#${backupTarget.localId}",
             onDismiss = { showBackupObjectDialog = false },
             onStatus = ::setStatus,
+            deviceTierDefaults = host.prefs.deviceTierDefaults,
         )
     }
 

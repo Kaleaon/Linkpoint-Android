@@ -110,6 +110,15 @@ sealed interface OxpExportOutcome {
         val reason: String,
     ) : OxpExportOutcome
 
+    data class LimitExceeded(
+        val downloadedAssetsCount: Int,
+        val totalAssetsCount: Int,
+        val accumulatedBytes: Long,
+        val maxBytes: Long,
+        val assetLabel: String? = null,
+        val isEntryLimit: Boolean = false,
+    ) : OxpExportOutcome
+
     data class Failed(
         val downloadedAssetsCount: Int,
         val totalAssetsCount: Int,
@@ -400,8 +409,12 @@ class OxpExportCoordinator(
         audit: OxpExportAuditReport,
         includeContents: Boolean,
         output: OutputStream,
+        maxTotalExportBytes: Long = OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES,
+        maxEntryBytes: Long = OxpArchiveCodec.MAX_ENTRY_BYTES,
         onProgress: (OxpExportProgress) -> Unit = {},
     ): OxpExportOutcome {
+        require(maxTotalExportBytes > 0L) { "maxTotalExportBytes must be positive, got $maxTotalExportBytes" }
+        require(maxEntryBytes > 0L) { "maxEntryBytes must be positive, got $maxEntryBytes" }
         if (!audit.canExportAnything) {
             return OxpExportOutcome.Blocked(audit)
         }
@@ -411,6 +424,7 @@ class OxpExportCoordinator(
         val totalDownloads = permittedAssets.size + permittedContents.size
         val totalSteps = totalDownloads + 1
         var downloadedCount = 0
+        var accumulatedBytes = 0L
 
         return try {
             val bundledAssets = LinkedHashMap<UUID, OxpBundledAsset>()
@@ -441,6 +455,30 @@ class OxpExportCoordinator(
                     session.fetchRawAssetBytes(assetEntry.assetId, assetEntry.assetType)
                 }
                 if (bytes != null && bytes.isNotEmpty()) {
+                    val entrySize = bytes.size.toLong()
+                    if (entrySize > maxEntryBytes) {
+                        return OxpExportOutcome.LimitExceeded(
+                            downloadedAssetsCount = downloadedCount,
+                            totalAssetsCount = totalDownloads,
+                            accumulatedBytes = entrySize,
+                            maxBytes = maxEntryBytes,
+                            assetLabel = assetEntry.label,
+                            isEntryLimit = true,
+                        )
+                    }
+                    val previousSize = bundledAssets[assetEntry.assetId]?.bytes?.size?.toLong() ?: 0L
+                    val nextTotalBytes = accumulatedBytes - previousSize + entrySize
+                    if (nextTotalBytes > maxTotalExportBytes) {
+                        return OxpExportOutcome.LimitExceeded(
+                            downloadedAssetsCount = downloadedCount,
+                            totalAssetsCount = totalDownloads,
+                            accumulatedBytes = nextTotalBytes,
+                            maxBytes = maxTotalExportBytes,
+                            assetLabel = assetEntry.label,
+                            isEntryLimit = false,
+                        )
+                    }
+                    accumulatedBytes = nextTotalBytes
                     bundledAssets[assetEntry.assetId] = OxpBundledAsset(
                         assetId = assetEntry.assetId,
                         assetType = assetEntry.assetType,
@@ -477,6 +515,30 @@ class OxpExportCoordinator(
                 val effectiveAssetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: item.itemId
                 val bytes = fetchContentBytes(contentEntry)
                 if (bytes != null && bytes.isNotEmpty()) {
+                    val entrySize = bytes.size.toLong()
+                    if (entrySize > maxEntryBytes) {
+                        return OxpExportOutcome.LimitExceeded(
+                            downloadedAssetsCount = downloadedCount,
+                            totalAssetsCount = totalDownloads,
+                            accumulatedBytes = entrySize,
+                            maxBytes = maxEntryBytes,
+                            assetLabel = item.name,
+                            isEntryLimit = true,
+                        )
+                    }
+                    val previousSize = bundledAssets[effectiveAssetId]?.bytes?.size?.toLong() ?: 0L
+                    val nextTotalBytes = accumulatedBytes - previousSize + entrySize
+                    if (nextTotalBytes > maxTotalExportBytes) {
+                        return OxpExportOutcome.LimitExceeded(
+                            downloadedAssetsCount = downloadedCount,
+                            totalAssetsCount = totalDownloads,
+                            accumulatedBytes = nextTotalBytes,
+                            maxBytes = maxTotalExportBytes,
+                            assetLabel = item.name,
+                            isEntryLimit = false,
+                        )
+                    }
+                    accumulatedBytes = nextTotalBytes
                     bundledAssets[effectiveAssetId] = OxpBundledAsset(
                         assetId = effectiveAssetId,
                         assetType = item.assetType,

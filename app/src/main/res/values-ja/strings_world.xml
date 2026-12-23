@@ -2991,12 +2991,14 @@
     <string name="world_oxp_backup_deny_not_creator">他の住人が作成しました</string>
     <string name="world_oxp_backup_deny_not_owner">自分の所有物ではありません</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp エクスポート未対応のアセット種別です</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">エクスポートを停止しました: %1$s がこの端末のアセット上限 %2$d MB を超えています。</string>
     <string name="world_oxp_backup_export_button">.oxp をエクスポート</string>
     <string name="world_oxp_backup_failed_summary">エクスポート失敗（%1$d/%2$d 件のアセットをダウンロード済み）: %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">許可されたスクリプト、ノートカード、サウンド、アニメーションを同梱</string>
     <string name="world_oxp_backup_include_contents_title">オブジェクトの内容を含める</string>
     <string name="world_oxp_backup_interrupted_summary">エクスポート中に切断されました（%1$d/%2$d 件のアセットをダウンロード済み）。</string>
     <string name="world_oxp_backup_item_permitted">許可</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">エクスポートを停止しました: アーカイブがこの端末の上限 %1$d MB を超えました（%2$d/%3$d 件のアセットをダウンロード済み）。</string>
     <string name="world_oxp_backup_open_output_error">保存先ファイルを書き込み用に開けませんでした。</string>
     <string name="world_oxp_backup_phase_auditing">プリムを確認中: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">ダウンロード中 %1$d/%2$d: %3$s</string>
@@ -3048,6 +3050,7 @@
     <string name="world_oxp_import_error_missing_manifest">アーカイブに LLSD マニフェストがありません。</string>
     <string name="world_oxp_import_error_open_file">選択したアーカイブを開けませんでした。</string>
     <string name="world_oxp_import_error_safety_limit">アーカイブが展開の安全上限を超えています。</string>
+    <string name="world_oxp_import_error_too_large">アーカイブがこの端末の上限 %1$d MB を超えています。</string>
     <string name="world_oxp_import_error_unsupported_version">未対応の .oxp 形式バージョン %1$d（最大 %2$d）。</string>
     <string name="world_oxp_import_estimated_fee_label">予想アップロード料金:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未見積</string>
@@ -3060,6 +3063,7 @@
     <string name="world_oxp_import_legacy_coords_summary">レズ前に子プリムの位置と回転をルートプリム基準で合成します。</string>
     <string name="world_oxp_import_legacy_coords_toggle">旧親ローカル座標を復元</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">メモリを解放するため読み込み済みのアーカイブをクリアしました。続行するには .oxp ファイルをもう一度選択してください。</string>
     <string name="world_oxp_import_parcel_label">区画: %1$s</string>
     <string name="world_oxp_import_permission_allowed">オブジェクト作成: 許可</string>
     <string name="world_oxp_import_permission_denied">オブジェクト作成: 不可</string>

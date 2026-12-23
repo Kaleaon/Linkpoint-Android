@@ -3217,12 +3217,14 @@
     <string name="world_oxp_backup_deny_not_creator">Criado por outro residente</string>
     <string name="world_oxp_backup_deny_not_owner">Não pertence a você</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo de recurso não suportado para exportação .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Exportação interrompida: %1$s excede o limite de %2$d MB por recurso deste dispositivo.</string>
     <string name="world_oxp_backup_export_button">Exportar .oxp</string>
     <string name="world_oxp_backup_failed_summary">Falha na exportação (%1$d de %2$d recursos baixados): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Incluir scripts, notas, sons e animações permitidos</string>
     <string name="world_oxp_backup_include_contents_title">Incluir conteúdo do objeto</string>
     <string name="world_oxp_backup_interrupted_summary">Desconectado durante a exportação (%1$d de %2$d recursos baixados).</string>
     <string name="world_oxp_backup_item_permitted">Permitido</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Exportação interrompida: o arquivo excedeu o limite de %1$d MB deste dispositivo (%2$d de %3$d recursos baixados).</string>
     <string name="world_oxp_backup_open_output_error">Não foi possível abrir o arquivo de destino para gravação.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecionando prims: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Baixando %1$d/%2$d: %3$s</string>
@@ -3286,6 +3288,7 @@
     <string name="world_oxp_import_error_missing_manifest">O arquivo não contém um manifesto LLSD.</string>
     <string name="world_oxp_import_error_open_file">Não foi possível abrir o arquivo selecionado.</string>
     <string name="world_oxp_import_error_safety_limit">O arquivo excede os limites de segurança de descompactação.</string>
+    <string name="world_oxp_import_error_too_large">O arquivo excede o limite de %1$d MB deste dispositivo.</string>
     <string name="world_oxp_import_error_unsupported_version">Versão de formato .oxp não suportada: %1$d (máx. %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Taxa de envio estimada:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Não cotado</string>
@@ -3300,6 +3303,7 @@
     <string name="world_oxp_import_legacy_coords_summary">Compõe posições e rotações dos prims filhos em relação ao prim raiz antes de rezzar.</string>
     <string name="world_oxp_import_legacy_coords_toggle">Recuperar coordenadas locais legadas</string>
     <string name="world_oxp_import_load_error">Não foi possível carregar o arquivo .oxp: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">O arquivo carregado foi limpo para liberar memória. Selecione o arquivo .oxp novamente para continuar.</string>
     <string name="world_oxp_import_parcel_label">Terreno: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Criação de objetos: Permitida</string>
     <string name="world_oxp_import_permission_denied">Criação de objetos: Negada</string>

@@ -2991,12 +2991,14 @@
     <string name="world_oxp_backup_deny_not_creator">由其他居民创建</string>
     <string name="world_oxp_backup_deny_not_owner">不属于您</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 导出不支持此资产类型</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">导出已停止：%1$s 超出此设备的单资源 %2$d MB 限制。</string>
     <string name="world_oxp_backup_export_button">导出 .oxp</string>
     <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
     <string name="world_oxp_backup_include_contents_summary">打包允许的脚本、记事卡、声音和动画</string>
     <string name="world_oxp_backup_include_contents_title">包含对象内容</string>
     <string name="world_oxp_backup_interrupted_summary">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</string>
     <string name="world_oxp_backup_item_permitted">允许</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">导出已停止：归档超出此设备的 %1$d MB 限制（已下载 %2$d/%3$d 项资产）。</string>
     <string name="world_oxp_backup_open_output_error">无法打开目标文件进行写入。</string>
     <string name="world_oxp_backup_phase_auditing">正在检查图元：%1$s</string>
     <string name="world_oxp_backup_phase_downloading">正在下载 %1$d/%2$d：%3$s</string>
@@ -3048,6 +3050,7 @@
     <string name="world_oxp_import_error_missing_manifest">归档缺少 LLSD 清单。</string>
     <string name="world_oxp_import_error_open_file">无法打开所选归档。</string>
     <string name="world_oxp_import_error_safety_limit">归档超出解压安全限制。</string>
+    <string name="world_oxp_import_error_too_large">归档超出此设备的 %1$d MB 限制。</string>
     <string name="world_oxp_import_error_unsupported_version">不支持的 .oxp 格式版本 %1$d（最高 %2$d）。</string>
     <string name="world_oxp_import_estimated_fee_label">预计上传费用：</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未报价</string>
@@ -3060,6 +3063,7 @@
     <string name="world_oxp_import_legacy_coords_summary">在放置前相对于根图元合成子图元的位置与旋转。</string>
     <string name="world_oxp_import_legacy_coords_toggle">恢复旧版父级局部坐标</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">已清除已加载的归档以释放内存。请重新选择 .oxp 文件以继续。</string>
     <string name="world_oxp_import_parcel_label">地块：%1$s</string>
     <string name="world_oxp_import_permission_allowed">对象创建：允许</string>
     <string name="world_oxp_import_permission_denied">对象创建：拒绝</string>

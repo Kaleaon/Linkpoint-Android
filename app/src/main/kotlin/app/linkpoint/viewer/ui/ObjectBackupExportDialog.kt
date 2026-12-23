@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.OxpExportAuditReport
@@ -37,7 +39,9 @@ import app.linkpoint.core.scene.OxpExportPhase
 import app.linkpoint.core.scene.OxpExportProgress
 import app.linkpoint.core.scene.OxpExportSession
 import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
+import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -56,9 +60,11 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import java.io.BufferedOutputStream
+import java.io.IOException
 import java.io.OutputStream
 
 /**
@@ -72,6 +78,7 @@ fun ObjectBackupExportDialog(
     fallbackName: String,
     onDismiss: () -> Unit,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
+    deviceTierDefaults: DeviceTierDefaults? = null,
 ) {
     val adapter = remember(session) { ViewerSessionOxpExportAdapter(session) }
     ObjectBackupExportDialog(
@@ -80,6 +87,7 @@ fun ObjectBackupExportDialog(
         fallbackName = fallbackName,
         onDismiss = onDismiss,
         onStatus = onStatus,
+        deviceTierDefaults = deviceTierDefaults,
     )
 }
 
@@ -90,12 +98,16 @@ internal fun ObjectBackupExportDialog(
     fallbackName: String,
     onDismiss: () -> Unit,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
+    deviceTierDefaults: DeviceTierDefaults? = null,
     exportSinkOverride: ((suggestedName: String) -> OutputStream?)? = null,
 ) {
     val context = LocalContext.current
     val resources = context.resources
     val scope = rememberCoroutineScope()
     val density = LocalLinkpointLook.current.densityTokens
+    val resolvedTierDefaults = deviceTierDefaults ?: remember(context) {
+        LocalGridRuntime.resolveDeviceTierDefaults(context)
+    }
     val coordinator = remember(exportSession) { OxpExportCoordinator(exportSession) }
 
     var includeContents by remember { mutableStateOf(true) }
@@ -127,34 +139,55 @@ internal fun ObjectBackupExportDialog(
         }
     }
 
-    val runExportAndWrite: (suspend (ByteArray) -> Boolean) -> Unit = { writeBytes ->
-        val currentAudit = auditReport
-        if (!isExporting && currentAudit != null) {
-            isExporting = true
-            outcome = null
-            writeError = null
-            val currentName = currentAudit.rootName.ifBlank { fallbackName }
-            progress = OxpExportProgress(
-                phase = OxpExportPhase.AUDITING_PROPERTIES,
-                currentStep = 0,
-                totalSteps = 1,
-                activeLabel = currentName,
-            )
-            activeJob = scope.launch {
-                try {
-                    val buffer = ByteArrayOutputStream()
-                    val result = coordinator.exportLinkset(
-                        audit = currentAudit,
-                        includeContents = includeContents,
-                        output = buffer,
-                        onProgress = { snapshot -> progress = snapshot },
-                    )
-                    if (result is OxpExportOutcome.Completed) {
-                        val bytes = buffer.toByteArray()
-                        val wroteOk = withContext(Dispatchers.IO) {
-                            writeBytes(bytes)
+    val runExportToStream: (suspend (suspend (OutputStream) -> OxpExportOutcome) -> OxpExportOutcome?, (suspend () -> Unit)?) -> Unit =
+        { withOutputStream, cleanupPartial ->
+            val currentAudit = auditReport
+            if (!isExporting && currentAudit != null) {
+                isExporting = true
+                outcome = null
+                writeError = null
+                val currentName = currentAudit.rootName.ifBlank { fallbackName }
+                progress = OxpExportProgress(
+                    phase = OxpExportPhase.AUDITING_PROPERTIES,
+                    currentStep = 0,
+                    totalSteps = 1,
+                    activeLabel = currentName,
+                )
+                activeJob = scope.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            var completed = false
+                            var openedStream = false
+                            try {
+                                withOutputStream { rawStream ->
+                                    openedStream = true
+                                    BufferedOutputStream(rawStream, 16 * 1024).use { buffered ->
+                                        val exportOutcome = coordinator.exportLinkset(
+                                            audit = currentAudit,
+                                            includeContents = includeContents,
+                                            output = buffered,
+                                            maxTotalExportBytes = resolvedTierDefaults.oxpExportMaxBytes,
+                                            maxEntryBytes = resolvedTierDefaults.oxpReadLimits.maxEntryBytes,
+                                            onProgress = { snapshot -> progress = snapshot },
+                                        )
+                                        if (exportOutcome is OxpExportOutcome.Completed) {
+                                            buffered.flush()
+                                            completed = true
+                                        }
+                                        exportOutcome
+                                    }
+                                }
+                            } finally {
+                                if (openedStream && !completed && cleanupPartial != null) {
+                                    withContext(NonCancellable + Dispatchers.IO) {
+                                        cleanupPartial()
+                                    }
+                                }
+                            }
                         }
-                        if (wroteOk) {
+                        if (result == null) {
+                            writeError = resources.getString(R.string.world_oxp_backup_open_output_error)
+                        } else if (result is OxpExportOutcome.Completed) {
                             outcome = result
                             val summary = resources.getString(
                                 R.string.world_oxp_backup_completed_summary,
@@ -163,35 +196,43 @@ internal fun ObjectBackupExportDialog(
                                 result.writeResult.contentItemCount,
                             )
                             onStatus(summary, false)
+                        } else if (result is OxpExportOutcome.Failed && result.cause is IOException) {
+                            writeError = result.cause.toUserFacingError(
+                                context = context,
+                                logTag = "ObjectBackupExportDialog",
+                            )
                         } else {
-                            writeError = resources.getString(R.string.world_oxp_backup_open_output_error)
+                            outcome = result
                         }
-                    } else {
-                        outcome = result
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        writeError = e.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
+                    } finally {
+                        progress = null
+                        activeJob = null
+                        isExporting = false
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    writeError = e.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
-                } finally {
-                    progress = null
-                    activeJob = null
-                    isExporting = false
                 }
             }
         }
-    }
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runExportAndWrite { bytes ->
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(bytes)
-                true
-            } ?: false
-        }
+        runExportToStream(
+            { writeTo ->
+                context.contentResolver.openOutputStream(uri, SafDocumentWriter.WRITE_TRUNCATE_MODE)?.use { raw ->
+                    writeTo(raw)
+                }
+            },
+            {
+                val _ = runCatching {
+                    DocumentsContract.deleteDocument(context.contentResolver, uri)
+                }
+            },
+        )
     }
 
     val launchExport: () -> Unit = {
@@ -199,12 +240,14 @@ internal fun ObjectBackupExportDialog(
         val safeBase = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "object_backup" }
         val suggestedFileName = if (safeBase.endsWith(".oxp", ignoreCase = true)) safeBase else "$safeBase.oxp"
         if (exportSinkOverride != null) {
-            runExportAndWrite { bytes ->
-                exportSinkOverride(suggestedFileName)?.use { out ->
-                    out.write(bytes)
-                    true
-                } ?: false
-            }
+            runExportToStream(
+                { writeTo ->
+                    exportSinkOverride(suggestedFileName)?.use { raw ->
+                        writeTo(raw)
+                    }
+                },
+                null,
+            )
         } else {
             val _ = createDocumentLauncher.safeLaunch(suggestedFileName) {
                 writeError = resources.getString(R.string.picker_file_unavailable)
@@ -643,6 +686,29 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
                     ),
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("oxp_backup_outcome_banner"),
+                )
+            }
+
+            is OxpExportOutcome.LimitExceeded -> {
+                val maxMb = (outcome.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                val message = if (outcome.isEntryLimit) {
+                    stringResource(
+                        R.string.world_oxp_backup_entry_limit_exceeded_summary,
+                        outcome.assetLabel.orEmpty().ifBlank { "—" },
+                        maxMb,
+                    )
+                } else {
+                    stringResource(
+                        R.string.world_oxp_backup_limit_exceeded_summary,
+                        maxMb,
+                        outcome.downloadedAssetsCount,
+                        outcome.totalAssetsCount,
+                    )
+                }
+                ThemedInlineStatusBanner(
+                    message = message,
                     tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("oxp_backup_outcome_banner"),
                 )
