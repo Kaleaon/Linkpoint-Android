@@ -69,7 +69,7 @@ class NotificationsAndConnectionSettingsTest {
 
     @Test
     fun soundScreenExposesUnifiedFiveChannelNotificationAlertsAndTonesPanel() {
-        val soundSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt")
+        val soundSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt")
         assertTrue(soundSrc.contains("SOUND_NOTIFICATIONS_PANEL_KEY"))
         assertTrue(soundSrc.contains("NotificationAlertsAndTonesPanel"))
         assertTrue(soundSrc.contains("RingtoneManager.ACTION_RINGTONE_PICKER"))

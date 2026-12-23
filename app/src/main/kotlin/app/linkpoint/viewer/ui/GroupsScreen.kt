@@ -1,0 +1,1083 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupMember
+import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupsScreen(host: ViewerHost) {
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val activeSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
+    val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
+    val liveNotices by host.session.groupNotices.collectAsStateWithLifecycle()
+    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+    val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsStateWithLifecycle()
+    val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
+    val profiles by host.session.groupProfiles.collectAsStateWithLifecycle()
+    val titlesMap by host.session.groupTitles.collectAsStateWithLifecycle()
+    val rolesMap by host.session.groupRoles.collectAsStateWithLifecycle()
+    val roleMembersMap by host.session.groupRoleMembers.collectAsStateWithLifecycle()
+    val membersMap by host.session.groupMembers.collectAsStateWithLifecycle()
+    val banListsMap by host.session.groupBanLists.collectAsStateWithLifecycle()
+    val parcelsMap by host.session.groupParcels.collectAsStateWithLifecycle()
+    val accountingMap by host.session.groupAccounting.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
+    val noticesMap by host.session.groupNoticeSummaries.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
+    var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
+    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
+    var groupSearchQuery by rememberSaveable { mutableStateOf("") }
+    var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
+    var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedGroupFilter = remember(selectedGroupFilterId) {
+        selectedGroupFilterId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+    }
+    val modals = remember { GroupsModalState() }
+    val uiScope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val ctx = LocalContext.current
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val titleUpdateFailedMsg = stringResource(R.string.group_title_update_failed)
+    val prefUpdateFailedMsg = stringResource(R.string.group_preference_update_failed)
+    val roleTitleLoadFailedMsg = stringResource(R.string.group_role_title_load_failed)
+    val roleTitleLoadTimeoutMsg = stringResource(R.string.group_role_title_load_timeout)
+    val rolesLoadFailedMsg = stringResource(R.string.group_roles_load_failed)
+    val rolesLoadTimeoutMsg = stringResource(R.string.group_roles_load_timeout)
+    val showMemberSnackbar: (String) -> Unit = { message ->
+        val _ = uiScope.launch {
+            val _ = hostSnack?.showSnackbar(message)
+        }
+    }
+    fun runGroupInlineSessionAction(
+        failureFallback: String,
+        action: () -> Unit,
+    ) {
+        val _ = runConnectedSessionAction(
+            session = host.session,
+            disconnectedMessage = disconnectedMsg,
+            onDisconnected = showMemberSnackbar,
+        ) {
+            val _ = runCatching(action).onFailure { err ->
+                if (err is CancellationException || err is IllegalStateException) {
+                    throw err
+                }
+                val msg = err.toUserFacingError(ctx, fallbackMessage = failureFallback)
+                showMemberSnackbar(msg)
+            }
+        }
+    }
+    val cs = MaterialTheme.colorScheme
+
+    if (groups.isEmpty() && liveNotices.isEmpty()) {
+        ResponsiveScreenContainer(
+            modifier = Modifier.fillMaxSize(),
+            maxWidth = 760.dp,
+            contentModifier = Modifier.testTag("groups_screen_content"),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                LinkpointStateBlock(
+                    message = stringResource(R.string.social_groups_grid_sent_no_groups),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ThemedButton(
+                    onClick = { modals.showCreateGroup = true },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_create_button"),
+                ) {
+                    Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.group_action_create_group))
+                }
+            }
+        }
+        if (modals.showCreateGroup) {
+            CreateGroupDialog(host = host, onDismiss = { modals.showCreateGroup = false })
+        }
+        return
+    }
+
+    val filteredLiveNotices = remember(liveNotices, selectedGroupFilter) {
+        if (selectedGroupFilter == null) liveNotices else liveNotices.filter { it.groupId == selectedGroupFilter }
+    }
+
+    val current = selectedGroup?.let { sel -> groups.firstOrNull { it.id == sel.id } }
+
+    if (activeSubView == "roles") {
+        GroupsRolesSubView(
+            host = host,
+            groups = groups,
+            activeGroupId = activeGroupId,
+            current = current,
+            rolesGroupId = rolesGroupId,
+            titlesMap = titlesMap,
+            rolesMap = rolesMap,
+            profiles = profiles,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            titleUpdateFailedMsg = titleUpdateFailedMsg,
+            roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
+            roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
+            rolesLoadFailedMsg = rolesLoadFailedMsg,
+            rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
+            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
+            onSelectRolesGroupId = { rolesGroupId = it },
+            onBackToGroups = {
+                selectedGroup = null
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
+            },
+        )
+    } else if (current != null) {
+        GroupDetailView(
+            host = host,
+            current = current,
+            activeGroupId = activeGroupId,
+            profiles = profiles,
+            titlesMap = titlesMap,
+            rolesMap = rolesMap,
+            roleMembersMap = roleMembersMap,
+            membersMap = membersMap,
+            banListsMap = banListsMap,
+            parcelsMap = parcelsMap,
+            accountingMap = accountingMap,
+            knownNames = knownNames,
+            friendIds = friendIds,
+            noticesMap = noticesMap,
+            liveNotices = liveNotices,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            titleUpdateFailedMsg = titleUpdateFailedMsg,
+            prefUpdateFailedMsg = prefUpdateFailedMsg,
+            roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
+            roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
+            rolesLoadFailedMsg = rolesLoadFailedMsg,
+            rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
+            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
+            showMemberSnackbar = showMemberSnackbar,
+            uiScope = uiScope,
+            ctx = ctx,
+            modals = modals,
+            initialTab = initialGroupTab,
+            onBack = { selectedGroup = null },
+        )
+    } else {
+        GroupsListAndNoticesView(
+            host = host,
+            groups = groups,
+            activeSessions = activeSessions,
+            groupChat = groupChat,
+            liveNotices = liveNotices,
+            filteredLiveNotices = filteredLiveNotices,
+            chatUnread = chatUnread,
+            unreadGroupNotices = unreadGroupNotices,
+            activeGroupId = activeGroupId,
+            profiles = profiles,
+            titlesMap = titlesMap,
+            activeSubView = activeSubView,
+            groupSearchQuery = groupSearchQuery,
+            onGroupSearchQueryChange = { groupSearchQuery = it },
+            groupSortMode = groupSortMode,
+            onGroupSortModeChange = { groupSortMode = it },
+            selectedGroupFilter = selectedGroupFilter,
+            onSelectedGroupFilterIdChange = { selectedGroupFilterId = it },
+            onSelectGroup = { selectedGroup = it },
+            onOpenGroupRoles = { group ->
+                rolesGroupId = group.id
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
+            },
+            prefUpdateFailedMsg = prefUpdateFailedMsg,
+            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
+            uiScope = uiScope,
+            modals = modals,
+        )
+    }
+
+    GroupsDialogsHost(
+        host = host,
+        profiles = profiles,
+        rolesMap = rolesMap,
+        roleMembersMap = roleMembersMap,
+        membersMap = membersMap,
+        knownNames = knownNames,
+        isConnected = isConnected,
+        disconnectedMsg = disconnectedMsg,
+        uiScope = uiScope,
+        modals = modals,
+        onClearSelectedGroup = { selectedGroup = null },
+    )
+}
+
+internal class GroupsModalState {
+    var confirmLeave by mutableStateOf<GroupInfo?>(null)
+    var showPostNoticeFor by mutableStateOf<GroupInfo?>(null)
+    var showInviteFor by mutableStateOf<GroupInfo?>(null)
+    var confirmEject by mutableStateOf<Pair<GroupInfo, GroupMember>?>(null)
+    var ejectError by mutableStateOf<String?>(null)
+    var banActionError by mutableStateOf<String?>(null)
+    var showCreateGroup by mutableStateOf(false)
+    var showEditInfoFor by mutableStateOf<GroupInfo?>(null)
+    var roleEditorState by mutableStateOf<Pair<GroupInfo, GroupRoleData?>?>(null)
+    var confirmDeleteRole by mutableStateOf<Pair<GroupInfo, GroupRoleData>?>(null)
+    var assignRolesTarget by mutableStateOf<Pair<GroupInfo, GroupMember>?>(null)
+    var showAddBanFor by mutableStateOf<GroupInfo?>(null)
+    var confirmBanTarget by mutableStateOf<Triple<GroupInfo, UUID, String>?>(null)
+    var pendingTeleportOffer by mutableStateOf<Pair<PendingTeleportPrompt, (String) -> Unit>?>(null)
+}
+
+@Composable
+internal fun GroupChatSilencePreferenceRow(
+    groupName: String,
+    activeRule: GroupSilenceRule?,
+    nowMs: Long,
+    onSilence: (GroupSilenceDuration) -> Unit,
+    onUnmute: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val statusText = when (activeRule) {
+        null -> stringResource(R.string.group_pref_mute_status_active)
+
+        GroupSilenceRule.Indefinite -> stringResource(R.string.group_pref_mute_status_indefinite)
+
+        GroupSilenceRule.UntilRelog -> stringResource(R.string.group_pref_mute_status_until_relog)
+
+        is GroupSilenceRule.SnoozedUntil -> {
+            val mins = GroupChatSilenceState.remainingMinutes(activeRule.expiresAtMs, nowMs)
+            pluralStringResource(R.plurals.group_pref_mute_status_snoozed, mins, mins)
+        }
+    }
+    val rowCd = stringResource(R.string.group_pref_mute_chat_cd, LocaleFormatters.isolateBidi(groupName))
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { menuExpanded = true }
+                .semantics(mergeDescendants = true) { contentDescription = "$rowCd, $statusText" }
+                .padding(vertical = 6.dp)
+                .testTag("group_pref_mute_selector"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.group_pref_mute_chat),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                contentDescription = null,
+                tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+            )
+        }
+        ThemedDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            if (activeRule != null) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.group_mute_option_unmute)) },
+                    onClick = {
+                        menuExpanded = false
+                        onUnmute()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_pref_mute_option_unmute"),
+                )
+            }
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_15m)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_15m"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_1h)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.ONE_HOUR)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_1h"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.UNTIL_RELOG)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_until_relog"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.INDEFINITE)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_indefinite"),
+            )
+        }
+    }
+}
+
+internal fun resolveGroupMemberTargetNames(knownName: String?): Pair<String, String> {
+    val normalized = knownName?.ifBlank { null }
+    val displayName = normalized ?: "—"
+    val profileNameArg = normalized.orEmpty()
+    return displayName to profileNameArg
+}
+
+@Composable
+internal fun GroupMemberCard(
+    agentId: UUID,
+    displayName: String,
+    subtitle: String,
+    isSelf: Boolean,
+    isFriend: Boolean,
+    isConnected: Boolean,
+    canAssignRoles: Boolean,
+    canEject: Boolean,
+    canBan: Boolean,
+    onOpenProfile: () -> Unit,
+    onSendIm: () -> Unit,
+    onOfferTeleport: () -> Unit,
+    onAddFriend: () -> Unit,
+    onAssignRoles: () -> Unit,
+    onEject: () -> Unit,
+    onBan: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val hasOfficerActions = canAssignRoles || canEject || canBan
+    val initials = remember(displayName) {
+        val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        when {
+            parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
+            parts.size == 1 && parts[0] != "—" -> parts[0].take(2).uppercase()
+            else -> "?"
+        }
+    }
+    ThemedCard(
+        onClick = onOpenProfile,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("group_member_card_$agentId"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(cs.secondaryContainer, LocalLinkpointLook.current.badgeShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initials,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSecondaryContainer,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box {
+                ThemedIconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_member_menu_btn_$agentId"),
+                ) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.group_member_actions_cd),
+                    )
+                }
+                ThemedDropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.group_member_action_view_profile)) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenProfile()
+                        },
+                        modifier = Modifier.testTag("group_member_action_view_profile_$agentId"),
+                    )
+                    if (!isSelf) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_member_action_send_im)) },
+                            onClick = {
+                                menuExpanded = false
+                                onSendIm()
+                            },
+                            modifier = Modifier.testTag("group_member_action_send_im_$agentId"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.social_people_offer_teleport)) },
+                            enabled = isConnected,
+                            onClick = {
+                                menuExpanded = false
+                                onOfferTeleport()
+                            },
+                            modifier = Modifier.testTag("group_member_action_offer_teleport_$agentId"),
+                        )
+                        if (!isFriend) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.social_profile_extras_add_friend)) },
+                                enabled = isConnected,
+                                onClick = {
+                                    menuExpanded = false
+                                    onAddFriend()
+                                },
+                                modifier = Modifier.testTag("group_member_action_add_friend_$agentId"),
+                            )
+                        }
+                    }
+                    if (hasOfficerActions) {
+                        ThemedHorizontalDivider(
+                            modifier = Modifier.testTag("group_member_menu_divider_$agentId"),
+                        )
+                    }
+                    if (canAssignRoles) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_action_assign_roles)) },
+                            onClick = {
+                                menuExpanded = false
+                                onAssignRoles()
+                            },
+                            modifier = Modifier.testTag("group_member_action_assign_roles_$agentId"),
+                        )
+                    }
+                    if (canEject) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_action_eject), color = cs.error) },
+                            onClick = {
+                                menuExpanded = false
+                                onEject()
+                            },
+                            modifier = Modifier.testTag("group_member_action_eject_$agentId"),
+                        )
+                    }
+                    if (canBan) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_action_ban), color = cs.error) },
+                            onClick = {
+                                menuExpanded = false
+                                onBan()
+                            },
+                            modifier = Modifier.testTag("group_member_action_ban_$agentId"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PostGroupNoticeDialog(
+    host: ViewerHost,
+    group: GroupInfo,
+    onDismiss: () -> Unit,
+) {
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    PostGroupNoticeDialogContent(
+        inv = inv,
+        isConnected = isConnected,
+        onSendNotice = { subject, body, attachment ->
+            var disconnectedError: String? = null
+            val dispatched = try {
+                runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { disconnectedError = it },
+                ) {
+                    host.session.sendGroupNotice(
+                        groupId = group.id,
+                        subject = subject,
+                        body = body,
+                        attachment = attachment,
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                return@PostGroupNoticeDialogContent Result.failure(e)
+            }
+            if (dispatched) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException(disconnectedError ?: disconnectedMsg))
+            }
+        },
+        onDismiss = onDismiss,
+        inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+        attachmentPickerSheet = { onSelectItem, onDismissPicker ->
+            GroupNoticeAttachmentPickerSheet(
+                host = host,
+                onSelectItem = onSelectItem,
+                onDismiss = onDismissPicker,
+            )
+        },
+    )
+}
+
+@Composable
+internal fun PostGroupNoticeDialogContent(
+    inv: InventoryState,
+    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Result<Unit>,
+    onDismiss: () -> Unit,
+    attachmentPickerSheet: @Composable (
+        onSelectItem: (InventoryItem) -> Unit,
+        onDismissPicker: () -> Unit,
+    ) -> Unit,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+    isConnected: Boolean = true,
+) {
+    val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
+        inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
+    }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
+    var selectedItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fallbackSelectedItem by remember { mutableStateOf<InventoryItem?>(null) }
+    val selectedItem = remember(selectedItemId, inv.items, fallbackSelectedItem) {
+        val parsedId = selectedItemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: return@remember null
+        inv.items.values.asSequence().flatten().firstOrNull { it.id == parsedId }
+            ?: fallbackSelectedItem?.takeIf { it.id == parsedId }
+    }
+    var pickerExpanded by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
+    val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
+    val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+
+    ThemedDialog(
+        title = stringResource(R.string.group_post_notice_title),
+        onDismissRequest = onDismiss,
+        canDismiss = !hasUnsavedDraft,
+        onDismissBlocked = { showDiscardConfirm = true },
+        scrollableBody = false,
+        modifier = modifier,
+        confirmButton = {
+            ThemedButton(
+                onClick = {
+                    if (subject.trim().isEmpty()) {
+                        validationError = emptySubjectMsg
+                    } else if (!isConnected) {
+                        // Preserve the draft and surface the reconnecting copy directly;
+                        // routing it through Result/toUserFacingError classified the
+                        // localized message as a generic send failure.
+                        validationError = disconnectedMsg
+                    } else {
+                        validationError = null
+                        onSendNotice(subject, body, selectedItem).fold(
+                            onSuccess = { onDismiss() },
+                            onFailure = { error ->
+                                validationError = if (error.message == disconnectedMsg) {
+                                    disconnectedMsg
+                                } else {
+                                    error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
+                                }
+                            },
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_post_notice_send"),
+            ) { Text(stringResource(R.string.group_post_notice_send)) }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = { if (hasUnsavedDraft) showDiscardConfirm = true else onDismiss() },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_post_notice_cancel"),
+            ) { Text(stringResource(R.string.action_cancel)) }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "group_post_notice_reconnecting_banner")
+            }
+            ThemedTextField(
+                value = subject,
+                onValueChange = {
+                    subject = it
+                    validationError = null
+                },
+                label = { Text(stringResource(R.string.group_post_notice_subject)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(inputModifier)
+                    .testTag("group_post_notice_subject"),
+            )
+            ThemedTextField(
+                value = body,
+                onValueChange = {
+                    body = it
+                    validationError = null
+                },
+                label = { Text(stringResource(R.string.group_post_notice_body)) },
+                minLines = 3,
+                maxLines = 6,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(inputModifier)
+                    .testTag("group_post_notice_body"),
+            )
+            Text(
+                text = stringResource(R.string.group_post_notice_attachment_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                selectedItem?.let { item ->
+                    Icon(
+                        imageVector = sharePickerIconForAssetType(item.assetType),
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("group_post_notice_attachment_name"),
+                )
+                if (selectedItem != null) {
+                    ThemedButton(
+                        onClick = {
+                            selectedItemId = null
+                            fallbackSelectedItem = null
+                            validationError = null
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_post_notice_clear_attachment"),
+                    ) {
+                        Text(stringResource(R.string.group_post_notice_clear_attachment))
+                    }
+                }
+                ThemedButton(
+                    onClick = { pickerExpanded = true },
+                    enabled = hasAttachableItems,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_post_notice_pick_attachment"),
+                ) {
+                    Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.group_post_notice_pick_attachment))
+                }
+            }
+            if (!hasAttachableItems) {
+                Text(
+                    text = stringResource(R.string.group_post_notice_no_items),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            if (validationError != null) {
+                ThemedInlineStatusText(
+                    text = validationError.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("group_post_notice_error"),
+                )
+            }
+        }
+    }
+
+    if (pickerExpanded) {
+        attachmentPickerSheet(
+            { item ->
+                selectedItemId = item.id.toString()
+                fallbackSelectedItem = item
+                validationError = null
+                pickerExpanded = false
+            },
+            { pickerExpanded = false },
+        )
+    }
+
+    if (showDiscardConfirm) {
+        app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "group_post_notice_discard_confirm",
+            keepEditingTestTag = "group_post_notice_discard_keep_editing",
+        )
+    }
+}
+
+@Composable
+internal fun InviteGroupMemberDialog(
+    host: ViewerHost,
+    group: GroupInfo,
+    roles: List<GroupRoleData>,
+    onDismiss: () -> Unit,
+) {
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedInvitee by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var selectedRoleId by remember { mutableStateOf(Messages.NULL_UUID) }
+    var roleMenuExpanded by remember { mutableStateOf(false) }
+    var submitError by remember { mutableStateOf<String?>(null) }
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val inviteFailedMsg = stringResource(R.string.group_invite_failed)
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+
+    val candidates = remember(friends, nearby, gridSearch.people, searchQuery) {
+        val map = LinkedHashMap<UUID, String>()
+        gridSearch.people.forEach { p ->
+            val fullName = listOf(p.firstName, p.lastName).filter { it.isNotBlank() }.joinToString(" ")
+            if (fullName.isNotBlank()) map[p.agentId] = fullName
+        }
+        friends.forEach { f ->
+            val name = f.name?.ifBlank { null } ?: return@forEach
+            map.putIfAbsent(f.id, name)
+        }
+        nearby.forEach { av ->
+            val name = av.name?.ifBlank { null } ?: return@forEach
+            map.putIfAbsent(av.id, name)
+        }
+        val q = searchQuery.trim().lowercase()
+        map.entries
+            .filter { q.isEmpty() || it.value.lowercase().contains(q) }
+            .map { it.key to it.value }
+            .take(30)
+    }
+
+    val selectedRoleLabel = roles.firstOrNull { it.roleId == selectedRoleId }?.name?.ifBlank { null }
+        ?: stringResource(R.string.group_invite_role_everyone)
+
+    ThemedDialog(
+        title = stringResource(R.string.group_invite_title),
+        onDismissRequest = onDismiss,
+        scrollableBody = false,
+        confirmButton = {
+            ThemedButton(
+                enabled = selectedInvitee != null,
+                onClick = {
+                    val target = selectedInvitee ?: return@ThemedButton
+                    submitError = null
+                    val succeeded = try {
+                        runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { submitError = it },
+                        ) {
+                            host.session.inviteGroupMember(
+                                groupId = group.id,
+                                inviteeId = target.first,
+                                roleId = selectedRoleId,
+                            )
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        submitError = e.toUserFacingError(ctx, fallbackMessage = inviteFailedMsg)
+                        false
+                    }
+                    if (succeeded) {
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_invite_send_button"),
+            ) { Text(stringResource(R.string.group_invite_send)) }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text(stringResource(R.string.action_cancel)) }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "group_invite_reconnecting_banner")
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                        submitError = null
+                    },
+                    label = { Text(stringResource(R.string.group_invite_search_hint)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("group_invite_search_input"),
+                )
+                ThemedButton(
+                    onClick = {
+                        if (searchQuery.trim().length >= 2) {
+                            submitError = null
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { submitError = it },
+                            ) {
+                                host.session.searchPeople(searchQuery.trim())
+                            }
+                        }
+                    },
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.group_invite_search_action))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.group_invite_role_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Box {
+                    ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
+                        Text(selectedRoleLabel)
+                    }
+                    ThemedDropdownMenu(
+                        expanded = roleMenuExpanded,
+                        onDismissRequest = { roleMenuExpanded = false },
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_invite_role_everyone)) },
+                            onClick = {
+                                selectedRoleId = Messages.NULL_UUID
+                                roleMenuExpanded = false
+                            },
+                        )
+                        roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+                            ThemedDropdownMenuItem(
+                                text = { Text(role.name.ifBlank { role.title }) },
+                                onClick = {
+                                    selectedRoleId = role.roleId
+                                    roleMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (candidates.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.group_invite_candidates_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    candidates.forEach { (id, name) ->
+                        val isSelected = selectedInvitee?.first == id
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            shape = MaterialTheme.shapes.small,
+                            containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                            borderColor = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_invite_candidate_$id")
+                                .audioSelectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        selectedInvitee = id to name
+                                        submitError = null
+                                    },
+                                ),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (submitError != null) {
+                ThemedInlineStatusText(
+                    text = submitError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("group_invite_error"),
+                )
+            }
+        }
+    }
+}

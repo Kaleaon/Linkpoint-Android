@@ -77,8 +77,9 @@ class ProfileIntegrationTest {
         assertFalse("Must not use raw Material Checkbox", Regex("""\bCheckbox\s*\(""").containsMatchIn(src))
 
         // Core 5 tabs (About, Groups, Picks, Classifieds, Notes)
-        assertTrue("Must expose About tab", src.contains("profile_tab_about"))
-        assertTrue("Must expose Groups tab", src.contains("profile_tab_groups"))
+        listOf("About" to "profile_tab_about", "Groups" to "profile_tab_groups").forEach { (tab, marker) ->
+            assertTrue("Must expose $tab tab", src.contains(marker))
+        }
         assertTrue("Must expose Picks tab", src.contains("profile_tab_picks"))
         assertTrue("Must expose Classifieds tab", src.contains("profile_tab_classifieds"))
         assertTrue("Must expose Notes tab", src.contains("profile_tab_notes"))
@@ -174,7 +175,10 @@ class ProfileIntegrationTest {
         assertTrue("FriendsScreen must expose My Profile button", peopleSrc.contains("people_my_profile_button"))
         assertTrue("FriendsScreen My Profile button must call host::openOwnProfile", peopleSrc.contains("host::openOwnProfile"))
 
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt").readText()
+        val chatSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         val chatRichSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt").readText()
         assertTrue("IM conversation header must expose profile button", chatSrc.contains("im_open_profile_button"))
         assertTrue("ChatScreen must open message action sheet on message interaction", chatSrc.contains("ChatMessageActionSheet("))

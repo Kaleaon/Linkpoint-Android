@@ -378,8 +378,10 @@ class ChatAndPeopleHubTest {
         val peopleSrc = listOf("PeopleScreens.kt", "FriendDetailSheet.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
 
         // Friends disclosure sheet (bottom sheet on compact, side pane on >= 600.dp)
-        assertTrue("FriendsScreen must expose friend_row_ rows", peopleSrc.contains("friend_row_"))
-        assertTrue("FriendsScreen must render friend_detail_sheet", peopleSrc.contains("friend_detail_sheet"))
+        listOf(
+            "FriendsScreen must expose friend_row_ rows" to "friend_row_",
+            "FriendsScreen must render friend_detail_sheet" to "friend_detail_sheet",
+        ).forEach { (message, marker) -> assertTrue(message, peopleSrc.contains(marker)) }
         assertTrue("FriendsScreen must use ThemedBottomSheet for compact viewports", peopleSrc.contains("ThemedBottomSheet("))
         assertTrue("FriendsScreen must use 600.dp split breakpoint", peopleSrc.contains("600.dp"))
         assertTrue("FriendsScreen detail sheet must wrap in ThemedToolPanel", peopleSrc.contains("ThemedToolPanel("))
@@ -413,7 +415,12 @@ class ChatAndPeopleHubTest {
 
     @Test
     fun chatHubAdoptsActionSheetThreadSwitchersRichCardsAndGroupRoster() {
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt").readText()
+        val chatSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         val richSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt").readText()
 
         // Permanent per-message buttons removed

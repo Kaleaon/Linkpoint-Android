@@ -276,7 +276,8 @@ class SafeListItemLayoutTest {
             assertTrue("PeopleScreens.kt must preserve testTag $tag", peopleSrc.contains(tag))
         }
 
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
+            .joinToString("\n") { resolveAppFile(it).readText() }
         assertFalse("ChatScreen.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(chatSrc))
         assertTrue("ChatScreen.kt must use SafeListItem", chatSrc.contains("SafeListItem("))
         assertTrue("ChatScreen.kt must preserve group_chat_item_ tag", chatSrc.contains("group_chat_item_"))
@@ -294,7 +295,10 @@ class SafeListItemLayoutTest {
         assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains("contact_open_profile_"))
         assertTrue("MoreScreens.kt must preserve blocked_unblock_ tag", moreSrc.contains("blocked_unblock_"))
 
-        val infoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        val infoSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertFalse("InfoScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(infoSrc))
         assertTrue("InfoScreens.kt must use SafeListItem", infoSrc.contains("SafeListItem("))
 

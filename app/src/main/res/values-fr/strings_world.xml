@@ -3424,6 +3424,8 @@
     <string name="world_sound_ears_avatar_summary">Le panoramique 3D suit la position et l\'orientation de votre avatar</string>
     <string name="world_sound_ears_camera_summary">Le panoramique 3D suit la position et la direction de votre caméra</string>
     <string name="world_sound_enter_an_http_or_https">Entrez une adresse http:// ou https:// stream URL.</string>
+    <string name="world_sound_environment_acoustics">Acoustique environnementale</string>
+    <string name="world_sound_environment_acoustics_summary">Applique l’atténuation sous-marine, la réverbération intérieure et l’amortissement d’orage à l’audio 3D du monde</string>
     <string name="world_sound_explorer_blacklist_perm">Liste noire (permanent)</string>
     <string name="world_sound_explorer_blacklist_temp">Liste noire (session)</string>
     <string name="world_sound_explorer_blacklisted">Sur liste noire</string>

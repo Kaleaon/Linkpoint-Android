@@ -559,11 +559,15 @@ class UiLocalizationCoverageTest {
 
         for (surfacePath in listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt",
@@ -573,6 +577,8 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsActiveTitleBanner.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupActiveRoleCard.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
@@ -4028,5 +4034,28 @@ class UiLocalizationCoverageTest {
             "ParcelAdminScreen.kt should use R.string.settings_parcel_admin_parcel_fallback_with_id",
             "R.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
         )
+    }
+
+    @Test
+    fun koreanWinampLoginDeckAvoidsDemoMistranslation() {
+        val koShellFile = File(resolveAppFile("src/main/res"), "values-ko/strings_shell.xml")
+        assertTrue("Missing XML catalog ${koShellFile.path}", koShellFile.isFile)
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(koShellFile)
+        val strings = linkedMapOf<String, String>()
+        val children = doc.documentElement.childNodes
+        for (i in 0 until children.length) {
+            val node = children.item(i) as? Element ?: continue
+            if (node.tagName == "string") {
+                strings[node.getAttribute("name")] = node.textContent ?: ""
+            }
+        }
+
+        val koWinampDeck = strings["shell_login_winamp_linkpoint_deck"]
+        assertNotNull("Missing shell_login_winamp_linkpoint_deck in values-ko/strings_shell.xml", koWinampDeck)
+        assertFalse(
+            "Korean shell_login_winamp_linkpoint_deck must not mistranslate DECK as 데모 (demo): $koWinampDeck",
+            "데모" in koWinampDeck!!,
+        )
+        assertEquals("WINAMP // LINKPOINT 데크", koWinampDeck)
     }
 }

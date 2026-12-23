@@ -161,7 +161,9 @@ class LiveRegionsAndPanelFocusTest {
     @Test
     fun chatLiveRegionsAndMiniFeedMergingAreWiredInWorldChatBarAndChatScreen() {
         val worldChatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val chatScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
+        val chatScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt")
 
         assertTrue("WorldChatBar must use ChatAnnouncementCoalescer", worldChatBar.contains("ChatAnnouncementCoalescer("))
         assertTrue("WorldChatBar must suppress speech when inputFocused or chatScreenVisible", worldChatBar.contains("val suppressChatSpeech = inputFocused || chatScreenVisible") && worldChatBar.contains("suppress = suppressChatSpeech"))
@@ -349,9 +351,12 @@ class LiveRegionsAndPanelFocusTest {
                 "payment_confirm_error",
                 "linkpointFieldError(customAmountError)",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to listOf(
                 "linkpointAssertiveAlert()",
                 "build_locked_notice",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt" to listOf(
+                "linkpointAssertiveAlert()",
                 "contents_error_banner",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to listOf(
@@ -378,13 +383,16 @@ class LiveRegionsAndPanelFocusTest {
                 "group_edit_info_error",
                 "group_create_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "group_post_notice_error",
+                "group_invite_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to listOf(
                 "LinkpointLoadingState(",
                 "ThemedInlineStatusText(",
                 "group_notice_error_message_",
                 "group_eject_error",
-                "group_post_notice_error",
-                "group_invite_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt" to listOf(
                 "resolvePoseCaptureLandmarkDetectionState(",
