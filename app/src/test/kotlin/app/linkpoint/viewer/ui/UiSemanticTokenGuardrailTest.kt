@@ -935,14 +935,15 @@ class UiSemanticTokenGuardrailTest {
 
     /**
      * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (layout preview
-     * thumbnails, gamepad diagram, circular movement-pad schematic, skin-native shaders/controls,
-     * and segmented meter bars) that intentionally do not branch on `CardStyle.CHAMFER` or
-     * `HudOverlayCornerStyle.CHAMFER`.
+     * thumbnails, gamepad diagram, circular movement-pad schematic, vector microphone icon glyph,
+     * skin-native shaders/controls, and segmented meter bars) that intentionally do not branch on
+     * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
      */
     private val drawRoundRectNonChamferAllowlist = mapOf(
         "AppearancePicker.kt" to 24,
         "ControllerMappingDiagram.kt" to 1,
         "HudOverlayLayoutControls.kt" to 3,
+        "ProjectedWorldLabelOverlay.kt" to 1,
         "components/LiquidGlassShaders.kt" to 16,
         "components/SegmentedMeter.kt" to 1,
         "components/SkinNativeControls.kt" to 10,
