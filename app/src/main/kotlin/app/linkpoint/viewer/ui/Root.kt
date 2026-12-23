@@ -3094,8 +3094,9 @@ internal fun ShellHeaderRow(
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
+    collapseToSingleLine: Boolean = state.isCompactHeight,
 ) {
-    val compactHeight = state.isCompactHeight
+    val compactHeight = collapseToSingleLine
     Row(
         modifier = Modifier
             .fillMaxWidth()
