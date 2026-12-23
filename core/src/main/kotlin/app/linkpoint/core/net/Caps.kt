@@ -429,15 +429,23 @@ class EventQueue(
                 try {
                     val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
                     pollStartedAt = clock()
-                    backoffState.update { it.copy(inBackoff = false, pollAttemptCount = it.pollAttemptCount + 1L) }
+                    backoffState.update { it.copy(inBackoff = false) }
+                    val attemptRecorded = java.util.concurrent.atomic.AtomicBoolean(false)
                     val r = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.EventQueuePoll") {
-                        http.post(
+                        http.postWithQueuedHook(
                             url,
                             req.toByteArray(),
                             "application/llsd+xml",
                             mapOf("Accept" to "application/llsd+xml"),
                             pollTimeoutMs,
                             maxResponseBytes = maxResponseBytes,
+                            onQueued = {
+                                if (attemptRecorded.compareAndSet(false, true)) {
+                                    backoffState.update {
+                                        it.copy(inBackoff = false, pollAttemptCount = it.pollAttemptCount + 1L)
+                                    }
+                                }
+                            },
                         )
                     }
                     val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
