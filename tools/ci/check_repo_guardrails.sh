@@ -3735,9 +3735,29 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
     )
 
 
+ANDROID_LIBRARY_CONVENTION_PLUGIN_ID = "id(\"linkpoint.android-library\")"
+ANDROID_LIBRARY_CONVENTION_PLUGIN_REL_PATH = (
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+)
+ANDROID_LIBRARY_CONVENTION_REQUIRED_TOKENS = (
+    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+    ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+    ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+    (
+        "linkpoint.${camelModuleName}TestMaxParallelForks",
+        "per-module -Plinkpoint.<module>TestMaxParallelForks support",
+    ),
+    (
+        "linkpoint.${camelModuleName}TestMaxHeapSize",
+        "per-module -Plinkpoint.<module>TestMaxHeapSize support",
+    ),
+)
+
 errors: list[str] = []
 verified_modules: list[tuple[str, str]] = []
 skipped_modules: list[tuple[str, str]] = []
+convention_plugin_checked = False
 
 for module_name, rel_path, heap_prop, required_tokens in module_specs:
     gradle_file = repo_root / rel_path
@@ -3767,11 +3787,40 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    for token, label in required_tokens:
-        if f"\"{token}\"" not in stripped:
-            errors.append(
-                f"check_repo_guardrails error: {rel_path}: missing required {label}."
-            )
+    if ANDROID_LIBRARY_CONVENTION_PLUGIN_ID in stripped:
+        if not convention_plugin_checked:
+            convention_plugin_checked = True
+            plugin_file = repo_root / ANDROID_LIBRARY_CONVENTION_PLUGIN_REL_PATH
+            if not plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies {ANDROID_LIBRARY_CONVENTION_PLUGIN_ID} but {ANDROID_LIBRARY_CONVENTION_PLUGIN_REL_PATH} is missing."
+                )
+            else:
+                plugin_stripped = strip_gradle_comments(plugin_file.read_text(encoding="utf-8"))
+                for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
+                    line_no = plugin_stripped.count("\n", 0, hardcoded_2g.start()) + 1
+                    errors.append(
+                        f"check_repo_guardrails error: {ANDROID_LIBRARY_CONVENTION_PLUGIN_REL_PATH}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use {heap_prop} with 1536m default."
+                    )
+                plugin_do_first_spans = find_do_first_spans(plugin_stripped)
+                for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):
+                    pos = match.start()
+                    if not any(start <= pos < end for start, end in plugin_do_first_spans):
+                        line_no = plugin_stripped.count("\n", 0, pos) + 1
+                        errors.append(
+                            f"check_repo_guardrails error: {ANDROID_LIBRARY_CONVENTION_PLUGIN_REL_PATH}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+                        )
+                for token, label in ANDROID_LIBRARY_CONVENTION_REQUIRED_TOKENS:
+                    if f"\"{token}\"" not in plugin_stripped:
+                        errors.append(
+                            f"check_repo_guardrails error: {ANDROID_LIBRARY_CONVENTION_PLUGIN_REL_PATH}: missing required {label}."
+                        )
+    else:
+        for token, label in required_tokens:
+            if f"\"{token}\"" not in stripped:
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: missing required {label}."
+                )
 
     verified_modules.append((module_name, rel_path))
 
