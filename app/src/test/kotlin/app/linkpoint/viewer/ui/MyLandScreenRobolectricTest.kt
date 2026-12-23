@@ -256,40 +256,6 @@ class MyLandScreenRobolectricTest {
     }
 
     @Test
-    fun myLandCountPillsAdaptAcrossCyberpunkMetroAndPolishedPacks() {
-        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
-        var observedLook: ResolvedLook? = null
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
-                observedLook = LocalLinkpointLook.current
-                MyLandScreenContent(
-                    state = sampleState(),
-                    onRefresh = {},
-                    onTeleportToParcel = {},
-                    onShowParcelOnMap = {},
-                    onOpenGroupContribution = {},
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcels_count"))
-        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
-        assertTrue(observedLook?.badgeShape is CutCornerShape)
-
-        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
-        assertEquals(RectangleShape, observedLook?.badgeShape)
-
-        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
-        assertTrue(observedLook?.badgeShape is RoundedCornerShape)
-    }
-
-    @Test
     fun brutalistLayoutAppliesSquareBadgesCompactDensityAndMinTouchTargets() {
         var capturedLook: ResolvedLook? = null
 
@@ -435,5 +401,39 @@ class MyLandScreenRobolectricTest {
         val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcel_card_0"))
         val _ = composeRule.onNodeWithTag("my_land_parcel_card_0").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("my_land_parcel_type_0").assertIsDisplayed()
+    }
+
+    @Test
+    fun myLandCountPillsAdaptAcrossCyberpunkMetroAndPolishedPacks() {
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                observedLook = LocalLinkpointLook.current
+                MyLandScreenContent(
+                    state = sampleState(),
+                    onRefresh = {},
+                    onTeleportToParcel = {},
+                    onShowParcelOnMap = {},
+                    onOpenGroupContribution = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcels_count"))
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
+        assertTrue(observedLook?.badgeShape is CutCornerShape)
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
+        assertEquals(RectangleShape, observedLook?.badgeShape)
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
+        assertTrue(observedLook?.badgeShape is RoundedCornerShape)
     }
 }

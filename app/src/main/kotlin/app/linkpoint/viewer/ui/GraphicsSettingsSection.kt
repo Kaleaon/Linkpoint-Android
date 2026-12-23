@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -503,7 +504,7 @@ internal fun GraphicsSettingsPanel(
             modifier = Modifier.testTag("settings_battery_saver_toggle"),
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
             ThemedSectionTitle(stringResource(R.string.settings_graphics_section_vsync))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
@@ -597,7 +598,7 @@ internal fun GraphicsSettingsPanel(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
             ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
@@ -697,8 +698,8 @@ internal fun GraphicsSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (preset in savedPresets) {
                     val isCurrent = activeSavedPreset?.name.equals(preset.name, ignoreCase = true)
@@ -772,7 +773,7 @@ internal fun GraphicsSettingsPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     for (engine in RenderEngineBackend.entries) {
                         ThemedRadioRow(
@@ -785,7 +786,7 @@ internal fun GraphicsSettingsPanel(
                     }
                 }
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                         ThemedSectionTitle(stringResource(R.string.filament_api_section_title))
                         ThemedFlowActionRow(
                             modifier = Modifier.selectableGroup(),
@@ -1039,11 +1040,11 @@ internal fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_glow_toggle"),
                 )
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.settings_graphics_aa_title))
                         controlCap.antiAliasingBadgeKey?.let { badgeKey ->
@@ -1073,11 +1074,11 @@ internal fun GraphicsSettingsPanel(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.settings_graphics_ssao_title))
                         controlCap.ssaoBadgeKey?.let { badgeKey ->
@@ -1202,7 +1203,7 @@ internal fun GraphicsSettingsPanel(
                     unit = SliderValueUnit.MEGABYTES,
                     sliderModifier = Modifier.testTag("settings_vram_slider"),
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                     ThemedSectionTitle(stringResource(R.string.settings_graphics_max_texture_res_title))
                     ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
@@ -1371,7 +1372,7 @@ private fun RenderEngineStatusCard(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             val activeBackendLabel = if (renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT) {
                 renderBackendStatus.activeGraphicsApiLabel
@@ -1655,7 +1656,7 @@ private fun ShadowDetailSettingsBlock(
             R.string.settings_graphics_shadow_projectors_summary_constrained,
         )
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
         Text(
             text = SettingsThemeStyle.formatTitle(
                 stringResource(R.string.settings_graphics_shadows_title),
@@ -1668,7 +1669,7 @@ private fun ShadowDetailSettingsBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             val shadowOptions = listOf(
                 Triple(
@@ -1727,7 +1728,7 @@ private fun AvatarLoadingSilhouetteSection(
     onSelectMode: (app.linkpoint.core.env.AvatarLoadingSilhouetteMode) -> Unit,
 ) {
     val layout = LocalLinkpointLayout.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
         Text(
             text = SettingsThemeStyle.formatTitle(
                 stringResource(R.string.settings_graphics_avatar_silhouette_title),
@@ -1740,7 +1741,7 @@ private fun AvatarLoadingSilhouetteSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedRadioRow(
                 title = stringResource(R.string.settings_graphics_avatar_silhouette_fresnel_title),
