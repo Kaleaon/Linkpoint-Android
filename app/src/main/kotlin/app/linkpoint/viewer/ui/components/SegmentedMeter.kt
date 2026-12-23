@@ -6,20 +6,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.buildChamferedRectPath
 import kotlin.math.roundToInt
 
 /**
@@ -97,6 +103,24 @@ fun resolveSegmentedMeterState(
 }
 
 /**
+ * Corner geometry resolved for discrete segments in [SegmentedMeter].
+ */
+enum class SegmentedMeterCornerStyle {
+    CHAMFER,
+    SHARP,
+    ROUNDED,
+}
+
+/**
+ * Pure, JVM-testable segment corner geometry resolved from [LayoutPack] and [CornerProfile].
+ */
+@Immutable
+data class SegmentedMeterGeometry(
+    val cornerStyle: SegmentedMeterCornerStyle,
+    val cornerSizeDp: Dp,
+)
+
+/**
  * Resolves the discrete block corner radius from the active layout pack's [CornerProfile].
  */
 fun resolveSegmentedMeterCornerRadiusDp(
@@ -109,10 +133,36 @@ fun resolveSegmentedMeterCornerRadiusDp(
 }
 
 /**
+ * Resolves segment corner geometry for [SegmentedMeter], prioritizing [CardStyle.CHAMFER]
+ * before falling back to [CornerProfile].
+ */
+fun resolveSegmentedMeterGeometry(
+    layout: LayoutPack,
+    cornerProfile: CornerProfile,
+    height: Dp,
+): SegmentedMeterGeometry = when {
+    layout.look.card == CardStyle.CHAMFER -> SegmentedMeterGeometry(
+        cornerStyle = SegmentedMeterCornerStyle.CHAMFER,
+        cornerSizeDp = layout.cornerSmall.coerceIn(2.dp, 4.dp),
+    )
+
+    cornerProfile == CornerProfile.SHARP -> SegmentedMeterGeometry(
+        cornerStyle = SegmentedMeterCornerStyle.SHARP,
+        cornerSizeDp = 0.dp,
+    )
+
+    else -> SegmentedMeterGeometry(
+        cornerStyle = SegmentedMeterCornerStyle.ROUNDED,
+        cornerSizeDp = resolveSegmentedMeterCornerRadiusDp(cornerProfile, height),
+    )
+}
+
+/**
  * Reusable discrete segmented health meter that renders [segments] equal-width blocks,
- * adapts block corner radius to [LocalLinkpointLook.current], shifts active ticks across
- * nominal/warning/error colors when live (or muted neutral when stale/offline), and exposes
- * Compose accessibility [progressBarRangeInfo] and [contentDescription] semantics.
+ * adapts block corner geometry to [LocalLinkpointLayout.current] and [LocalLinkpointLook.current],
+ * shifts active ticks across nominal/warning/error colors when live (or muted neutral when
+ * stale/offline), and exposes Compose accessibility [progressBarRangeInfo] and
+ * [contentDescription] semantics.
  */
 @Composable
 fun SegmentedMeter(
@@ -134,6 +184,7 @@ fun SegmentedMeter(
     segmentGap: Dp = 2.dp,
     contentDescription: String? = null,
 ) {
+    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val safeSegments = segments.coerceAtLeast(1)
     val safeMax = if (max > min) max else min + 1f
@@ -153,7 +204,10 @@ fun SegmentedMeter(
         SegmentedMeterTone.CRITICAL -> errorColor
         SegmentedMeterTone.MUTED -> mutedColor
     }
-    val cornerRadiusDp = resolveSegmentedMeterCornerRadiusDp(look.cornerProfile, height)
+    val geometry = remember(layout, look.cornerProfile, height) {
+        resolveSegmentedMeterGeometry(layout, look.cornerProfile, height)
+    }
+    val segmentPath = remember { Path() }
     val rangeInfo = ProgressBarRangeInfo(
         current = state.clampedValue ?: min,
         range = min..safeMax,
@@ -175,17 +229,53 @@ fun SegmentedMeter(
         val totalGapPx = gapPx * (safeSegments - 1)
         val blockWidth = ((size.width - totalGapPx) / safeSegments).coerceAtLeast(1f)
         val blockHeight = size.height
-        val radiusPx = cornerRadiusDp.toPx().coerceAtMost(minOf(blockWidth, blockHeight) / 2f)
-        val cornerRadius = CornerRadius(radiusPx, radiusPx)
-        for (i in 0 until safeSegments) {
-            val left = i * (blockWidth + gapPx)
-            val fill = if (i < state.filledSegments) activeColor else inactiveColor
-            drawRoundRect(
-                color = fill,
-                topLeft = Offset(left, 0f),
-                size = Size(blockWidth, blockHeight),
-                cornerRadius = cornerRadius,
-            )
+        when (geometry.cornerStyle) {
+            SegmentedMeterCornerStyle.CHAMFER -> {
+                val cutPx = geometry.cornerSizeDp.toPx().coerceAtMost(minOf(blockWidth, blockHeight) * 0.25f)
+                for (i in 0 until safeSegments) {
+                    val left = i * (blockWidth + gapPx)
+                    val fill = if (i < state.filledSegments) activeColor else inactiveColor
+                    buildChamferedRectPath(
+                        path = segmentPath,
+                        left = left,
+                        top = 0f,
+                        width = blockWidth,
+                        height = blockHeight,
+                        cutPx = cutPx,
+                    )
+                    drawPath(
+                        path = segmentPath,
+                        color = fill,
+                    )
+                }
+            }
+
+            SegmentedMeterCornerStyle.SHARP -> {
+                for (i in 0 until safeSegments) {
+                    val left = i * (blockWidth + gapPx)
+                    val fill = if (i < state.filledSegments) activeColor else inactiveColor
+                    drawRect(
+                        color = fill,
+                        topLeft = Offset(left, 0f),
+                        size = Size(blockWidth, blockHeight),
+                    )
+                }
+            }
+
+            SegmentedMeterCornerStyle.ROUNDED -> {
+                val radiusPx = geometry.cornerSizeDp.toPx().coerceAtMost(minOf(blockWidth, blockHeight) / 2f)
+                val cornerRadius = CornerRadius(radiusPx, radiusPx)
+                for (i in 0 until safeSegments) {
+                    val left = i * (blockWidth + gapPx)
+                    val fill = if (i < state.filledSegments) activeColor else inactiveColor
+                    drawRoundRect(
+                        color = fill,
+                        topLeft = Offset(left, 0f),
+                        size = Size(blockWidth, blockHeight),
+                        cornerRadius = cornerRadius,
+                    )
+                }
+            }
         }
     }
 }

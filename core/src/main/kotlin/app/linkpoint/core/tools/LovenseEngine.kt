@@ -19,7 +19,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 /** Configuration for the opt-in Lovense Standard API local bridge. */
 data class LovenseConfig(
