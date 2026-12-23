@@ -4560,7 +4560,7 @@ class AppearanceBakingPipelineTest {
                 )
 
                 // A subsequent appearance broadcast reading lastBakedTextures must still carry freshUpperBakeId.
-                session.syncAvatarAppearance(VisualParams.defaultParams())
+                session.syncAppearanceToGrid()
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance after late response") {
                     sim.appearancePackets.size > beforeLatePackets
                 }
@@ -4729,7 +4729,7 @@ class AppearanceBakingPipelineTest {
                     sim.appearancePackets.size,
                 )
 
-                session.syncAvatarAppearance(VisualParams.defaultParams())
+                session.syncAppearanceToGrid()
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance after late response on cleared layer") {
                     sim.appearancePackets.size > beforeLatePackets
                 }
