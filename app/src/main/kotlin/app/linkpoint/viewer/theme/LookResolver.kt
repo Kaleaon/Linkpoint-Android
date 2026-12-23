@@ -331,7 +331,6 @@ data class LcarsChromeTokens(
     val loginSweepBarHeight: Dp = 10.dp,
     val loginEndCapWidth: Dp = 30.dp,
     val panelSpineGap: Dp = 3.dp,
-    val panelSpineElbowHeight: Dp = 28.dp,
     val panelSpineSweepBarHeight: Dp = 8.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
     val pillShape: Shape = RoundedCornerShape(999.dp),
@@ -340,7 +339,14 @@ data class LcarsChromeTokens(
         topEnd = 5.dp,
         bottomEnd = 5.dp,
     ),
-)
+) {
+    /**
+     * Total horizontal width required by `LcarsPanelSpine`, combining the vertical spine
+     * ([wideSpineWidth]) with the concave elbow sweep bar overhang ([panelSpineSweepBarHeight]).
+     */
+    val panelSpineTotalWidth: Dp
+        get() = wideSpineWidth + panelSpineSweepBarHeight
+}
 
 /**
  * Titlebar action button chrome grammar for desktop floaters, matching

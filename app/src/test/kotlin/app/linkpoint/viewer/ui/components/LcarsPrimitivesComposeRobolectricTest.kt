@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -139,5 +141,109 @@ class LcarsPrimitivesComposeRobolectricTest {
         assertTrue("LcarsPillCap width must be > 0", capBounds.width > 0.dp)
         assertTrue("LcarsDualCapsuleHandle width must be > 0", handleBounds.width > 0.dp)
         assertTrue("LcarsPanelSpine height must be > 0", spineBounds.height > 0.dp)
+    }
+
+    @Test
+    fun panelSpineContainerAllocatesTokenizedLcarsSpineWidthWhenFillHeightFalse() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var expectedTotalWidth = 0.dp
+        var expectedWideSpineWidth = 0.dp
+        var expectedSweepBarHeight = 0.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                val lcars = LocalLinkpointLook.current.lcars
+                val cs = MaterialTheme.colorScheme
+                expectedTotalWidth = lcars.panelSpineTotalWidth
+                expectedWideSpineWidth = lcars.wideSpineWidth
+                expectedSweepBarHeight = lcars.panelSpineSweepBarHeight
+
+                Column(modifier = Modifier.width(360.dp)) {
+                    PanelSpineContainer(
+                        spine = PanelSpineStyle.LCARS_ELBOW,
+                        accentColor = cs.primary,
+                        modifier = Modifier.testTag("lcars_panel_spine_container_wrap"),
+                        fillHeight = false,
+                    ) { contentModifier ->
+                        Box(
+                            modifier = contentModifier
+                                .height(120.dp)
+                                .testTag("lcars_panel_spine_content_wrap"),
+                        ) {
+                            Text("LCARS MODAL")
+                        }
+                    }
+
+                    Box(modifier = Modifier.width(360.dp).height(120.dp)) {
+                        PanelSpineContainer(
+                            spine = PanelSpineStyle.LCARS_ELBOW,
+                            accentColor = cs.primary,
+                            modifier = Modifier.testTag("lcars_panel_spine_container_fill"),
+                            fillHeight = true,
+                        ) { contentModifier ->
+                            Box(
+                                modifier = contentModifier.testTag("lcars_panel_spine_content_fill"),
+                            ) {
+                                Text("LCARS FILL")
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.width(12.dp)) {
+                        PanelSpineContainer(
+                            spine = PanelSpineStyle.LCARS_ELBOW,
+                            accentColor = cs.primary,
+                            modifier = Modifier.testTag("lcars_panel_spine_container_narrow"),
+                            fillHeight = false,
+                        ) { contentModifier ->
+                            Box(
+                                modifier = contentModifier
+                                    .height(48.dp)
+                                    .testTag("lcars_panel_spine_content_narrow"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val wrapContainerBounds = composeRule.onNodeWithTag("lcars_panel_spine_container_wrap").getBoundsInRoot()
+        val wrapContentBounds = composeRule.onNodeWithTag("lcars_panel_spine_content_wrap").getBoundsInRoot()
+        val fillContainerBounds = composeRule.onNodeWithTag("lcars_panel_spine_container_fill").getBoundsInRoot()
+        val fillContentBounds = composeRule.onNodeWithTag("lcars_panel_spine_content_fill").getBoundsInRoot()
+        val narrowContainerBounds = composeRule.onNodeWithTag("lcars_panel_spine_container_narrow").getBoundsInRoot()
+        val narrowContentBounds = composeRule.onNodeWithTag("lcars_panel_spine_content_narrow").getBoundsInRoot()
+
+        val wrapAllocatedSpineWidth = wrapContentBounds.left - wrapContainerBounds.left
+        val fillAllocatedSpineWidth = fillContentBounds.left - fillContainerBounds.left
+        val elbowOverhang = wrapAllocatedSpineWidth - expectedWideSpineWidth
+
+        assertEquals(
+            "Expected tokenized LCARS panel spine total width of 22.dp",
+            22f,
+            expectedTotalWidth.value,
+            0.01f,
+        )
+        assertEquals(
+            "PanelSpineContainer(fillHeight = false) must allocate panelSpineTotalWidth",
+            expectedTotalWidth.value,
+            wrapAllocatedSpineWidth.value,
+            0.5f,
+        )
+        assertEquals(
+            "PanelSpineContainer(fillHeight = false) must match fillHeight = true spine width",
+            fillAllocatedSpineWidth.value,
+            wrapAllocatedSpineWidth.value,
+            0.5f,
+        )
+        assertTrue(
+            "Concave LCARS elbow overhang ($elbowOverhang) must be positive (>= $expectedSweepBarHeight)",
+            elbowOverhang.value >= expectedSweepBarHeight.value - 0.5f && elbowOverhang > 0.dp,
+        )
+        assertTrue(
+            "Narrow PanelSpineContainer must clamp cleanly without negative content width",
+            narrowContainerBounds.width <= 12.5.dp && narrowContentBounds.width >= 0.dp,
+        )
     }
 }

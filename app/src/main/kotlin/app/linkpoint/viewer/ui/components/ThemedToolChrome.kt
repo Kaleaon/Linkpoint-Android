@@ -673,8 +673,9 @@ internal fun PanelSpineContainer(
             // Measure panel content first and size the spine decoration to match its measured
             // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
             // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
+            val lcarsTokens = LocalLinkpointLook.current.lcars
             val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> 14.dp
+                PanelSpineStyle.LCARS_ELBOW -> lcarsTokens.panelSpineTotalWidth
                 PanelSpineStyle.ART_DECO_RULE -> 3.dp
                 PanelSpineStyle.NONE -> 0.dp
             }
