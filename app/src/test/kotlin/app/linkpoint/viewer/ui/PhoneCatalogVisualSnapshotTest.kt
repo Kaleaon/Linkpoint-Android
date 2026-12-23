@@ -25,6 +25,36 @@ import java.io.File
 import java.util.TimeZone
 
 /**
+ * Shared specification for the phone Roborazzi visual snapshot suite ([PhoneCatalogVisualSnapshotTest])
+ * and its completeness/deduplication guardrail ([CatalogVisualSnapshotCompletenessTest]).
+ */
+object PhoneCatalogVisualSnapshotSpec {
+    const val SNAPSHOT_PREFIX = "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest"
+
+    const val BUCKET_STANDARD_PHONE_412DP = "standardPhone412dp"
+    const val BUCKET_LANDSCAPE_PHONE_640DP = "landscapePhone640dp"
+    const val BUCKET_FONT_SCALE_150_PHONE_360DP = "fontScale150Phone360dp"
+
+    val REQUIRED_BUCKETS: List<String> = listOf(
+        BUCKET_STANDARD_PHONE_412DP,
+        BUCKET_LANDSCAPE_PHONE_640DP,
+        BUCKET_FONT_SCALE_150_PHONE_360DP,
+    )
+
+    fun expectedScreenIdsForBucket(bucket: String): List<String> {
+        val allIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        return if (bucket == BUCKET_FONT_SCALE_150_PHONE_360DP) {
+            val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+            allIds.filter { it !in representativeIds }
+        } else {
+            allIds
+        }
+    }
+
+    fun snapshotFileName(screenId: String, bucket: String): String = "$SNAPSHOT_PREFIX.${bucket}_$screenId.png"
+}
+
+/**
  * Parameterized phone Roborazzi visual snapshot suite covering unique phone configurations not
  * already owned by [CatalogFormFactorVisualSnapshotTest]:
  * 1. Standard phone portrait (`w412dp-h915dp-port`, 1.0x font scale, all 23 canonical screens)
@@ -104,7 +134,7 @@ class PhoneCatalogVisualSnapshotTest {
             advanceDeterministicFrames()
             val snapshotFile = File(
                 SNAPSHOT_DIR,
-                "$SNAPSHOT_PREFIX.${config.name}_${entry.id}.png",
+                PhoneCatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = config.name),
             )
             composeRule.onRoot().captureRoboImage(
                 file = snapshotFile,
@@ -124,7 +154,7 @@ class PhoneCatalogVisualSnapshotTest {
     fun standardPhone412dpAll23CanonicalScreens() {
         captureAll23CanonicalScreens(
             FormFactorMatrixConfig(
-                name = "standardPhone412dp",
+                name = PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP,
                 viewportWidthDp = 412f,
                 viewportHeightDp = 915f,
                 postureKind = DevicePostureKind.FLAT,
@@ -140,7 +170,7 @@ class PhoneCatalogVisualSnapshotTest {
     fun landscapePhone640dpAll23CanonicalScreens() {
         captureAll23CanonicalScreens(
             FormFactorMatrixConfig(
-                name = "landscapePhone640dp",
+                name = PhoneCatalogVisualSnapshotSpec.BUCKET_LANDSCAPE_PHONE_640DP,
                 viewportWidthDp = 640f,
                 viewportHeightDp = 360f,
                 postureKind = DevicePostureKind.FLAT,
@@ -159,7 +189,7 @@ class PhoneCatalogVisualSnapshotTest {
         captureCatalogScreens(
             entries = nonOverlappingEntries,
             config = FormFactorMatrixConfig(
-                name = "fontScale150Phone360dp",
+                name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP,
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,
                 postureKind = DevicePostureKind.FLAT,
@@ -172,7 +202,6 @@ class PhoneCatalogVisualSnapshotTest {
 
     private companion object {
         const val SNAPSHOT_DIR = "src/test/snapshots"
-        const val SNAPSHOT_PREFIX = "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest"
 
         val SNAPSHOT_OPTIONS = RoborazziOptions(
             compareOptions = RoborazziOptions.CompareOptions(

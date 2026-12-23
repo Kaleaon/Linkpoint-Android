@@ -875,13 +875,51 @@ class StudioPlanRezzerTest {
         assertEquals(10, quoteSummary.totalUploadPrice)
         assertEquals(listOf(unuploadedLocalId), quoteSummary.missingPayloadIds)
 
+        // Missing payload + upload requested fails closed: no upload fee, no prim,
+        // and the resolvable texture is not promoted/consumed either.
         val outcome = coordinator.rezPlan(
             plan = plan,
             uploadLocalTextures = true,
             prequotedUploads = quoteSummary.quotesByLocalId,
         )
-        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
-        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue("Expected Failed, got $outcome", outcome is StudioPlanRezOutcome.Failed)
+        val failed = outcome as StudioPlanRezOutcome.Failed
+        assertEquals(0, failed.rezzedCount)
+        assertEquals(emptyList<Long>(), failed.localIds)
+        assertEquals(
+            StudioPlanRezFailureReason.MissingBundledAssetPayload(
+                missingTextureIds = listOf(unuploadedLocalId),
+                missingMaterialIds = emptyList(),
+            ),
+            failed.failureReason,
+        )
+        assertTrue(
+            "Expected no upload or rez calls, got ${session.callLog}",
+            session.callLog.none { it.startsWith("upload:") || it.startsWith("rezPrim:") },
+        )
+        assertTrue(session.sentTextureEntries.isEmpty())
+        assertNotNull(session.localTextures.get(registered.id))
+
+        // Same plan without the unresolvable face uploads, promotes, and rezzes.
+        val resolvablePlan = plan.copy(
+            prims = listOf(
+                plan.prims.single().copy(
+                    textures = TextureEntry(
+                        default = FaceAppearance(registered.id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = mapOf(
+                            2 to FaceAppearance(registered.id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val retryOutcome = coordinator.rezPlan(
+            plan = resolvablePlan,
+            uploadLocalTextures = true,
+            prequotedUploads = quoteSummary.quotesByLocalId,
+        )
+        assertTrue("Expected Completed, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
+        val completed = retryOutcome as StudioPlanRezOutcome.Completed
         assertEquals(1, completed.uploadedTexturesCount)
         assertEquals(1, session.sentTextureEntries.size)
 
@@ -916,6 +954,63 @@ class StudioPlanRezzerTest {
         val (_, sentTe) = session.sentTextureEntries.single()
         assertFalse(LocalTextureRegistry.containsSyntheticUuid(sentTe))
         assertEquals(Llsd.NIL_UUID, sentTe.default.textureId)
+    }
+
+    @Test
+    fun missingBundledMaterialPayloadFailsClosedBeforeUploadOrRez() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val matId = UUID.fromString("12345678-1111-4222-8333-555555555555")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-missing-mat", projectName = "Missing Material"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Altar",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(matId),
+                ),
+            ),
+            assets = mapOf(
+                matId to PfsBundledAsset(
+                    id = matId,
+                    extension = "gltf",
+                    bytes = ByteArray(0),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session)
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(listOf(matId), quote.missingMaterialPayloadIds)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Failed, got $outcome", outcome is StudioPlanRezOutcome.Failed)
+        val failed = outcome as StudioPlanRezOutcome.Failed
+        assertEquals(0, failed.rezzedCount)
+        assertEquals(
+            StudioPlanRezFailureReason.MissingBundledAssetPayload(
+                missingTextureIds = emptyList(),
+                missingMaterialIds = listOf(matId),
+            ),
+            failed.failureReason,
+        )
+        assertTrue(
+            "Expected no upload or rez calls, got ${session.callLog}",
+            session.callLog.none {
+                it.startsWith("upload:") || it.startsWith("uploadMat:") || it.startsWith("rezPrim:")
+            },
+        )
+
+        // Explicit opt-out still rezzes (sanitized), it is the user's choice.
+        val optOutOutcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = false)
+        assertTrue("Expected Completed, got $optOutOutcome", optOutOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (optOutOutcome as StudioPlanRezOutcome.Completed).rezzedCount)
     }
 
     @Test
