@@ -396,7 +396,7 @@ class MapTileLoaderTest {
         val loader = MapTileLoader(
             http = noNetHttp,
             diskCacheProvider = manager::activeMapTileDiskCache,
-            bitmapDecoder = { _, _ -> DecodedMapTile(FakeImageBitmap(tag = "cached"), byteSize = 256L) },
+            bitmapDecoder = { _, _ -> DecodedMapTile(fakeBitmap(), byteSize = 256L) },
         )
         assertNotNull("Tile should load from disk into memory", loader.loadBitmap(url))
         assertNotNull(loader.peekMemory(url))
@@ -449,7 +449,7 @@ class MapTileLoaderTest {
         val loader = MapTileLoader(
             http = noNetHttp,
             diskCacheProvider = manager::activeMapTileDiskCache,
-            bitmapDecoder = { _, _ -> DecodedMapTile(FakeImageBitmap(tag = "disk"), byteSize = 256L) },
+            bitmapDecoder = { _, _ -> DecodedMapTile(fakeBitmap(), byteSize = 256L) },
         )
         assertNotNull(loader.loadBitmap(url))
 
