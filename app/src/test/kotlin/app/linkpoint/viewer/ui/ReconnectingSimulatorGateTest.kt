@@ -199,7 +199,8 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun buildStudioSheetGatesSimulatorControlsAndShowsReconnectingBanner() {
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioPbrSection.kt")
 
         assertTrue(
             "BuildStudioSheet must collect session.state",
@@ -389,7 +390,9 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun chatScreenGatesActionsShowsBannerAndPreservesDraftsWhenDisconnected() {
-        val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt")
+        val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt") +
+            "\n" + readAppSource("app/linkpoint/viewer/ui/GroupsChat.kt") +
+            "\n" + readAppSource("app/linkpoint/viewer/ui/GroupChatPanels.kt")
 
         assertTrue(
             "ChatScreen must collect host.session.state",
@@ -416,7 +419,7 @@ class ReconnectingSimulatorGateTest {
             "ChatScreen recordSentAndClearDraft must record sent history then clear the draft",
             chat.contains(
                 listOf(
-                    "private fun recordSentAndClearDraft(",
+                    "internal fun recordSentAndClearDraft(",
                     "    host: ViewerHost,",
                     "    key: ChatDraftKey,",
                     "    outgoingText: String,",
@@ -725,7 +728,8 @@ class ReconnectingSimulatorGateTest {
         assertEquals(listOf(normalItem.id), candidates.map { it.id })
 
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioObjectTab.kt")
         assertTrue(
             "BuildStudioSheet must guard no-copy moves with !invItem.canOwnerCopy",
             buildStudio.contains("if (!invItem.canOwnerCopy)"),

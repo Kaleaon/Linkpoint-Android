@@ -60,11 +60,13 @@ class ViewportTouchController(
     },
     private val onPrimaryMouseRecapture: (view: View) -> Unit = {},
 ) : View.OnTouchListener {
-    private enum class ActiveMouseGesture {
+    private enum class ActiveMouseGesture(val isAltPrimary: Boolean = false) {
         NONE,
         SECONDARY_CLICK,
         TERTIARY_PAN,
-        ALT_PRIMARY_FOCUS_ORBIT,
+        ALT_PRIMARY_ZOOM_ORBIT(isAltPrimary = true),
+        CTRL_ALT_PRIMARY_ORBIT(isAltPrimary = true),
+        CTRL_ALT_SHIFT_PRIMARY_PAN(isAltPrimary = true),
         POINTER_RECAPTURE_CLICK,
     }
 
@@ -142,7 +144,7 @@ class ViewportTouchController(
                 if (activeMouseGesture != ActiveMouseGesture.NONE) {
                     val idx = e.findPointerIndex(mousePointerId)
                     if (idx >= 0) {
-                        dispatchMouseMove(e.getX(idx), e.getY(idx))
+                        dispatchMouseMove(e.getX(idx), e.getY(idx), e.metaState)
                     }
                     return true
                 }
@@ -190,8 +192,9 @@ class ViewportTouchController(
 
     /**
      * Pure JVM-testable mouse button gesture starter. Returns `true` if a desktop mouse-button
-     * gesture (`BUTTON_SECONDARY`, `BUTTON_TERTIARY`, `Alt + BUTTON_PRIMARY`, or a primary mouse
-     * click consumed for mouselook pointer recapture) claimed the press.
+     * gesture (`BUTTON_SECONDARY`, `BUTTON_TERTIARY`, `Alt` / `Ctrl+Alt` / `Ctrl+Alt+Shift` +
+     * `BUTTON_PRIMARY`, or a primary mouse click consumed for mouselook pointer recapture)
+     * claimed the press.
      */
     fun dispatchMouseDown(
         v: View,
@@ -218,7 +221,9 @@ class ViewportTouchController(
         mouseMovedBeyondSlop = false
         (v as? WorldSurfaceView)?.onViewportTouchDown?.invoke()
         when (gesture) {
-            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT -> {
+            ActiveMouseGesture.ALT_PRIMARY_ZOOM_ORBIT,
+            ActiveMouseGesture.CTRL_ALT_PRIMARY_ORBIT,
+            -> {
                 if (!onAltPrimaryFocusDown(v, x, y) && cameraRig.mode != CameraMode.FOCUS) {
                     cameraRig.enterCameraOnlyOrbit()
                 }
@@ -231,15 +236,24 @@ class ViewportTouchController(
             ActiveMouseGesture.NONE,
             ActiveMouseGesture.SECONDARY_CLICK,
             ActiveMouseGesture.TERTIARY_PAN,
+            ActiveMouseGesture.CTRL_ALT_SHIFT_PRIMARY_PAN,
             -> Unit
         }
         return true
     }
 
     /** Pure JVM-testable mouse button drag handler for active desktop mouse gestures. */
-    fun dispatchMouseMove(x: Float, y: Float) {
-        val gesture = activeMouseGesture
+    fun dispatchMouseMove(
+        x: Float,
+        y: Float,
+        metaState: Int? = null,
+    ) {
+        var gesture = activeMouseGesture
         if (gesture == ActiveMouseGesture.NONE) return
+        if (metaState != null && gesture.isAltPrimary && (metaState and KeyEvent.META_ALT_ON) != 0) {
+            gesture = resolveAltPrimaryGesture(metaState)
+            activeMouseGesture = gesture
+        }
         val dx = x - mouseLastX
         val dy = y - mouseLastY
         mouseLastX = x
@@ -250,11 +264,26 @@ class ViewportTouchController(
         when (gesture) {
             ActiveMouseGesture.SECONDARY_CLICK -> Unit
 
-            ActiveMouseGesture.TERTIARY_PAN -> {
+            ActiveMouseGesture.TERTIARY_PAN,
+            ActiveMouseGesture.CTRL_ALT_SHIFT_PRIMARY_PAN,
+            -> {
                 cameraRig.handleTwoFingerPan(dx, dy)
             }
 
-            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT -> {
+            ActiveMouseGesture.ALT_PRIMARY_ZOOM_ORBIT -> {
+                if (cameraRig.mode != CameraMode.FOCUS && !cameraRig.isMouselookForced()) {
+                    cameraRig.enterCameraOnlyOrbit()
+                }
+                if (dx != 0f) {
+                    cameraRig.handleTouchDrag(dx, 0f)
+                }
+                if (dy != 0f) {
+                    val dollyScale = cameraRig.distance.coerceAtLeast(CameraRig.MIN_DISTANCE) * ALT_DOLLY_ZOOM_SCALE_PER_PX
+                    cameraRig.zoom(dy * dollyScale)
+                }
+            }
+
+            ActiveMouseGesture.CTRL_ALT_PRIMARY_ORBIT -> {
                 if (cameraRig.mode != CameraMode.FOCUS && !cameraRig.isMouselookForced()) {
                     cameraRig.enterCameraOnlyOrbit()
                 }
@@ -288,9 +317,19 @@ class ViewportTouchController(
         (buttonState and MotionEvent.BUTTON_TERTIARY) != 0 -> ActiveMouseGesture.TERTIARY_PAN
 
         (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 && (metaState and KeyEvent.META_ALT_ON) != 0 ->
-            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT
+            resolveAltPrimaryGesture(metaState)
 
         else -> null
+    }
+
+    private fun resolveAltPrimaryGesture(metaState: Int): ActiveMouseGesture {
+        val ctrlPressed = (metaState and KeyEvent.META_CTRL_ON) != 0
+        val shiftPressed = (metaState and KeyEvent.META_SHIFT_ON) != 0
+        return when {
+            ctrlPressed && shiftPressed -> ActiveMouseGesture.CTRL_ALT_SHIFT_PRIMARY_PAN
+            ctrlPressed -> ActiveMouseGesture.CTRL_ALT_PRIMARY_ORBIT
+            else -> ActiveMouseGesture.ALT_PRIMARY_ZOOM_ORBIT
+        }
     }
 
     private fun isPlainPrimaryMouseClick(buttonState: Int, metaState: Int): Boolean = (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 &&
@@ -724,6 +763,7 @@ class ViewportTouchController(
     companion object {
         private const val MIN_PINCH_RATIO = 0.05f
         private const val MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f
+        private const val ALT_DOLLY_ZOOM_SCALE_PER_PX = 0.004f
         internal const val TWO_FINGER_PAN_DEADZONE_PX = 12f
 
         /**

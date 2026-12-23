@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.FilamentEngineAsyncTuning
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.viewer.MemoryBudgetProfile
 import com.google.android.filament.Engine
+import com.google.android.filament.Renderer
 
 /**
  * Shared tier- and memory-aware Filament [Engine] factory used by both [WorldRenderer] and
@@ -291,11 +292,87 @@ object FilamentEngineConfigFactory {
 }
 
 /**
+ * High-level skip reason mapped to Filament 1.82's [Renderer.SkipFrameHint].
+ *
+ * Keeping the policy enum pure-Kotlin lets unit tests verify every frame-skip and memory-trim
+ * classification without instantiating native Filament handles.
+ */
+enum class FilamentSkipFrameReason {
+    /** `Renderer.beginFrame()` backoff cooldown active because the GPU/swapchain is backed up. */
+    BEGIN_FRAME_BACKOFF,
+
+    /** App-level frame-rate cap (30 FPS, battery saver, adaptive V-Sync) or duplicate VSync tick. */
+    RATE_CAP_OR_DUPLICATE_VSYNC,
+
+    /** Intentional idle frame with no scene work to submit. */
+    IDLE_NO_WORK,
+
+    /** Aggressive or stopped-lifecycle memory trim reclaiming transient FrameGraph attachments. */
+    MEMORY_TRIM,
+}
+
+/**
+ * Pure-Kotlin policy helper mapping [FilamentSkipFrameReason] to Filament 1.82's
+ * [Renderer.SkipFrameHint].
+ */
+fun resolveSkipFrameHint(reason: FilamentSkipFrameReason): Renderer.SkipFrameHint = when (reason) {
+    FilamentSkipFrameReason.BEGIN_FRAME_BACKOFF -> Renderer.SkipFrameHint.DISPLAY_STUFFED
+    FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC -> Renderer.SkipFrameHint.SPURIOUS
+    FilamentSkipFrameReason.IDLE_NO_WORK -> Renderer.SkipFrameHint.IDLE
+    FilamentSkipFrameReason.MEMORY_TRIM -> Renderer.SkipFrameHint.RECLAIM_MEMORY
+}
+
+/**
+ * Zero-allocation, thread-safe counter for Filament [Renderer.SkipFrameHint] invocations recorded
+ * on the render thread and read by diagnostics/telemetry snapshots.
+ */
+class FilamentSkipFrameStatsTracker {
+    @Volatile var idleCount: Long = 0L
+        private set
+
+    @Volatile var spuriousCount: Long = 0L
+        private set
+
+    @Volatile var displayStuffedCount: Long = 0L
+        private set
+
+    @Volatile var reclaimMemoryCount: Long = 0L
+        private set
+
+    val totalCount: Long
+        get() = idleCount + spuriousCount + displayStuffedCount + reclaimMemoryCount
+
+    fun record(hint: Renderer.SkipFrameHint) {
+        when (hint) {
+            Renderer.SkipFrameHint.IDLE -> idleCount++
+            Renderer.SkipFrameHint.SPURIOUS -> spuriousCount++
+            Renderer.SkipFrameHint.DISPLAY_STUFFED -> displayStuffedCount++
+            Renderer.SkipFrameHint.RECLAIM_MEMORY -> reclaimMemoryCount++
+        }
+    }
+
+    fun countFor(hint: Renderer.SkipFrameHint): Long = when (hint) {
+        Renderer.SkipFrameHint.IDLE -> idleCount
+        Renderer.SkipFrameHint.SPURIOUS -> spuriousCount
+        Renderer.SkipFrameHint.DISPLAY_STUFFED -> displayStuffedCount
+        Renderer.SkipFrameHint.RECLAIM_MEMORY -> reclaimMemoryCount
+    }
+
+    fun reset() {
+        idleCount = 0L
+        spuriousCount = 0L
+        displayStuffedCount = 0L
+        reclaimMemoryCount = 0L
+    }
+}
+
+/**
  * Zero-allocation frame-pacing gate shared by [WorldRenderer] and [PlanetRenderer].
  *
  * When a Choreographer frame is skipped by app-level frame pacing (30 FPS cap, battery saver, or
- * adaptive V-Sync), invokes [onSkipFrame] (typically `renderer.skipFrame(frameTimeNanos)`) so
- * Filament continues running transform maintenance, resource GC, and amortized async tasks.
+ * adaptive V-Sync), invokes [onSkipFrame] with the resolved [Renderer.SkipFrameHint] (typically
+ * `renderer.skipFrame(frameTimeNanos, hint)`) so Filament handles pacing skips with exact
+ * 1.82+ semantics.
  *
  * Never invokes [onSkipFrame] when [destroyed] is `true`, when [hasRenderer] is `false`, or when
  * [shouldRender] is `true` (so callers never call `skipFrame` inside `beginFrame`/`endFrame` or
@@ -306,13 +383,57 @@ inline fun shouldRenderOrSkipFilamentFrame(
     hasRenderer: Boolean,
     shouldRender: Boolean,
     frameTimeNanos: Long,
-    onSkipFrame: (Long) -> Unit,
+    skipReason: FilamentSkipFrameReason = FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC,
+    onSkipFrame: (Long, Renderer.SkipFrameHint) -> Unit,
 ): Boolean {
     if (destroyed || !hasRenderer) return false
     if (!shouldRender) {
-        onSkipFrame(frameTimeNanos)
+        onSkipFrame(frameTimeNanos, resolveSkipFrameHint(skipReason))
         return false
     }
+    return true
+}
+
+/**
+ * Guarded zero-allocation helper for explicit non-pacing skip paths (such as
+ * `beginFrameBackoff` cooldown deferrals). Never invokes [onSkipFrame] when [destroyed] is `true`
+ * or [hasRenderer] is `false`.
+ */
+inline fun skipFilamentFrameIfAlive(
+    destroyed: Boolean,
+    hasRenderer: Boolean,
+    frameTimeNanos: Long,
+    reason: FilamentSkipFrameReason,
+    onSkipFrame: (Long, Renderer.SkipFrameHint) -> Unit,
+): Boolean {
+    if (destroyed || !hasRenderer) return false
+    onSkipFrame(frameTimeNanos, resolveSkipFrameHint(reason))
+    return true
+}
+
+/**
+ * Guarded memory-trim reclaim helper invoked during `drainPendingTrim` (outside any active
+ * `beginFrame`/`endFrame` pair) before bounded texture flushing, or immediately after `endFrame()`
+ * when an aggressive trim drained inside `update()`.
+ *
+ * Signals `Renderer.SkipFrameHint.RECLAIM_MEMORY` with `vsyncTimeNanos = 0L` once per trim cycle
+ * only when [aggressive] or [fromStoppedHandler] is `true`, the renderer is alive, and [inFrame]
+ * is `false` (Filament enforces a precondition that `skipFrame` is never called between
+ * `beginFrame` and `endFrame`). Light and moderate foreground trims intentionally skip
+ * `RECLAIM_MEMORY` so FrameGraph transient attachments are reused across active frames without
+ * reallocation hitching.
+ */
+inline fun reclaimFilamentMemoryOnTrimIfNeeded(
+    destroyed: Boolean,
+    hasRenderer: Boolean,
+    aggressive: Boolean,
+    fromStoppedHandler: Boolean,
+    inFrame: Boolean = false,
+    onSkipFrame: (Long, Renderer.SkipFrameHint) -> Unit,
+): Boolean {
+    if (destroyed || !hasRenderer || inFrame) return false
+    if (!aggressive && !fromStoppedHandler) return false
+    onSkipFrame(0L, resolveSkipFrameHint(FilamentSkipFrameReason.MEMORY_TRIM))
     return true
 }
 

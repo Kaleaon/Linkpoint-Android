@@ -4,15 +4,18 @@ name: PR Conflict & Merge Queue Audit
 # promptly on required check workflow completion or review submission:
 # - Detects merge conflicts and branch drift without rewriting Git history
 # - Updates eligible non-conflicting stale same-repo PRs via GitHub's
-#   `update-branch` API (bounded by per-run cap and durable per-PR cooldown,
-#   skipping PRs with pending/active checks or merge queue membership; uses the
-#   optional `BRANCH_UPDATE_TOKEN` secret when configured so updated branches
-#   trigger required `pull_request` workflows without self-trigger loops, and
-#   preserves `@dependabot rebase` when `DEPENDABOT_REBASE_TOKEN` is configured)
+#   `update-branch` API ONLY when the `BRANCH_UPDATE_TOKEN` secret is
+#   configured (failing closed with a warning when unset so `GITHUB_TOKEN`
+#   never suppresses required `pull_request` workflows; bounded by per-run cap
+#   and durable per-PR cooldown, skipping PRs with pending/active checks or
+#   merge queue membership; manual `workflow_dispatch` with `recover_stalled`
+#   validates `BRANCH_UPDATE_TOKEN` before refreshing deadlocked zero-check
+#   PRs; preserves `@dependabot rebase` when `DEPENDABOT_REBASE_TOKEN` is
+#   configured)
 # - Applies/removes `merge-conflict`, `stale-branch`, and `auto-merge-excluded`
-#   labels idempotently (classifying protected-path PRs with queued/in-progress
-#   `Sensitive Path Gate` runs as `waiting` without `auto-merge-excluded`) and
-#   maintains at most one bot triage comment per PR
+#   labels idempotently (classifying protected-path PRs with missing or
+#   queued/in-progress `Sensitive Path Gate` runs as `waiting` without
+#   `auto-merge-excluded`) and maintains at most one bot triage comment per PR
 # - Direct-merges (`CLEAN` or `UNSTABLE` with head SHA pinning) or enables
 #   GitHub auto-merge (Merge Queue) only when all required checks pass, all
 #   review threads are resolved, the PR is not from an untrusted fork, and
@@ -24,6 +27,8 @@ on:
   workflow_run:
     workflows:
       - CI
+      - Sensitive Path Gate
+      - OpenSim Live Tests
     types: [completed]
   pull_request_review:
     types: [submitted]
@@ -37,6 +42,10 @@ on:
         description: 'Optional single PR number to audit (leave empty to audit all open non-draft PRs)'
         type: string
         default: ''
+      recover_stalled:
+        description: 'Refresh deadlocked PRs with zero check contexts via update-branch (requires BRANCH_UPDATE_TOKEN)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -84,11 +93,22 @@ jobs:
           DEPENDABOT_REBASE_TOKEN: ${{ secrets.DEPENDABOT_REBASE_TOKEN }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || '' }}
+          INPUT_RECOVER_STALLED: ${{ inputs.recover_stalled }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_EVENT_NAME:-}" = "workflow_run" ] && [ -z "${INPUT_PR_NUMBER:-}" ]; then
             echo "Skipping workflow_run audit because INPUT_PR_NUMBER is empty (scheduled sweep handles fallback auditing)."
             exit 0
+          fi
+          if [ -z "${BRANCH_UPDATE_TOKEN:-}" ]; then
+            echo "::warning::BRANCH_UPDATE_TOKEN is unset; automated update-branch refreshes are skipped (failing closed to prevent GITHUB_TOKEN from suppressing pull_request checks)."
+            if [ "${INPUT_RECOVER_STALLED:-false}" = "true" ]; then
+              echo "::error::recover_stalled=true requires the BRANCH_UPDATE_TOKEN secret to be configured." >&2
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                printf '## PR Conflict & Merge Queue Audit\n\n> **Error**: `recover_stalled=true` requires `BRANCH_UPDATE_TOKEN` to be configured.\n' >> "${GITHUB_STEP_SUMMARY}"
+              fi
+              exit 1
+            fi
           fi
           ARGS=(
             --repo "${GITHUB_REPOSITORY}"
@@ -102,5 +122,8 @@ jobs:
           fi
           if [ -n "${INPUT_PR_NUMBER:-}" ]; then
             ARGS+=(--pr-number "${INPUT_PR_NUMBER}")
+          fi
+          if [ "${INPUT_RECOVER_STALLED:-false}" = "true" ]; then
+            ARGS+=(--recover-stalled)
           fi
           python3 tools/ci/audit_open_prs.py "${ARGS[@]}"

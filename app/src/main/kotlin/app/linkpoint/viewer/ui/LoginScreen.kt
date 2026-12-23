@@ -1209,6 +1209,7 @@ private fun ColumnScope.LoginBrandHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // Omitted levels is intentional here: offline login header renders a static theme preview.
                 WinampEqVisualizer(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4799,7 +4800,33 @@ internal fun LoginCardShell(
             }
         }
 
-        CardStyle.BOX, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+        CardStyle.QUIET -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                modifier = modifier,
+                shape = look.cardShape,
+                containerColor = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = null,
+                useDefaultBorder = true,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 0.dp,
+                            top = 4.dp,
+                            end = 0.dp,
+                            bottom = look.densityTokens.cardContentPadding.calculateBottomPadding(),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
                 else -> modifier
