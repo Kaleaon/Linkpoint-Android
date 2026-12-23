@@ -262,8 +262,8 @@ class LcarsPrimitivesComposeRobolectricTest {
         val elbowOverhang = wrapAllocatedSpineWidth - expectedWideSpineWidth
 
         assertEquals(
-            "Expected tokenized LCARS panel spine total width of 22.dp",
-            22f,
+            "Expected tokenized LCARS panel spine total width to equal wideSpineWidth + panelSpineSweepBarHeight",
+            (expectedWideSpineWidth + expectedSweepBarHeight).value,
             expectedTotalWidth.value,
             0.01f,
         )
