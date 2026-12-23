@@ -26,31 +26,30 @@ data class PrimParams(
     val profileHollow: Float = 0f,
 )
 
+/** ExtraParams type for sculpted prim geometry (`PARAMS_SCULPT = 0x30`, 17 bytes: UUID + U8 type). */
+const val PARAMS_SCULPT: Int = 0x30
+
 enum class SculptKind { NONE, SCULPT, MESH }
 
 data class SculptInfo(val assetId: UUID, val type: Int) {
     /** Sculpt type 5 marks a mesh asset; 1-4 are sculpt maps. */
     val kind: SculptKind get() = if ((type and 7) == 5) SculptKind.MESH else SculptKind.SCULPT
 
-    /** Encode this sculpt parameter block as a 17-byte `PARAMS_SCULPT` (`0x30`) payload (16-byte UUID + 1-byte type). */
+    /** Encode this sculpt parameter block as a 17-byte `PARAMS_SCULPT` (`0x30`) payload (16-byte big-endian UUID + 1-byte type). */
     fun encode(): ByteArray {
         val out = ByteArray(17)
-        var msb = assetId.mostSignificantBits
-        var lsb = assetId.leastSignificantBits
-        for (i in 7 downTo 0) {
-            out[i] = (msb and 0xFFL).toByte()
-            msb = msb ushr 8
-        }
-        for (i in 15 downTo 8) {
-            out[i] = (lsb and 0xFFL).toByte()
-            lsb = lsb ushr 8
+        val msb = assetId.mostSignificantBits
+        val lsb = assetId.leastSignificantBits
+        for (i in 0 until 8) {
+            out[i] = ((msb ushr (56 - i * 8)) and 0xFF).toByte()
+            out[8 + i] = ((lsb ushr (56 - i * 8)) and 0xFF).toByte()
         }
         out[16] = (type and 0xFF).toByte()
         return out
     }
 
     companion object {
-        const val EXTRA_PARAM_SCULPT: Int = 0x30
+        const val EXTRA_PARAM_SCULPT: Int = PARAMS_SCULPT
     }
 }
 
