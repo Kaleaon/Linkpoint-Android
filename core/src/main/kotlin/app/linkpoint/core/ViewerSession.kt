@@ -97,6 +97,8 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
@@ -30768,6 +30770,30 @@ class ViewerSession(
             ),
         )
         scene.updateObjectLocal(localId) { it.copy(lightImage = active) }
+    }
+
+    /**
+     * Enable, update, or clear an object's sculpted prim parameters (`ObjectExtraParams`, Low 99,
+     * `PARAMS_SCULPT = 0x30`) and optimistically update [SceneStore].
+     */
+    fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
+        requireConnected()
+        val active = sculpt?.takeIf {
+            it.kind == SculptKind.SCULPT &&
+                (it.assetId.mostSignificantBits != 0L || it.assetId.leastSignificantBits != 0L)
+        }
+        val payload = active?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = SculptInfo.EXTRA_PARAM_SCULPT,
+                paramInUse = active != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(sculpt = active) }
     }
 
     /**

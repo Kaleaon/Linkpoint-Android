@@ -1361,6 +1361,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Prim (%2$d Archiveinträge) aus %3$s importiert.</item>
         <item quantity="other">%1$d Prims (%2$d Archiveinträge) aus %3$s importiert.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">Das Archiv überschreitet das Limit dieses Geräts von %1$s Einträgen.</string>
+    <string name="shell_dest_oar_limit_entry_size">Ein Archiveintrag überschreitet das Dateigrößenlimit dieses Geräts von %1$s.</string>
+    <string name="shell_dest_oar_limit_prims">Das Archiv überschreitet das Limit dieses Geräts von %1$s Prims.</string>
+    <string name="shell_dest_oar_limit_total_size">Das Archiv überschreitet das Limit dieses Geräts von %1$s für die entpackte Größe.</string>
     <string name="shell_dest_oar_open_failed">Ziel-OAR-Datei konnte nicht geöffnet werden</string>
     <string name="shell_dest_password_reset_failed">Passwort-Zurücksetzung fehlgeschlagen: %1$s</string>
     <string name="shell_dest_password_updated">Passwort für %1$s aktualisiert.</string>
