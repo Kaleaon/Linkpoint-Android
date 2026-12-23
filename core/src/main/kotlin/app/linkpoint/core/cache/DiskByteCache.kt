@@ -244,7 +244,14 @@ data class CacheOverview(
     val sharedReclaimableExternalBytes: Long = sharedExternalBytesUsed,
     val sharedPreservedExternalBytes: Long = (sharedExternalBytesUsed - sharedReclaimableExternalBytes).coerceAtLeast(0L),
     val clearAllReclaimableBytes: Long = allGridsReclaimableBytes + sharedReclaimableExternalBytes,
-)
+) {
+    /**
+     * Total bytes counted against [totalLimitBytes] across all grids and shared external storage.
+     * Matches [AssetCacheManager.allGridsTotalBytesUsed] for the same snapshot.
+     */
+    val enforcedGlobalBytesUsed: Long
+        get() = allGridsBytesUsed.coerceAtLeast(0L) + sharedExternalBytesUsed.coerceAtLeast(0L)
+}
 
 /**
  * Thread-safe persistent LRU disk cache backed by atomic `.tmp` -> `.dat` file writes.
@@ -1466,7 +1473,9 @@ class AssetCacheManager(
             val contributorSnapshot = runCatching { contributor.readSnapshot() }
                 .getOrDefault(ExternalStorageSnapshot())
             val sharedBytes = contributorSnapshot.sharedBytes.coerceAtLeast(0L)
-            sharedContributorBytes[contributor.id] = sharedBytes
+            if (sharedBytes > 0L) {
+                sharedContributorBytes[contributor.id] = sharedBytes
+            }
             when (contributor.clearLifecycle) {
                 ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
                 ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,

@@ -560,6 +560,8 @@
         <item quantity="other">%1$s сохранено в %2$d гридах</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Кэшированные гриды</string>
+    <string name="settings_cache_chart_active_grid_external_label">Данные активной сети</string>
+    <string name="settings_cache_chart_inactive_grids_label">Другие сети</string>
     <string name="settings_cache_confirm_clear_bucket_message">Удаляет все кэшированные файлы в %1$s. Ресурсы будут загружены снова при необходимости.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Очистить кэш %1$s?</string>
     <string name="settings_cache_confirm_switch_root_action">Перенести и удалить</string>
@@ -653,6 +655,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s совместно для всех гридов</string>
     <string name="settings_cache_shared_storage_title">Общее хранилище приложения</string>
+    <string name="settings_cache_shared_track_journal_label">Журнал треков</string>
     <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Прочее хранилище приложения</string>
     <string name="settings_cache_shared_webview_overhead_label">Общие накладные расходы WebView</string>
@@ -660,10 +663,10 @@
     <string name="settings_cache_size_mb">%1$d МБ</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · занято %2$s из %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · занято %2$s из %3$s (%4$s в %5$d сети)</item>
-        <item quantity="few">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
-        <item quantity="many">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
-        <item quantity="other">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
+        <item quantity="one">%1$s (%4$s) · занято %2$s из %3$s (%5$d сеть)</item>
+        <item quantity="few">%1$s (%4$s) · занято %2$s из %3$s (%5$d сети)</item>
+        <item quantity="many">%1$s (%4$s) · занято %2$s из %3$s (%5$d сетей)</item>
+        <item quantity="other">%1$s (%4$s) · занято %2$s из %3$s (%5$d сетей)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Хранилище, кэши (до 100 ГБ) и учётные данные</string>
     <string name="settings_cache_switch_root_target_external">внешнее хранилище, приватное для приложения</string>
@@ -1077,6 +1080,12 @@
         <item quantity="other">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Не удалось обновить PBR-материалы рельефа через ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW-файл ландшафта слишком велик. Ожидается %1$d байт для региона 256×256.</item>
+        <item quantity="few">RAW-файл ландшафта слишком велик. Ожидается %1$d байта для региона 256×256.</item>
+        <item quantity="many">RAW-файл ландшафта слишком велик. Ожидается %1$d байт для региона 256×256.</item>
+        <item quantity="other">RAW-файл ландшафта слишком велик. Ожидается %1$d байта для региона 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">Ошибка отправки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-рельеф отправлен (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Отправка RAW-рельефа (%1$d%%)…</string>

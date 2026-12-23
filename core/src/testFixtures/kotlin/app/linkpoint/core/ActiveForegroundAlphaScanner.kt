@@ -32,15 +32,41 @@ object ActiveForegroundAlphaScanner {
      */
     val LEGACY_ALLOWLIST: Map<String, Int> = mapOf(
         "ChatComposer.kt" to 1,
-        "ClassicAppShells.kt" to 1,
+        "ChatTranscriptRowStyle.kt" to 1,
         "LslScriptEditorDialog.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 1,
     )
+
+    private const val SEMANTIC_FOREGROUND_TOKENS =
+        "onPrimary|onPrimaryContainer|onSecondary|onSecondaryContainer|onTertiary|onTertiaryContainer|" +
+            "onSurface|onSurfaceVariant|onBackground|onError|onErrorContainer|inverseOnSurface|" +
+            "primary|secondary|tertiary|error"
+
+    private const val FOREGROUND_VAR_NAMES =
+        "senderColor|bodyColor|textColor|labelColor|titleColor|subtitleColor|secondaryColor|" +
+            "subColor|iconTint|iconColor|contentColor|foregroundColor"
 
     private val INLINE_EXEMPTION_REGEX = Regex("""//\s*guardrail-allow-foreground-alpha:\s*\S+""")
 
     private val FOREGROUND_TOKEN_ALPHA_REGEX = Regex(
-        """\b(?:onPrimary|onPrimaryContainer|onSecondary|onSecondaryContainer|onTertiary|onTertiaryContainer|onSurface|onSurfaceVariant|onBackground|onError|onErrorContainer|inverseOnSurface|primary|secondary|tertiary|error)\.copy\s*\(\s*alpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\s*\)""",
+        """\b(?:$SEMANTIC_FOREGROUND_TOKENS)\.copy\s*\(\s*alpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\s*\)""",
+    )
+
+    private val IDENTIFIER_ALPHA_REGEX = Regex(
+        """\b([A-Za-z_][A-Za-z0-9_]*)\.copy\s*\(\s*alpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\s*\)""",
+    )
+
+    private val SEMANTIC_FOREGROUND_REF_REGEX = Regex(
+        """\.(?:$SEMANTIC_FOREGROUND_TOKENS)\b""",
+    )
+
+    private val LOCAL_VAL_DECL_REGEX = Regex(
+        """\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=]+)?=\s*(.*)$""",
+    )
+
+    private val MULTILINE_BRANCH_RHS_REGEX = Regex("""\b(?:when|if)\b""")
+
+    private val FUNCTION_DECL_REGEX = Regex(
+        """^\s*(?:(?:private|internal|public|protected|inline|override|suspend)\s+)*fun\b""",
     )
 
     private val DIRECT_FOREGROUND_PARAM_REGEX = Regex(
@@ -50,11 +76,15 @@ object ActiveForegroundAlphaScanner {
     private val WHEN_BRANCH_REGEX = Regex("""->""")
 
     private val FOREGROUND_VAR_WHEN_REGEX = Regex(
-        """\bval\s+(?:senderColor|bodyColor|textColor|labelColor|titleColor|subtitleColor|iconTint|iconColor|contentColor|foregroundColor)\s*=\s*when\b""",
+        """\bval\s+(?:$FOREGROUND_VAR_NAMES)\s*=\s*when\b""",
+    )
+
+    private val FOREGROUND_VAR_IF_REGEX = Regex(
+        """\bval\s+(?:$FOREGROUND_VAR_NAMES)\s*=\s*if\b""",
     )
 
     private val DISABLED_STATE_REGEX = Regex(
-        """\bdisabled(?:Content|IconContent|LeadingIcon|TrailingIcon|Text)Color\s*=|\bif\s*\(\s*!?(?:enabled|isEnabled|can[A-Z]\w*|isConnected|actionable|state\.[A-Za-z0-9_.]+|isFailed)\b|![A-Za-z0-9_.]*enabled\b""",
+        """\bdisabled(?:Content|IconContent|LeadingIcon|TrailingIcon|Text)Color\s*=|\bif\s*\(\s*!?(?:(?:enabled|isEnabled|can[A-Z]\w*|isConnected|actionable|state\.[A-Za-z0-9_.]+|isFailed)\b|[A-Za-z0-9_.]+\.isNotBlank\(\))|![A-Za-z0-9_.]*enabled\b""",
     )
 
     private val NON_FOREGROUND_LINE_REGEX = Regex(
@@ -106,6 +136,10 @@ object ActiveForegroundAlphaScanner {
         val rawLines = source.lines()
         val violations = mutableListOf<Violation>()
         var inBlockComment = false
+        val foregroundAliases = mutableSetOf<String>()
+        var pendingAlias: String? = null
+        var pendingBraceDepth = 0
+        var pendingSeenBrace = false
 
         rawLines.forEachIndexed { idx, rawLine ->
             val trimmed = rawLine.trim()
@@ -124,13 +158,55 @@ object ActiveForegroundAlphaScanner {
             if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
                 return@forEachIndexed
             }
+
+            val codeLine = rawLine.substringBefore("//")
+            if (FUNCTION_DECL_REGEX.containsMatchIn(codeLine)) {
+                foregroundAliases.clear()
+                pendingAlias = null
+                pendingBraceDepth = 0
+                pendingSeenBrace = false
+            }
+
+            if (pendingAlias != null) {
+                if (SEMANTIC_FOREGROUND_REF_REGEX.containsMatchIn(codeLine)) {
+                    foregroundAliases += pendingAlias
+                }
+                val opens = codeLine.count { it == '{' }
+                val closes = codeLine.count { it == '}' }
+                if (opens > 0) {
+                    pendingSeenBrace = true
+                }
+                pendingBraceDepth += opens - closes
+                if (pendingSeenBrace && pendingBraceDepth <= 0) {
+                    pendingAlias = null
+                    pendingBraceDepth = 0
+                    pendingSeenBrace = false
+                }
+            }
+
+            val valMatch = LOCAL_VAL_DECL_REGEX.find(codeLine)
+            if (valMatch != null) {
+                val varName = valMatch.groupValues[1]
+                val rhs = valMatch.groupValues[2]
+                if (SEMANTIC_FOREGROUND_REF_REGEX.containsMatchIn(rhs)) {
+                    foregroundAliases += varName
+                } else if (MULTILINE_BRANCH_RHS_REGEX.containsMatchIn(rhs) || rhs.isBlank()) {
+                    pendingAlias = varName
+                    val opens = rhs.count { it == '{' }
+                    val closes = rhs.count { it == '}' }
+                    pendingSeenBrace = opens > 0
+                    pendingBraceDepth = opens - closes
+                    if (pendingSeenBrace && pendingBraceDepth <= 0) {
+                        pendingAlias = null
+                    }
+                }
+            }
+
             if (INLINE_EXEMPTION_REGEX.containsMatchIn(rawLine)) {
                 return@forEachIndexed
             }
 
-            val codeLine = rawLine.substringBefore("//")
-            val match = FOREGROUND_TOKEN_ALPHA_REGEX.find(codeLine) ?: return@forEachIndexed
-            val alphaValue = match.groupValues[1].toFloatOrNull() ?: return@forEachIndexed
+            val alphaValue = findForegroundAlphaValue(codeLine, foregroundAliases) ?: return@forEachIndexed
             if (alphaValue >= 1.0f) {
                 return@forEachIndexed
             }
@@ -144,7 +220,8 @@ object ActiveForegroundAlphaScanner {
             val isActiveForeground = when {
                 DIRECT_FOREGROUND_PARAM_REGEX.containsMatchIn(codeLine) -> isInsideForegroundComposableCall(rawLines, idx)
                 WHEN_BRANCH_REGEX.containsMatchIn(codeLine) -> isInsideForegroundWhenBlock(rawLines, idx)
-                else -> false
+                FOREGROUND_VAR_IF_REGEX.containsMatchIn(codeLine) -> true
+                else -> isInsideForegroundIfBlock(rawLines, idx)
             }
             if (!isActiveForeground) {
                 return@forEachIndexed
@@ -157,6 +234,25 @@ object ActiveForegroundAlphaScanner {
             )
         }
         return violations
+    }
+
+    private fun findForegroundAlphaValue(
+        codeLine: String,
+        foregroundAliases: Set<String>,
+    ): Float? {
+        val directMatch = FOREGROUND_TOKEN_ALPHA_REGEX.find(codeLine)
+        if (directMatch != null) {
+            return directMatch.groupValues[1].toFloatOrNull()
+        }
+        if (foregroundAliases.isEmpty()) {
+            return null
+        }
+        for (match in IDENTIFIER_ALPHA_REGEX.findAll(codeLine)) {
+            if (match.groupValues[1] in foregroundAliases) {
+                return match.groupValues[2].toFloatOrNull()
+            }
+        }
+        return null
     }
 
     private fun isInsideForegroundComposableCall(lines: List<String>, lineIdx: Int): Boolean {
@@ -180,6 +276,20 @@ object ActiveForegroundAlphaScanner {
                 return true
             }
             if (code.trimStart().startsWith("val ") && code.contains("= when")) {
+                return false
+            }
+        }
+        return false
+    }
+
+    private fun isInsideForegroundIfBlock(lines: List<String>, lineIdx: Int): Boolean {
+        val start = (lineIdx - 12).coerceAtLeast(0)
+        for (i in lineIdx downTo start) {
+            val code = lines[i].substringBefore("//")
+            if (FOREGROUND_VAR_IF_REGEX.containsMatchIn(code)) {
+                return !DISABLED_STATE_REGEX.containsMatchIn(code)
+            }
+            if (code.trimStart().startsWith("val ") && code.contains("= if")) {
                 return false
             }
         }

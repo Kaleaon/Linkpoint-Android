@@ -210,6 +210,18 @@ interface ViewerUriRouteTarget {
 
     fun onImportHopTour(payload: PairingPayload.HopTour) = Unit
 
+    fun onOpenResidentPass(payload: PairingPayload.ResidentPass) {
+        onOpenProfile(payload.agentId)
+    }
+
+    fun onOpenGroupInvite(payload: PairingPayload.GroupInvite) {
+        onOpenGroupProfile(payload.groupId)
+    }
+
+    fun onOpenPaymentRequest(payload: PairingPayload.PaymentRequest) = Unit
+
+    fun onDisconnectedPassOrPayment(payload: PairingPayload) = Unit
+
     fun onRecordBreadcrumb(
         category: String,
         message: String,
@@ -263,6 +275,45 @@ class ViewerUriRouter(
                     "Hop tour URI received: ${pairing.tour.name} (${pairing.tour.stops.size} stops)",
                 )
                 target.onImportHopTour(pairing)
+                return true
+            }
+
+            is PairingPayload.ResidentPass -> {
+                if (!target.isConnected) {
+                    target.onRecordBreadcrumb("pass", "Resident pass queued while disconnected: ${pairing.agentId}")
+                    target.onDisconnectedPassOrPayment(pairing)
+                    return true
+                }
+                target.onRecordBreadcrumb("pass", "Resident pass URI received: ${pairing.agentId}")
+                target.onOpenResidentPass(pairing)
+                return true
+            }
+
+            is PairingPayload.GroupInvite -> {
+                if (!target.isConnected) {
+                    target.onRecordBreadcrumb("pass", "Group invite queued while disconnected: ${pairing.groupId}")
+                    target.onDisconnectedPassOrPayment(pairing)
+                    return true
+                }
+                target.onRecordBreadcrumb("pass", "Group invite URI received: ${pairing.groupId}")
+                target.onOpenGroupInvite(pairing)
+                return true
+            }
+
+            is PairingPayload.PaymentRequest -> {
+                if (!target.isConnected) {
+                    target.onRecordBreadcrumb(
+                        "payment",
+                        "Payment request queued while disconnected: ${pairing.recipientId} (L$ ${pairing.amountLinden})",
+                    )
+                    target.onDisconnectedPassOrPayment(pairing)
+                    return true
+                }
+                target.onRecordBreadcrumb(
+                    "payment",
+                    "Payment request URI opened for review: ${pairing.recipientId} (L$ ${pairing.amountLinden})",
+                )
+                target.onOpenPaymentRequest(pairing)
                 return true
             }
 

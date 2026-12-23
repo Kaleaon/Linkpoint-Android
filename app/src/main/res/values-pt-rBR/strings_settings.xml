@@ -546,6 +546,8 @@
         <item quantity="other">%1$s armazenados em %2$d grids</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Grids em cache</string>
+    <string name="settings_cache_chart_active_grid_external_label">Dados da grade ativa</string>
+    <string name="settings_cache_chart_inactive_grids_label">Outras grades</string>
     <string name="settings_cache_confirm_clear_bucket_message">Apaga todos os arquivos em cache no %1$s, e os ativos serão re-download quando necessário.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Limpar o Cache %1$s?</string>
     <string name="settings_cache_confirm_switch_root_action">Trocar e limpar</string>
@@ -636,6 +638,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas do Diário de Viagem</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartilhados entre todos os grids</string>
     <string name="settings_cache_shared_storage_title">Armazenamento compartilhado do app</string>
+    <string name="settings_cache_shared_track_journal_label">Registro de faixas</string>
     <string name="settings_cache_shared_translation_models_label">Pacotes de idiomas de tradução offline (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Outro armazenamento do app</string>
     <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartilhada do WebView</string>
@@ -643,9 +646,9 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s usados de %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · %2$s usados de %3$s (%4$s em %5$d grade)</item>
-        <item quantity="many">%1$s · %2$s usados de %3$s (%4$s em %5$d grades)</item>
-        <item quantity="other">%1$s · %2$s usados de %3$s (%4$s em %5$d grades)</item>
+        <item quantity="one">%1$s (%4$s) · %2$s usados de %3$s (%5$d grade)</item>
+        <item quantity="many">%1$s (%4$s) · %2$s usados de %3$s (%5$d grades)</item>
+        <item quantity="other">%1$s (%4$s) · %2$s usados de %3$s (%5$d grades)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Armazenamento, caches (até 100 GB) e credenciais</string>
     <string name="settings_cache_switch_root_target_external">armazenamento externo privado do app</string>
@@ -1053,6 +1056,11 @@
         <item quantity="other">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Falha ao atualizar materiais PBR do terreno via ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">O arquivo de terreno RAW é muito grande. Esperado: %1$d byte para região 256×256.</item>
+        <item quantity="many">O arquivo de terreno RAW é muito grande. Esperado: %1$d bytes para região 256×256.</item>
+        <item quantity="other">O arquivo de terreno RAW é muito grande. Esperado: %1$d bytes para região 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">Falha ao enviar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW enviado (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Enviando terreno RAW (%1$d%%)…</string>

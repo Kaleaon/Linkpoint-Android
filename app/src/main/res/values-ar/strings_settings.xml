@@ -588,6 +588,8 @@
         <item quantity="other">%1$s مخزنة عبر %2$d شبكة</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
+    <string name="settings_cache_chart_active_grid_external_label">بيانات الشبكة النشطة</string>
+    <string name="settings_cache_chart_inactive_grids_label">شبكات أخرى</string>
     <string name="settings_cache_confirm_clear_bucket_message">تحذف جميع الملفات المخبأة في %1$s.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <string name="settings_cache_confirm_switch_root_action">تبديل ومسح</string>
@@ -687,6 +689,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
     <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
+    <string name="settings_cache_shared_track_journal_label">سجل المقاطع الصوتية</string>
     <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">تخزين تطبيق آخر</string>
     <string name="settings_cache_shared_webview_overhead_label">بيانات WebView المشتركة</string>
@@ -694,12 +697,12 @@
     <string name="settings_cache_size_mb">%1$d ميجابايت</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · مستخدم %2$s من %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="zero">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكة)</item>
-        <item quantity="one">%1$s · مستخدم %2$s من %3$s (%4$s عبر شبكة واحدة: %5$d)</item>
-        <item quantity="two">%1$s · مستخدم %2$s من %3$s (%4$s عبر شبكتين: %5$d)</item>
-        <item quantity="few">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكات)</item>
-        <item quantity="many">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكةً)</item>
-        <item quantity="other">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكة)</item>
+        <item quantity="zero">%1$s (%4$s) · مستخدم %2$s من %3$s (%5$d شبكة)</item>
+        <item quantity="one">%1$s (%4$s) · مستخدم %2$s من %3$s (شبكة واحدة: %5$d)</item>
+        <item quantity="two">%1$s (%4$s) · مستخدم %2$s من %3$s (شبكتان: %5$d)</item>
+        <item quantity="few">%1$s (%4$s) · مستخدم %2$s من %3$s (%5$d شبكات)</item>
+        <item quantity="many">%1$s (%4$s) · مستخدم %2$s من %3$s (%5$d شبكةً)</item>
+        <item quantity="other">%1$s (%4$s) · مستخدم %2$s من %3$s (%5$d شبكة)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">التخزين والذاكرة المؤقتة (حتى 100 جيجابايت) وبيانات الدخول</string>
     <string name="settings_cache_switch_root_target_external">التخزين الخارجي الخاص بالتطبيق</string>
@@ -1125,6 +1128,14 @@
         <item quantity="other">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">فشل تحديث مواد التضاريس PBR عبر ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="zero">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة 256×256.</item>
+        <item quantity="one">ملف تضاريس RAW كبير جدًا. المتوقع بايت واحد (%1$d) لمنطقة 256×256.</item>
+        <item quantity="two">ملف تضاريس RAW كبير جدًا. المتوقع بايتان (%1$d) لمنطقة 256×256.</item>
+        <item quantity="few">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتات لمنطقة 256×256.</item>
+        <item quantity="many">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتًا لمنطقة 256×256.</item>
+        <item quantity="other">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">فشل رفع ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">تم رفع تضاريس RAW (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">جارٍ رفع تضاريس RAW (%1$d%%)…</string>
