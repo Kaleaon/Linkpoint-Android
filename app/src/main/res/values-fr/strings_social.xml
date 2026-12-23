@@ -264,6 +264,11 @@
         <item quantity="other">Mettre %1$d éléments démo à la corbeille ? La tenue actuelle, la bibliothèque et les dossiers système sont ignorés. Rien n\'est supprimé définitivement.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Mettre à la corbeille</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d élément porté ou dossier contenant un élément porté sera ignoré.</item>
+        <item quantity="many">%1$d éléments portés ou dossiers contenant des éléments portés seront ignorés.</item>
+        <item quantity="other">%1$d éléments portés ou dossiers contenant des éléments portés seront ignorés.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Mettre les démos à la corbeille ?</string>
     <string name="inventory_filter_more_types_helper">La sélection d\'un type supplémentaire efface le filtre de catégorie.</string>
     <string name="inventory_filter_section_category">Catégorie (sélection unique)</string>

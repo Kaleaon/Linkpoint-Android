@@ -1634,4 +1634,87 @@ class ChatDirectReplyReconnectBehaviorTest {
         assertEquals(MarkAsReadOutcome.MarkedRead(parsedMarkRead!!), dispatcher.dispatchMarkAsRead(parsedMarkRead))
         assertEquals(3, markedConfReads.size)
     }
+
+    @Test
+    fun vipFriendImDirectReplyPreservesVipChannelInTargetExtrasAndChannelResolution() {
+        val vipId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val snapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(vipId),
+            notificationId = 7100,
+            baseChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            deliveryChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            title = "Partner VIP",
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.PRIVATE_IM,
+                targetId = vipId,
+                displayName = "Partner VIP",
+            ),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Are you free?"),
+            latestLine = "Are you free?",
+            latestTimestampMs = 1_000L,
+            replyPeerId = vipId,
+            replySessionId = sessionId,
+        )
+
+        val target = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(snapshot)
+        assertEquals(
+            DirectReplyTarget.PrivateIm(
+                peerId = vipId,
+                sessionId = sessionId,
+                peerName = "Partner VIP",
+                isVipFriend = true,
+            ),
+            target,
+        )
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, target!!.toNotificationChannel())
+
+        val extras = ChatDirectReply.toExtrasMap(
+            target = target,
+            notificationId = 7100,
+            channelId = BackgroundNotificationChannel.VIP_FRIEND_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(true, extras[ChatDirectReply.EXTRA_IS_VIP_FRIEND])
+
+        val parsed = ChatDirectReply.parseExtras(
+            targetType = extras[ChatDirectReply.EXTRA_TARGET_TYPE] as? String,
+            peerId = extras[ChatDirectReply.EXTRA_PEER_ID] as? String,
+            sessionId = extras[ChatDirectReply.EXTRA_SESSION_ID] as? String,
+            groupId = extras[ChatDirectReply.EXTRA_GROUP_ID] as? String,
+            conversationTitle = extras[ChatDirectReply.EXTRA_CONVERSATION_TITLE] as? String,
+            notificationId = extras[ChatDirectReply.EXTRA_NOTIFICATION_ID] as Int,
+            channelId = extras[ChatDirectReply.EXTRA_CHANNEL_ID] as? String,
+            groupKey = extras[ChatDirectReply.EXTRA_GROUP_KEY] as? String,
+            rawReplyText = "On my way!",
+            isVipFriend = extras[ChatDirectReply.EXTRA_IS_VIP_FRIEND] as? Boolean ?: false,
+        )
+        assertNotNull(parsed)
+        assertEquals(target, parsed!!.target)
+        assertEquals(
+            BackgroundNotificationChannel.VIP_FRIEND_IM,
+            AndroidBackgroundNotificationPoster.resolveDirectReplyChannel(parsed, snapshot),
+        )
+
+        // Legacy/versioned VIP channelId without explicit EXTRA_IS_VIP_FRIEND still resolves as VIP.
+        val parsedFromChannelId = ChatDirectReply.parseExtras(
+            targetType = ChatDirectReply.TYPE_PRIVATE_IM,
+            peerId = vipId.toString(),
+            sessionId = sessionId.toString(),
+            groupId = null,
+            conversationTitle = "Partner VIP",
+            notificationId = 7100,
+            channelId = "${BackgroundNotificationChannel.VIP_FRIEND_IM.channelId}_v2",
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            rawReplyText = "On my way!",
+            isVipFriend = false,
+        )
+        assertNotNull(parsedFromChannelId)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, parsedFromChannelId!!.target.toNotificationChannel())
+        assertEquals(
+            BackgroundNotificationChannel.VIP_FRIEND_IM,
+            AndroidBackgroundNotificationPoster.resolveDirectReplyChannel(parsedFromChannelId),
+        )
+    }
 }

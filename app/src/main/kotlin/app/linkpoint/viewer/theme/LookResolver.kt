@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 
 /**
  * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
@@ -930,8 +931,9 @@ object LookResolver {
     /**
      * Resolves [ResolvedDensityTokens] from [layout], preserving the Swiss Grid 8dp / 16dp / 24dp
      * modular rhythm when [LayoutPack.navChrome] is [NavChrome.SWISS_GRID], honoring
-     * [NavChrome.FRUTIGER_AERO] spacing overrides, and clamping positive [LayoutLook.gap] to
-     * `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as Brutalist `4.dp`).
+     * [NavChrome.FRUTIGER_AERO] and [NavChrome.BOTTOM_TERMINAL] spacing overrides, and clamping
+     * positive [LayoutLook.gap] to `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as
+     * Brutalist `4.dp`).
      */
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
         val base = densityTokensFor(layout.densityProfile)
@@ -948,6 +950,10 @@ object LookResolver {
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
+            )
+
+            layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
+                listSpacing = layout.look.gap,
             )
 
             layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
@@ -1281,9 +1287,10 @@ object LookResolver {
 
         NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
+
         NavChrome.SKEUOMORPH,
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
@@ -1300,7 +1307,9 @@ object LookResolver {
 
     /** Resolves semantic slider track style for a [LayoutPack]. */
     fun sliderTrackStyleFor(layout: LayoutPack): SliderTrackStyle = when (layout.navChrome) {
-        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
+        NavChrome.PIP_BOY -> SliderTrackStyle.SEGMENTED_BLOCKS
+
+        NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
 
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
@@ -1371,7 +1380,15 @@ object LookResolver {
     fun controlProfileFor(layout: LayoutPack): SkinControlProfile {
         val trackStyle = sliderTrackStyleFor(layout)
         return when (layout.navChrome) {
-            NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> SkinControlProfile(
+            NavChrome.PIP_BOY -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.TERMINAL_BRACKET,
+                checkboxStyle = CheckboxControlStyle.TERMINAL_BOX,
+                radioStyle = RadioControlStyle.TERMINAL_RING,
+                sliderThumbStyle = SliderThumbStyle.TERMINAL_BLOCK,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.BOTTOM_TERMINAL -> SkinControlProfile(
                 switchStyle = SwitchControlStyle.TERMINAL_BRACKET,
                 checkboxStyle = CheckboxControlStyle.TERMINAL_BOX,
                 radioStyle = RadioControlStyle.TERMINAL_RING,
@@ -2029,9 +2046,29 @@ object LookResolver {
         val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
         val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+        val rawOverlay = paletteEffects?.overlays
+        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
+        val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
+        val paletteOverlayColor = if (paletteOverlayEnabled) Color(rawOverlay.color) else Color.Unspecified
+        val paletteOverlayOpacity = if (paletteOverlayEnabled) clampedOverlayOpacity else 0f
+        val paletteOverlayBlendMode = if (paletteOverlayEnabled) {
+            rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        fun withPaletteOverlay(baseTint: Color): Color = if (paletteOverlayEnabled) {
+            applyLiquidGlassOverlayTint(
+                tint = baseTint,
+                overlayColor = paletteOverlayColor,
+                overlayOpacity = paletteOverlayOpacity,
+                overlayBlendMode = paletteOverlayBlendMode,
+            )
+        } else {
+            baseTint
+        }
         val frostedCardEnvelope = if (isFrosted) {
             val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = cardContrastSurface,
+                baseTint = withPaletteOverlay(cardContrastSurface),
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2209,7 +2246,7 @@ object LookResolver {
         }
         val outlinedBtnSurfaces = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
             val frostedButtonTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = colorScheme.surfaceContainerHigh,
+                baseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh),
                 alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2250,17 +2287,26 @@ object LookResolver {
                 ColorContrast.WCAG_AA_TEXT,
             )
         }
-        val textBtnFg = ColorContrast.ensureMinContrast(
-            colorScheme.primary,
-            cardContrastSurface,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val textBtnFg = if (look.card == CardStyle.FROSTED) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                frostedCardEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
 
         // Liquid Glass shell chrome translucent + damped AGSL contrast envelope
+        val liquidGlassChromeBaseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh)
         val liquidGlassChromeEnvelope = buildList {
             add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
             val railTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = colorScheme.surfaceContainerHigh,
+                baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2275,7 +2321,7 @@ object LookResolver {
                 ),
             )
             val topBarTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = colorScheme.surfaceContainerHigh,
+                baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2290,7 +2336,7 @@ object LookResolver {
                 ),
             )
             val dockTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = colorScheme.surfaceContainerHigh,
+                baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2335,11 +2381,19 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
-        val chipInactiveFg = ColorContrast.ensureMinContrast(
-            colorScheme.onSurface,
-            chipInactiveBg,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val chipInactiveFg = if (look.card == CardStyle.FROSTED) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.onSurface,
+                listOf(chipInactiveBg) + frostedCardEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurface,
+                chipInactiveBg,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
         val chipBorderColor = ColorContrast.ensureMinContrast(
             if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) colorScheme.primary else colorScheme.outlineVariant,
             chipInactiveBg,
@@ -2429,16 +2483,6 @@ object LookResolver {
         val rawBlur = paletteEffects?.blur
         val paletteBlurEnabled = rawBlur != null && rawBlur.enabled && rawBlur.radius > 0f
         val paletteBlurRadius = if (paletteBlurEnabled) rawBlur.radius.coerceAtLeast(0f) else 0f
-        val rawOverlay = paletteEffects?.overlays
-        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
-        val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
-        val paletteOverlayColor = if (paletteOverlayEnabled) Color(rawOverlay.color) else Color.Unspecified
-        val paletteOverlayOpacity = if (paletteOverlayEnabled) clampedOverlayOpacity else 0f
-        val paletteOverlayBlendMode = if (paletteOverlayEnabled) {
-            rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() }
-        } else {
-            null
-        }
 
         return ResolvedLook(
             look = look,
