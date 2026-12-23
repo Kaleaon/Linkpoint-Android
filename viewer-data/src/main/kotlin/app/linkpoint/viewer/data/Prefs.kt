@@ -63,6 +63,12 @@ class Prefs(
     private val baseKeepWorldSceneInBackground: Boolean = defaultKeepWorldSceneInBackground
     private val startedWithEmptyPrefs: Boolean = !LayoutPackPrefsMigration.hasLegacyPrefs(sp)
 
+    init {
+        if (startedWithEmptyPrefs) {
+            LayoutPackPrefsMigration.markFreshInstallMigrated(sp)
+        }
+    }
+
     constructor(
         sp: SharedPreferences,
         hardwareTier: DeviceHardwareTier,
@@ -113,8 +119,8 @@ class Prefs(
     fun hasPersistedKey(key: String): Boolean = sp.contains(key)
 
     var paletteKey: String
-        get() = sp.getString("palette", "ink") ?: "ink"
-        set(v) = sp.edit { putString("palette", v) }
+        get() = LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs)
+        set(v) = LayoutPackPrefsMigration.writePaletteKey(sp, v)
     var layoutKey: String
         get() = LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs)
         set(v) = LayoutPackPrefsMigration.writeLayoutKey(sp, v)
@@ -841,6 +847,7 @@ class Prefs(
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
         const val DEFAULT_LAYOUT_KEY = LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY
+        const val DEFAULT_PALETTE_KEY = LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
@@ -947,6 +954,11 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_LSL_PREPROCESSOR_ENABLED = "lsl_preprocessor_enabled"
+        const val KEY_LSL_PREPROC_OPTIMIZER = "lsl_preproc_optimizer"
+        const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
+        const val KEY_LSL_PREPROC_LAZY_LISTS = "lsl_preproc_lazy_lists"
+        const val KEY_LSL_PREPROC_LOCAL_INCLUDE_URI = "lsl_preproc_local_include_uri"
         const val KEY_HUD_SHOW_TOP_ESSENTIALS_BAR = "hud_show_top_essentials_bar"
         const val KEY_HUD_SHOW_MOVEMENT_PAD = "hud_show_movement_pad"
         const val KEY_HUD_SHOW_ACTION_CLUSTER = "hud_show_action_cluster"
@@ -1323,7 +1335,7 @@ class Prefs(
 
     /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, tier-aware default). */
     var maxTextureDimension: Int
-        get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
+        get() = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxTextureDimension(
             sp.getInt(
                 "max_texture_dimension",
                 deviceTierDefaults.maxTextureDimension,
@@ -1332,7 +1344,7 @@ class Prefs(
         set(v) = sp.edit {
             putInt(
                 "max_texture_dimension",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampMaxTextureDimension(v),
             )
         }
 
@@ -1369,13 +1381,13 @@ class Prefs(
             "draw_distance_meters",
             deviceTierDefaults.drawDistanceMeters,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
         )
         set(v) = sp.edit {
             putFloat(
                 "draw_distance_meters",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampDrawDistance(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampDrawDistance(v),
             )
         }
 
@@ -1385,13 +1397,13 @@ class Prefs(
             "max_drawn_objects",
             deviceTierDefaults.maxDrawnObjects,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAWN_OBJECTS,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAWN_OBJECTS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_DRAWN_OBJECTS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_DRAWN_OBJECTS,
         )
         set(v) = sp.edit {
             putInt(
                 "max_drawn_objects",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxObjects(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampMaxObjects(v),
             )
         }
 
@@ -1401,13 +1413,13 @@ class Prefs(
             "mesh_lod_factor",
             deviceTierDefaults.lodFactor,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_LOD_FACTOR,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOD_FACTOR,
         )
         set(v) = sp.edit {
             putFloat(
                 "mesh_lod_factor",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampLodFactor(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampLodFactor(v),
             )
         }
 
@@ -2034,6 +2046,31 @@ class Prefs(
     var scriptDebugClearOnClose: Boolean
         get() = sp.getBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
         set(v) = sp.edit { putBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
+
+    /** Enable the Firestorm-compatible LSL preprocessor on script preview, save, and bulk recompile. */
+    var lslPreprocessorEnabled: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROCESSOR_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROCESSOR_ENABLED, v) }
+
+    /** Strip unreachable top-level globals and user functions during LSL preprocessing. */
+    var lslPreprocOptimizer: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_OPTIMIZER, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_OPTIMIZER, v) }
+
+    /** Enable Firestorm-compatible `switch()` statement lowering during LSL preprocessing. */
+    var lslPreprocSwitch: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_SWITCH, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_SWITCH, v) }
+
+    /** Enable Firestorm-compatible lazy-list (`list[idx]`, `list[idx] = val`) lowering during LSL preprocessing. */
+    var lslPreprocLazyLists: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_LAZY_LISTS, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_LAZY_LISTS, v) }
+
+    /** Optional persisted Android SAF tree URI used to resolve local `#include` files. */
+    var lslPreprocLocalIncludeUri: String
+        get() = sp.getString(KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, "") ?: ""
+        set(v) = sp.edit { putString(KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, v.trim()) }
 
     /** Post notifications for incoming inventory offers while backgrounded. */
     var notifyInventoryOffers: Boolean

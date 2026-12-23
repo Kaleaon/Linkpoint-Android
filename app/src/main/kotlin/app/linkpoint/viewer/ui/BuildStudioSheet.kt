@@ -13,15 +13,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,9 +53,11 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
@@ -110,7 +110,7 @@ internal fun TransformSectionHeader(
             modifier = Modifier.testTag(copyTag),
         ) {
             Icon(
-                imageVector = Icons.Filled.ContentCopy,
+                imageVector = LinkpointIcons.Action.Copy,
                 contentDescription = copyContentDescription,
                 modifier = Modifier.size(18.dp),
             )
@@ -255,9 +255,9 @@ internal fun BuildStudioSizeSection(
             ) {
                 Icon(
                     imageVector = if (transformFields.lockSizeAspectRatio) {
-                        Icons.Filled.Link
+                        LinkpointIcons.Action.LinkSlurl
                     } else {
-                        Icons.Filled.LinkOff
+                        LinkpointIcons.Action.Unlink
                     },
                     contentDescription = stringResource(
                         if (transformFields.lockSizeAspectRatio) {
@@ -837,6 +837,18 @@ fun BuildStudioSheet(
         nextUndoKindLabel = nextUndoKind?.let { editKindLabels.getValue(it) },
         nextRedoKindLabel = nextRedoKind?.let { editKindLabels.getValue(it) },
     )
+    val pendingDesktopBuildCommand by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
+    LaunchedEffect(host, undoRedoUi.canUndo, undoRedoUi.canRedo) {
+        host.reportBuildUndoRedoAvailability(
+            canUndo = undoRedoUi.canUndo,
+            canRedo = undoRedoUi.canRedo,
+        )
+    }
+    DisposableEffect(host) {
+        onDispose {
+            host.reportBuildUndoRedoAvailability(canUndo = false, canRedo = false)
+        }
+    }
 
     fun recordEditTransition(
         kind: BuildEditKind,
@@ -970,6 +982,27 @@ fun BuildStudioSheet(
         }
     }
 
+    LaunchedEffect(pendingDesktopBuildCommand) {
+        val req = pendingDesktopBuildCommand ?: return@LaunchedEffect
+        when (req.command) {
+            DesktopBuildCommand.UNDO -> {
+                if (undoRedoUi.canUndo) {
+                    handleBuildUndo()
+                }
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            DesktopBuildCommand.REDO -> {
+                if (undoRedoUi.canRedo) {
+                    handleBuildRedo()
+                }
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            else -> Unit
+        }
+    }
+
     ThemedToolPanel(
         title =
         if (selectedObject ==
@@ -1015,6 +1048,7 @@ fun BuildStudioSheet(
         },
         scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
+        applyReadingMeasure = false,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (!isConnected) {
@@ -1176,9 +1210,7 @@ fun BuildStudioSheet(
                         ThemedButton(
                             enabled = isConnected && canLink,
                             onClick = {
-                                if (!backend.canMutate) {
-                                    setStatus(disconnectedMsg, isError = true)
-                                } else {
+                                if (backend.linkObjects(effectiveSelectedIds) { setStatus(it, isError = true) }) {
                                     onLinkSelected()
                                     setStatus(
                                         resources.getQuantityString(
@@ -1498,6 +1530,23 @@ fun BuildStudioSheet(
             rlvaAllowsRez = rlvaAllowsRez,
             onDismiss = { showRezStudioPlanWizard = false },
             onStatus = ::setStatus,
+            manifestStore = host.studioBuildSyncManifestStore,
+            accountScope = host.activeAccountKey(),
+            onQueueOfflineBuild = { project, pfsFilePath, uploadAssets, approvedFee ->
+                val region = session.region.value
+                val parcelName = session.parcel.value?.name
+                val queued = host.queueOfflineStudioBuildSync(
+                    projectId = project.manifest.projectId,
+                    projectName = project.manifest.projectName.ifBlank { project.regionName },
+                    pfsFilePath = pfsFilePath,
+                    targetRegionName = region?.name,
+                    targetRegionHandle = region?.handle,
+                    targetParcelName = parcelName,
+                    uploadBundledAssets = uploadAssets,
+                    approvedUploadFeeLinden = approvedFee,
+                )
+                queued is app.linkpoint.viewer.data.OfflineOutboxResult.Ok
+            },
         )
     }
 

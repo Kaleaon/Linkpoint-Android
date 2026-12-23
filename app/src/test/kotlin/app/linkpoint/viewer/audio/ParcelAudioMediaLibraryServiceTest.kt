@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
 import android.app.SearchManager
 import android.app.Service
@@ -130,12 +131,16 @@ class ParcelAudioMediaLibraryServiceTest {
         assertEquals(false, root.mediaMetadata.isPlayable)
 
         val topLevel = ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_ROOT, snapshot)
-        assertEquals(3, topLevel.size)
-        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CURRENT_PARCEL, topLevel[0].mediaId)
-        assertEquals("Club Neon · CyberCity", topLevel[0].mediaMetadata.subtitle?.toString())
-        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_STREAM, topLevel[1].mediaId)
-        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_FAVORITES, topLevel[2].mediaId)
-        assertTrue(topLevel.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
+        assertEquals(4, topLevel.size)
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING, topLevel[0].mediaId)
+        assertEquals(true, topLevel[0].mediaMetadata.isPlayable)
+        assertEquals(false, topLevel[0].mediaMetadata.isBrowsable)
+        assertTrue(ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING, snapshot).isEmpty())
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CURRENT_PARCEL, topLevel[1].mediaId)
+        assertEquals("Club Neon · CyberCity", topLevel[1].mediaMetadata.subtitle?.toString())
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_STREAM, topLevel[2].mediaId)
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_FAVORITES, topLevel[3].mediaId)
+        assertTrue(topLevel.drop(1).all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
 
         val parcelChildren = ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_CURRENT_PARCEL, snapshot)
         assertEquals(2, parcelChildren.size)
@@ -575,6 +580,7 @@ class ParcelAudioMediaLibraryServiceTest {
             assertNull("handlePrepare() must not initialize ViewerHost", app.hostOrNull)
 
             val mediaIds = listOf(
+                ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING,
                 ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MUSIC,
                 ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MEDIA,
                 ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_RADIO,
@@ -1291,6 +1297,153 @@ class ParcelAudioMediaLibraryServiceTest {
     }
 
     @Test
+    fun onStartCommandHandlesForegroundPromotionExceptionsWithoutCrashingOrStoppingForeground() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val failures: List<Pair<String, RuntimeException>> = listOf(
+            "ForegroundServiceStartNotAllowedException" to ForegroundServiceStartNotAllowedException(
+                "Background mediaPlayback FGS start not allowed",
+            ),
+            "IllegalStateException" to IllegalStateException("Foreground service start failed"),
+            "SecurityException" to SecurityException("Missing FOREGROUND_SERVICE_MEDIA_PLAYBACK permission"),
+        )
+
+        for ((label, failure) in failures) {
+            nm.cancelAll()
+            val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java).create()
+            try {
+                val service = controller.get()
+                val librarySession = service.librarySession!!
+                ViewerService.syncMediaNotification(
+                    context = app,
+                    mediaSession = librarySession,
+                    metadata = ParcelMediaDisplayMetadata(title = "Existing Stream", artist = "Radio", subtitle = null),
+                    isPlaying = true,
+                    masterMuted = false,
+                )
+                assertNotNull(
+                    "$label precondition: ViewerService MEDIA_NOTIFICATION_ID = 4 should be active",
+                    shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+                )
+
+                service.startForegroundCompat = { _, _, _ -> throw failure }
+
+                val startResult = service.onStartCommand(Intent(app, ParcelAudioMediaLibraryService::class.java), 0, 77)
+                shadowOf(Looper.getMainLooper()).idle()
+
+                val shadowService = shadowOf(service)
+                assertEquals("$label: onStartCommand must return START_NOT_STICKY", Service.START_NOT_STICKY, startResult)
+                assertNull(
+                    "$label: failed promotion must not record lastTransientForegroundNotification",
+                    service.lastTransientForegroundNotification,
+                )
+                assertEquals(
+                    "$label: failed promotion must not record lastTransientForegroundNotificationId",
+                    0,
+                    service.lastTransientForegroundNotificationId,
+                )
+                assertEquals(
+                    "$label: failed promotion must not record lastTransientForegroundServiceType",
+                    0,
+                    service.lastTransientForegroundServiceType,
+                )
+                assertFalse(
+                    "$label: stopForeground must be skipped when promotion fails",
+                    shadowService.isForegroundStopped,
+                )
+                assertTrue(
+                    "$label: stopSelf(startId) must still run when promotion fails",
+                    shadowService.isStoppedBySelf,
+                )
+                assertNotNull(
+                    "$label: ViewerService MEDIA_NOTIFICATION_ID = 4 must stay active",
+                    shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+                )
+                assertNull(
+                    "$label: Media3 default notification ID 1001 must never be posted",
+                    shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+                )
+            } finally {
+                val _ = controller.destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+                nm.cancelAll()
+            }
+        }
+    }
+
+    @Test
+    fun onUpdateNotificationHandlesForegroundPromotionExceptionsWithoutCrashingOrStoppingForeground() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val failures: List<Pair<String, RuntimeException>> = listOf(
+            "ForegroundServiceStartNotAllowedException" to ForegroundServiceStartNotAllowedException(
+                "Background mediaPlayback FGS start not allowed",
+            ),
+            "IllegalStateException" to IllegalStateException("Foreground service start failed"),
+            "SecurityException" to SecurityException("Missing FOREGROUND_SERVICE_MEDIA_PLAYBACK permission"),
+        )
+
+        for ((label, failure) in failures) {
+            nm.cancelAll()
+            val serviceController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+                .create()
+                .bind()
+            try {
+                val service = serviceController.get()
+                val librarySession = service.librarySession!!
+                ViewerService.syncMediaNotification(
+                    context = app,
+                    mediaSession = librarySession,
+                    metadata = ParcelMediaDisplayMetadata(title = "Club Neon Live", artist = "Neon FM", subtitle = null),
+                    isPlaying = true,
+                    masterMuted = false,
+                )
+                assertNotNull(
+                    "$label precondition: ViewerService MEDIA_NOTIFICATION_ID = 4 should be active",
+                    shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+                )
+
+                service.startForegroundCompat = { _, _, _ -> throw failure }
+
+                service.onUpdateNotification(librarySession, true)
+                shadowOf(Looper.getMainLooper()).idle()
+
+                val shadowService = shadowOf(service)
+                assertNull(
+                    "$label: failed promotion must not record lastTransientForegroundNotification",
+                    service.lastTransientForegroundNotification,
+                )
+                assertEquals(
+                    "$label: failed promotion must not record lastTransientForegroundNotificationId",
+                    0,
+                    service.lastTransientForegroundNotificationId,
+                )
+                assertEquals(
+                    "$label: failed promotion must not record lastTransientForegroundServiceType",
+                    0,
+                    service.lastTransientForegroundServiceType,
+                )
+                assertFalse(
+                    "$label: stopForeground must be skipped when promotion fails",
+                    shadowService.isForegroundStopped,
+                )
+                assertNotNull(
+                    "$label: ViewerService MEDIA_NOTIFICATION_ID = 4 must stay active",
+                    shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+                )
+                assertNull(
+                    "$label: Media3 default notification ID 1001 must never be posted",
+                    shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+                )
+            } finally {
+                val _ = serviceController.unbind().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+                nm.cancelAll()
+            }
+        }
+    }
+
+    @Test
     fun activePlaybackWithBoundLibraryServicePostsSingleViewerServiceNotificationEvenWhenViewerServiceNotRunning() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nm = app.getSystemService(NotificationManager::class.java)
@@ -1326,11 +1479,12 @@ class ParcelAudioMediaLibraryServiceTest {
                 onPauseCommand = {},
                 onStopCommand = {},
             )
-            sessionController.attachExternalSession(librarySession) { active, isPlaying, metadata ->
+            sessionController.attachExternalSession(librarySession) { active, isPlaying, metadata, standby ->
                 bridgePlayer.updatePlaybackState(
                     isActive = active,
                     isPlaying = isPlaying,
                     metadata = metadata,
+                    standby = standby,
                 )
             }
 
@@ -1514,6 +1668,169 @@ class ParcelAudioMediaLibraryServiceTest {
     }
 
     @Test
+    fun commuteBriefingSearchAndPrivacyShieldSubtitleRespectPolicy() {
+        val normalSnapshot = ParcelAudioBrowseSnapshot(
+            connected = true,
+            parcelName = "Club Neon",
+            regionName = "CyberCity",
+            parcelMusicUrl = "https://radio.example/club.mp3",
+            parcelMediaUrl = null,
+            customMusicUrl = "",
+            musicMeta = StreamMeta(),
+            mediaMeta = StreamMeta(),
+            hideLocation = false,
+            masterMuted = false,
+            meteredBlocked = false,
+            isMusicPlaying = false,
+            isMediaPlaying = false,
+            briefingDigestCount = 3,
+            briefingPlaying = false,
+            briefingActiveSubtitle = null,
+            privacyShieldActive = false,
+        )
+
+        val normalBriefing = ParcelAudioBrowseTree.itemFor(
+            ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING,
+            normalSnapshot,
+        )
+        assertNotNull(normalBriefing)
+        assertEquals("Spoken Briefing", normalBriefing!!.mediaMetadata.title?.toString())
+        assertEquals("3 unread summaries ready · Privacy Shield off", normalBriefing.mediaMetadata.subtitle?.toString())
+
+        val searchResults = ParcelAudioBrowseTree.searchItems("briefing", normalSnapshot)
+        assertEquals(listOf(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING), searchResults.map { it.mediaId })
+
+        val privacySnapshot = normalSnapshot.copy(
+            privacyShieldActive = true,
+            hideLocation = true,
+            briefingPlaying = true,
+            briefingActiveSubtitle = "Reading unread IM digest",
+        )
+        val privacyBriefing = ParcelAudioBrowseTree.itemFor(
+            ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING,
+            privacySnapshot,
+        )
+        assertNotNull(privacyBriefing)
+        assertEquals(
+            "Privacy Shield active · Redacted briefing",
+            privacyBriefing!!.mediaMetadata.subtitle?.toString(),
+        )
+    }
+
+    @Test
+    fun autoCommandRouterAllowsOfflineBriefingWhenMeteredBlockedAndRespectsMasterMute() {
+        var masterMuted = false
+        var meteredBlocked = true
+        var briefingActive = false
+        val events = mutableListOf<String>()
+
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { masterMuted },
+            isMeteredBlocked = { meteredBlocked },
+            isBriefingActive = { briefingActive },
+            onPlayDefault = { events += "default" },
+            onPlayParcelMusic = {
+                events += "music"
+                true
+            },
+            onPlayParcelMedia = {
+                events += "media"
+                true
+            },
+            onPlayCustomStream = {
+                events += "custom"
+                true
+            },
+            onPlayCommuteBriefing = {
+                briefingActive = true
+                events += "briefing_play"
+                true
+            },
+            onPauseBriefing = {
+                events += "briefing_pause"
+            },
+            onStopBriefing = {
+                briefingActive = false
+                events += "briefing_stop"
+            },
+            onPause = { events += "radio_pause" },
+            onStop = { events += "radio_stop" },
+        )
+
+        // Metered Data Saver blocks radio streams, but allows offline on-device TTS briefing.
+        assertFalse(router.canStartPlayback())
+        assertTrue(router.canStartBriefingPlayback())
+        assertFalse(router.selectAndPlay(ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MUSIC))
+        assertTrue(router.selectAndPlay(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING))
+
+        // While briefing is active, pause/stop control only the briefing without stopping radio.
+        router.pause()
+        router.stop()
+        assertEquals(listOf("briefing_play", "briefing_pause", "briefing_stop"), events)
+
+        // Master mute blocks briefing start too.
+        masterMuted = true
+        assertFalse(router.canStartBriefingPlayback())
+        assertFalse(router.selectAndPlay(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING))
+    }
+
+    @Test
+    fun bridgePlayerOverlaysBriefingMetadataAndRestoresRadioMetadataOnStop() {
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = {},
+            onPlayParcelMusic = { true },
+            onPlayParcelMedia = { true },
+            onPlayCustomStream = { true },
+            onPause = {},
+            onStop = {},
+        )
+        val bridgePlayer = ParcelAudioBridgePlayer(
+            looper = Looper.getMainLooper(),
+            router = router,
+        )
+        try {
+            val radioMeta = MediaMetadata.Builder()
+                .setTitle("Neon FM")
+                .setArtist("DJ Synth")
+                .build()
+            bridgePlayer.updatePlaybackState(
+                isActive = true,
+                isPlaying = true,
+                metadata = radioMeta,
+            )
+            assertEquals("Neon FM", bridgePlayer.mediaMetadata.title?.toString())
+            assertTrue(bridgePlayer.playWhenReady)
+
+            val briefingMeta = MediaMetadata.Builder()
+                .setTitle("Spoken Briefing")
+                .setSubtitle("Reading unread group digest")
+                .build()
+            bridgePlayer.updateBriefingState(
+                isActive = true,
+                isPlaying = true,
+                metadata = briefingMeta,
+            )
+            assertEquals("Spoken Briefing", bridgePlayer.mediaMetadata.title?.toString())
+            assertEquals("Reading unread group digest", bridgePlayer.mediaMetadata.subtitle?.toString())
+            assertTrue(bridgePlayer.playWhenReady)
+
+            // Stopping the briefing restores underlying parcel radio metadata seamlessly.
+            bridgePlayer.updateBriefingState(
+                isActive = false,
+                isPlaying = false,
+                metadata = MediaMetadata.EMPTY,
+            )
+            assertEquals("Neon FM", bridgePlayer.mediaMetadata.title?.toString())
+            assertEquals("DJ Synth", bridgePlayer.mediaMetadata.artist?.toString())
+            assertTrue(bridgePlayer.playWhenReady)
+        } finally {
+            bridgePlayer.release()
+        }
+    }
+
+    @Test
     fun libraryAndStandaloneMediaSessionCallbacksInterceptHeadsetHookPttAndPassThroughOtherKeys() {
         val libraryController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
             .create()
@@ -1594,6 +1911,194 @@ class ParcelAudioMediaLibraryServiceTest {
             currentBinding = HardwarePttBinding.OFF
             assertFalse(handler(hookDown))
             assertFalse(voice.pttActive.value)
+        } finally {
+            voiceScope.cancel()
+            val _ = libraryController.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun onStartCommandRoutesHeadsetHookMediaButtonsToPttAndFallsBackForUnboundOrNonHookKeys() {
+        val libraryController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+            .create()
+        val libraryService = libraryController.get()
+        val pttRouter = HardwarePttKeyRouter()
+        val voiceScope = CoroutineScope(SupervisorJob())
+        val voice = VoiceController(UrlConnectionHttp(), voiceScope) { emptyMap() }
+        voice.setPttEnabled(true)
+        voice.setPttToggleMode(false)
+        val stateField = VoiceController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<VoiceSessionState>
+        stateFlow.value = VoiceSessionState.CONNECTED
+        val spatialField = VoiceController::class.java.getDeclaredField("_isSpatialChannel")
+        spatialField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val spatialFlow = spatialField.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>
+        spatialFlow.value = true
+
+        val playbackEvents = mutableListOf<String>()
+        val testCommandRouter = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = { playbackEvents += "play" },
+            onPlayParcelMusic = {
+                playbackEvents += "play_music"
+                true
+            },
+            onPlayParcelMedia = {
+                playbackEvents += "play_media"
+                true
+            },
+            onPlayCustomStream = {
+                playbackEvents += "play_custom"
+                true
+            },
+            onPause = { playbackEvents += "pause" },
+            onStop = { playbackEvents += "stop" },
+        )
+        val routerField = ParcelAudioMediaLibraryService::class.java.getDeclaredField("commandRouter")
+        routerField.isAccessible = true
+        routerField.set(libraryService, testCommandRouter)
+
+        var currentBinding = HardwarePttBinding.HEADSET_HOOK
+        libraryService.mediaButtonHandler = { intent ->
+            dispatchHardwarePttMediaButtonEvent(
+                mediaButtonIntent = intent,
+                router = pttRouter,
+                binding = currentBinding,
+                voice = voice,
+            )
+        }
+        val bridgePlayer = libraryService.bridgePlayer!!
+        bridgePlayer.updatePlaybackState(
+            isActive = true,
+            isPlaying = true,
+            metadata = MediaMetadata.Builder().setTitle("Club Neon").build(),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        try {
+            fun mediaButtonIntent(action: Int, keyCode: Int): Intent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(action, keyCode),
+            )
+
+            // 1. Hold mode: ACTION_DOWN opens mic, ACTION_UP closes mic without toggling parcel playback.
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    1,
+                ),
+            )
+            assertTrue(voice.pttActive.value)
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    2,
+                ),
+            )
+            assertFalse(voice.pttActive.value)
+            assertTrue(
+                "Bound KEYCODE_HEADSETHOOK must not toggle parcel playback",
+                playbackEvents.isEmpty(),
+            )
+
+            // 2. Toggle mode with ACTION_UP-only Bluetooth headset taps.
+            voice.setPttToggleMode(true)
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    3,
+                ),
+            )
+            assertTrue(voice.pttActive.value)
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    4,
+                ),
+            )
+            assertFalse(voice.pttActive.value)
+            assertTrue(
+                "ACTION_UP-only Bluetooth headset PTT taps must not toggle parcel playback",
+                playbackEvents.isEmpty(),
+            )
+
+            // 3. Non-hook playback keys pass through to parcel audio router without triggering PTT.
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+                    0,
+                    5,
+                ),
+            )
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY),
+                    0,
+                    6,
+                ),
+            )
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP),
+                    0,
+                    7,
+                ),
+            )
+            assertFalse(voice.pttActive.value)
+            assertEquals(listOf("pause", "play", "stop"), playbackEvents)
+
+            // 4. Unbound (OFF): KEYCODE_HEADSETHOOK ACTION_UP is ignored and ACTION_DOWN falls back to parcel playback.
+            playbackEvents.clear()
+            currentBinding = HardwarePttBinding.OFF
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    8,
+                ),
+            )
+            assertTrue(playbackEvents.isEmpty())
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    9,
+                ),
+            )
+            bridgePlayer.updatePlaybackState(
+                isActive = true,
+                isPlaying = false,
+                metadata = MediaMetadata.Builder().setTitle("Club Neon").build(),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    10,
+                ),
+            )
+            assertFalse(voice.pttActive.value)
+            assertEquals(listOf("pause", "play"), playbackEvents)
         } finally {
             voiceScope.cancel()
             val _ = libraryController.destroy()

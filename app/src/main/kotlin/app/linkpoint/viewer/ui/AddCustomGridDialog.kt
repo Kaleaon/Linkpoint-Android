@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -66,6 +67,14 @@ import kotlinx.coroutines.launch
 internal fun AddCustomGridDialog(
     onDismiss: () -> Unit,
     onAddGrid: suspend (rawUri: String, nickname: String) -> Unit,
+    onAddGridWithTransport: (
+        suspend (
+            rawUri: String,
+            nickname: String,
+            allowCleartextCaps: Boolean,
+            allowInsecureTls: Boolean,
+        ) -> Unit
+    )? = null,
     initialUri: String = "",
     initialLabel: String = "",
     onApplyScannedInviteCode: (String) -> Unit = {},
@@ -80,6 +89,8 @@ internal fun AddCustomGridDialog(
     var probing by remember { mutableStateOf(false) }
     var probeJob by remember { mutableStateOf<Job?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var allowCleartextCaps by rememberSaveable { mutableStateOf(false) }
+    var allowInsecureTls by rememberSaveable { mutableStateOf(false) }
     var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
     var discoveredGrids by remember { mutableStateOf<List<DiscoveredLanGrid>>(emptyList()) }
     var scanningNearby by remember { mutableStateOf(false) }
@@ -163,7 +174,10 @@ internal fun AddCustomGridDialog(
                 onClick = {
                     val validationError = runCatching {
                         val normalized = LoginClient.normalizeLoginUri(uriText)
-                        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized)
+                        val _ = EndpointPolicy.requireHttpsOrLoopback(
+                            normalized,
+                            allowCleartext = allowCleartextCaps,
+                        )
                     }.exceptionOrNull()
                     if (validationError != null) {
                         errorMessage = validationError.message ?: context.getString(R.string.shell_login_invalid_uri_error)
@@ -174,7 +188,12 @@ internal fun AddCustomGridDialog(
                     errorMessage = null
                     probeJob = scope.launch {
                         try {
-                            onAddGrid(uriText, nicknameText)
+                            val transportAdd = onAddGridWithTransport
+                            if (transportAdd != null) {
+                                transportAdd(uriText, nicknameText, allowCleartextCaps, allowInsecureTls)
+                            } else {
+                                onAddGrid(uriText, nicknameText)
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: IllegalArgumentException) {
@@ -343,6 +362,54 @@ internal fun AddCustomGridDialog(
                 .linkpointFieldError(errorMessage)
                 .testTag("custom_grid_uri_input"),
         )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.custom_grid_allow_cleartext_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurface,
+                )
+                Text(
+                    stringResource(R.string.custom_grid_allow_cleartext_detail),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            ThemedSwitch(
+                checked = allowCleartextCaps,
+                onCheckedChange = { allowCleartextCaps = it },
+                enabled = !probing,
+                modifier = Modifier.testTag("custom_grid_allow_cleartext_switch"),
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.custom_grid_allow_insecure_tls_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurface,
+                )
+                Text(
+                    stringResource(R.string.custom_grid_allow_insecure_tls_detail),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            ThemedSwitch(
+                checked = allowInsecureTls,
+                onCheckedChange = { allowInsecureTls = it },
+                enabled = !probing,
+                modifier = Modifier.testTag("custom_grid_allow_insecure_tls_switch"),
+            )
+        }
         ThemedTextField(
             value = nicknameText,
             onValueChange = { nicknameText = it },

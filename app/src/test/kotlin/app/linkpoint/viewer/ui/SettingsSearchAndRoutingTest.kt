@@ -44,7 +44,7 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(19, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(20, SETTINGS_PANEL_DESCRIPTORS.size)
 
         // Declutter slice 12 (#2444): only brand header + Appearance start expanded.
         val expectedExpanded = setOf(
@@ -727,6 +727,7 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_BRAND_HEADER_KEY,
+                SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY,
                 SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
                 SETTINGS_DIAGNOSTICS_PANEL_KEY,
             ),

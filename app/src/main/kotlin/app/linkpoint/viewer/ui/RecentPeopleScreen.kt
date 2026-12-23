@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -219,15 +217,15 @@ private fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RecentPeopleScreen(host: ViewerHost) {
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val recentPeople by host.session.recentPeople.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val contacts by host.contacts.collectAsState()
-    val contactSetState by host.contactSetState.collectAsState()
+    val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val contacts by host.contacts.collectAsStateWithLifecycle()
+    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(RecentPeopleFilter.ALL) }
@@ -301,12 +299,13 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .testTag("recent_people_screen"),
     ) {
-        val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
+        val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
         val cs = MaterialTheme.colorScheme
 
         val listContent: @Composable (Modifier) -> Unit = { listMod ->
@@ -991,80 +990,6 @@ internal fun residentAvatarMonogram(fullName: String): String {
     val first = parts.first().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
     val second = parts.getOrNull(1)?.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
     return (first + second).take(2)
-}
-
-@Composable
-internal fun PeopleSearchResultsList(
-    host: ViewerHost,
-    results: List<DirPeopleResult>,
-    isConnected: Boolean,
-    profileLabel: String,
-    disconnectedMsg: String,
-    onStatusUpdate: (String?, Boolean) -> Unit,
-    onOpenProfile: (UUID, String) -> Unit,
-) {
-    val ctx = LocalContext.current
-    val myFriends by host.session.friends.collectAsStateWithLifecycle()
-    val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
-    val friendIds = remember(myFriends) { myFriends.mapTo(HashSet()) { it.id } }
-    val onlineStatusLabel = stringResource(R.string.presence_status_online)
-    val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
-    val friendBadgeLabel = stringResource(R.string.social_people_badge_friend)
-    val offeredBadgeLabel = stringResource(R.string.commerce_grid_search_badge_offered)
-    val addFriendLabel = stringResource(R.string.social_people_add_friend)
-    val imLabel = stringResource(R.string.social_profile_action_im)
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(results, key = { it.agentId }) { person ->
-            val relationship = resolvePeopleSearchRelationship(
-                agentId = person.agentId,
-                selfId = host.session.selfId,
-                friendIds = friendIds,
-                outgoingFriendRequests = outgoingFriendRequests,
-            )
-            PeopleSearchResultRow(
-                person = person,
-                relationship = relationship,
-                isConnected = isConnected,
-                statusLabel = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
-                friendBadgeLabel = friendBadgeLabel,
-                offeredBadgeLabel = offeredBadgeLabel,
-                addFriendLabel = addFriendLabel,
-                imLabel = imLabel,
-                profileLabel = profileLabel,
-                onAddFriend = {
-                    if (person.agentId != host.session.selfId) {
-                        onStatusUpdate(null, true)
-                        val dispatched = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatusUpdate(it, true) },
-                        ) {
-                            host.session.sendFriendRequest(person.agentId)
-                        }
-                        if (dispatched) {
-                            onStatusUpdate(
-                                ctx.getString(
-                                    R.string.group_member_friend_request_sent,
-                                    LocaleFormatters.isolateBidi(person.fullName),
-                                ),
-                                false,
-                            )
-                        }
-                    }
-                },
-                onOpenIm = {
-                    host.imTarget.value = person.agentId to person.fullName.ifBlank { "—" }
-                },
-                onOpenProfile = {
-                    onOpenProfile(person.agentId, person.fullName)
-                },
-            )
-        }
-    }
 }
 
 @Composable

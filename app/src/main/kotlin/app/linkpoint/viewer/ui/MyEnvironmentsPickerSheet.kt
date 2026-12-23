@@ -13,12 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Water
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,11 +40,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -97,16 +95,16 @@ fun MyEnvironmentsPickerSheet(
     showUseSharedButton: Boolean = true,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    val inv by host.session.inventory.collectAsState()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
-    val skyState by host.phototoolsSkyState.collectAsState()
-    val fixedSkyAssetId by host.session.fixedSkyAssetId.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val skyState by host.phototoolsSkyState.collectAsStateWithLifecycle()
+    val fixedSkyAssetId by host.session.fixedSkyAssetId.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
-    val cacheRevision by host.session.settingsAssets.completionRevision.collectAsState()
+    val cacheRevision by host.session.settingsAssets.completionRevision.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
@@ -209,7 +207,7 @@ fun MyEnvironmentsPickerSheet(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.my_environments_search_label)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -234,7 +232,7 @@ fun MyEnvironmentsPickerSheet(
                         onClick = { activeFilter = filter },
                         label = { Text(stringResource(labelRes)) },
                         leadingIcon = if (selected && filter != MyEnvironmentsFilter.ALL) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else {
                             null
                         },
@@ -290,7 +288,7 @@ fun MyEnvironmentsPickerSheet(
                         val isActive = resolved.assetId != null &&
                             (skyState.activeAssetId == resolved.assetId || fixedSkyAssetId == resolved.assetId)
                         val kindIcon = when (kind) {
-                            EnvironmentSettingsKind.SKY -> Icons.Filled.WbSunny
+                            EnvironmentSettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
                             EnvironmentSettingsKind.WATER -> Icons.Filled.Water
                             EnvironmentSettingsKind.DAY_CYCLE -> Icons.Filled.Schedule
                         }
@@ -340,7 +338,7 @@ fun MyEnvironmentsPickerSheet(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
                                                 tint = cs.primary,
                                                 modifier = Modifier.size(14.dp),

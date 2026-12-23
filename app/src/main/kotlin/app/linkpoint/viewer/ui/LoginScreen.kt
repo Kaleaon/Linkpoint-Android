@@ -8,10 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
@@ -26,12 +24,9 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -52,7 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -96,8 +90,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.disconnectBannerActions
-import app.linkpoint.viewer.locale.AppLanguages
-import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -122,25 +114,22 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
-import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
-import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
-import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -171,6 +160,7 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -181,7 +171,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
+internal enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 private enum class LoginCredentialFocusField { NAME, PASSWORD }
 
@@ -231,7 +221,7 @@ fun LoginScreen(host: ViewerHost) {
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
     var biometricUnlockError by rememberSaveable { mutableStateOf<String?>(null) }
     var biometricUnlockMessageName by rememberSaveable { mutableStateOf<String?>(null) }
-    var biometricUnlockToken by rememberSaveable { mutableStateOf(0L) }
+    var biometricUnlockToken by rememberSaveable { mutableLongStateOf(0L) }
     val biometricUnlockRestoredToken = remember { biometricUnlockToken }
     val biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.feedbackForMessageName(biometricUnlockMessageName)
     val passwordFocusRequester = remember { FocusRequester() }
@@ -310,6 +300,31 @@ fun LoginScreen(host: ViewerHost) {
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
+    val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
+    val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = if (startupOverlay == StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginOptionsSoftKeyLabel,
+                onInvoke = { showAppearance = true },
+            )
+        } else {
+            null
+        },
+        center = SoftKeyAction(
+            label = loginSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = if (startupOverlay != StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginBackSoftKeyLabel,
+                onInvoke = { startupOverlay = StartupOverlay.NONE },
+            )
+        } else {
+            null
+        },
+    )
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
     LoginStartupOverlayNavigationEffect(host, startupOverlay) { target ->
@@ -742,6 +757,20 @@ fun LoginScreen(host: ViewerHost) {
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
         },
+        onAddGridWithTransport = { rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
+            val added = host.addCustomGrid(
+                rawUri,
+                nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
+            gridKey = added.key
+            selectedDest = null
+            if (start.startsWith("uri:")) start = "last"
+            showAddGridDialog = false
+            scannedCustomGridUri = ""
+            scannedCustomGridLabel = ""
+        },
         pendingRemoveAccount = pendingRemoveAccount,
         onConfirmRemoveAccount = { profile ->
             pendingRemoveAccount = null
@@ -889,101 +918,6 @@ private fun LoginAutoPromptAndDeepLinkEffects(
 }
 
 @Composable
-private fun LoginStartupOverlay(
-    host: ViewerHost,
-    startupOverlay: StartupOverlay,
-    gridKey: String,
-    name: String,
-    onBack: () -> Unit,
-    onNavigateOverlay: (StartupOverlay) -> Unit,
-    onOpenDiagnosticsFromDev: () -> Unit,
-    onOpenMcpFromDev: () -> Unit,
-    onConnectAndTeleport: (OfflineHubAccountOption, OfflineLandmarkItem) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val navigateStartupOverlayBack = onBack
-    val overlayTitle = when (startupOverlay) {
-        StartupOverlay.SOUND -> stringResource(R.string.shell_login_overlay_sound)
-        StartupOverlay.SETTINGS -> stringResource(R.string.shell_login_overlay_settings)
-        StartupOverlay.CONTROLS -> stringResource(R.string.shell_login_overlay_controls)
-        StartupOverlay.DEVELOPER_SETTINGS -> stringResource(R.string.shell_login_overlay_developer_settings)
-        StartupOverlay.DIAGNOSTICS -> stringResource(R.string.shell_login_overlay_diagnostics)
-        StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
-        StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> stringResource(R.string.shell_login_overlay_offline_hub)
-        StartupOverlay.NONE -> ""
-    }
-    PredictiveBackContentHost(
-        enabled = true,
-        onBack = navigateStartupOverlayBack,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .safeAreaChromePadding(),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedIconButton(
-                    onClick = navigateStartupOverlayBack,
-                    playInteractionSound = false,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("startup_settings_back"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.shell_login_back_cd))
-                }
-                Text(
-                    text = overlayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.linkpointHeading(),
-                )
-            }
-            ThemedHorizontalDivider()
-            when (startupOverlay) {
-                StartupOverlay.SOUND -> SoundScreen(host)
-
-                StartupOverlay.SETTINGS -> SettingsScreen(
-                    host = host,
-                    onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
-                    onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
-                    onEdit2dHudLayout = null,
-                )
-
-                StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
-
-                StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = onOpenDiagnosticsFromDev,
-                    onOpenMcpAgent = onOpenMcpFromDev,
-                )
-
-                StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
-
-                StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
-
-                StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
-                    host = host,
-                    currentGridKey = gridKey,
-                    currentResidentName = name,
-                    onConnectAndTeleport = onConnectAndTeleport,
-                    initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
-                        OfflineHubTab.BUILD_STUDIO
-                    } else {
-                        OfflineHubTab.CHAT_LOGS
-                    },
-                )
-
-                StartupOverlay.NONE -> Unit
-            }
-        }
-    }
-}
-
-@Composable
 private fun LoginFormCardContainer(
     modifier: Modifier = Modifier,
     headerContent: (@Composable ColumnScope.() -> Unit)? = null,
@@ -1005,6 +939,51 @@ internal fun loginHeaderDotShape(
 ): Shape = when (headerStyle) {
     LoginHeaderStyle.PSP_XMB_DOT -> CircleShape
     else -> badgeShape
+}
+
+/**
+ * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color for the Orbital HUD login beacon
+ * against the login card's opaque fallback surface (and against the plain + damped AGSL frosted
+ * composite envelope over `#000000` and `#FFFFFF` scenes when [glassEnabled] is true) across
+ * all canonical palettes.
+ */
+internal fun resolveOrbitalLoginBeaconColor(
+    colorScheme: ColorScheme,
+    opaqueCardSurface: Color = colorScheme.surfaceContainerLow,
+    glassEnabled: Boolean = false,
+    highlight: Color? = null,
+    isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35,
+    glassAlpha: Float = 0.84f,
+    refractionStrength: Float = 1.0f,
+): Color {
+    val opaqueBackdrop = opaqueCardSurface.copy(alpha = 1f)
+    if (!glassEnabled) {
+        return ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = opaqueBackdrop,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val resolvedHighlight = highlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = colorScheme.surfaceContainerHigh,
+        alpha = glassAlpha,
+        highlight = resolvedHighlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
+    val backgrounds = listOf(opaqueBackdrop) +
+        ColorContrast.liquidGlassCompositeEnvelope(
+            tint = frostedTint,
+            highlight = resolvedHighlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        )
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
 }
 
 @Composable
@@ -1038,7 +1017,10 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.EDITORIAL_RULES -> {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                modifier = Modifier.testTag("login_header_editorial"),
+            )
             Spacer(Modifier.height(8.dp))
         }
 
@@ -1050,6 +1032,15 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.ORBITAL_BEACON -> {
+            val glassEnabled = LocalGlassEffectsEnabled.current
+            val lp = LocalLinkpoint.current
+            val beaconColor = resolveOrbitalLoginBeaconColor(
+                colorScheme = cs,
+                opaqueCardSurface = look.cardSurface.copy(alpha = 1f),
+                glassEnabled = glassEnabled,
+                highlight = lp.specularHighlight,
+                isLight = lp.isLight,
+            )
             Row(
                 modifier = Modifier.testTag("login_header_orbital"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1059,12 +1050,13 @@ private fun ColumnScope.LoginBrandHeader(
                     Modifier
                         .size(8.dp)
                         .clip(look.badgeShape)
-                        .background(cs.primary),
+                        .background(beaconColor),
                 )
                 Text(
                     text = stringResource(R.string.shell_login_orbital_cockpit_link),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = beaconColor,
+                    letterSpacing = layout.headerLetterSpacing.sp,
                 )
             }
         }
@@ -1478,15 +1470,25 @@ private fun ColumnScope.LoginBrandHeader(
         Column(Modifier.weight(1f)) {
             val context = LocalContext.current
             val appVersion = remember(context) { AppVersion.read(context) }
+            val typography = MaterialTheme.typography
+            val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
             Text(
                 text = brandHeader,
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (isEditorialHeader) {
+                    LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+                } else {
+                    typography.headlineMedium
+                },
                 color = cs.primary,
                 modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
-                style = MaterialTheme.typography.labelMedium,
+                style = if (isEditorialHeader) {
+                    LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+                } else {
+                    typography.labelMedium
+                },
                 color = cs.onSurfaceVariant,
             )
         }
@@ -2511,11 +2513,16 @@ private fun ColumnScope.LoginStartLocationSection(
                 }
 
                 is PairingPayload.HopTour -> {
-                    val imported = host.hopItineraryController.importTour(payload.tour)
+                    val result = host.hopItineraryController.importTourWithResult(payload.tour)
+                    val noticeRes = if (result.stagedForNextLogin) {
+                        R.string.hop_itinerary_queued_for_login_status
+                    } else {
+                        R.string.hop_itinerary_imported_status
+                    }
                     qrScanNotice = qrContext.getString(
-                        R.string.hop_itinerary_imported_status,
-                        imported.name,
-                        imported.stops.size,
+                        noticeRes,
+                        result.itinerary.name,
+                        result.itinerary.stops.size,
                     )
                 }
 
@@ -3006,255 +3013,6 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         color = cs.onSurfaceVariant,
         modifier = Modifier.testTag("login_linden_disclosure"),
     )
-}
-
-@Composable
-private fun LoginTopBar(
-    host: ViewerHost,
-    maxWidth: Dp,
-    wrapTopBar: Boolean,
-    paletteKey: String,
-    layoutKey: String,
-    appLanguageTag: String,
-    onOpenLanguagePicker: () -> Unit,
-    onOpenSound: () -> Unit,
-    onOpenAppearance: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
-    val topBarModifier = Modifier
-        .widthIn(max = maxWidth)
-        .fillMaxWidth()
-        .testTag("login_top_bar")
-    val masterMuteButton: @Composable () -> Unit = {
-        MasterAudioMuteButton(
-            muted = audioSettings.masterMuted,
-            onToggle = host::toggleMasterMute,
-            modifier = Modifier.testTag("login_master_mute_button"),
-        )
-    }
-    val configuration = LocalConfiguration.current
-    val systemLocale = remember(context, configuration) {
-        AppLocaleController.resolveSystemLocale(context)
-    }
-    val activeLanguage = remember(appLanguageTag, systemLocale) {
-        AppLanguages.resolveActive(appLanguageTag, systemLocale)
-    }
-    val languagePillCode = remember(appLanguageTag, systemLocale) {
-        AppLanguages.pillCode(appLanguageTag, systemLocale)
-    }
-    val languageButtonCd = stringResource(R.string.shell_login_language_cd, activeLanguage.nativeName)
-    val languageButton: @Composable () -> Unit = {
-        ThemedButton(
-            onClick = onOpenLanguagePicker,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = languageButtonCd }
-                .testTag("login_language_button"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Language,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = languagePillCode,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-    }
-    val soundButton: @Composable () -> Unit = {
-        ThemedButton(
-            onClick = onOpenSound,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("login_sound_button"),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.shell_login_sound),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-    }
-    val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
-        ThemedButton(
-            onClick = onOpenAppearance,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = btnMod
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("login_appearance_button"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "${LayoutPacks.byKey(layoutKey).localizedName()} · ${Palettes.byKey(paletteKey).localizedName()}",
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-    val settingsButton: @Composable () -> Unit = {
-        ThemedButton(
-            onClick = onOpenSettings,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("login_settings_button"),
-            variant = ThemedButtonVariant.TONAL,
-        ) {
-            Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.shell_login_settings),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-    }
-    if (wrapTopBar) {
-        FlowRow(
-            modifier = topBarModifier,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            masterMuteButton()
-            languageButton()
-            soundButton()
-            appearanceButton(Modifier)
-            settingsButton()
-        }
-    } else {
-        Row(
-            modifier = topBarModifier,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            masterMuteButton()
-            languageButton()
-            soundButton()
-            appearanceButton(Modifier.weight(1f, fill = false))
-            settingsButton()
-        }
-    }
-}
-
-@Composable
-private fun LoginModalDialogs(
-    host: ViewerHost,
-    pendingCrash: BugReport?,
-    working: Boolean,
-    startupOverlay: StartupOverlay,
-    showAppearance: Boolean,
-    onDismissAppearance: () -> Unit,
-    showLanguagePicker: Boolean,
-    onDismissLanguagePicker: () -> Unit,
-    showAddGridDialog: Boolean,
-    scannedCustomGridUri: String,
-    scannedCustomGridLabel: String,
-    onApplyScannedInviteCode: (String) -> Unit,
-    onDismissAddGrid: () -> Unit,
-    onAddGrid: suspend (String, String) -> Unit,
-    pendingRemoveAccount: Pair<SavedAccountProfile, String>?,
-    onConfirmRemoveAccount: (SavedAccountProfile) -> Unit,
-    onDismissRemoveAccount: () -> Unit,
-    pendingDeleteGrid: Grid?,
-    customGrids: List<Grid>,
-    savedAccounts: List<SavedAccountProfile>,
-    onConfirmDeleteCustomGrid: (String) -> Unit,
-    onDismissDeleteCustomGrid: () -> Unit,
-) {
-    if (
-        LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash = pendingCrash,
-            isLoginWorking = working,
-            isOverlayOpen = startupOverlay != StartupOverlay.NONE,
-        )
-    ) {
-        CrashDetectedDialog(host = host, reportOverride = pendingCrash)
-    }
-
-    if (showAppearance) {
-        AppearanceBottomSheet(host = host, onDismiss = onDismissAppearance)
-    }
-
-    if (showLanguagePicker) {
-        LanguagePickerSheet(host = host, onDismiss = onDismissLanguagePicker)
-    }
-
-    if (showAddGridDialog) {
-        AddCustomGridDialog(
-            initialUri = scannedCustomGridUri,
-            initialLabel = scannedCustomGridLabel,
-            onApplyScannedInviteCode = onApplyScannedInviteCode,
-            onDismiss = onDismissAddGrid,
-            onAddGrid = onAddGrid,
-        )
-    }
-
-    pendingRemoveAccount?.let { (profile, gridLabel) ->
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.social_confirm_remove_account_title),
-            message = stringResource(
-                R.string.social_confirm_remove_account_message,
-                profile.residentName,
-                gridLabel,
-            ),
-            confirmLabel = stringResource(R.string.social_confirm_remove_account_action),
-            onConfirm = { onConfirmRemoveAccount(profile) },
-            onDismiss = onDismissRemoveAccount,
-            confirmTestTag = "login_remove_account_confirm",
-            dismissTestTag = "login_remove_account_dismiss",
-        )
-    }
-
-    pendingDeleteGrid?.let { targetGrid ->
-        val affectedAccountCount = remember(targetGrid, customGrids, savedAccounts) {
-            countAffectedSavedAccountsForCustomGrid(targetGrid, customGrids, savedAccounts)
-        }
-        val message = if (affectedAccountCount > 0) {
-            pluralStringResource(
-                R.plurals.shell_login_confirm_delete_grid_message_with_accounts,
-                affectedAccountCount,
-                targetGrid.label,
-                affectedAccountCount,
-            )
-        } else {
-            stringResource(
-                R.string.shell_login_confirm_delete_grid_message_no_accounts,
-                targetGrid.label,
-            )
-        }
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.shell_login_confirm_delete_grid_title),
-            message = message,
-            confirmLabel = stringResource(R.string.shell_login_confirm_delete_grid_action),
-            onConfirm = { onConfirmDeleteCustomGrid(targetGrid.key) },
-            onDismiss = onDismissDeleteCustomGrid,
-            confirmTestTag = "login_delete_grid_confirm",
-            dismissTestTag = "login_delete_grid_dismiss",
-        )
-    }
 }
 
 internal fun countAffectedSavedAccountsForCustomGrid(
@@ -4602,117 +4360,6 @@ private fun LoginHandoffBanner(
 }
 
 @Composable
-private fun LoginFailedErrorCard(
-    failed: LoginUi.Failed,
-    grid: Grid,
-    host: ViewerHost,
-    passwordUrl: String?,
-    helpUrl: String?,
-    working: Boolean,
-    canSubmit: Boolean,
-    onRetry: () -> Unit,
-    onOpenUri: (String) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val pendingHandoff by host.pendingHandoffSession.collectAsStateWithLifecycle()
-    val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
-    val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
-    val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
-    val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = LocalLinkpointLook.current.cardShape,
-        containerColor = errorColors.container,
-        contentColor = errorColors.content,
-        borderColor = cs.error.copy(alpha = 0.4f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .linkpointAssertiveAlert()
-            .testTag("login_error_alert"),
-    ) {
-        Column(
-            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = errorColors.content,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(20.dp),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = failed.typedReason?.formatLocalized() ?: failed.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = errorColors.content,
-                    )
-                    if (showAlreadyLoggedInRetry && pendingHandoff?.guidedFallbackActive == true) {
-                        Text(
-                            text = stringResource(R.string.shell_login_already_logged_in_handoff_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
-                            modifier = Modifier.testTag("login_already_logged_in_handoff_hint"),
-                        )
-                    }
-                }
-            }
-            if (showAlreadyLoggedInRetry || showResetInError || showHelpInError) {
-                FlowRow(
-                    modifier = Modifier.padding(start = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (showAlreadyLoggedInRetry) {
-                        ThemedButton(
-                            onClick = { if (canSubmit) onRetry() },
-                            enabled = !working && canSubmit,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_already_logged_in_retry_button"),
-                            variant = ThemedButtonVariant.TONAL,
-                        ) {
-                            Text(stringResource(R.string.shell_login_already_logged_in_retry))
-                        }
-                    }
-                    if (showResetInError && passwordUrl != null) {
-                        ThemedButton(
-                            onClick = { onOpenUri(passwordUrl) },
-                            enabled = !working,
-                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_reset_password_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.shell_login_reset_password))
-                        }
-                    }
-                    if (showHelpInError && helpUrl != null) {
-                        ThemedButton(
-                            onClick = { onOpenUri(helpUrl) },
-                            enabled = !working,
-                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_error_help_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.shell_login_need_help_logging_in))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun LoginCardShell(
     layout: app.linkpoint.viewer.theme.LayoutPack,
     look: app.linkpoint.viewer.theme.ResolvedLook,
@@ -4782,37 +4429,32 @@ internal fun LoginCardShell(
         }
 
         CardStyle.FROSTED, CardStyle.SOFT -> {
-            if (glassEnabled) {
-                Box(
-                    modifier = modifier.themedLiquidGlass(
-                        cornerRadius = LocalLinkpointLayout.current.cornerLarge,
-                        alpha = 0.84f,
-                        refractionStrength = 1.0f,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                        content = formContent,
-                    )
-                }
+            val cardMod = if (glassEnabled) {
+                modifier.themedLiquidGlass(
+                    cornerRadius = layout.cornerMedium,
+                    alpha = 0.84f,
+                    refractionStrength = 1.0f,
+                )
             } else {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    modifier = modifier,
-                    shape = look.cardShape,
-                    containerColor = look.cardSurface.copy(alpha = 1f),
-                    contentColor = look.cardContentColor,
-                    border = look.cardBorder,
-                    useDefaultBorder = false,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                        content = formContent,
-                    )
-                }
+                modifier
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                modifier = cardMod,
+                shape = look.cardShape,
+                containerColor = if (glassEnabled) Color.Transparent else look.cardSurface.copy(alpha = 1f),
+                contentColor = look.cardContentColor,
+                border = if (glassEnabled) null else look.cardBorder,
+                useDefaultBorder = false,
+                tonalElevation = if (glassEnabled) 0.dp else null,
+                shadowElevation = if (glassEnabled) 0.dp else look.cardElevation,
+                applySurfaceTreatment = false,
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                    content = formContent,
+                )
             }
         }
 
@@ -4913,16 +4555,29 @@ internal fun LoginCardShell(
         CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+
+                NavChrome.STARGATE_COMMAND -> {
+                    val tactical = stargateTacticalColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = look.cardSurface,
+                    )
+                    modifier.stargateTacticalFrame(
+                        borderColor = tactical.border,
+                        chevronColor = tactical.chevronActive,
+                        chamferSize = layout.cornerLarge,
+                    )
+                }
+
                 else -> modifier
             }
-            val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 modifier = decoratedMod,
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
-                border = if (isBeveled) null else look.cardBorder,
+                border = resolveLoginCardShellBorder(layout, look),
                 useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
             ) {
@@ -4934,6 +4589,18 @@ internal fun LoginCardShell(
             }
         }
     }
+}
+
+internal fun resolveLoginCardShellBorder(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
+): androidx.compose.foundation.BorderStroke? = when (layout.navChrome) {
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.STARGATE_COMMAND,
+    -> null
+
+    else -> look.cardBorder
 }
 
 internal data class WinampLoginHeaderColors(

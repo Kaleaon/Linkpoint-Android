@@ -24,9 +24,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SdStorage
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -34,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
@@ -65,6 +63,7 @@ import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
@@ -377,14 +376,14 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
     val showPrefs = mode != CacheSectionMode.CACHE
     val showCache = mode != CacheSectionMode.PREFS
     item(key = "setting_storage_cache_panel") {
-        val overview by host.cacheOverview.collectAsState()
-        val cacheOperationState by host.cacheOperationState.collectAsState()
+        val overview by host.cacheOverview.collectAsStateWithLifecycle()
+        val cacheOperationState by host.cacheOperationState.collectAsStateWithLifecycle()
         val isCacheBusy = cacheOperationState is CacheOperationState.Running
-        val activeGridLabel by host.activeGridDisplayLabel.collectAsState()
-        val customGrids by host.customGrids.collectAsState()
-        val limitMb by host.cacheTotalLimitMb.collectAsState()
-        val savedPwdCount by host.savedPasswordCount.collectAsState()
-        val paletteKey by host.palette.collectAsState()
+        val activeGridLabel by host.activeGridDisplayLabel.collectAsStateWithLifecycle()
+        val customGrids by host.customGrids.collectAsStateWithLifecycle()
+        val limitMb by host.cacheTotalLimitMb.collectAsStateWithLifecycle()
+        val savedPwdCount by host.savedPasswordCount.collectAsStateWithLifecycle()
+        val paletteKey by host.palette.collectAsStateWithLifecycle()
         var sliderMb by remember(limitMb) { mutableIntStateOf(limitMb) }
         var confirmClearCurrentGrid by remember { mutableStateOf(false) }
         var confirmClearAllGrids by remember { mutableStateOf(false) }
@@ -437,7 +436,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                         enabled = !isCacheBusy,
                         modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("settings_cache_refresh"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_cache_refresh_stats_cd))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.settings_cache_refresh_stats_cd))
                     }
                 },
             ) {
@@ -656,6 +655,12 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_BUILD_STUDIO_PROJECTS ->
         stringResource(R.string.settings_cache_shared_build_studio_projects_label)
+
+    AssetCacheManager.CONTRIBUTOR_OFFLINE_STUDIO_PROJECT ->
+        stringResource(R.string.settings_cache_shared_offline_studio_project_label)
+
+    AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES ->
+        stringResource(R.string.settings_cache_shared_hop_itineraries_label)
 
     AssetCacheManager.CONTRIBUTOR_RENT_LEASES ->
         stringResource(R.string.settings_cache_shared_rent_leases_label)
@@ -980,7 +985,7 @@ private fun CacheBudgetAndLocationControls(
                 if (overview.externalLocation) {
                     Icons.Filled.SdStorage
                 } else {
-                    Icons.Filled.Storage
+                    LinkpointIcons.System.StorageCache
                 },
                 contentDescription = null,
                 tint = cs.secondary,
@@ -999,7 +1004,7 @@ private fun CacheCachedGridsPanel(
     onRequestClearGrid: (GridCacheSummary) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val customGrids by host.customGrids.collectAsState()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val gridCount = overview.gridEntries.size
     val totalGridBytes = overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) }
     val totalReclaimableGridBytes = overview.gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
@@ -1108,9 +1113,9 @@ private fun CacheBackgroundMaintenancePanel(
     isCacheBusy: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsState()
-    val minFreeMb by host.cacheMinFreeDiskMb.collectAsState()
-    val bgTelemetry by host.backgroundCacheTelemetry.collectAsState()
+    val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsStateWithLifecycle()
+    val minFreeMb by host.cacheMinFreeDiskMb.collectAsStateWithLifecycle()
+    val bgTelemetry by host.backgroundCacheTelemetry.collectAsStateWithLifecycle()
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
 

@@ -4,13 +4,11 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,11 +20,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.VoiceLipSyncMapper
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
@@ -78,11 +78,11 @@ fun rememberWorldLiveFacePuppeteerBinding(
             sessionFactory = CameraXLiveFaceSessionFactory(context, lifecycleOwner),
         )
     }
-    val liveFaceState by controller.state.collectAsState()
-    val liveFaceOverrides by controller.liveFaceOverrides.collectAsState()
-    val voiceParticipants by host.session.voice.participants.collectAsState()
-    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
+    val liveFaceState by controller.state.collectAsStateWithLifecycle()
+    val liveFaceOverrides by controller.liveFaceOverrides.collectAsStateWithLifecycle()
+    val voiceParticipants by host.session.voice.participants.collectAsStateWithLifecycle()
+    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
 
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
@@ -182,7 +182,7 @@ fun LiveFaceHudChip(
     )
     ThemedHudChip(
         label = label,
-        icon = if (streaming) Icons.Filled.Videocam else Icons.Filled.Face,
+        icon = if (streaming) LinkpointIcons.Media.Video else Icons.Filled.Face,
         checked = streaming,
         active = streaming,
         accent = if (streaming) cs.error else cs.primary,

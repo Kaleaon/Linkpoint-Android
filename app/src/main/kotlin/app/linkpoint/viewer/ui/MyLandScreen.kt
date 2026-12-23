@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,10 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +49,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.LandHoldingsState
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
@@ -67,12 +65,13 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * Dedicated My Land overview screen (`MoreScreen.MY_LAND`) providing Second Life Viewer /
@@ -184,6 +183,7 @@ internal fun MyLandScreenContent(
     actionError: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
@@ -209,8 +209,8 @@ internal fun MyLandScreenContent(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("my_land_list"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             item(key = "my_land_tier_section") {
                 LandTierAllowanceCard(
@@ -242,7 +242,7 @@ internal fun MyLandScreenContent(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.my_land_parcels_heading),
@@ -307,6 +307,7 @@ internal fun MyLandScreenContent(
                 }
             }
 
+            val holdingsError = state.error
             when {
                 state.loading && !state.hasReceivedReply && state.parcels.isEmpty() -> {
                     item(key = "my_land_parcels_loading") {
@@ -321,10 +322,14 @@ internal fun MyLandScreenContent(
                     }
                 }
 
-                state.error != null && state.parcels.isEmpty() -> {
+                holdingsError != null && state.parcels.isEmpty() -> {
                     item(key = "my_land_parcels_error") {
+                        val errorMessage = when (holdingsError) {
+                            LandRequestError.TimedOut -> stringResource(R.string.my_land_parcels_timeout_error)
+                            is LandRequestError.Custom -> holdingsError.message
+                        }
                         LinkpointStateBlock(
-                            message = state.error!!,
+                            message = errorMessage,
                             kind = StateBlockKind.ERROR,
                             actionLabel = stringResource(R.string.my_land_action_retry),
                             onAction = onRefresh,
@@ -385,7 +390,7 @@ internal fun MyLandScreenContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.my_land_group_contributions_heading),
@@ -417,6 +422,8 @@ private fun LandTierAllowanceCard(
     onRefresh: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val percentLabel = remember(tier) {
         if (!tier.hasReceivedTier || tier.allowedSqm <= 0) {
             "—"
@@ -425,7 +432,7 @@ private fun LandTierAllowanceCard(
             val formatted = if (pct % 1f == 0f) {
                 pct.toInt().toString()
             } else {
-                String.format(Locale.US, "%.1f", pct)
+                LocaleFormatters.formatDecimal(pct, decimals = 1)
             }
             formatted
         }
@@ -439,7 +446,7 @@ private fun LandTierAllowanceCard(
         headerActions = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (tier.hasReceivedTier && tier.allowedSqm > 0) {
                     Text(
@@ -466,18 +473,18 @@ private fun LandTierAllowanceCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             ) {
                 val progress = if (tier.hasReceivedTier) tier.usageFraction else 0f
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(10.dp)
-                        .clip(CircleShape)
+                        .clip(look.badgeShape)
                         .background(cs.surfaceContainerHigh)
                         .semantics {
                             progressBarRangeInfo = ProgressBarRangeInfo(
@@ -492,7 +499,7 @@ private fun LandTierAllowanceCard(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(progress)
-                                .clip(CircleShape)
+                                .clip(look.badgeShape)
                                 .background(cs.primaryContainer),
                         )
                     }
@@ -518,7 +525,7 @@ private fun LandTierAllowanceCard(
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             ) {
                 TierSummaryRow(
                     label = stringResource(R.string.my_land_tier_allowed_label),
@@ -600,6 +607,7 @@ private fun OwnedParcelCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val landType = parcel.landTypeLabel
     val displayArea = parcel.billableArea.takeIf { it > 0 } ?: parcel.actualArea.takeIf { it > 0 }
     val areaText = if (displayArea != null) {
@@ -616,19 +624,19 @@ private fun OwnedParcelCard(
         else -> cs.onSurfaceVariant
     }
 
-    Surface(
+    ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my_land_parcel_card_$index"),
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -637,7 +645,7 @@ private fun OwnedParcelCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding / 2),
                 ) {
                     Text(
                         text = parcel.name.ifBlank { "—" },
@@ -655,11 +663,11 @@ private fun OwnedParcelCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                Surface(
+                Spacer(Modifier.width(density.listSpacing))
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
-                    color = cs.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surfaceContainerHigh,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
                         .testTag("my_land_parcel_type_$index"),
@@ -675,7 +683,7 @@ private fun OwnedParcelCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onTeleport,
@@ -721,6 +729,7 @@ private fun GroupContributionsSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     if (contributions.isEmpty()) {
         LinkpointStateBlock(
             message = stringResource(R.string.my_land_group_contributions_empty),
@@ -733,13 +742,13 @@ private fun GroupContributionsSection(
         return
     }
 
-    Surface(
+    ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my_land_groups_list"),
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             contributions.forEachIndexed { index, group ->
@@ -751,14 +760,14 @@ private fun GroupContributionsSection(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 64.dp)
                         .audioClickable(role = Role.Button, onClick = { onOpenGroup(group) })
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding)
                         .testTag("my_land_group_row_$index"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding / 3),
                     ) {
                         Text(
                             text = group.name.ifBlank { "—" },
@@ -797,9 +806,11 @@ private fun MyLandCountPill(
     testTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = cs.surfaceContainerHigh,
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = cs.surfaceContainerHigh,
         modifier = Modifier
             .semantics(mergeDescendants = true) {}
             .testTag(testTag),

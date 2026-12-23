@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import android.annotation.SuppressLint
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.InboundShareStager
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -50,7 +52,12 @@ internal object BulkUploadSpooler {
     /**
      * Writes [payloadBytes] for [itemId] into [spoolDir], enforcing [minFreeSpaceBytes] and
      * cumulative [maxSpoolBytes]. Deletes partial files on I/O failure.
+     *
+     * Production callers pass [InboundShareStager.allocatableSpaceBytes] (which uses
+     * `StorageManager.getAllocatableBytes` on Android); `{ spoolDir.usableSpace }` is only
+     * the pure-JVM test fallback.
      */
+    @SuppressLint("UsableSpace")
     fun writePayload(
         spoolDir: File,
         itemId: Int,
@@ -58,7 +65,7 @@ internal object BulkUploadSpooler {
         currentSpooledBytes: Long,
         maxSpoolBytes: Long = DeviceTierDefaults.DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
         minFreeSpaceBytes: Long = DEFAULT_MIN_FREE_SPACE_BYTES,
-        usableSpaceProvider: () -> Long = { spoolDir.usableSpace },
+        usableSpaceProvider: () -> Long = { defaultUsableSpaceBytes(spoolDir) },
     ): BulkSpoolWriteResult {
         if (payloadBytes.isEmpty()) {
             return BulkSpoolWriteResult.Error()
@@ -147,6 +154,15 @@ internal object BulkUploadSpooler {
             }
         }
         return deleted
+    }
+
+    private fun defaultUsableSpaceBytes(dir: File): Long {
+        var candidate: File? = dir
+        while (candidate != null && !candidate.exists()) {
+            candidate = candidate.parentFile
+        }
+        val existing = candidate ?: return 0L
+        return runCatching { Files.getFileStore(existing.toPath()).usableSpace }.getOrDefault(0L)
     }
 
     private fun canonicalPathOrAbsolute(file: File): String = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }

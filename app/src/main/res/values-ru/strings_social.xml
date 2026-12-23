@@ -473,6 +473,10 @@
         <item quantity="many">%1$d непрочитанных уведомлений</item>
         <item quantity="other">%1$d непрочитанного уведомления</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Обход режима Не беспокоить включён в настройках канала Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">Открыть настройки канала</string>
+    <string name="notif_vip_dnd_override_required_body">ЛС от VIP-друзей обходят статус Занят в мире, но Android требует включить Игнорировать Не беспокоить в системных настройках канала.</string>
+    <string name="notif_vip_dnd_override_required_title">Обход режима Не беспокоить в Android отключён</string>
     <string name="notif_world_alert_fallback">Оповещение мира</string>
     <string name="outfits_attachment_actions_cd">Параметры крепления</string>
     <string name="outfits_worn_attachment_attach_to">Прикрепить к…</string>
@@ -494,6 +498,9 @@
     <string name="radar_action_freeze">Заморозить</string>
     <string name="radar_action_moderation">Модерация</string>
     <string name="radar_action_mute_owner">Заглушить владельца</string>
+    <string name="radar_always_render_toggle_enable">Всегда отрисовывать</string>
+    <string name="radar_always_render_toggle_enable_cd">Всегда отрисовывать %1$s полностью</string>
+    <string name="radar_always_render_toggle_restore_cd">Восстановить автоматическую отрисовку для %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">

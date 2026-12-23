@@ -321,6 +321,7 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = fullBudget.allowOptionalPostFx,
                 gpuOverloaded = false,
+                thermalThrottling = false,
             ),
         )
         assertTrue(
@@ -340,6 +341,7 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = fullBudget.allowOptionalPostFx,
                 gpuOverloaded = true,
+                thermalThrottling = false,
             ),
         )
         assertFalse(
@@ -365,6 +367,7 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = conserveBudget.allowOptionalPostFx,
                 gpuOverloaded = false,
+                thermalThrottling = false,
             ),
         )
         assertFalse(
@@ -393,6 +396,7 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = recoveredBudget.allowOptionalPostFx,
                 gpuOverloaded = false,
+                thermalThrottling = false,
             ),
         )
         assertTrue(
@@ -2779,13 +2783,14 @@ class SharedFramePacingCoordinatorTest {
         val workNs = 7_000_000L // 7 ms CPU work
         val swapWaitNs = 89_000_000L // 89 ms SwiftShader blocking eglSwapBuffers wait
         val onTarget30FpsIntervalNs = 33_333_333L
+        val softwareGlFrameStepNs = maxOf(onTarget30FpsIntervalNs, workNs + swapWaitNs) // 96 ms realistic SwiftShader cadence
 
         // 1. Direct AdaptiveFrameGovernor.effectiveFrameDurationNanos behavior.
         assertEquals(
             workNs,
             AdaptiveFrameGovernor.effectiveFrameDurationNanos(
                 workNanos = workNs,
-                presentedIntervalNanos = onTarget30FpsIntervalNs,
+                presentedIntervalNanos = softwareGlFrameStepNs,
                 targetFps = 30f,
                 displayRefreshHz = 60f,
                 swapInterval = 1,
@@ -2839,7 +2844,8 @@ class SharedFramePacingCoordinatorTest {
         assertTrue("Hardware GPU must flag gpuOverloaded under blocking swap waits", hwCoordinator.isGpuOverloaded)
         assertEquals(BudgetTier.CONSERVE, hwCoordinator.currentBudget.tier)
 
-        // 3. SharedFramePacingCoordinator on software-GL (isSoftwareGlRenderer = true) recovers from CONSERVE to FULL.
+        // 3. SharedFramePacingCoordinator on software-GL (isSoftwareGlRenderer = true) recovers from CONSERVE to FULL
+        //    under realistic 96 ms SwiftShader frame intervals (7 ms work + 89 ms blocking swap).
         val swCoordinator = createCoordinator()
         val _ = swCoordinator.syncDisplayTelemetry(
             telemetry = fixed60Hz,
@@ -2864,9 +2870,10 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(BudgetTier.CONSERVE, throttled.budget.tier)
         assertFalse("Software-GL swap wait must not flag deadlineMissed", throttled.deadlineMissed)
 
-        // Release thermal pressure while software swap waits remain 89 ms; governor recovers to FULL.
+        // Release thermal pressure while software swap waits remain 89 ms and Choreographer ticks every 96 ms;
+        // governor must recover to FULL while preserving raw presentedIntervalNanos in FrameCompletionResult.
         repeat(30) {
-            swNowNs += onTarget30FpsIntervalNs
+            swNowNs += softwareGlFrameStepNs
             val result = swCoordinator.recordRenderedFrame(
                 frameTimeNanos = swNowNs,
                 workNanos = workNs,
@@ -2878,11 +2885,156 @@ class SharedFramePacingCoordinatorTest {
                 swapWaitNanos = swapWaitNs,
                 isSoftwareGlRenderer = true,
             )
+            assertEquals(softwareGlFrameStepNs, result.presentedIntervalNanos)
             assertFalse("Software-GL swap wait must not set deadlineMissed", result.deadlineMissed)
             assertEquals(workNs, result.effectiveFrameDurationNanos)
         }
         assertFalse("Software-GL swap wait must not set gpuOverloaded", swCoordinator.isGpuOverloaded)
         assertEquals(BudgetTier.FULL, swCoordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `software-GL subtracts prior frame causal swap wait across variable consecutive swap waits`() {
+        val coordinator = createCoordinator()
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        val workNs = 7_000_000L
+        val swapWaitsNs = longArrayOf(
+            110_000_000L, // Frame 0: 110 ms swap wait delays Frame 1 by 117 ms
+            70_000_000L, // Frame 1: 70 ms swap wait (if subtracted from 117 ms instead of prior 110 ms, 47 ms > 37.3 ms would falsely miss!)
+            125_000_000L, // Frame 2: 125 ms swap wait delays Frame 3 by 132 ms
+            60_000_000L, // Frame 3: 60 ms swap wait
+        )
+        var nowNs = 1_000_000_000L
+        var priorSwapWaitNs = 0L
+        for (index in swapWaitsNs.indices) {
+            val swapWaitNs = swapWaitsNs[index]
+            if (index > 0) {
+                nowNs += workNs + priorSwapWaitNs
+            }
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = workNs,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = swapWaitNs,
+                isSoftwareGlRenderer = true,
+            )
+            if (index > 0) {
+                assertEquals(workNs + priorSwapWaitNs, result.presentedIntervalNanos)
+            }
+            assertFalse("Frame $index with prior causal swap wait must not trigger false deadlineMissed", result.deadlineMissed)
+            assertEquals(workNs, result.effectiveFrameDurationNanos)
+            priorSwapWaitNs = swapWaitNs
+        }
+        assertFalse("Variable software-GL swap waits must not set gpuOverloaded", coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `software-GL still detects genuine CPU work stalls and scheduling gaps beyond swap wait`() {
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val swapWaitNs = 89_000_000L
+
+        // 1. Genuine CPU work stall (45 ms workNanos > ~37.3 ms 30 FPS deadline threshold).
+        val cpuStallCoordinator = createCoordinator()
+        val _ = cpuStallCoordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val stalledWorkNs = 45_000_000L
+        var cpuNowNs = 1_000_000_000L
+        repeat(12) { idx ->
+            if (idx > 0) {
+                cpuNowNs += stalledWorkNs + swapWaitNs
+            }
+            val result = cpuStallCoordinator.recordRenderedFrame(
+                frameTimeNanos = cpuNowNs,
+                workNanos = stalledWorkNs,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = swapWaitNs,
+                isSoftwareGlRenderer = true,
+            )
+            assertTrue("Genuine 45 ms CPU work stall on software-GL must flag deadlineMissed", result.deadlineMissed)
+            assertEquals(stalledWorkNs, result.effectiveFrameDurationNanos)
+        }
+        assertTrue("Sustained CPU work stall on software-GL must flag gpuOverloaded", cpuStallCoordinator.isGpuOverloaded)
+        assertTrue(
+            "Sustained CPU work stall on software-GL must step down BudgetTier from FULL",
+            cpuStallCoordinator.currentBudget.tier != BudgetTier.FULL,
+        )
+
+        // 2. Genuine main-thread scheduling gap (50 ms beyond the prior 89 ms swap wait).
+        val gapCoordinator = createCoordinator()
+        val _ = gapCoordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val normalWorkNs = 7_000_000L
+        val schedulingGapNs = 50_000_000L
+        var gapNowNs = 1_000_000_000L
+        // Seed initial frame so lastPresentedFrameNanos and lastPresentedSwapWaitNanos are populated.
+        val seed = gapCoordinator.recordRenderedFrame(
+            frameTimeNanos = gapNowNs,
+            workNanos = normalWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 30f,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            swapWaitNanos = swapWaitNs,
+            isSoftwareGlRenderer = true,
+        )
+        assertFalse(seed.deadlineMissed)
+
+        repeat(12) {
+            gapNowNs += swapWaitNs + schedulingGapNs // 139 ms raw interval -> 50 ms after subtracting 89 ms prior swap wait
+            val result = gapCoordinator.recordRenderedFrame(
+                frameTimeNanos = gapNowNs,
+                workNanos = normalWorkNs,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = swapWaitNs,
+                isSoftwareGlRenderer = true,
+            )
+            assertEquals(swapWaitNs + schedulingGapNs, result.presentedIntervalNanos)
+            assertTrue("50 ms scheduling gap beyond prior swap wait must flag deadlineMissed", result.deadlineMissed)
+            assertEquals(schedulingGapNs, result.effectiveFrameDurationNanos)
+        }
+        assertTrue("Sustained scheduling gap on software-GL must flag gpuOverloaded", gapCoordinator.isGpuOverloaded)
+        assertTrue(
+            "Sustained scheduling gap on software-GL must step down BudgetTier from FULL",
+            gapCoordinator.currentBudget.tier != BudgetTier.FULL,
+        )
     }
 
     @Test
@@ -2923,7 +3075,8 @@ class SharedFramePacingCoordinatorTest {
 
         val workNs = 7_000_000L
         val swapWaitNs = 89_000_000L
-        val result = reportGlesFramePacingAndAdpf(
+        val frameStepNs = workNs + swapWaitNs
+        val firstResult = reportGlesFramePacingAndAdpf(
             framePacing = coordinator,
             frameTelemetry = telemetry,
             performanceHintController = adpfController,
@@ -2947,12 +3100,41 @@ class SharedFramePacingCoordinatorTest {
             shadowBufferBytes = 0L,
             isSoftwareGlRenderer = true,
         )
-        assertFalse("Software-GL swap wait must not flag deadlineMissed", result.deadlineMissed)
+        assertFalse("Software-GL swap wait must not flag deadlineMissed", firstResult.deadlineMissed)
         assertFalse("Software-GL swap wait must not set gpuOverloaded", coordinator.isGpuOverloaded)
-        assertEquals(workNs, result.effectiveFrameDurationNanos)
+        assertEquals(workNs, firstResult.effectiveFrameDurationNanos)
 
-        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
-        assertEquals(1, snap.sampleCount)
+        val secondResult = reportGlesFramePacingAndAdpf(
+            framePacing = coordinator,
+            frameTelemetry = telemetry,
+            performanceHintController = adpfController,
+            frameTimeNanos = 1_000_000_000L + frameStepNs,
+            workStartNanos = 1_000_000_000L + frameStepNs - workNs,
+            workNanos = workNs,
+            swapWaitNanos = swapWaitNs,
+            measuredGpuExecutionNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            batterySaverEnabled = false,
+            telemetry = displayTelemetry,
+            capturingCubemap = false,
+            decision = coordinator.currentVSyncDecision,
+            appliedSwapInterval = 1,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            drawCalls = 50,
+            triangleCount = 10_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            isSoftwareGlRenderer = true,
+        )
+        assertEquals(frameStepNs, secondResult.presentedIntervalNanos)
+        assertFalse("Consecutive 96 ms software-GL frame must not flag deadlineMissed", secondResult.deadlineMissed)
+        assertFalse("Consecutive 96 ms software-GL frame must not set gpuOverloaded", coordinator.isGpuOverloaded)
+        assertEquals(workNs, secondResult.effectiveFrameDurationNanos)
+
+        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L + frameStepNs)
+        assertEquals(2, snap.sampleCount)
         assertEquals(89f, snap.swapPhaseMs, 0.1f)
         adpfController.close()
     }

@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -58,11 +57,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import kotlin.coroutines.cancellation.CancellationException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class WorldHudEscapeFocusReturnTest {
 
     @get:Rule
@@ -704,8 +701,8 @@ class WorldHudEscapeFocusReturnTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("hud_secondary_btn").assertIsFocused()
 
-        // Pressing Menu, SoftLeft, SoftRight, or Escape from the HUD restores viewport focus.
-        for (returnKey in listOf(Key.Menu, Key.SoftLeft, Key.SoftRight, Key.Escape)) {
+        // Pressing Menu, SoftLeft, SoftRight, Escape, ButtonB, or ButtonStart from the HUD restores viewport focus.
+        for (returnKey in listOf(Key.Menu, Key.SoftLeft, Key.SoftRight, Key.Escape, Key.ButtonB, Key.ButtonStart)) {
             val _ = composeRule.onNodeWithTag("hud_secondary_btn").performKeyInput { pressKey(returnKey) }
             composeRule.waitForIdle()
             assertFalse("Key $returnKey must return focus to viewport", composeHudFocused)

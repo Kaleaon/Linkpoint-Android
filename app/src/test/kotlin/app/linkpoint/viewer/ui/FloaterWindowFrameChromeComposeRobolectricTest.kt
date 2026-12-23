@@ -1,14 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,13 +26,16 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
@@ -38,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -264,6 +277,71 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun frutigerAeroFloaterRendersGlassTitlebarAndOpaqueFallback() {
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("aero"),
+                    layout = LayoutPacks.FRUTIGER_AERO,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "aero_chat",
+                            title = "Chat",
+                            rect = LpRect(40, 40, 380, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { isShaded = !isShaded },
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Aero Body", modifier = Modifier.testTag("aero_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val activeGlass = requireNotNull(capturedChrome)
+        assertTrue("FRUTIGER_AERO floater must resolve glass chrome", activeGlass.isGlassChrome)
+        assertTrue("Active glass titlebar must be translucent", activeGlass.titleBarBackground.alpha < 1f)
+        assertEquals(RoundedCornerShape(LayoutPacks.FRUTIGER_AERO.cornerLarge), activeGlass.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_aero_chat").assertIsDisplayed()
+
+        // Inactive glass state remains translucent with distinct fill
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        val inactiveGlass = requireNotNull(capturedChrome)
+        assertTrue("Inactive glass titlebar must be translucent", inactiveGlass.titleBarBackground.alpha < 1f)
+        assertTrue(
+            "Active and inactive glass titlebar backgrounds should distinguish focus",
+            activeGlass.titleBarBackground != inactiveGlass.titleBarBackground,
+        )
+
+        // Opaque fallback when glass effects are disabled
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
+    }
+
+    @Test
     fun brutalistFloaterRendersSharpOneDpZeroTrackingChromeAcrossActiveAndShadedStates() {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
@@ -302,6 +380,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
         val activeExpanded = requireNotNull(capturedChrome)
         assertEquals(0.0f, activeExpanded.titleLetterSpacingEm, 0.0001f)
@@ -335,5 +414,161 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, shadeClicks)
         assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun win95FloaterDrawsHardOffsetBevelShadowBehindSurfaceWithoutAffectingElevatedOrNonePacks() {
+        var activeLayout by mutableStateOf(LayoutPacks.WIN95)
+        var isFocused by mutableStateOf(true)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("win95_classic"),
+                    layout = activeLayout,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = false,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 480.dp, height = 340.dp)
+                            .background(Color.White)
+                            .testTag("floater_shadow_canvas"),
+                    ) {
+                        FloaterWindowFrame(
+                            panelId = "win95_shadow",
+                            title = "Inventory",
+                            rect = LpRect(40, 40, 320, 200),
+                            viewport = LpViewport(480, 340),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Win95 Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasBounds = composeRule.onNodeWithTag("floater_shadow_canvas").fetchSemanticsNode().boundsInRoot
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_win95_shadow").fetchSemanticsNode().boundsInRoot
+        val floaterRight = (floaterBounds.right - canvasBounds.left).roundToInt()
+        val floaterBottom = (floaterBounds.bottom - canvasBounds.top).roundToInt()
+        val midY = ((floaterBounds.top + floaterBounds.bottom) / 2f - canvasBounds.top).roundToInt()
+        val midX = ((floaterBounds.left + floaterBounds.right) / 2f - canvasBounds.left).roundToInt()
+
+        // Active Win95 floater: 0dp elevation + hard-offset bevel shadow drawn outside floater bounds
+        val activeWin95 = requireNotNull(capturedChrome)
+        assertEquals(0.dp, activeWin95.elevation)
+        assertTrue(activeWin95.shadow.enabled)
+        assertEquals(3.dp, activeWin95.shadow.offsetX)
+        assertTrue(
+            "Active Win95 shadow offsetY must be at least 3.dp (got ${activeWin95.shadow.offsetY})",
+            activeWin95.shadow.offsetY >= 3.dp,
+        )
+        assertEquals(0.dp, activeWin95.shadow.blurRadius)
+
+        val activeOffsetXPx = activeWin95.shadow.offsetX.value.roundToInt()
+        val activeOffsetYPx = activeWin95.shadow.offsetY.value.roundToInt()
+        val activeBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
+        val activeRightShadowPx = activeBitmap.getPixel(floaterRight + activeOffsetXPx - 1, midY)
+        val activeBottomShadowPx = activeBitmap.getPixel(midX, floaterBottom + activeOffsetYPx - 1)
+        val activeOutsidePx = activeBitmap.getPixel(floaterRight + activeOffsetXPx + 2, midY)
+        assertTrue(
+            "Active Win95 floater must render right hard-offset shadow (got 0x${activeRightShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(activeRightShadowPx) < 220,
+        )
+        assertTrue(
+            "Active Win95 floater must render bottom hard-offset shadow (got 0x${activeBottomShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(activeBottomShadowPx) < 220,
+        )
+        assertEquals(
+            "Pixels beyond the active Win95 shadow offset must remain white",
+            android.graphics.Color.WHITE,
+            activeOutsidePx,
+        )
+
+        // Inactive Win95 floater: reduced hard-offset shadow (1dp X, 2dp Y)
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        val inactiveWin95 = requireNotNull(capturedChrome)
+        assertEquals(0.dp, inactiveWin95.elevation)
+        assertTrue(inactiveWin95.shadow.enabled)
+        assertEquals(1.dp, inactiveWin95.shadow.offsetX)
+        assertEquals(2.dp, inactiveWin95.shadow.offsetY)
+        assertEquals(0.dp, inactiveWin95.shadow.blurRadius)
+
+        val inactiveBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
+        val inactiveRightShadowPx = inactiveBitmap.getPixel(floaterRight, midY)
+        val inactiveBottomShadowPx = inactiveBitmap.getPixel(midX, floaterBottom + 1)
+        val inactiveBeyondOneDpPx = inactiveBitmap.getPixel(floaterRight + 2, midY)
+        assertTrue(
+            "Inactive Win95 floater must render 1dp right hard-offset shadow (got 0x${inactiveRightShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(inactiveRightShadowPx) < 220,
+        )
+        assertTrue(
+            "Inactive Win95 floater must render 2dp bottom hard-offset shadow (got 0x${inactiveBottomShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(inactiveBottomShadowPx) < 220,
+        )
+        assertEquals(
+            "Pixels beyond the 1dp inactive Win95 right shadow offset must remain white",
+            android.graphics.Color.WHITE,
+            inactiveBeyondOneDpPx,
+        )
+
+        // ShadowPolicy.NONE (Brutalist): renders no hard-offset shadow
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.BRUTALIST
+            isFocused = true
+        }
+        composeRule.waitForIdle()
+        val brutalistChrome = requireNotNull(capturedChrome)
+        assertEquals(0.dp, brutalistChrome.elevation)
+        assertFalse(brutalistChrome.shadow.enabled)
+        val noneBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
+        assertEquals(android.graphics.Color.WHITE, noneBitmap.getPixel(floaterRight + 1, midY))
+        assertEquals(android.graphics.Color.WHITE, noneBitmap.getPixel(midX, floaterBottom + 1))
+
+        // ShadowPolicy.ELEVATED (Default): retains elevation-driven shadow without 0dp hard-offset path
+        composeRule.runOnIdle { activeLayout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+        val elevatedChrome = requireNotNull(capturedChrome)
+        assertTrue(
+            "Elevated Default floater must retain positive elevation (got ${elevatedChrome.elevation})",
+            elevatedChrome.elevation > 0.dp,
+        )
+        assertTrue(elevatedChrome.shadow.blurRadius > 0.dp)
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 }

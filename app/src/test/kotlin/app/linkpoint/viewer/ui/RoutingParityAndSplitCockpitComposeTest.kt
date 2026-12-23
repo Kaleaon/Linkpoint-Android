@@ -3,21 +3,27 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ParcelInfo
@@ -205,6 +211,58 @@ class RoutingParityAndSplitCockpitComposeTest {
             app.getString(R.string.a11y_state_collapsed),
             toolsTrigger.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun splitCockpitFocusRequestFocusesDockedPaneAndControllerEscapeReturnsToViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.worldInput.textInputFocused = false
+        host.worldInput.overlayOpen = false
+        var selectedPane by mutableStateOf(SplitCockpitPane.SEARCH)
+        var focusNonce by mutableIntStateOf(0)
+        var returnToViewportCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    AdaptiveSplitCockpitPane(
+                        host = host,
+                        selected = selectedPane,
+                        onSelect = { selectedPane = it },
+                        onCollapse = {},
+                        focusRequestNonce = focusNonce,
+                        onReturnFocusToViewport = { returnToViewportCount++ },
+                    )
+                }
+            }
+        }
+
+        val toolsTrigger = composeRule.onNodeWithTag("split_cockpit_tools_menu_trigger")
+        focusNonce++
+        composeRule.waitForIdle()
+        val _ = toolsTrigger.assertIsFocused()
+
+        // Controller ButtonB, ButtonStart, and Escape return focus to the 3D viewport when no overlay/text input is open.
+        for (escapeKey in listOf(
+            Key.ButtonB,
+            Key.ButtonStart,
+            Key.Escape,
+        )) {
+            val before = returnToViewportCount
+            val _ = toolsTrigger.performKeyInput { pressKey(escapeKey) }
+            composeRule.waitForIdle()
+            assertEquals("Key $escapeKey must invoke onReturnFocusToViewport", before + 1, returnToViewportCount)
+        }
+
+        // While a text input or modal overlay is active, return-to-viewport must not hijack ButtonB.
+        val countBeforeTextFocus = returnToViewportCount
+        host.worldInput.textInputFocused = true
+        val _ = toolsTrigger.performKeyInput { pressKey(Key.ButtonB) }
+        composeRule.waitForIdle()
+        assertEquals(countBeforeTextFocus, returnToViewportCount)
+        host.worldInput.textInputFocused = false
     }
 
     @Test

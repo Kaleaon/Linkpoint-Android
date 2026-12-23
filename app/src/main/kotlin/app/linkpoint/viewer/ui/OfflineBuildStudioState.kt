@@ -10,6 +10,7 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.AdvisoryLandImpactEstimate
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
@@ -20,6 +21,9 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.OfflineLandImpactEstimator
+import app.linkpoint.core.scene.ParcelBudgetEvaluation
+import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -178,6 +182,11 @@ internal class OfflineSceneHistory(
         return entries[cursor]
     }
 
+    fun clear() {
+        entries.clear()
+        cursor = -1
+    }
+
     companion object {
         const val DEFAULT_CAPACITY = 50
     }
@@ -193,9 +202,58 @@ internal class OfflineBuildStudioState(
     val scene: SceneStore = SceneStore(),
     val sceneHistory: OfflineSceneHistory = OfflineSceneHistory(),
 ) {
+    internal enum class SceneChangeKind {
+        GEOMETRY,
+        TRANSFORM,
+        NONE,
+    }
+
     private var nextLocalId: Long = FIRST_LOCAL_ID
     private var nextHistoryEntryId: Long = 1L
+    private var onSceneMutatedListener: (() -> Unit)? = null
     private val committedSnapshots = LinkedHashMap<Long, SimObject>()
+
+    fun setOnSceneMutatedListener(listener: (() -> Unit)?) {
+        onSceneMutatedListener = listener
+    }
+
+    private fun markSceneMutated() {
+        revision++
+        onSceneMutatedListener?.invoke()
+    }
+
+    /**
+     * Replaces all scene objects with [prims] (for example when restoring an autosaved or imported
+     * `.pfs` project), advancing [nextLocalId] past any restored IDs and resetting selection.
+     */
+    fun replaceSceneObjects(
+        prims: List<SimObject>,
+        clearHistory: Boolean = true,
+        notifyMutation: Boolean = false,
+    ) {
+        scene.clear()
+        committedSnapshots.clear()
+        for (prim in prims) {
+            scene.putObject(prim)
+            committedSnapshots[prim.localId] = prim
+        }
+        val maxId = prims.maxOfOrNull { it.localId } ?: (FIRST_LOCAL_ID - 1L)
+        nextLocalId = (maxId + 1L).coerceAtLeast(FIRST_LOCAL_ID)
+        val sorted = scene.snapshot().sortedBy { it.localId }
+        selectedLocalIds = sorted.firstOrNull()?.let { listOf(it.localId) } ?: emptyList()
+        referenceLocalId = sorted.firstOrNull()?.localId
+        selectedFaceIndex = ALL_FACES_INDEX
+        if (clearHistory) {
+            sceneHistory.clear()
+            historyRevision++
+        }
+        sceneGeometryVersion++
+        if (notifyMutation) {
+            markSceneMutated()
+        } else {
+            revision++
+        }
+    }
 
     var revision: Long by mutableLongStateOf(0L)
         private set
@@ -219,6 +277,9 @@ internal class OfflineBuildStudioState(
         private set
 
     var historyRevision: Long by mutableLongStateOf(0L)
+        private set
+
+    var targetParcelBudget: Int? by mutableStateOf(null)
         private set
 
     private val inspectInfoMap = LinkedHashMap<Long, ObjectInspectInfo>()
@@ -271,6 +332,11 @@ internal class OfflineBuildStudioState(
         val afterObjects = allIds.mapNotNull { id ->
             scene.get(id)?.let { id to it }
         }.toMap()
+        val deletedIds = beforeObjects.keys.filter { it !in afterObjects }
+        for (id in deletedIds) {
+            val _ = inspectInfoMap.remove(id)
+            val _ = taskInventoryMap.remove(id)
+        }
         val afterOverrides = snapshotOverrides(allIds)
         val afterInspect = allIds.associateWith { inspectInfoMap[it] }
         val afterContents = allIds.associateWith { taskInventoryMap[it].orEmpty() }
@@ -281,6 +347,13 @@ internal class OfflineBuildStudioState(
                 beforeInspect != afterInspect ||
                 beforeContents != afterContents
         if (!changed) return false
+
+        for (id in deletedIds) {
+            val _ = committedSnapshots.remove(id)
+        }
+        for ((id, obj) in afterObjects) {
+            committedSnapshots[id] = obj
+        }
 
         recordHistoryEntry(
             kind = kind,
@@ -300,8 +373,57 @@ internal class OfflineBuildStudioState(
             beforeTaskInventory = beforeContents,
             afterTaskInventory = afterContents,
         )
+        when (classifySceneChange(beforeObjects, afterObjects, beforeOverrides, afterOverrides)) {
+            SceneChangeKind.GEOMETRY -> sceneGeometryVersion++
+            SceneChangeKind.TRANSFORM -> sceneTransformVersion++
+            SceneChangeKind.NONE -> Unit
+        }
         revision++
         return true
+    }
+
+    private fun classifySceneChange(
+        beforeObjects: Map<Long, SimObject>,
+        afterObjects: Map<Long, SimObject>,
+        beforeOverrides: Map<Long, Map<Int, MaterialOverride>>,
+        afterOverrides: Map<Long, Map<Int, MaterialOverride>>,
+    ): SceneChangeKind {
+        if (beforeObjects.keys != afterObjects.keys) {
+            return SceneChangeKind.GEOMETRY
+        }
+        val overrideIds = beforeOverrides.keys + afterOverrides.keys
+        if (overrideIds.any { id -> beforeOverrides[id].orEmpty() != afterOverrides[id].orEmpty() }) {
+            return SceneChangeKind.GEOMETRY
+        }
+        var transformChanged = false
+        for ((id, afterObj) in afterObjects) {
+            val beforeObj = beforeObjects[id] ?: return SceneChangeKind.GEOMETRY
+            if (beforeObj == afterObj) continue
+            val geometryChanged =
+                beforeObj.params != afterObj.params ||
+                    beforeObj.textures != afterObj.textures ||
+                    beforeObj.materialIds != afterObj.materialIds ||
+                    beforeObj.mediaEntries != afterObj.mediaEntries ||
+                    beforeObj.parentId != afterObj.parentId ||
+                    beforeObj.light != afterObj.light ||
+                    beforeObj.lightImage != afterObj.lightImage ||
+                    beforeObj.hasFlexible != afterObj.hasFlexible ||
+                    beforeObj.flexible != afterObj.flexible ||
+                    beforeObj.reflectionProbe != afterObj.reflectionProbe ||
+                    beforeObj.isAnimesh != afterObj.isAnimesh ||
+                    beforeObj.updateFlags != afterObj.updateFlags
+            if (geometryChanged) {
+                return SceneChangeKind.GEOMETRY
+            }
+            if (
+                beforeObj.position != afterObj.position ||
+                beforeObj.rotation != afterObj.rotation ||
+                beforeObj.scale != afterObj.scale
+            ) {
+                transformChanged = true
+            }
+        }
+        return if (transformChanged) SceneChangeKind.TRANSFORM else SceneChangeKind.NONE
     }
 
     internal fun setInspectInfoInternal(localId: Long, info: ObjectInspectInfo) {
@@ -362,6 +484,7 @@ internal class OfflineBuildStudioState(
         val beforeFaceIndex = selectedFaceIndex
         scene.putObject(prim)
         val storedPrim = scene.get(localId) ?: prim
+        committedSnapshots[localId] = storedPrim
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -379,6 +502,7 @@ internal class OfflineBuildStudioState(
             afterSelectedFaceIndex = selectedFaceIndex,
             label = preset.label,
         )
+        sceneGeometryVersion++
         revision++
         return storedPrim
     }
@@ -437,6 +561,28 @@ internal class OfflineBuildStudioState(
         }
     }
 
+    fun advisoryLandImpactEstimate(): AdvisoryLandImpactEstimate {
+        val _ = revision
+        return OfflineLandImpactEstimator.estimateLinkset(scene.snapshot())
+    }
+
+    fun parcelBudgetEvaluation(): ParcelBudgetEvaluation? = OfflineLandImpactEstimator.evaluateBudget(
+        estimate = advisoryLandImpactEstimate(),
+        targetBudget = targetParcelBudget,
+    )
+
+    fun updateTargetParcelBudget(budget: Int?) {
+        targetParcelBudget = budget?.takeIf { it > 0 }
+    }
+
+    fun applyParcelBudgetPreset(preset: ParcelBudgetPreset) {
+        targetParcelBudget = preset.landImpactAllowance
+    }
+
+    fun clearTargetParcelBudget() {
+        targetParcelBudget = null
+    }
+
     fun createPrim(
         preset: OfflinePrimShapePreset = OfflinePrimShapePreset.BOX,
         position: Vec3? = null,
@@ -493,7 +639,7 @@ internal class OfflineBuildStudioState(
             afterSelectedFaceIndex = selectedFaceIndex,
         )
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return storedPrim
     }
 
@@ -530,6 +676,7 @@ internal class OfflineBuildStudioState(
         val beforeReference = referenceLocalId
         val beforeFaceIndex = selectedFaceIndex
         val beforeSnapshot = scene.snapshot().associateBy { it.localId }
+        val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
         var removed = 0
         val toDelete = selectedLocalIds.toList()
         for (id in toDelete) {
@@ -541,9 +688,15 @@ internal class OfflineBuildStudioState(
             val remaining = scene.snapshot().sortedBy { it.localId }
             val remainingIds = remaining.mapTo(HashSet(remaining.size)) { it.localId }
             val removedObjects = LinkedHashMap<Long, SimObject>()
+            val removedOverrides = LinkedHashMap<Long, Map<Int, MaterialOverride>>()
+            val removedInspectInfo = LinkedHashMap<Long, ObjectInspectInfo?>()
+            val removedTaskInventory = LinkedHashMap<Long, List<TaskInventoryItem>>()
             for ((id, obj) in beforeSnapshot) {
                 if (id !in remainingIds) {
                     removedObjects[id] = obj
+                    removedOverrides[id] = beforeOverridesAll[id].orEmpty()
+                    removedInspectInfo[id] = inspectInfoMap.remove(id)
+                    removedTaskInventory[id] = taskInventoryMap.remove(id).orEmpty()
                     val _ = committedSnapshots.remove(id)
                 }
             }
@@ -562,9 +715,15 @@ internal class OfflineBuildStudioState(
                 afterReferenceLocalId = referenceLocalId,
                 beforeSelectedFaceIndex = beforeFaceIndex,
                 afterSelectedFaceIndex = selectedFaceIndex,
+                beforeOverrides = removedOverrides,
+                afterOverrides = emptyMap(),
+                beforeInspectInfo = removedInspectInfo,
+                afterInspectInfo = removedObjects.keys.associateWith { null },
+                beforeTaskInventory = removedTaskInventory,
+                afterTaskInventory = removedObjects.keys.associateWith { emptyList() },
             )
             sceneGeometryVersion++
-            revision++
+            markSceneMutated()
         }
         return removed
     }
@@ -636,7 +795,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.POSITION, current, updated)
         }
         sceneTransformVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -663,7 +822,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.NUDGE, current, updated)
         }
         sceneTransformVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -678,7 +837,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.ROTATION, current, updated)
         }
         sceneTransformVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -722,7 +881,7 @@ internal class OfflineBuildStudioState(
         } else {
             sceneTransformVersion++
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -743,7 +902,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.SHAPE_PRESET, current, updated)
         }
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -770,7 +929,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.PRIM_PARAMS, current, updated)
         }
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -810,7 +969,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.TEXTURE, current, updated)
         }
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -860,7 +1019,7 @@ internal class OfflineBuildStudioState(
                 label = label,
             )
             sceneTransformVersion++
-            revision++
+            markSceneMutated()
         }
         return result
     }
@@ -937,7 +1096,11 @@ internal class OfflineBuildStudioState(
             )
         }
         sceneTransformVersion++
-        revision++
+        if (isFinal && beforeMap != afterMap) {
+            markSceneMutated()
+        } else {
+            revision++
+        }
     }
 
     /**
@@ -1142,7 +1305,7 @@ internal class OfflineBuildStudioState(
         selectedFaceIndex = targetSelectedFaceIndex
         historyRevision++
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
     }
 
     private fun defaultInspectInfo(prim: SimObject): ObjectInspectInfo = ObjectInspectInfo(

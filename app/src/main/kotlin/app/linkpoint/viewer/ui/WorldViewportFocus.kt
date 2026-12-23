@@ -19,6 +19,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -100,8 +101,30 @@ internal fun isHudReturnToViewportKey(event: androidx.compose.ui.input.key.KeyEv
         event.key == Key.Escape ||
             event.key == Key.Menu ||
             event.key == Key.SoftLeft ||
-            event.key == Key.SoftRight
+            event.key == Key.SoftRight ||
+            event.key == Key.ButtonB ||
+            event.key == Key.ButtonStart
         )
+
+internal fun shouldEnableWorldSoftKeys(
+    isActive: Boolean,
+    isInPip: Boolean,
+    theaterCockpitActive: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = isActive &&
+    !isInPip &&
+    !theaterCockpitActive &&
+    !anyOverlayOpen &&
+    !textInputFocused &&
+    !imeVisible
+
+internal fun shouldEnablePlanetSoftKeys(
+    isInPip: Boolean,
+    showLeaveConfirm: Boolean,
+    textInputFocused: Boolean,
+): Boolean = !isInPip && !showLeaveConfirm && !textInputFocused
 
 internal fun shouldReleaseViewportFocusToHud(
     isActive: Boolean,
@@ -184,7 +207,7 @@ internal fun ViewportFocusModeHintPill(
         if (hudFocused) R.string.world_focus_mode_hint_hud else R.string.world_focus_mode_hint_move,
     )
     ThemedHudSurface(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

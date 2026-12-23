@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +39,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -727,7 +727,7 @@ internal fun GraphicsSettingsPanel(
                                     .testTag("settings_delete_preset_${preset.name.lowercase().replace(' ', '_')}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Close,
+                                    imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.settings_graphics_delete_preset_cd, preset.name),
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),
@@ -924,16 +924,18 @@ internal fun GraphicsSettingsPanel(
                     valueFormatter = { "${it.roundToInt()} ARC" },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
+                val friendsSummary = if (maxArc > 0) {
+                    val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
+                    stringResource(
+                        R.string.avatar_render_settings_always_show_friends_summary,
+                        arcLabel,
+                    )
+                } else {
+                    stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
+                }
                 ThemedSwitchRow(
                     title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
-                    summary = if (maxArc > 0) {
-                        stringResource(
-                            R.string.avatar_render_settings_always_show_friends_summary,
-                            "${(maxArc / 1_000f).roundToInt()}k",
-                        )
-                    } else {
-                        stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
-                    },
+                    summary = friendsSummary,
                     checked = alwaysShowFriends,
                     onCheckedChange = host::setAlwaysShowFriends,
                     modifier = Modifier.testTag("settings_always_show_friends_toggle"),
@@ -1231,25 +1233,24 @@ internal fun GraphicsSettingsPanel(
                 } else {
                     stringResource(xrStatus.runtimeKind.labelRes)
                 }
+                val effectiveStereoPreview = controlCap.effectiveStereoPreviewChecked(stereoPreview)
+                val stereoBadgeLabel = controlCap.stereoPreviewBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_openxr_stereo),
-                    summary = if (stereoPreview) {
-                        stringResource(
-                            R.string.settings_graphics_openxr_stereo_summary_active,
-                            xrRuntimeLabel,
-                            LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
-                        )
-                    } else {
-                        stringResource(
-                            R.string.settings_graphics_openxr_stereo_summary_off,
-                            xrRuntimeLabel,
-                        )
-                    },
-                    checked = stereoPreview,
+                    summary = stereoPreviewSummaryText(
+                        summaryKey = controlCap.stereoPreviewSummaryKey(stereoPreview),
+                        xrRuntimeLabel = xrRuntimeLabel,
+                        xrIpdMm = xrIpdMm,
+                    ),
+                    checked = effectiveStereoPreview,
+                    enabled = controlCap.stereoPreviewEnabled,
                     onCheckedChange = { host.setStereoPreviewEnabled(it) },
+                    titleAccessory = stereoBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                     modifier = Modifier.testTag("settings_stereo_toggle"),
                 )
-                if (stereoPreview) {
+                if (effectiveStereoPreview) {
                     ThemedLabeledSlider(
                         label = stringResource(R.string.settings_graphics_ipd_label),
                         value = xrIpdMm,
@@ -1577,6 +1578,36 @@ private fun predictivePreloadSummaryText(
 
     PredictivePreloadSummaryKey.DISABLED -> stringResource(
         R.string.settings_graphics_predictive_preload_summary_off,
+    )
+}
+
+@Composable
+private fun stereoPreviewSummaryText(
+    summaryKey: StereoPreviewSummaryKey,
+    xrRuntimeLabel: String,
+    xrIpdMm: Float,
+): String = when (summaryKey) {
+    StereoPreviewSummaryKey.BATTERY_SAVER -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_battery_saver,
+    )
+
+    StereoPreviewSummaryKey.THERMAL_THROTTLING -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_thermal,
+    )
+
+    StereoPreviewSummaryKey.CONSTRAINED_TIER -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_constrained,
+    )
+
+    StereoPreviewSummaryKey.ENABLED -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_active,
+        xrRuntimeLabel,
+        LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
+    )
+
+    StereoPreviewSummaryKey.DISABLED -> stringResource(
+        R.string.settings_graphics_openxr_stereo_summary_off,
+        xrRuntimeLabel,
     )
 }
 

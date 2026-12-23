@@ -7,10 +7,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.QrCode2
@@ -28,6 +24,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -61,8 +59,13 @@ internal fun FriendDetailSheetContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val vipFriendIds by host.vipFriendIds.collectAsStateWithLifecycle()
     val isVip = friend.id in vipFriendIds
+    val vipDndBypassEnabled = rememberVipDndBypassEnabled(
+        host = host,
+        enabled = isVip,
+    )
     val saved = contacts.any { it.id == friend.id.toString() }
     val blocked = friend.id in mutedIds
     val resolvedSetInfo = ContactSets.resolve(contactSetState, friend.id, isBlocked = blocked)
@@ -217,7 +220,7 @@ internal fun FriendDetailSheetContent(
                     val locateOnMapLabel = stringResource(R.string.social_people_locate_on_map)
                     ThemedHudChip(
                         label = locateOnMapLabel,
-                        icon = Icons.Filled.MyLocation,
+                        icon = LinkpointIcons.World.TargetCrosshair,
                         enabled = canLocateFriendOnMap(friend, host.session.selfId),
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             locateOnMapLabel,
@@ -309,7 +312,7 @@ internal fun FriendDetailSheetContent(
                     )
                     ThemedHudChip(
                         label = saveContactLabel,
-                        icon = Icons.Filled.PersonAdd,
+                        icon = LinkpointIcons.Avatar.AddFriend,
                         enabled = !saved && friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             saveContactLabel,
@@ -340,6 +343,30 @@ internal fun FriendDetailSheetContent(
                         modifier = Modifier.testTag("friend_vip_${friend.id}"),
                     )
                 }
+                if (isVip && vipDndBypassEnabled != null) {
+                    VipDndOverrideStatusBanner(
+                        canBypassDnd = vipDndBypassEnabled,
+                        onOpenChannelSettings = {
+                            launchChannelSettingsAsync(
+                                scope = scope,
+                                context = context,
+                                ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
+                                buildIntent = {
+                                    val revision = (
+                                        host.notificationChannelRevisions.value[BackgroundNotificationChannel.VIP_FRIEND_IM]
+                                            ?: 1
+                                        ).coerceAtLeast(1)
+                                    BackgroundNotificationManager.buildChannelSettingsIntent(
+                                        packageName = context.packageName,
+                                        channel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+                                        revision = revision,
+                                    )
+                                },
+                            )
+                        },
+                        testTagPrefix = "friend_vip_dnd",
+                    )
+                }
             }
 
             ThemedHorizontalDivider(
@@ -361,7 +388,7 @@ internal fun FriendDetailSheetContent(
                     val blockLabel = stringResource(if (blocked) R.string.chat_action_unblock else R.string.chat_action_block)
                     ThemedHudChip(
                         label = blockLabel,
-                        icon = Icons.Filled.Block,
+                        icon = LinkpointIcons.Action.BlockBan,
                         accent = if (blocked) cs.primary else cs.error,
                         checked = blocked,
                         enabled = isConnected,
@@ -385,7 +412,7 @@ internal fun FriendDetailSheetContent(
                     val reportFriendLabel = stringResource(R.string.report_abuse_title)
                     ThemedHudChip(
                         label = reportFriendLabel,
-                        icon = Icons.Filled.Flag,
+                        icon = LinkpointIcons.Status.ReportAbuse,
                         accent = cs.error,
                         enabled = friend.id != host.session.selfId,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(

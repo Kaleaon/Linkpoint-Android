@@ -295,6 +295,12 @@ object BodyShapeEditorLogic {
     /**
      * Build a structured before/after diff preview comparing [currentParams] against
      * [importedParams] grouped by canonical [VisualParams.SHAPE_CATEGORIES] order.
+     *
+     * On cross-sex imports, [ShapeImportDiffPreview.changedByCategory] retains changed sliders
+     * matching either `beforeIsMale` or `afterIsMale` so [effectiveChangedByCategory] and
+     * [filterImportedParamsByCategories] can reveal current-sex sliders if `Body` is unchecked,
+     * while [ShapeImportDiffPreview.totalChangedCount] and [ShapeImportDiffPreview.unchangedCount]
+     * continue to reflect the target sex (`afterIsMale`).
      */
     fun buildImportDiffPreview(
         fileName: String,
@@ -331,12 +337,14 @@ object BodyShapeEditorLogic {
         for (category in orderedCategories) {
             val specs = slidersByCategory[category].orEmpty()
             for (spec in specs) {
-                if (!VisualParams.matchesAvatarSex(spec, afterIsMale)) continue
+                val matchesAfterSex = VisualParams.matchesAvatarSex(spec, afterIsMale)
+                val matchesBeforeSex = VisualParams.matchesAvatarSex(spec, beforeIsMale)
+                if (!matchesAfterSex && !matchesBeforeSex) continue
                 val beforeNormalized = VisualParams.readSlider(currentParams, spec)
                 val beforeByte = (beforeNormalized * 255f).roundToInt().coerceIn(0, 255)
                 val importedFloat = importedParams[spec.id]
                 if (importedFloat == null || !importedFloat.isFinite()) {
-                    unchanged++
+                    if (matchesAfterSex) unchanged++
                     continue
                 }
                 val clampedFloat = importedFloat.coerceIn(spec.valueMin, spec.valueMax)
@@ -351,8 +359,8 @@ object BodyShapeEditorLogic {
                             importedFloat = clampedFloat,
                         ),
                     )
-                    totalChanged++
-                } else {
+                    if (matchesAfterSex) totalChanged++
+                } else if (matchesAfterSex) {
                     unchanged++
                 }
             }
@@ -373,10 +381,12 @@ object BodyShapeEditorLogic {
         )
     }
 
+    private const val DEFAULT_GENDER_CATEGORY = "Body"
+
     /** Canonical category containing the avatar gender slider ([VisualParams.IDX_MALE], `id=80`). */
     fun genderCategory(): String = VisualParams.EDITABLE_SLIDERS
         .firstOrNull { it.paramIndex == VisualParams.IDX_MALE }
-        ?.category ?: "Body"
+        ?.category ?: DEFAULT_GENDER_CATEGORY
 
     /**
      * Resolve the effective post-import avatar sex (`true` = Male, `false` = Female) for

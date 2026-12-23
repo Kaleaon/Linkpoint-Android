@@ -17,8 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -33,8 +36,10 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -353,5 +358,100 @@ class MapPortraitFullBleedComposeRobolectricTest {
         assertEquals(true, expanded)
         val _ = composeRule.onNodeWithTag("map_inspector_handle").performClick()
         assertEquals(false, expanded)
+    }
+
+    @Test
+    fun mapSearchResultRowSupportsOverlayAndInspectorLayoutParameters() {
+        val overlayBlock = MapBlockInfo(
+            x = 1000,
+            y = 1000,
+            name = "Ahern",
+            access = 13,
+            regionFlags = 0L,
+            waterHeight = 20,
+            agents = 5,
+            mapImageId = Messages.NULL_UUID,
+        )
+        val inspectorBlock = MapBlockInfo(
+            x = 1001,
+            y = 1000,
+            name = "Morris",
+            access = 21,
+            regionFlags = 0L,
+            waterHeight = 20,
+            agents = 2,
+            mapImageId = Messages.NULL_UUID,
+        )
+        var selectedName by mutableStateOf(overlayBlock.name)
+        val clicked = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("map_search_rows_container"),
+                ) {
+                    MapSearchResultRow(
+                        block = overlayBlock,
+                        isSelected = selectedName == overlayBlock.name,
+                        minHeight = 48.dp,
+                        trailingSpacing = 8.dp,
+                        showDivider = true,
+                        onClick = {
+                            clicked += overlayBlock.name
+                            selectedName = overlayBlock.name
+                        },
+                    )
+                    MapSearchResultRow(
+                        block = inspectorBlock,
+                        isSelected = selectedName == inspectorBlock.name,
+                        minHeight = 52.dp,
+                        trailingSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        showDivider = false,
+                        onClick = {
+                            clicked += inspectorBlock.name
+                            selectedName = inspectorBlock.name
+                        },
+                    )
+                }
+            }
+        }
+
+        val overlayRow = composeRule.onNodeWithTag("map_search_result_1000_1000")
+        val inspectorRow = composeRule.onNodeWithTag("map_search_result_1001_1000")
+        val _ = overlayRow.assertIsDisplayed()
+        val _ = inspectorRow.assertIsDisplayed()
+        val _ = overlayRow.assertIsSelected()
+        val _ = inspectorRow.assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("map_search_result_health_1000_1000", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_search_result_health_1001_1000", useUnmergedTree = true).assertIsDisplayed()
+
+        val selectedCd = RuntimeEnvironment.getApplication().getString(R.string.world_map_selected_region_cd)
+        val _ = composeRule.onNodeWithContentDescription(selectedCd, useUnmergedTree = true).assertIsDisplayed()
+
+        val containerBounds = composeRule.onNodeWithTag("map_search_rows_container").getUnclippedBoundsInRoot()
+        val overlayBounds = overlayRow.getUnclippedBoundsInRoot()
+        val inspectorBounds = inspectorRow.getUnclippedBoundsInRoot()
+        assertTrue("Overlay row height (${overlayBounds.height}) must be >= 48.dp", overlayBounds.height >= 48.dp)
+        assertTrue("Inspector row height (${inspectorBounds.height}) must be >= 52.dp", inspectorBounds.height >= 52.dp)
+        assertTrue(
+            "Divider between rows must separate overlay bottom (${overlayBounds.bottom}) from inspector top (${inspectorBounds.top})",
+            inspectorBounds.top > overlayBounds.bottom,
+        )
+        assertEquals(
+            "Final row with showDivider=false must end flush with container bottom",
+            containerBounds.bottom.value,
+            inspectorBounds.bottom.value,
+            0.5f,
+        )
+
+        val _ = inspectorRow.performClick()
+        assertEquals(listOf("Morris"), clicked)
+        val _ = overlayRow.assertIsNotSelected()
+        val _ = inspectorRow.assertIsSelected()
     }
 }

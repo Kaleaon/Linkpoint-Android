@@ -27,13 +27,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,8 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioSelectable
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -148,7 +148,7 @@ internal fun AvatarRenderSettingsScreen(
     }
 
     val filteredRows = remember(allRows, search, activeFilter) {
-        val query = search.trim().lowercase(Locale.ROOT)
+        val query = search.trim()
         allRows.filter { row ->
             val matchesFilter = when (activeFilter) {
                 AvatarRenderFilter.ALL -> true
@@ -156,8 +156,8 @@ internal fun AvatarRenderSettingsScreen(
                 AvatarRenderFilter.JELLYDOLL -> row.record.override == AvatarRenderOverride.ALWAYS_JELLYDOLL
             }
             val matchesQuery = query.isEmpty() ||
-                row.displayName.lowercase(Locale.ROOT).contains(query) ||
-                row.record.avatarId.toString().lowercase(Locale.ROOT).contains(query)
+                row.displayName.contains(query, ignoreCase = true) ||
+                row.record.avatarId.toString().contains(query, ignoreCase = true)
             matchesFilter && matchesQuery
         }
     }
@@ -438,7 +438,13 @@ internal fun AvatarRenderSettingsScreen(
                 }
             },
         ) {
-            Text(stringResource(R.string.avatar_render_settings_clear_all_message, allRows.size))
+            Text(
+                pluralStringResource(
+                    R.plurals.avatar_render_settings_clear_all_message,
+                    allRows.size,
+                    allRows.size,
+                ),
+            )
         }
     }
 }
@@ -532,18 +538,21 @@ private fun AvatarRenderSegmentButton(
     val borderColor = if (selected) accentColor else cs.outlineVariant.copy(alpha = 0.6f)
     val textColor = if (selected) accentColor else cs.onSurfaceVariant
 
+    val shape = MaterialTheme.shapes.small
     Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.small,
+        shape = shape,
         color = containerColor,
         contentColor = textColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .semantics {
-                this.selected = selected
-                role = Role.RadioButton
-            },
+            .clip(shape)
+            .audioSelectable(
+                selected = selected,
+                role = Role.RadioButton,
+                sound = UiInteractionSound.SELECTION_TICK,
+                onClick = onClick,
+            ),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
@@ -569,14 +578,18 @@ private fun formatAvatarOverrideUpdatedLabel(
     if (updatedAtMs <= 0L) return null
     return runCatching {
         val updatedDate = Instant.ofEpochMilli(updatedAtMs).atZone(zoneId).toLocalDate()
-        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zoneId)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         val days = ChronoUnit.DAYS.between(updatedDate, today)
         when {
             days <= 0L -> context.getString(R.string.avatar_render_settings_updated_today)
 
             days == 1L -> context.getString(R.string.avatar_render_settings_updated_yesterday)
 
-            days in 2L..6L -> context.getString(R.string.avatar_render_settings_updated_days_ago, days.toInt())
+            days in 2L..6L -> context.resources.getQuantityString(
+                R.plurals.avatar_render_settings_updated_days_ago,
+                days.toInt(),
+                days.toInt(),
+            )
 
             days in 7L..13L -> context.getString(R.string.avatar_render_settings_updated_last_week)
 

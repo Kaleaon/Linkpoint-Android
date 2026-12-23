@@ -234,7 +234,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "LslScriptEditorDialog must collect host.session.state",
-            lslEditor.contains("val sessionState by host.session.state.collectAsState()"),
+            lslEditor.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "LslScriptEditorDialog must show SimulatorReconnectingBanner when disconnected",
@@ -266,7 +266,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "EstateToolsSection must collect host.session.state",
-            estate.contains("val sessionState by host.session.state.collectAsState()"),
+            estate.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "EstateToolsSection must show SimulatorReconnectingBanner when disconnected",
@@ -526,7 +526,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "GridSearchScreen must collect host.session.state",
-            gridSearch.contains("val sessionState by host.session.state.collectAsState()"),
+            gridSearch.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "GridSearchScreen must derive isConnected",

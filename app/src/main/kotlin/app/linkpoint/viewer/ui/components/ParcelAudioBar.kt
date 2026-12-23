@@ -13,14 +13,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -65,6 +62,8 @@ import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -316,11 +315,11 @@ fun ParcelAudioBarContent(
     val primaryIcon: ImageVector = when (primaryAction) {
         ParcelAudioPrimaryAction.PAUSE -> Icons.Filled.Pause
 
-        ParcelAudioPrimaryAction.RETRY -> Icons.Filled.Refresh
+        ParcelAudioPrimaryAction.RETRY -> LinkpointIcons.Action.Refresh
 
         ParcelAudioPrimaryAction.PLAY,
         ParcelAudioPrimaryAction.ALLOW_METERED,
-        -> Icons.Filled.PlayArrow
+        -> LinkpointIcons.Media.Play
     }
     val primaryContentDescription = stringResource(
         when (primaryAction) {
@@ -374,6 +373,7 @@ fun ParcelAudioBarContent(
 
     val baseContainerColor = cs.surfaceContainerLow
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+    val aeroGlossColors = resolveFrutigerAeroGlossColors(cs, lp)
     val useShaderBackdrop = glassEnabled &&
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
     val surfaceTreatmentModifier = when {
@@ -384,32 +384,42 @@ fun ParcelAudioBarContent(
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled -> Modifier.frutigerAeroGloss(
             base = baseContainerColor,
-            accent = cs.secondary,
-            highlight = cs.onSurface,
+            accent = aeroGlossColors.accent,
+            highlight = aeroGlossColors.highlight,
             cornerRadius = 0.dp,
             glassEnabled = true,
         )
 
-        look.surfaceTreatment == SurfaceTreatment.GLOSS -> Modifier.drawBehind {
-            val sheenHeight = size.height * 0.48f
-            drawRect(
-                brush = Brush.verticalGradient(
+        look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
+            val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
+            val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+            val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
+            Modifier.drawWithCache {
+                val sheenHeight = size.height * 0.48f
+                val sheenBrush = Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to highlightColor.copy(alpha = if (lp.isLight) 0.18f else 0.10f),
+                        0.0f to aeroGlossColors.highlight.copy(alpha = upperPeak),
+                        0.85f to aeroGlossColors.highlight.copy(alpha = upperFloor),
                         1.0f to Color.Transparent,
                     ),
                     startY = 0f,
                     endY = sheenHeight,
-                ),
-                topLeft = Offset.Zero,
-                size = Size(size.width, sheenHeight),
-            )
-            val edgePx = ruleWidth.toPx()
-            drawRect(
-                color = highlightColor.copy(alpha = if (lp.isLight) 0.36f else 0.20f),
-                topLeft = Offset.Zero,
-                size = Size(size.width, edgePx),
-            )
+                )
+                val edgePx = ruleWidth.toPx()
+                val edgeColor = aeroGlossColors.highlight.copy(alpha = edgeAlpha)
+                onDrawBehind {
+                    drawRect(
+                        brush = sheenBrush,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, sheenHeight),
+                    )
+                    drawRect(
+                        color = edgeColor,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, edgePx),
+                    )
+                }
+            }
         }
 
         look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> Modifier.macAquaPorcelainSurface(
@@ -737,7 +747,7 @@ private fun ParcelAudioMuteToggleButton(
     )
     ParcelAudioToggleButton(
         checked = muted,
-        icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
         containerColor = colors.containerColor,
         borderColor = colors.borderColor,
         iconTint = colors.iconTint,

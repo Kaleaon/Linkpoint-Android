@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -25,7 +23,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.LandStatEntry
 import app.linkpoint.core.model.LandStatReportState
@@ -49,6 +47,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -146,11 +145,11 @@ fun EstateTopObjectsSheet(
     onStatus: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val reportState by host.session.landStatReport.collectAsState()
-    val activeBeacon by host.activeBeacon.collectAsState()
+    val reportState by host.session.landStatReport.collectAsStateWithLifecycle()
+    val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
     var selectedType by remember(initialReportType) { mutableStateOf(initialReportType) }
     var filterText by remember { mutableStateOf("") }
     var sortOrder by remember { mutableStateOf(LandStatSortOrder.SCORE_DESC) }
@@ -181,13 +180,13 @@ fun EstateTopObjectsSheet(
                     .testTag("estate_top_objects_refresh_btn"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Refresh,
+                    imageVector = LinkpointIcons.Action.Refresh,
                     contentDescription = stringResource(R.string.settings_estate_top_objects_refresh_cd),
                 )
             }
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         EstateTopObjectsContent(
             reportType = selectedType,
@@ -356,7 +355,7 @@ internal fun EstateTopObjectsContent(
             label = { Text(stringResource(R.string.settings_estate_top_objects_filter_placeholder)) },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = LinkpointIcons.Action.Search,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

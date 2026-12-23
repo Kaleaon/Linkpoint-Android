@@ -20,14 +20,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -55,6 +54,7 @@ import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -326,7 +326,7 @@ fun EstateCovenantViewer(
                             modifier = retryButtonModifier,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
+                                imageVector = LinkpointIcons.Action.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -380,11 +380,11 @@ fun BuyLandModal(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
 
-    val balance by session.balance.collectAsState()
-    val covenant by session.estateCovenant.collectAsState()
-    val allGroups by session.groups.collectAsState()
-    val activeGroupId by session.activeGroupId.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
+    val balance by session.balance.collectAsStateWithLifecycle()
+    val covenant by session.estateCovenant.collectAsStateWithLifecycle()
+    val allGroups by session.groups.collectAsStateWithLifecycle()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)

@@ -40,6 +40,38 @@ data class PendingBuildStudioEditRequest(
     val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
 )
 
+/**
+ * Distinct desktop build toolbar/menu commands routed from `DesktopChrome` to `WorldScreen`
+ * and `BuildStudioSheet`.
+ */
+enum class DesktopBuildCommand {
+    TOGGLE_BUILD_TOOLS,
+    MODE_FOCUS,
+    MODE_MOVE,
+    MODE_ROTATE,
+    MODE_STRETCH,
+    UNDO,
+    REDO,
+}
+
+/**
+ * One-shot desktop build command queued on [ViewerHost] for consumption by `WorldScreen`
+ * or `BuildStudioSheet`.
+ */
+data class PendingDesktopBuildCommand(
+    val requestId: Long,
+    val command: DesktopBuildCommand,
+)
+
+/**
+ * Live Build Studio undo/redo availability reported by `BuildStudioSheet` so the desktop
+ * `Edit` menu can enable or disable Undo/Redo accurately.
+ */
+data class BuildUndoRedoAvailability(
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+)
+
 internal fun buildAutomationContextSnapshot(
     regionName: String? = null,
     regionHandle: Long? = null,
@@ -49,6 +81,7 @@ internal fun buildAutomationContextSnapshot(
     powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
     appInForeground: Boolean = true,
     gridScope: String? = null,
+    carModeActive: Boolean = false,
     nearbyAvatars: List<NearbyAvatar> = emptyList(),
     friends: List<Friend> = emptyList(),
     contactSetState: ContactSetState = ContactSetState.EMPTY,
@@ -83,6 +116,7 @@ internal fun buildAutomationContextSnapshot(
         thermalThrottlingActive = powerState.isThermalProtectionActive,
         appInForeground = appInForeground,
         gridScope = gridScope,
+        carModeActive = carModeActive,
         nearbyAvatarCount = nearbyAvatars.size,
         nearbyFriendIds = nearbyFriendIds,
         nearbyFriendNames = nearbyFriendNames,

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,12 +45,14 @@ import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -421,7 +421,7 @@ internal fun BuildStudioPbrSection(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Layers,
+                    imageVector = LinkpointIcons.Layout.Layers,
                     contentDescription = null,
                     tint = cs.primary,
                 )
@@ -662,9 +662,8 @@ internal fun BuildStudioPbrSection(
 
     // Alpha & Rendering
     ThemedSectionTitle(stringResource(R.string.world_build_studio_pbr_alpha_rendering))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ThemedFlowActionRow(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) {
         val alphaModes =
             listOf(
@@ -680,7 +679,6 @@ internal fun BuildStudioPbrSection(
                 label = { Text(stringResource(labelRes)) },
                 modifier =
                 Modifier
-                    .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_pbr_alpha_${mode.name.lowercase()}"),
             )
@@ -893,7 +891,7 @@ private fun PbrTextureSlotRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Image,
+                    imageVector = LinkpointIcons.Inventory.Texture,
                     contentDescription = null,
                     tint = if (enabled) cs.primary else cs.onSurfaceVariant,
                 )

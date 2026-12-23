@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +35,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -61,7 +64,14 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
+import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
 
@@ -254,6 +264,11 @@ internal fun modalChromeTokens(
  * via `rememberSaveable`) and [UiInteractionSound.DRAWER_CLOSE] once on user-initiated dismissal
  * (scrim tap, Back press, or invoking the `dismiss` lambda passed to [content]). Programmatic
  * removal from composition does not emit a close cue.
+ *
+ * By default ([hingeSafe] = `true`), wraps [content] in [HingeSafeModalFrame] so direct callers
+ * avoid foldable hinges in `BOOK` and `TABLETOP` postures while preserving `FLAT` layout geometry.
+ * Callers that manage their own [HingeSafeModalFrame] (such as [ThemedBottomSheet]) should pass
+ * `hingeSafe = false` to avoid nested frames.
  */
 @Composable
 fun ThemedModalDialog(
@@ -262,11 +277,22 @@ fun ThemedModalDialog(
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
+    hingeSafe: Boolean = true,
+    paneContentAlignment: Alignment = Alignment.Center,
+    paneTestTag: String? = null,
+    dimBehind: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRight: SoftKeyAction? = null,
+    registerSoftKeys: Boolean = true,
+    showSoftKeyBar: Boolean = true,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
     val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
+    val currentDismissOnBackPress by rememberUpdatedState(properties.dismissOnBackPress)
+    val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val transitionAudio = rememberModalTransitionAudioController(
         playTransitionSound = playTransitionSound,
         canDismiss = canDismiss,
@@ -279,15 +305,115 @@ fun ThemedModalDialog(
             currentOnDismissBlocked?.invoke()
         }
     }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val defaultDialogCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        SoftKeyAction(
+            label = defaultDialogCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
+    }
 
-    RegisterBackdropBlurOverlay()
+    if (dimBehind) {
+        RegisterBackdropBlurOverlay()
+    }
     Dialog(
-        onDismissRequest = handleDismiss,
+        onDismissRequest = {
+            if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
+                handleDismiss()
+            }
+        },
         properties = properties,
     ) {
+        if (registerSoftKeys) {
+            RegisterSoftKeys(
+                left = softKeyLeft,
+                center = softKeyCenter,
+                right = resolvedSoftKeyRight,
+            )
+        }
         SyncDialogWindowSystemBars()
-        ProvideModalTransitionAudioScope(transitionAudio) {
-            content(handleDismiss)
+        SyncDialogWindowDimBehind(dimBehind = dimBehind)
+        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+            ProvideModalTransitionAudioScope(transitionAudio) {
+                val renderSoftKeyBar = showSoftKeyBar &&
+                    LocalKeypadMode.current.isKeypadActive &&
+                    !rememberImeVisible()
+                val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                        true
+                    } else if (
+                        isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                        dpadCaptureCoordinator.tryExitActiveCapture()
+                    ) {
+                        true
+                    } else if (
+                        shouldRouteOverlayEscapeToDismissHandler(
+                            keyEvent.key,
+                            keyEvent.type,
+                            currentDismissOnBackPress,
+                            currentCanDismiss,
+                        ) || (
+                            keyEvent.key == Key.Back &&
+                                keyEvent.type == KeyEventType.KeyDown &&
+                                (currentDismissOnBackPress || !currentCanDismiss)
+                            )
+                    ) {
+                        handleDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                val dialogBody: @Composable () -> Unit = {
+                    if (hingeSafe) {
+                        HingeSafeModalFrame(
+                            paneContentAlignment = paneContentAlignment,
+                            fillWindowWhenUnconstrained = false,
+                            onScrimClick = if (properties.dismissOnClickOutside) {
+                                {
+                                    if (currentCanDismiss || currentOnDismissBlocked != null) {
+                                        handleDismiss()
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            paneTestTag = paneTestTag,
+                        ) { safePane ->
+                            Box(
+                                modifier = if (safePane.isConstrained && properties.dismissOnClickOutside) {
+                                    Modifier.pointerInput(Unit) {
+                                        detectTapGestures {}
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ) {
+                                content(handleDismiss)
+                            }
+                        }
+                    } else {
+                        content(handleDismiss)
+                    }
+                }
+                if (renderSoftKeyBar) {
+                    Column(modifier = keyDispatchModifier) {
+                        Box(modifier = Modifier.weight(1f, fill = false)) {
+                            dialogBody()
+                        }
+                        ModalSoftKeyBar(
+                            applySystemBarPadding = !properties.decorFitsSystemWindows,
+                        )
+                    }
+                } else {
+                    Box(modifier = keyDispatchModifier) {
+                        dialogBody()
+                    }
+                }
+            }
         }
     }
 }
@@ -320,6 +446,7 @@ fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    applyReadingMeasure: Boolean = true,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = title,
@@ -368,6 +495,7 @@ fun ThemedDialog(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
+        applyReadingMeasure = applyReadingMeasure,
         bodyHorizontalPadding = bodyHorizontalPadding,
         fillMaxHeight = fillMaxHeight,
         paneTitleText = paneTitleText,
@@ -414,6 +542,7 @@ internal fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    applyReadingMeasure: Boolean = true,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = "",
@@ -440,6 +569,7 @@ internal fun ThemedDialog(
     val currentCanDismiss by rememberUpdatedState(canDismiss)
     val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
     val currentDismissOnBackPress by rememberUpdatedState(properties.dismissOnBackPress)
+    val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val transitionAudio = rememberModalTransitionAudioController(
         playTransitionSound = playTransitionSound,
         canDismiss = canDismiss,
@@ -478,7 +608,11 @@ internal fun ThemedDialog(
 
     RegisterBackdropBlurOverlay()
     Dialog(
-        onDismissRequest = handleDismiss,
+        onDismissRequest = {
+            if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
+                handleDismiss()
+            }
+        },
         properties = properties,
     ) {
         app.linkpoint.viewer.ui.RegisterSoftKeys(
@@ -487,198 +621,215 @@ internal fun ThemedDialog(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
-        ProvideModalTransitionAudioScope(transitionAudio) {
-            NonModalPanelFocusEffect(
-                panelFocusRequester = headerFocusRequester,
-                restoreFocusRequester = restoreFocusRequester,
-                focusKey = focusKey,
-            )
-
-            HingeSafeModalFrame(
-                paneContentAlignment = Alignment.Center,
-                fillWindowWhenUnconstrained = false,
-                onScrimClick = if (properties.dismissOnClickOutside) {
-                    {
-                        if (currentCanDismiss || currentOnDismissBlocked != null) {
-                            handleDismiss()
-                        }
-                    }
-                } else {
-                    null
-                },
-                paneTestTag = "hinge_safe_dialog_pane",
-            ) { safePane ->
-                val baseMaxWidth = if (maxWidth != Dp.Unspecified) {
-                    resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
-                } else {
-                    Dp.Unspecified
-                }
-                val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
-                    if (baseMaxWidth != Dp.Unspecified) {
-                        baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
-                    } else {
-                        safePane.paneWidthDp
-                    }
-                } else {
-                    baseMaxWidth
-                }
-                val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
-                    if (maxHeight != Dp.Unspecified) {
-                        maxHeight.coerceAtMost(safePane.paneHeightDp)
-                    } else {
-                        safePane.paneHeightDp
-                    }
-                } else {
-                    maxHeight
-                }
-                val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
-                val baseModifier = modifier
-                    .safeAreaChromePadding()
-                    .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
-                    .fillMaxWidth(widthFraction)
-                    .then(
-                        when {
-                            fillMaxHeight -> Modifier.fillMaxHeight()
-                            dialogMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = dialogMaxHeight)
-                            else -> Modifier
-                        },
-                    )
-                    .imePadding()
-                    .then(
-                        if (safePane.isConstrained) {
-                            Modifier.pointerInput(Unit) {
-                                detectTapGestures {}
-                            }
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .accessibleOverlayPane(paneTitleText)
-                    .onPreviewKeyEvent { keyEvent ->
-                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
-                            true
-                        } else if (
-                            shouldRouteOverlayEscapeToDismissHandler(
-                                keyEvent.key,
-                                keyEvent.type,
-                                currentDismissOnBackPress,
-                                currentCanDismiss,
-                            )
-                        ) {
-                            handleDismiss()
-                            true
-                        } else {
-                            false
-                        }
-                    }
-
-                val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
-                    pack = pack,
-                    accentColor = accentColor,
-                    colorScheme = cs,
-                    glassAlpha = 0.88f,
-                    drawRim = tokens.border == null,
-                    glassEnabled = glassEnabled,
+        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+            ProvideModalTransitionAudioScope(transitionAudio) {
+                NonModalPanelFocusEffect(
+                    panelFocusRequester = headerFocusRequester,
+                    restoreFocusRequester = restoreFocusRequester,
+                    focusKey = focusKey,
                 )
 
-                val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
-                    Column(
-                        modifier = colModifier.then(
-                            if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
-                        ),
-                    ) {
-                        headerContent(style, headerFocusRequester, handleDismiss)
-
-                        if (content != null) {
-                            val resolvedBodyHorizontalPad = if (bodyHorizontalPadding != Dp.Unspecified) {
-                                bodyHorizontalPadding
-                            } else {
-                                dialogPad
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.Center,
+                    fillWindowWhenUnconstrained = false,
+                    onScrimClick = if (properties.dismissOnClickOutside) {
+                        {
+                            if (currentCanDismiss || currentOnDismissBlocked != null) {
+                                handleDismiss()
                             }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f, fill = fillMaxHeight)
-                                    .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                                    .padding(
-                                        horizontal = resolvedBodyHorizontalPad,
-                                        vertical = if (pack.look.head == HeadStyle.SWEEP) {
-                                            (dialogPad + 2.dp).coerceAtMost(18.dp)
-                                        } else {
-                                            dialogPad
-                                        },
-                                    ),
-                                verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                        }
+                    } else {
+                        null
+                    },
+                    paneTestTag = "hinge_safe_dialog_pane",
+                ) { safePane ->
+                    val baseMaxWidth = if (maxWidth != Dp.Unspecified) {
+                        if (applyReadingMeasure) {
+                            resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+                        } else {
+                            maxWidth
+                        }
+                    } else {
+                        Dp.Unspecified
+                    }
+                    val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
+                        if (baseMaxWidth != Dp.Unspecified) {
+                            baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
+                        } else {
+                            safePane.paneWidthDp
+                        }
+                    } else {
+                        baseMaxWidth
+                    }
+                    val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
+                        if (maxHeight != Dp.Unspecified) {
+                            maxHeight.coerceAtMost(safePane.paneHeightDp)
+                        } else {
+                            safePane.paneHeightDp
+                        }
+                    } else {
+                        maxHeight
+                    }
+                    val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
+                    val baseModifier = modifier
+                        .safeAreaChromePadding()
+                        .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
+                        .fillMaxWidth(widthFraction)
+                        .then(
+                            when {
+                                fillMaxHeight -> Modifier.fillMaxHeight()
+                                dialogMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = dialogMaxHeight)
+                                else -> Modifier
+                            },
+                        )
+                        .imePadding()
+                        .then(
+                            if (safePane.isConstrained) {
+                                Modifier.pointerInput(Unit) {
+                                    detectTapGestures {}
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .accessibleOverlayPane(paneTitleText)
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                                true
+                            } else if (
+                                isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                                dpadCaptureCoordinator.tryExitActiveCapture()
                             ) {
-                                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                                    content()
+                                true
+                            } else if (
+                                shouldRouteOverlayEscapeToDismissHandler(
+                                    keyEvent.key,
+                                    keyEvent.type,
+                                    currentDismissOnBackPress,
+                                    currentCanDismiss,
+                                ) || (
+                                    keyEvent.key == Key.Back &&
+                                        keyEvent.type == KeyEventType.KeyDown &&
+                                        (currentDismissOnBackPress || !currentCanDismiss)
+                                    )
+                            ) {
+                                handleDismiss()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+
+                    val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
+                        pack = pack,
+                        accentColor = accentColor,
+                        colorScheme = cs,
+                        glassAlpha = 0.88f,
+                        drawRim = tokens.border == null,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
+                        Column(
+                            modifier = colModifier.then(
+                                if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
+                            ),
+                        ) {
+                            headerContent(style, headerFocusRequester, handleDismiss)
+
+                            if (content != null) {
+                                val resolvedBodyHorizontalPad = if (bodyHorizontalPadding != Dp.Unspecified) {
+                                    bodyHorizontalPadding
+                                } else {
+                                    dialogPad
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f, fill = fillMaxHeight)
+                                        .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                        .padding(
+                                            horizontal = resolvedBodyHorizontalPad,
+                                            vertical = if (pack.look.head == HeadStyle.SWEEP) {
+                                                (dialogPad + 2.dp).coerceAtMost(18.dp)
+                                            } else {
+                                                dialogPad
+                                            },
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                                ) {
+                                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                                        content()
+                                    }
                                 }
                             }
-                        }
 
-                        if (dismissButton != null || confirmButton != null) {
-                            if (pack.look.head == HeadStyle.EDITORIAL) {
-                                val footerRule = resolveThemedDividerStyle(
-                                    look = resolvedLook,
-                                    style = ThemedDividerStyle.SINGLE,
-                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                )
-                                ThemedHorizontalDivider(
-                                    modifier = Modifier.testTag("themed_dialog_editorial_footer_divider"),
-                                    thickness = footerRule.thickness,
-                                    color = footerRule.color,
-                                )
-                            }
-                            val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
-                            ThemedFlowActionRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(cs.surfaceDim.copy(alpha = 0.22f))
-                                    .padding(
-                                        PaddingValues(
-                                            start = dialogPad,
-                                            end = dialogPad,
-                                            top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
-                                            bottom = dialogPad,
+                            if (dismissButton != null || confirmButton != null) {
+                                if (pack.look.head == HeadStyle.EDITORIAL) {
+                                    val footerRule = resolveThemedDividerStyle(
+                                        look = resolvedLook,
+                                        style = ThemedDividerStyle.SINGLE,
+                                        surfaceColor = tokens.opaqueSurfaceRef,
+                                    )
+                                    ThemedHorizontalDivider(
+                                        modifier = Modifier.testTag("themed_dialog_editorial_footer_divider"),
+                                        thickness = footerRule.thickness,
+                                        color = footerRule.color,
+                                    )
+                                }
+                                val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
+                                ThemedFlowActionRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(cs.surfaceDim.copy(alpha = 0.22f))
+                                        .padding(
+                                            PaddingValues(
+                                                start = dialogPad,
+                                                end = dialogPad,
+                                                top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
+                                                bottom = dialogPad,
+                                            ),
                                         ),
-                                    ),
-                                horizontalSpacing = footerSpacing,
-                                verticalSpacing = 8.dp,
-                                horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
-                            ) {
-                                dismissButton?.invoke(this)
-                                confirmButton?.invoke(this)
+                                    horizontalSpacing = footerSpacing,
+                                    verticalSpacing = 8.dp,
+                                    horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
+                                ) {
+                                    dismissButton?.invoke(this)
+                                    confirmButton?.invoke(this)
+                                }
                             }
+
+                            ModalSoftKeyBar(applySystemBarPadding = false)
                         }
                     }
-                }
 
-                val elevation = chromeElevationFor(
-                    shadowPolicy = style.shadowPolicy,
-                    elevatedShadow = 12.dp,
-                    bevelShadow = 3.dp,
-                    isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
-                    flatOverlayChrome = style.flatOverlayChrome,
-                )
-                val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
-                    tonalElevation
-                } else {
-                    elevation.tonal
-                }
-                Surface(
-                    modifier = decoratedModifier,
-                    shape = resolvedShape,
-                    color = resolvedSurfaceColor,
-                    contentColor = resolvedContentColor,
-                    border = tokens.border,
-                    tonalElevation = resolvedTonalElevation,
-                    shadowElevation = elevation.shadow,
-                ) {
-                    PanelSpineContainer(
-                        spine = style.spine,
-                        accentColor = accentColor,
-                        content = dialogColumn,
+                    val elevation = chromeElevationFor(
+                        shadowPolicy = style.shadowPolicy,
+                        elevatedShadow = 12.dp,
+                        bevelShadow = 3.dp,
+                        isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
+                        flatOverlayChrome = style.flatOverlayChrome,
                     )
+                    val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
+                        tonalElevation
+                    } else {
+                        elevation.tonal
+                    }
+                    Surface(
+                        modifier = decoratedModifier,
+                        shape = resolvedShape,
+                        color = resolvedSurfaceColor,
+                        contentColor = resolvedContentColor,
+                        border = tokens.border,
+                        tonalElevation = resolvedTonalElevation,
+                        shadowElevation = elevation.shadow,
+                    ) {
+                        PanelSpineContainer(
+                            spine = style.spine,
+                            accentColor = accentColor,
+                            content = dialogColumn,
+                        )
+                    }
                 }
             }
         }

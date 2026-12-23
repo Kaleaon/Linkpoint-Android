@@ -12,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,12 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -89,16 +90,18 @@ internal fun rememberChatComposerAssistController(
     threadKey: ChatDraftKey,
     autoReplace: ChatAutoReplaceController,
 ): ChatComposerAssistController {
-    val allHistory by host.chatSentHistory.history.collectAsState()
+    val isKeypadMode = LocalKeypadMode.current.isKeypadActive
+    val focusManager = LocalFocusManager.current
+    val allHistory by host.chatSentHistory.history.collectAsStateWithLifecycle()
     val historyLines = allHistory[threadKey].orEmpty()
 
-    val nearby by host.session.nearby.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val groupRosters by host.session.groupSessionRosters.collectAsState()
-    val groupMembers by host.session.groupMembers.collectAsState()
-    val conferenceSessions by host.session.conferenceSessions.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val groupRosters by host.session.groupSessionRosters.collectAsStateWithLifecycle()
+    val groupMembers by host.session.groupMembers.collectAsStateWithLifecycle()
+    val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val canShowNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
     }
@@ -244,8 +247,22 @@ internal fun rememberChatComposerAssistController(
     val handlePreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         if (keyEvent.type != KeyEventType.KeyDown) {
             false
-        } else if (!ChatMentionMatcher.shouldHandleHistoryKey(fieldValue.text, keyEvent.isCtrlPressed)) {
-            false
+        } else if (
+            !ChatMentionMatcher.shouldHandleHistoryKey(
+                text = fieldValue.text,
+                isCtrlPressed = keyEvent.isCtrlPressed,
+                isKeypadMode = isKeypadMode,
+            )
+        ) {
+            if (isKeypadMode && !keyEvent.isCtrlPressed && !fieldValue.text.contains('\n')) {
+                when (keyEvent.key) {
+                    Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
+                    Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
+                    else -> false
+                }
+            } else {
+                false
+            }
         } else {
             when (keyEvent.key) {
                 Key.DirectionUp -> {

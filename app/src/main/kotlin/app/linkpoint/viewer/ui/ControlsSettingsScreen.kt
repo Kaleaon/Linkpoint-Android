@@ -23,8 +23,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -32,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +65,7 @@ import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -125,13 +123,13 @@ private data class PendingConflict(
  */
 @Composable
 fun ControlsSettingsScreen(host: ViewerHost) {
-    val config by host.worldInput.config.collectAsState()
-    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
-    val gamepads by host.worldInput.connectedGamepads.collectAsState()
-    val gamepadLive by host.worldInput.gamepadLive.collectAsState()
-    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
+    val config by host.worldInput.config.collectAsStateWithLifecycle()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val gamepads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
+    val gamepadLive by host.worldInput.gamepadLive.collectAsStateWithLifecycle()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
-    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
@@ -273,7 +271,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("controls_refresh_gamepads"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_controls_scan_controllers_cd))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.settings_controls_scan_controllers_cd))
                         }
                     },
                 ) {
@@ -508,7 +506,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .testTag("controls_reset_defaults_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_controls_settings_reset_sl_defaults))
                         }
@@ -769,7 +767,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         stringResource(
                             R.string.settings_controls_settings_desktop_shortcut_conflict,
                             inputDesc,
-                            conflictingDesktop.label,
+                            stringResource(conflictingDesktop.labelRes),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.error,
@@ -824,10 +822,9 @@ private fun BindingRow(
             val primaryKeyCd = stringResource(R.string.settings_controls_primary_key_cd, primaryVisibleLabel, actionText)
             val alternateKeyCd = stringResource(R.string.settings_controls_alternate_key_cd, secondaryVisibleLabel, actionText)
             val gamepadButtonCd = stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel, actionText)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = density.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
                     label = primaryVisibleLabel,
@@ -838,7 +835,6 @@ private fun BindingRow(
                     modifier = run {
                         val rebindPrimaryLabel = stringResource(R.string.settings_controls_rebind_primary_action, actionText)
                         Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .clearAndSetSemantics {
                                 contentDescription = primaryKeyCd
@@ -859,7 +855,6 @@ private fun BindingRow(
                     modifier = run {
                         val rebindAlternateLabel = stringResource(R.string.settings_controls_rebind_alternate_action, actionText)
                         Modifier
-                            .weight(0.85f)
                             .defaultMinSize(minHeight = 48.dp)
                             .clearAndSetSemantics {
                                 contentDescription = alternateKeyCd
@@ -882,7 +877,6 @@ private fun BindingRow(
                     modifier = run {
                         val rebindControllerLabel = stringResource(R.string.settings_controls_rebind_controller_action, actionText)
                         Modifier
-                            .weight(0.95f)
                             .defaultMinSize(minHeight = 48.dp)
                             .clearAndSetSemantics {
                                 contentDescription = gamepadButtonCd
@@ -906,7 +900,7 @@ private fun BindingRow(
                     text = stringResource(
                         R.string.settings_controls_settings_desktop_shortcut_conflict_inline,
                         conflictChord.displayLabel(),
-                        conflictEntry.label,
+                        stringResource(conflictEntry.labelRes),
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,

@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,7 +27,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -54,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
@@ -193,9 +191,9 @@ internal fun InventoryMediaPreviewSheet(
         }
     }
     val assetId: UUID? = resolved.assetId?.takeIf { it != Messages.NULL_UUID }
-    val connectionState by host.session.state.collectAsState()
-    val localPreviewSoundId by host.inventorySoundPreview.playingSoundId.collectAsState()
-    val localPreviewFailureSoundId by host.inventorySoundPreview.playbackFailureSoundId.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val localPreviewSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
+    val localPreviewFailureSoundId by host.inventorySoundPreview.playbackFailureSoundId.collectAsStateWithLifecycle()
 
     var soundLoadState by remember(assetId, kind) {
         mutableStateOf<SoundAssetLoadState>(
@@ -499,7 +497,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = if (kind == InventoryMediaPreviewKind.SOUND) {
-                            Icons.AutoMirrored.Filled.VolumeUp
+                            LinkpointIcons.Media.VolumeOn
                         } else {
                             Icons.Filled.Animation
                         },
@@ -599,7 +597,7 @@ internal fun InventoryMediaPreviewSheetContent(
                                     .testTag("inventory_preview_retry"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Refresh,
+                                    imageVector = LinkpointIcons.Action.Refresh,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -851,7 +849,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Icon(
-                imageVector = Icons.Filled.MoreVert,
+                imageVector = LinkpointIcons.Action.MoreVertical,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )

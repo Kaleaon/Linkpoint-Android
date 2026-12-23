@@ -49,7 +49,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,8 +76,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -120,6 +122,28 @@ import java.util.Locale
 
 internal enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, INVENTORY, JOURNAL, OUTBOX, BUILD_STUDIO }
 
+internal enum class OfflineHubWidthMode(
+    val maxWidth: Dp,
+    val respectLookMeasure: Boolean,
+) {
+    READING(maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, respectLookMeasure = true),
+    WIDE_GRID(maxWidth = Dp.Unspecified, respectLookMeasure = false),
+    FULL_WORKSPACE(maxWidth = Dp.Unspecified, respectLookMeasure = false),
+}
+
+internal fun OfflineHubTab.widthMode(): OfflineHubWidthMode = when (this) {
+    OfflineHubTab.BUILD_STUDIO -> OfflineHubWidthMode.FULL_WORKSPACE
+
+    OfflineHubTab.OUTFITS -> OfflineHubWidthMode.WIDE_GRID
+
+    OfflineHubTab.CHAT_LOGS,
+    OfflineHubTab.LANDMARKS,
+    OfflineHubTab.INVENTORY,
+    OfflineHubTab.JOURNAL,
+    OfflineHubTab.OUTBOX,
+    -> OfflineHubWidthMode.READING
+}
+
 private data class OfflineChatStatus(
     val message: String,
     val isError: Boolean,
@@ -142,8 +166,8 @@ internal fun OfflineCompanionHubScreen(
     initialTab: OfflineHubTab = OfflineHubTab.CHAT_LOGS,
 ) {
     val cs = MaterialTheme.colorScheme
-    val savedAccounts by host.savedAccounts.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val accountOptions = remember(savedAccounts, currentGridKey, currentResidentName, customGrids) {
         OfflineCompanionHubLogic.buildAccountOptions(
             savedAccounts = savedAccounts,
@@ -179,7 +203,7 @@ internal fun OfflineCompanionHubScreen(
     }
 
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
-    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val pendingOutboxCount by produceState(
         initialValue = 0,
         key1 = selectedAccount?.canonicalScope,
@@ -196,8 +220,11 @@ internal fun OfflineCompanionHubScreen(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
+    val widthMode = selectedTab.widthMode()
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
+        maxWidth = widthMode.maxWidth,
+        respectLookMeasure = widthMode.respectLookMeasure,
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
         Column(
@@ -312,6 +339,8 @@ internal fun OfflineCompanionHubScreen(
                     val buildStudioGridKey = selectedAccount?.gridCacheKey
                         ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
                     OfflineBuildStudioScreen(
+                        controller = host.offlineBuildStudio,
+                        textureStore = host.studioLocalAssetStore,
                         host = host,
                         gridKey = buildStudioGridKey,
                     )
@@ -1224,7 +1253,7 @@ private fun OfflineOutfitsTab(
     var selectedDressingRoomOutfit by remember(account.canonicalScope) { mutableStateOf<OfflineOutfitEntry?>(null) }
     var lookbookRefreshRevision by remember(account.canonicalScope) { mutableIntStateOf(0) }
 
-    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val queuedOutfitFolderIds by produceState<Set<java.util.UUID>>(
         initialValue = emptySet(),
         key1 = account.canonicalScope,
