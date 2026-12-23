@@ -107,7 +107,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSectio
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceListingsView.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt 22
+app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt 7
@@ -121,7 +121,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 28
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 21
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineDressingRoomSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineOutboxUi.kt 6
@@ -143,7 +143,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 26
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt 21
+app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt 12
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileSocialSheets.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickRoutinesSection.kt 8
@@ -207,7 +207,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/TranscriptSearch.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensSheet.kt 23
+app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensSheet.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/poser/LiveFaceHudChip.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/qr/QrPairingSheet.kt 3
