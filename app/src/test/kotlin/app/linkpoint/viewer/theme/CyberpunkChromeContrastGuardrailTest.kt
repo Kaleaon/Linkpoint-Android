@@ -6,11 +6,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -159,10 +161,17 @@ class CyberpunkChromeContrastGuardrailTest {
                 extra = extra,
                 resolvedLook = resolved,
             )
-            val border = requireNotNull(panel.border) { "${palette.key} stargate chamfer border must not be null" }
-            assertEquals("${palette.key} stargate chamfer border width must remain 1.25.dp", 1.25.dp, border.width)
-            val borderColor = (border.brush as SolidColor).value
-            checkContrast(failures, "${palette.key} stargate chamfer panel border", borderColor, panel.containerColor)
+            assertNull(
+                "${palette.key} stargate panel must omit duplicate outer Surface border",
+                panel.border,
+            )
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = panel.containerColor,
+            )
+            checkContrast(failures, "${palette.key} stargate tactical frame border", tactical.border, panel.containerColor)
+            checkContrast(failures, "${palette.key} stargate tactical frame chevron", tactical.chevronActive, panel.containerColor)
         }
 
         assertTrue(

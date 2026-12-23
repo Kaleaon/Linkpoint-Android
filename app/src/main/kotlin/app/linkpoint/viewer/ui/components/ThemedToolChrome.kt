@@ -298,7 +298,8 @@ internal fun panelChromeStyle(
     )
     val border: BorderStroke? = when {
         (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
-            look.card == CardStyle.GLOSS -> null
+            look.card == CardStyle.GLOSS ||
+            pack.navChrome == NavChrome.STARGATE_COMMAND -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS ||
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
@@ -844,15 +845,19 @@ internal fun resolveChromeSurfaceContainerColor(
 
 /**
  * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
- * omitting the outer `Surface` border whenever the frosted shader already paints its own rim stroke
- * and restoring [border] when glass effects are disabled or an opaque override is active.
+ * omitting the outer `Surface` border whenever the frosted shader or Stargate tactical frame
+ * already paints its own perimeter stroke, and restoring [border] when glass effects are disabled
+ * or an opaque override is active on frosted packs.
  */
 internal fun resolveChromeSurfaceBorder(
     pack: LayoutPack,
     border: BorderStroke?,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
-): BorderStroke? = if (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED) {
+): BorderStroke? = if (
+    pack.navChrome == NavChrome.STARGATE_COMMAND ||
+    resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED
+) {
     null
 } else {
     border
@@ -918,6 +923,60 @@ internal fun stargateTacticalColors(
 }
 
 /**
+ * Contrast-verified top bracket, bottom bracket, and top-edge chevron notch colors for
+ * [stargateTacticalFrame] when a surface has a distinct top header/titlebar background.
+ */
+@Immutable
+internal data class StargateTacticalFrameColors(
+    val topBorderColor: Color,
+    val bottomBorderColor: Color,
+    val chevronColor: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 AA (`>= 3.0:1`) colors for [stargateTacticalFrame], contrasting top brackets
+ * and chevron notches against [topSurfaceColor] (when provided) and bottom brackets against
+ * [containerColor].
+ */
+internal fun resolveStargateTacticalFrameColors(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    topSurfaceColor: Color? = null,
+): StargateTacticalFrameColors {
+    val bottomColors = stargateTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = containerColor,
+    )
+    if (topSurfaceColor == null) {
+        return StargateTacticalFrameColors(
+            topBorderColor = bottomColors.border,
+            bottomBorderColor = bottomColors.border,
+            chevronColor = bottomColors.chevronActive,
+        )
+    }
+    val opaqueTopBg = if (topSurfaceColor.alpha < 1f) {
+        ColorContrast.compositeOver(
+            foreground = topSurfaceColor,
+            background = containerColor.copy(alpha = 1f),
+        )
+    } else {
+        topSurfaceColor
+    }
+    val topColors = stargateTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = opaqueTopBg,
+    )
+    return StargateTacticalFrameColors(
+        topBorderColor = topColors.border,
+        bottomBorderColor = bottomColors.border,
+        chevronColor = topColors.chevronActive,
+    )
+}
+
+/**
  * Draws crisp Stargate Command chamfered tactical corner brackets and optional top-edge
  * chevron telemetry notches around a HUD surface, drawer, chat bar, or split-pane control
  * without altering layout bounds.
@@ -928,6 +987,7 @@ fun Modifier.stargateTacticalFrame(
     chamferSize: Dp = 7.dp,
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    topBorderColor: Color = borderColor,
 ): Modifier = drawWithCache {
     val notchPath = Path()
     onDrawWithContent {
@@ -942,14 +1002,14 @@ fun Modifier.stargateTacticalFrame(
         val arm = (chamfer * 1.4f).coerceAtMost(minOf(w, h) * 0.35f)
 
         // Top-left chamfered corner bracket
-        drawLine(borderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
 
         // Top-right chamfered corner bracket
-        drawLine(borderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
 
         // Bottom-left chamfered corner bracket
         drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
@@ -986,7 +1046,8 @@ fun Modifier.stargateTacticalFrame(
 
 /**
  * Convenience overload of [stargateTacticalFrame] that resolves WCAG 2.2 AA tactical border and
- * chevron colors against [containerColor] via [stargateTacticalColors].
+ * chevron colors against [containerColor] (and optionally [topSurfaceColor] for top brackets and
+ * chevron notches) via [resolveStargateTacticalFrameColors].
  */
 internal fun Modifier.stargateTacticalFrameForSurface(
     accentColor: Color,
@@ -995,18 +1056,21 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     chamferSize: Dp = 8.dp,
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
 ): Modifier {
-    val tacticalColors = stargateTacticalColors(
-        colorScheme = colorScheme,
+    val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
-        surfaceBackground = containerColor,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        topSurfaceColor = topSurfaceColor,
     )
     return stargateTacticalFrame(
-        borderColor = tacticalColors.border,
-        chevronColor = tacticalColors.chevronActive,
+        borderColor = frameColors.bottomBorderColor,
+        chevronColor = frameColors.chevronColor,
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+        topBorderColor = frameColors.topBorderColor,
     )
 }
 
@@ -1460,6 +1524,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             treatmentModifier.stargateTacticalFrame(
                 borderColor = tactical.border,
                 chevronColor = tactical.chevronActive,
+                chamferSize = 8.dp,
             )
         }
 
