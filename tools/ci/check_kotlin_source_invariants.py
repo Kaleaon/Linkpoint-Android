@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """CI guardrail enforcing static Kotlin production source invariants.
 
-Runs fast static checks across app/src/main/kotlin/ that previously lived as
-source-scraping unit tests under app/src/test/kotlin/:
+Runs fast static checks across app/src/main/kotlin/ and world/src/main/kotlin/
+that previously lived as source-scraping unit tests under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
@@ -17,7 +17,8 @@ source-scraping unit tests under app/src/test/kotlin/:
      in Compose modifier chains under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
-     app/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29 baseline).
+     app/src/main/kotlin/ and world/src/main/kotlin/ (enforcing the Android 10
+     / minSdk >= 29 baseline).
   6. Direct localized enum .label/.shortLabel reads and hardcoded
      "${routine.name} Copy" suffixes under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
@@ -47,6 +48,11 @@ import sys
 from pathlib import Path
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
+WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
+MAIN_KOTLIN_REL_PATHS = (
+    MAIN_KOTLIN_REL_PATH,
+    WORLD_MAIN_KOTLIN_REL_PATH,
+)
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 
@@ -635,6 +641,11 @@ def check_repo(
     if not main_dir.is_dir():
         return [f"missing production Kotlin directory '{MAIN_KOTLIN_REL_PATH.as_posix()}'"], 0, 0
 
+    main_dirs = [main_dir]
+    world_main_dir = repo_root / WORLD_MAIN_KOTLIN_REL_PATH
+    if world_main_dir.is_dir():
+        main_dirs.append(world_main_dir)
+
     effective_allowlist: Mapping[str, int]
     if collect_as_state_allowlist is not None:
         effective_allowlist = collect_as_state_allowlist
@@ -667,7 +678,7 @@ def check_repo(
             )
 
     main_files = sorted(
-        (p for p in main_dir.rglob("*.kt") if p.is_file()),
+        (p for d in main_dirs for p in d.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
     observed_collect_as_state_counts: dict[str, int] = {}
