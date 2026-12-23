@@ -353,6 +353,11 @@ internal class BuildStudioTextureBudgetController<T : Any>(
     }
 }
 
+internal data class BuildStudioTrimResult(
+    val completed: Boolean,
+    val evictedTextures: Int,
+)
+
 /**
  * Pure-Kotlin coordinator for non-aggressive memory-trim eviction and lazy post-trim texture
  * reload in [OfflineBuildStudioRenderer].
@@ -367,7 +372,7 @@ internal class BuildStudioTrimCoordinator<T : Any>(
     fun executeNormalTrim(
         cancelTextureLoad: () -> Unit,
         clearPrimScene: () -> Unit,
-        flushAndWait: () -> Unit,
+        flushAndWait: () -> Boolean,
         onBeforeDestroyTexture: (T) -> Unit,
         destroyTexture: (T) -> Unit,
         trimMaterials: () -> Unit,
@@ -377,10 +382,15 @@ internal class BuildStudioTrimCoordinator<T : Any>(
         releaseScratchBuffers: () -> Unit,
         markSceneGeometryDirty: () -> Unit,
         requestActiveFrameIfVisible: () -> Unit,
-    ): Int {
+    ): BuildStudioTrimResult {
         cancelTextureLoad()
+        if (!flushAndWait()) {
+            clearStagingPool()
+            clearSessionCaches()
+            releaseScratchBuffers()
+            return BuildStudioTrimResult(completed = false, evictedTextures = 0)
+        }
         clearPrimScene()
-        flushAndWait()
         val evictedCount = textureController.evictAll(
             onBeforeDestroyTexture = onBeforeDestroyTexture,
             destroyTexture = destroyTexture,
@@ -395,7 +405,7 @@ internal class BuildStudioTrimCoordinator<T : Any>(
         }
         markSceneGeometryDirty()
         requestActiveFrameIfVisible()
-        return evictedCount
+        return BuildStudioTrimResult(completed = true, evictedTextures = evictedCount)
     }
 
     /**
