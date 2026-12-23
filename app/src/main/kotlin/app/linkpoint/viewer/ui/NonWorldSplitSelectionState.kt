@@ -91,6 +91,9 @@ class NonWorldSplitSelectionState {
     var selectedMuteEntry: MuteDetailSelection? by mutableStateOf(null)
         private set
 
+    var selectedRadarAvatarId: UUID? by mutableStateOf(null)
+        private set
+
     fun selectChatThread(thread: ChatDetailSelection) {
         selectedChatThread = thread
     }
@@ -151,6 +154,10 @@ class NonWorldSplitSelectionState {
         selectedMuteEntry = null
     }
 
+    fun selectRadarAvatar(avatarId: UUID?) {
+        selectedRadarAvatarId = avatarId
+    }
+
     /** Clears all destination selections (used on account switch or disconnect). */
     fun clearAll() {
         selectedChatThread = ChatDetailSelection.Local
@@ -162,6 +169,7 @@ class NonWorldSplitSelectionState {
         selectedParcelObjectOwnerId = null
         selectedTransactionId = null
         selectedMuteEntry = null
+        selectedRadarAvatarId = null
     }
 
     /** Clears any selected inventory item or outfit folder that no longer exists in [inventory]. */
