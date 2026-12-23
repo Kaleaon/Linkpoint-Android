@@ -7,12 +7,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -118,3 +120,19 @@ internal fun resolveWorldChatBarTonalElevation(
 } else {
     0.dp
 }
+
+/**
+ * Resolves a contrast-verified Cyberpunk corner tick accent color for [WorldChatBar] and its
+ * nearby chat toast pills, maintaining >= 3.0:1 WCAG 2.1 AA non-text contrast against
+ * [surfaceBackground]. Uses [colorScheme.primary] when [inputFocused] and
+ * [colorScheme.secondary] when unfocused.
+ */
+internal fun resolveWorldChatBarCyberpunkTickColor(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color,
+    inputFocused: Boolean,
+): Color = ColorContrast.ensureMinContrast(
+    fg = if (inputFocused) colorScheme.primary else colorScheme.secondary,
+    bg = surfaceBackground.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
