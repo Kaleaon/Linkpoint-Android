@@ -450,15 +450,13 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * Legitimate circular non-control visual markers: map pins (`MapScreen.kt`) and circular
-     * radar markers (`PeopleScreens.kt`).
+     * All map pins and radar markers now use `LocalLinkpointLook.current.badgeShape`.
+     * No structural `ThemedClickableSurface`, `Surface`, or `ThemedSurface` CircleShape
+     * exemptions remain.
      */
-    private val circularClickableSurfaceAllowlist = setOf("MapScreen.kt")
+    private val circularClickableSurfaceAllowlist = emptySet<String>()
     private val circularSurfaceAllowlist = emptySet<String>()
-    private val circularThemedSurfaceAllowlist = mapOf(
-        "MapScreen.kt" to 2,
-        "PeopleScreens.kt" to 1,
-    )
+    private val circularThemedSurfaceAllowlist = emptyMap<String, Int>()
 
     /**
      * Ratcheted per-file count caps for legitimate circular non-badge [Box] usages: small
@@ -470,22 +468,39 @@ class UiSemanticTokenGuardrailTest {
         "AssetUploadPreviewCards.kt" to 1,
         "BuildStudioAlignUi.kt" to 1,
         "BuildStudioPbrSection.kt" to 1,
-        "CacheSettingsSection.kt" to 2,
-        "ChatRichContent.kt" to 1,
-        "ContactSetsUi.kt" to 8,
+        "ContactSetsUi.kt" to 5,
         "CustomThemeStudioSection.kt" to 2,
         "InventoryMediaPreviewSheet.kt" to 1,
         "LoginScreen.kt" to 1,
-        "MoreScreens.kt" to 1,
-        "ParcelAdminScreen.kt" to 1,
         "VirtualTouchJoystick.kt" to 1,
         "VoiceUi.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
-        "components/RegionHealthBadge.kt" to 1,
         "components/SkinNativeControls.kt" to 18,
         "components/ThemedToolChrome.kt" to 4,
+    )
+
+    private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
+    private val chamferBranchContextRegex = Regex(
+        """\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|CardStyle\.CHAMFER|isChamfered)\b""",
+    )
+
+    /**
+     * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (layout preview
+     * thumbnails, gamepad diagram, circular movement-pad schematic, vector microphone icon glyph,
+     * skin-native shaders/controls, and segmented meter bars) that intentionally do not branch on
+     * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
+     */
+    private val drawRoundRectNonChamferAllowlist = mapOf(
+        "AppearancePicker.kt" to 24,
+        "ControllerMappingDiagram.kt" to 1,
+        "HudOverlayLayoutControls.kt" to 3,
+        "ProjectedWorldLabelOverlay.kt" to 1,
+        "components/LiquidGlassShaders.kt" to 16,
+        "components/SegmentedMeter.kt" to 1,
+        "components/SkinNativeControls.kt" to 10,
+        "components/ThemedControls.kt" to 1,
     )
 
     private val dockedSheetAndCanonicalShellFiles = listOf(
@@ -1213,13 +1228,13 @@ class UiSemanticTokenGuardrailTest {
             "Expected raw Surface CircleShape in PeopleScreens.kt to be rejected after migrating to ThemedSurface, got: $unallowlistedRadarSurfaceViolations",
             unallowlistedRadarSurfaceViolations.size == 1,
         )
-        val allowedMapPinViolations = findAdHocCircleShapeViolations(
+        val unallowlistedMapPinViolations = findAdHocCircleShapeViolations(
             relPath = "MapScreen.kt",
             lines = listOf("ThemedClickableSurface(shape = CircleShape, onClick = {}) {}"),
         )
         assertTrue(
-            "Expected map pin CircleShape in MapScreen.kt to remain allowlisted, got: $allowedMapPinViolations",
-            allowedMapPinViolations.isEmpty(),
+            "Expected map pin CircleShape in MapScreen.kt to be rejected after migrating to badgeShape, got: $unallowlistedMapPinViolations",
+            unallowlistedMapPinViolations.size == 1,
         )
 
         val rawControlLines = listOf(
@@ -3810,7 +3825,7 @@ class UiSemanticTokenGuardrailTest {
             "LookCompareOverlay.kt",
         )
         val safeAreaInsetRegex = Regex(
-            """\b(?:viewportOverlay(?:Top|Bottom)?SafeAreaPadding|WindowInsets\.safeDrawing)\b""",
+            """\b(?:viewportOverlay(?:Top|Bottom)?SafeAreaPadding|worldHudOverlayInsetPadding|WindowInsets\.safeDrawing)\b""",
         )
         val rawClickableRegex = Regex("""\.clickable\s*\(""")
         val violations = mutableListOf<String>()
@@ -3842,6 +3857,70 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Viewport overlay guardrail violations:\n" + violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    private fun countUnguardedDrawRoundRectCalls(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (drawRoundRectCallRegex.find(line) == null) return@forEachIndexed
+            val windowStart = (idx - 35).coerceAtLeast(0)
+            var hasChamferBranch = false
+            for (lookback in windowStart..idx) {
+                val prevTrimmed = lines[lookback].trim()
+                if (prevTrimmed.startsWith("//") || prevTrimmed.startsWith("*")) continue
+                if (chamferBranchContextRegex.find(lines[lookback]) != null) {
+                    hasChamferBranch = true
+                    break
+                }
+            }
+            if (!hasChamferBranch) {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    @Test
+    fun noHudOrCardDrawRoundRectOmitsChamferHandling() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateCountRatchetGuardrail(
+            files = files,
+            allowlist = drawRoundRectNonChamferAllowlist,
+            allowlistName = "drawRoundRectNonChamferAllowlist",
+            itemLabel = "unguarded drawRoundRect (missing CHAMFER handling)",
+            hitCounter = { _, lines -> countUnguardedDrawRoundRectCalls(lines) },
+        )
+        assertTrue(
+            "Found unguarded drawRoundRect calls under viewer/ui/ without CardStyle.CHAMFER or " +
+                "HudOverlayCornerStyle.CHAMFER handling (branch on CardStyle.CHAMFER / " +
+                "HudOverlayCornerStyle.CHAMFER and reuse a remembered Path with buildChamferedRectPath):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun drawRoundRectChamferGuardrailRejectsUnguardedCallsAndAllowsChamferBranchedCalls() {
+        val sampleLines = listOf(
+            "Canvas(modifier = Modifier) {",
+            "    drawRoundRect(color = Color.Red)",
+            "    when (frameStyle.cornerStyle) {",
+            "        HudOverlayCornerStyle.CHAMFER -> drawPath(path = framePath, color = Color.Cyan)",
+            "        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = Color.Blue)",
+            "    }",
+            "}",
+        )
+        val hits = countUnguardedDrawRoundRectCalls(sampleLines)
+        assertEquals(
+            "Expected only the unguarded drawRoundRect on line 2 to be flagged, got: $hits",
+            listOf(2 to "drawRoundRect(color = Color.Red)"),
+            hits,
         )
     }
 }
