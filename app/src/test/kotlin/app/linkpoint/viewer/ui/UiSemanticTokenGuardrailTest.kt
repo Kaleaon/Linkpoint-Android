@@ -100,7 +100,7 @@ class UiSemanticTokenGuardrailTest {
         "GesturesScreen.kt" to 1,
         "LookCompareOverlay.kt" to 1,
         "MapScreen.kt" to 1,
-        "PeopleScreens.kt" to 4,
+        "PeopleScreens.kt" to 2,
         "PhototoolsDrawer.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
@@ -152,7 +152,7 @@ class UiSemanticTokenGuardrailTest {
         "ParcelAdminScreen.kt",
         "WorldMinimapOverlay.kt",
     )
-    private val borderLineRegex = Regex("""\bBorderStroke\s*\(|\.border\s*\(""")
+    private val borderLineRegex = Regex("""\bBorderStroke\s*\(|\.borderStroke\s*\(|\.border\s*\(|\.themedBorder\s*\(""")
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")
     private val themedButtonCallRegex = Regex("""\bThemedButton\s*\(""")
     private val cornerLargeClampRegex = Regex("""\bcornerLarge\.coerceAtLeast\b""")
@@ -290,7 +290,9 @@ class UiSemanticTokenGuardrailTest {
     private val arrangementSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(""")
     private val literalSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?\d+(?:\.\d+)?\.dp\b""")
     private val inlineLiteralSpacingExemptionRegex = Regex("""//\s*guardrail-allow-literal-spacing:\s*\S+""")
-    private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
+    private val densityTokenRefRegex = Regex(
+        """\b(?:densityTokens|microSpacing|compactSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
+    )
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
     private val inlineCommentStripRegex = Regex("""//.*$""")
@@ -327,91 +329,7 @@ class UiSemanticTokenGuardrailTest {
      * `layout.look.gap`). Remove entries as files are migrated; new spaced UI files must adopt
      * density tokens from day one.
      */
-    private val legacyNonDensitySpacedFiles = setOf(
-        "AdaptiveSplitCockpit.kt",
-        "AddCustomGridDialog.kt",
-        "AssetUploadPreviewCards.kt",
-        "AvatarHealthSheet.kt",
-        "BackupRestoreResetSection.kt",
-        "BodyShapeStudio.kt",
-        "BomLayerCards.kt",
-        "BomLayerManagerTab.kt",
-        "BuyLandModal.kt",
-        "CacheSettingsSection.kt",
-        "ChatTranslationComponents.kt",
-        "ChatTranslationSettingsSection.kt",
-        "CockpitDragAndDrop.kt",
-        "ConnectedSessionActions.kt",
-        "ControllerMappingDiagram.kt",
-        "CustomThemeStudioSection.kt",
-        "EepEditorDialog.kt",
-        "ErrorRecoveryComponents.kt",
-        "EstateAdminTabs.kt",
-        "EstateToolsSection.kt",
-        "EventReminderDialog.kt",
-        "GestureEditorDialog.kt",
-        "GraphicsSettingsSection.kt",
-        "GridSplashPanel.kt",
-        "GroupLandAndMoneyTab.kt",
-        "GroupListSortFilter.kt",
-        "InboundShareDestinationSheet.kt",
-        "InventoryAssetPickerSheet.kt",
-        "InventoryDialogs.kt",
-        "InventoryMediaPreviewSheet.kt",
-        "InventorySharePickerSheet.kt",
-        "InventoryShoppingToolsUi.kt",
-        "LanguagePicker.kt",
-        "LindenPaymentModal.kt",
-        "LindenSpendGuardrailUi.kt",
-        "McpHudOverlays.kt",
-        "MeshAssetIntegrityScannerPanel.kt",
-        "MeshUploadDialog.kt",
-        "MyEnvironmentsPickerSheet.kt",
-        "ObjectBuySheet.kt",
-        "OutfitBomDialogs.kt",
-        "OutfitFolderActionBar.kt",
-        "OutfitLookbookSheet.kt",
-        "PlacesDrawer.kt",
-        "PlanetScreen.kt",
-        "PoserDrawer.kt",
-        "PostDisconnectChatSheet.kt",
-        "PresenceAndLogsUi.kt",
-        "PrivacyShieldBanner.kt",
-        "ProfileExtrasDialog.kt",
-        "ProfileInventoryTexturePicker.kt",
-        "ProfileSocialSheets.kt",
-        "QuickPrefsDrawer.kt",
-        "QuickRoutinesSection.kt",
-        "ReportAbuseDialog.kt",
-        "ResourceInfoComponents.kt",
-        "SavedOutfitContentsList.kt",
-        "ScriptDialogInteractionContent.kt",
-        "SellLandModal.kt",
-        "SharedMediaSheet.kt",
-        "SocialAndRlvaUi.kt",
-        "SystemDialogSheetHost.kt",
-        "UriRoutineTriggerConfirmDialogContent.kt",
-        "WardrobeLayerPickerSheet.kt",
-        "WorldAoDrawer.kt",
-        "WorldChatBar.kt",
-        "WorldMapLandmarksPanel.kt",
-        "WorldMapLegendSheet.kt",
-        "WorldMapSimInfoCard.kt",
-        "WorldMinimapOverlay.kt",
-        "WorldPerformanceOverlay.kt",
-        "WorldRadialPieMenu.kt",
-        "WornHudPanel.kt",
-        "components/KeywordAlertBadge.kt",
-        "components/LinkpointLoadingState.kt",
-        "components/LiquidGlassShaders.kt",
-        "components/SkinNativeControls.kt",
-        "components/TeleportHistoryDropdown.kt",
-        "components/ThemedCommerceConfirmationDialog.kt",
-        "components/UndoSnackbar.kt",
-        "crystal/TeleportModalSheet.kt",
-        "logo/LinkpointLogo.kt",
-        "qr/QrPairingSheet.kt",
-    )
+    private val legacyNonDensitySpacedFiles = emptySet<String>()
 
     /**
      * Ratcheted per-file ceiling for unexempted `contentPadding = PaddingValues(0.dp)` overrides.
@@ -428,189 +346,7 @@ class UiSemanticTokenGuardrailTest {
      * `// guardrail-allow-literal-spacing: <reason>` comment. Lower or remove entries as files are
      * migrated; ceilings only ratchet downward.
      */
-    private val legacyLiteralSpacedByAllowlist = mapOf(
-        "ActiveOutfitHeroCard.kt" to 3,
-        "AdaptiveSplitCockpit.kt" to 2,
-        "AddCustomGridDialog.kt" to 4,
-        "AppearanceEditorSupport.kt" to 1,
-        "AppearanceEditorTab.kt" to 1,
-        "AppearancePicker.kt" to 27,
-        "AssetUploadPreviewCards.kt" to 14,
-        "AutoReplaceSettingsScreen.kt" to 3,
-        "AvatarHealthSheet.kt" to 4,
-        "BackupRestoreResetSection.kt" to 8,
-        "BodyShapeStudio.kt" to 11,
-        "BomLayerCards.kt" to 7,
-        "BomLayerManagerTab.kt" to 12,
-        "BuildStudioAlignUi.kt" to 6,
-        "BuildStudioContentsTab.kt" to 3,
-        "BuildStudioControlRows.kt" to 2,
-        "BuildStudioFeaturesTab.kt" to 11,
-        "BuildStudioGridControls.kt" to 5,
-        "BuildStudioMediaSection.kt" to 3,
-        "BuildStudioObjectTab.kt" to 2,
-        "BuildStudioSheet.kt" to 3,
-        "BuildStudioTargetAndPermissions.kt" to 1,
-        "BuildStudioTextureTab.kt" to 3,
-        "BuyLandModal.kt" to 4,
-        "CacheSettingsSection.kt" to 18,
-        "CalendarScreen.kt" to 9,
-        "CameraTextureCaptureDialog.kt" to 3,
-        "CanonicalPackShells.kt" to 7,
-        "ChangeThumbnailSheet.kt" to 2,
-        "ChatComposerAssistUi.kt" to 2,
-        "ChatIntelligenceUi.kt" to 2,
-        "ChatRichContent.kt" to 17,
-        "ChatScreen.kt" to 6,
-        "ChatTranslationComponents.kt" to 3,
-        "ChatTranslationSettingsSection.kt" to 6,
-        "ClassicAppShells.kt" to 17,
-        "CockpitDragAndDrop.kt" to 1,
-        "ConnectedSessionActions.kt" to 1,
-        "ContactSetsUi.kt" to 27,
-        "ContactsScreen.kt" to 4,
-        "ControllerMappingDiagram.kt" to 20,
-        "CustomThemeStudioSection.kt" to 17,
-        "DesignPackShells.kt" to 16,
-        "DestinationScreens.kt" to 12,
-        "EepCameraLightingCaptureDialog.kt" to 1,
-        "EepEditorDialog.kt" to 5,
-        "ErrorRecoveryComponents.kt" to 1,
-        "EstateAdminTabs.kt" to 11,
-        "EstateTerrainTab.kt" to 18,
-        "EstateToolsSection.kt" to 5,
-        "EstateTopObjectsSheet.kt" to 1,
-        "ExternalTeleportConfirmDialog.kt" to 1,
-        "EventReminderDialog.kt" to 3,
-        "FavoritesBar.kt" to 1,
-        "GestureEditorDialog.kt" to 18,
-        "GesturesScreen.kt" to 6,
-        "GraphicsSettingsSection.kt" to 16,
-        "GridSplashPanel.kt" to 9,
-        "GroupAdminPanels.kt" to 14,
-        "GroupDetailItems.kt" to 2,
-        "GroupLandAndMoneyTab.kt" to 8,
-        "GroupListSortFilter.kt" to 2,
-        "GroupNoticeCard.kt" to 1,
-        "GroupsActiveTitleBanner.kt" to 4,
-        "GroupsChat.kt" to 3,
-        "GroupsRolesSubView.kt" to 2,
-        "GroupsScreen.kt" to 3,
-        "HudOverlayLayoutControls.kt" to 3,
-        "InboundShareDestinationSheet.kt" to 4,
-        "InventoryActionSheetHeaderAndClipboard.kt" to 2,
-        "InventoryAssetPickerSheet.kt" to 6,
-        "InventoryContentListSection.kt" to 2,
-        "InventoryDialogs.kt" to 9,
-        "InventoryFilterSheet.kt" to 4,
-        "InventoryFolderAndItemRows.kt" to 2,
-        "InventoryLinkManagerSheet.kt" to 21,
-        "InventoryMediaPreviewSheet.kt" to 3,
-        "InventorySearchAndStatusSection.kt" to 3,
-        "InventorySharePickerSheet.kt" to 5,
-        "InventoryShoppingToolsUi.kt" to 14,
-        "LandExperiencesPanel.kt" to 2,
-        "LanguagePicker.kt" to 2,
-        "LindenPaymentModal.kt" to 16,
-        "LindenSpendGuardrailUi.kt" to 16,
-        "LocalTexturePickerSheet.kt" to 1,
-        "LoginFailedErrorCard.kt" to 2,
-        "LoginScreen.kt" to 5,
-        "LoginTopBar.kt" to 2,
-        "LslScriptEditorDialog.kt" to 14,
-        "MapScreen.kt" to 13,
-        "McpControlCenterScreen.kt" to 15,
-        "McpHudOverlays.kt" to 4,
-        "MeshAssetIntegrityScannerPanel.kt" to 7,
-        "MeshUploadDialog.kt" to 13,
-        "MoreScreens.kt" to 11,
-        "MyEnvironmentsPickerSheet.kt" to 3,
-        "NotecardReaderSheet.kt" to 7,
-        "NotificationCenterUi.kt" to 7,
-        "ObjectBuySheet.kt" to 9,
-        "OfflineBuildStudioScreen.kt" to 6,
-        "OfflineCompanionHubScreen.kt" to 14,
-        "OfflineOutboxUi.kt" to 10,
-        "OfflineTravelJournalTab.kt" to 4,
-        "OutfitBomDialogs.kt" to 7,
-        "OutfitFolderActionBar.kt" to 3,
-        "OutfitLookbookSheet.kt" to 7,
-        "OutfitTagsUi.kt" to 9,
-        "ParcelBanDurationDialog.kt" to 10,
-        "PbrPackUploadCoordinator.kt" to 1,
-        "PhototoolsDrawer.kt" to 29,
-        "PipBoyInventoryTerminal.kt" to 11,
-        "PlacesDrawer.kt" to 21,
-        "PlanetScreen.kt" to 11,
-        "PoserDrawer.kt" to 5,
-        "PostDisconnectChatSheet.kt" to 2,
-        "PresenceAndLogsUi.kt" to 15,
-        "PrivacyShieldBanner.kt" to 3,
-        "ProfileExtrasDialog.kt" to 22,
-        "ProfileInventoryTexturePicker.kt" to 8,
-        "ProfileSocialSheets.kt" to 5,
-        "QuickPrefsDrawer.kt" to 5,
-        "QuickRoutinesSection.kt" to 16,
-        "RecentPeopleScreen.kt" to 10,
-        "RegionRestartEvacuationUi.kt" to 1,
-        "ReportAbuseDialog.kt" to 4,
-        "ResourceInfoComponents.kt" to 2,
-        "Root.kt" to 19,
-        "RoutinesAndRulesScreen.kt" to 12,
-        "SavedOutfitContentsList.kt" to 6,
-        "ScriptDebugConsoleSheet.kt" to 4,
-        "ScriptDialogInteractionContent.kt" to 5,
-        "SellLandModal.kt" to 4,
-        "SettingsFilterBar.kt" to 2,
-        "SettingsScreen.kt" to 12,
-        "SettingsThemeStyle.kt" to 9,
-        "ShapeXmlImportPreviewSheet.kt" to 6,
-        "SharedMediaSheet.kt" to 5,
-        "ShellChromePrimitives.kt" to 3,
-        "SnapshotPreviewSheet.kt" to 9,
-        "SocialAndRlvaUi.kt" to 5,
-        "SystemDialogSheetHost.kt" to 16,
-        "UriParcelInspectorDialog.kt" to 2,
-        "UriRoutineTriggerConfirmDialogContent.kt" to 1,
-        "VoiceUi.kt" to 19,
-        "WardrobeLayerPickerSheet.kt" to 8,
-        "WorldAoDrawer.kt" to 12,
-        "WorldChatBar.kt" to 8,
-        "WorldInlineSubViewOverlay.kt" to 5,
-        "WorldLagMeterOverlay.kt" to 1,
-        "WorldMapLandmarksPanel.kt" to 6,
-        "WorldMapLegendSheet.kt" to 1,
-        "WorldMapPhotoMemorySheet.kt" to 1,
-        "WorldMapSimInfoCard.kt" to 7,
-        "WorldMinimapOverlay.kt" to 7,
-        "WorldMovementPadOverlay.kt" to 2,
-        "WorldOverlaySheetHost.kt" to 3,
-        "WorldPerformanceOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 1,
-        "WorldToolsMenuSheet.kt" to 12,
-        "WorldTouchCockpit.kt" to 9,
-        "WornAttachmentRowCard.kt" to 1,
-        "WornHudPanel.kt" to 14,
-        "components/AccessibleControls.kt" to 12,
-        "components/KeywordAlertBadge.kt" to 1,
-        "components/LinkpointAsyncStateView.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 1,
-        "components/QuickReplyToastHost.kt" to 1,
-        "components/SafeListItem.kt" to 1,
-        "components/SkinNativeControls.kt" to 3,
-        "components/StatePrimitives.kt" to 2,
-        "components/TeleportHistoryDropdown.kt" to 7,
-        "components/ThemedBottomSheet.kt" to 1,
-        "components/ThemedCommerceConfirmationDialog.kt" to 1,
-        "components/ThemedSegmentedSubViewBar.kt" to 2,
-        "components/ThemedToolChrome.kt" to 2,
-        "components/TranscriptSearch.kt" to 3,
-        "components/UndoSnackbar.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 4,
-        "lens/VisualLensSheet.kt" to 6,
-        "logo/LinkpointLogo.kt" to 1,
-        "qr/QrPairingSheet.kt" to 9,
-    )
+    private val legacyLiteralSpacedByAllowlist = emptyMap<String, Int>()
 
     private val rawSnackbarHostExemptFiles = setOf(
         "components/UndoSnackbar.kt",
@@ -643,73 +379,7 @@ class UiSemanticTokenGuardrailTest {
      * `ThemedSurface`, `ThemedCard`, or `ThemedInlineStatusBanner` and lower/remove entries as
      * files are migrated.
      */
-    private val legacyRawSurfaceAllowlist = mapOf(
-        "AdaptiveSplitCockpit.kt" to 1,
-        "AddCustomGridDialog.kt" to 1,
-        "AnimationExplorerPanel.kt" to 1,
-        "AreaSearchPanel.kt" to 3,
-        "AvatarComplexityComponents.kt" to 2,
-        "BomLayerManagerTab.kt" to 1,
-        "BuyLandModal.kt" to 3,
-        "ChangeThumbnailSheet.kt" to 2,
-        "ChatAutoReplaceUi.kt" to 1,
-        "ChatRichContent.kt" to 1,
-        "ChatTranslationComponents.kt" to 1,
-        "ContactSetsUi.kt" to 2,
-        "ControllerMappingDiagram.kt" to 4,
-        "ControlsSettingsScreen.kt" to 1,
-        "DesignPackShells.kt" to 1,
-        "DeveloperSettingsScreen.kt" to 3,
-        "ErrorRecoveryComponents.kt" to 3,
-        "EstateTopObjectsSheet.kt" to 1,
-        "GestureEditorDialog.kt" to 3,
-        "GridSearchScreen.kt" to 2,
-        "GroupAdminPanels.kt" to 3,
-        "GroupLandAndMoneyTab.kt" to 2,
-        "HelpAndGridStatusScreen.kt" to 2,
-        "InboundShareDestinationSheet.kt" to 1,
-        "InventoryAssetPickerSheet.kt" to 3,
-        "InventoryDialogs.kt" to 1,
-        "InventorySharePickerSheet.kt" to 3,
-        "InventoryShoppingToolsUi.kt" to 2,
-        "LindenSpendGuardrailUi.kt" to 1,
-        "LslScriptEditorDialog.kt" to 1,
-        "McpHudOverlays.kt" to 1,
-        "MeshUploadDialog.kt" to 1,
-        "MoreScreens.kt" to 4,
-        "MyEnvironmentsPickerSheet.kt" to 1,
-        "NotecardReaderSheet.kt" to 1,
-        "NotificationsAndConnectionSettingsSection.kt" to 4,
-        "OfflineCompanionHubScreen.kt" to 1,
-        "OfflineOutboxUi.kt" to 2,
-        "OutfitBomDialogs.kt" to 3,
-        "OutfitLookbookSheet.kt" to 1,
-        "PostDisconnectChatSheet.kt" to 1,
-        "PresenceAndLogsUi.kt" to 3,
-        "ProfileExtrasSupport.kt" to 1,
-        "ProfileInventoryTexturePicker.kt" to 1,
-        "ProfileSocialSheets.kt" to 1,
-        "RecentPeopleScreen.kt" to 2,
-        "ReportAbuseDialog.kt" to 3,
-        "ResourceInfoComponents.kt" to 2,
-        "RoutinesAndRulesScreen.kt" to 3,
-        "SavedOutfitContentsList.kt" to 2,
-        "ScriptDebugConsoleSheet.kt" to 1,
-        "SellLandModal.kt" to 2,
-        "ShellChromePrimitives.kt" to 2,
-        "SoundScreen.kt" to 1,
-        "SystemDialogSheetHost.kt" to 3,
-        "WardrobeLayerPickerSheet.kt" to 4,
-        "WorldActionSheet.kt" to 2,
-        "WorldMapLandmarksPanel.kt" to 1,
-        "components/KeywordAlertBadge.kt" to 1,
-        "components/ParcelAudioBar.kt" to 2,
-        "components/SafeListItem.kt" to 1,
-        "components/TranscriptSearch.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 1,
-        "lens/VisualLensCropOverlay.kt" to 2,
-        "lens/VisualLensSheet.kt" to 3,
-    )
+    private val legacyRawSurfaceAllowlist = emptyMap<String, Int>()
 
     /**
      * Ratcheted legacy allowlist of UI files outside [coreChromeWrapperFiles] that still construct
@@ -717,84 +387,7 @@ class UiSemanticTokenGuardrailTest {
      * incrementally to `ThemedSurface` / `ThemedCard` / `LocalLinkpointLook.current` border tokens
      * and lower/remove entries as files are migrated.
      */
-    private val legacyBorderStrokeAllowlist = mapOf(
-        "AdaptiveSplitCockpit.kt" to 2,
-        "AddCustomGridDialog.kt" to 2,
-        "AnimationExplorerPanel.kt" to 1,
-        "AreaSearchPanel.kt" to 2,
-        "AutoReplaceSettingsScreen.kt" to 1,
-        "AvatarComplexityComponents.kt" to 2,
-        "BomLayerManagerTab.kt" to 1,
-        "BuyLandModal.kt" to 3,
-        "CameraTextureCaptureDialog.kt" to 1,
-        "ChangeThumbnailSheet.kt" to 1,
-        "ChatRichContent.kt" to 1,
-        "CockpitDragAndDrop.kt" to 1,
-        "ContactSetsUi.kt" to 3,
-        "ControllerMappingDiagram.kt" to 3,
-        "ControlsSettingsScreen.kt" to 1,
-        "DesignPackShells.kt" to 1,
-        "DestinationScreens.kt" to 1,
-        "DeveloperSettingsScreen.kt" to 2,
-        "ErrorRecoveryComponents.kt" to 2,
-        "EstateTopObjectsSheet.kt" to 1,
-        "GridSearchScreen.kt" to 1,
-        "GroupAdminPanels.kt" to 2,
-        "GroupLandAndMoneyTab.kt" to 2,
-        "HelpAndGridStatusScreen.kt" to 2,
-        "InboundShareDestinationSheet.kt" to 1,
-        "InventoryAssetPickerSheet.kt" to 3,
-        "InventoryLinkManagerSheet.kt" to 3,
-        "InventorySharePickerSheet.kt" to 3,
-        "InventoryShoppingToolsUi.kt" to 2,
-        "LindenSpendGuardrailUi.kt" to 1,
-        "LocalTexturePickerSheet.kt" to 1,
-        "LslScriptEditorDialog.kt" to 1,
-        "McpControlCenterScreen.kt" to 1,
-        "McpHudOverlays.kt" to 1,
-        "MeshUploadDialog.kt" to 2,
-        "MoreScreens.kt" to 3,
-        "NotificationCenterUi.kt" to 5,
-        "NotificationsAndConnectionSettingsSection.kt" to 2,
-        "OutfitBomDialogs.kt" to 3,
-        "OutfitLookbookSheet.kt" to 1,
-        "PlanetScreen.kt" to 1,
-        "PostDisconnectChatSheet.kt" to 1,
-        "PresenceAndLogsUi.kt" to 2,
-        "PrivacyShieldBanner.kt" to 2,
-        "ProfileExtrasSupport.kt" to 1,
-        "ProfileInventoryTexturePicker.kt" to 1,
-        "ProfileScreen.kt" to 2,
-        "ProfileSocialSheets.kt" to 1,
-        "RecentPeopleScreen.kt" to 2,
-        "RegionRestartEvacuationUi.kt" to 2,
-        "ReportAbuseDialog.kt" to 2,
-        "ResourceInfoComponents.kt" to 2,
-        "RoutinesAndRulesScreen.kt" to 3,
-        "ScriptDebugConsoleSheet.kt" to 1,
-        "SellLandModal.kt" to 2,
-        "SettingsThemeStyle.kt" to 1,
-        "SharedMediaSheet.kt" to 1,
-        "StylusHoverReticleOverlay.kt" to 1,
-        "SystemDialogSheetHost.kt" to 5,
-        "WardrobeLayerPickerSheet.kt" to 2,
-        "WorldActionSheet.kt" to 2,
-        "WorldMapLandmarksPanel.kt" to 1,
-        "WorldMinimapOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 1,
-        "WorldTouchCockpit.kt" to 1,
-        "WornHudPanel.kt" to 1,
-        "components/KeywordAlertBadge.kt" to 1,
-        "components/LinkpointAsyncStateView.kt" to 2,
-        "components/ParcelAudioBar.kt" to 2,
-        "components/StatePrimitives.kt" to 1,
-        "components/TeleportHistoryDropdown.kt" to 2,
-        "components/ThemedCommerceConfirmationDialog.kt" to 1,
-        "components/ThemedSegmentedSubViewBar.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 2,
-        "lens/VisualLensSheet.kt" to 3,
-        "qr/QrPairingSheet.kt" to 3,
-    )
+    private val legacyBorderStrokeAllowlist = emptyMap<String, Int>()
 
     /**
      * Ratcheted legacy allowlist of UI files outside [coreChromeWrapperFiles] that still invoke
@@ -802,42 +395,7 @@ class UiSemanticTokenGuardrailTest {
      * incrementally to `ThemedSurface`, `ThemedCard`, or `LocalLinkpointLook.current.borderStroke`
      * and lower/remove entries as files are migrated.
      */
-    private val legacyModifierBorderAllowlist = mapOf(
-        "AppearanceEditorTab.kt" to 1,
-        "AppearancePicker.kt" to 3,
-        "AssetUploadPreviewCards.kt" to 2,
-        "BuildStudioMediaSection.kt" to 1,
-        "BuildStudioControlRows.kt" to 1,
-        "CockpitDragAndDrop.kt" to 1,
-        "ContactSetsUi.kt" to 2,
-        "ControllerMappingDiagram.kt" to 1,
-        "CustomThemeStudioSection.kt" to 3,
-        "DesignPackShells.kt" to 6,
-        "InboundShareDestinationSheet.kt" to 1,
-        "MapScreen.kt" to 3,
-        "MoreScreens.kt" to 1,
-        "ProfileScreen.kt" to 2,
-        "QuickPrefsDrawer.kt" to 1,
-        "RecentPeopleScreen.kt" to 1,
-        "Root.kt" to 6,
-        "ScriptDebugConsoleSheet.kt" to 1,
-        "SellLandModal.kt" to 1,
-        "SettingsThemeStyle.kt" to 2,
-        "SharedMediaSheet.kt" to 1,
-        "ShellChromePrimitives.kt" to 1,
-        "SnapshotPreviewSheet.kt" to 3,
-        "VoiceUi.kt" to 1,
-        "WorldHudTopOverlay.kt" to 1,
-        "WorldMovementPadOverlay.kt" to 4,
-        "WorldScreen.kt" to 1,
-        "WorldTouchCockpit.kt" to 3,
-        "WorldViewportLabelsAndReticle.kt" to 2,
-        "components/AccessibleControls.kt" to 2,
-        "components/ParcelAudioBar.kt" to 2,
-        "components/StatePrimitives.kt" to 1,
-        "components/ThemedToolChrome.kt" to 3,
-        "components/TranscriptSearch.kt" to 1,
-    )
+    private val legacyModifierBorderAllowlist = emptyMap<String, Int>()
 
     /**
      * Ratcheted legacy allowlist of UI files that still specify non-zero `shadowElevation = <N>.dp`
@@ -4113,6 +3671,133 @@ class UiSemanticTokenGuardrailTest {
                 findRawFontScaleViolations(allowedPath, sampleLines).isEmpty(),
             )
         }
+    }
+
+    private val navChromeWhenHeaderRegex = Regex("""\bwhen\s*\([^)\n]*\bnavChrome\b[^)\n]*\)\s*\{""")
+    private val elseArrowBranchRegex = Regex("""\belse\s*->""")
+
+    private fun findNonExhaustiveNavChromeWhenViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(navChromeWhenHeaderRegex.find(code)) { it.next() }.forEach { match ->
+            var idx = match.range.last + 1
+            var depth = 1
+            var inString = false
+            var inChar = false
+            var foundTopLevelElse = false
+            while (idx < code.length && depth > 0) {
+                val ch = code[idx]
+                if (inString) {
+                    if (ch == '\\' && idx + 1 < code.length) {
+                        idx += 2
+                        continue
+                    }
+                    if (ch == '"') inString = false
+                    idx++
+                    continue
+                }
+                if (inChar) {
+                    if (ch == '\\' && idx + 1 < code.length) {
+                        idx += 2
+                        continue
+                    }
+                    if (ch == '\'') inChar = false
+                    idx++
+                    continue
+                }
+                when (ch) {
+                    '"' -> inString = true
+
+                    '\'' -> inChar = true
+
+                    '{' -> depth++
+
+                    '}' -> depth--
+
+                    else -> if (depth == 1 && ch == 'e') {
+                        val prevChar = if (idx > 0) code[idx - 1] else ' '
+                        if (!prevChar.isLetterOrDigit() && prevChar != '_' && elseArrowBranchRegex.matchAt(code, idx) != null) {
+                            foundTopLevelElse = true
+                            break
+                        }
+                    }
+                }
+                idx++
+            }
+            if (foundTopLevelElse) {
+                val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+                if (reportedStartLines.add(startLineIdx)) {
+                    violations += "$relPath:${startLineIdx + 1}: ${lines[startLineIdx].trim()}"
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun sharedChromeFilesHaveNoNonExhaustiveNavChromeWhenSwitches() {
+        val uiDir = resolveUiDir()
+        val targetPaths = listOf(
+            "SettingsThemeStyle.kt",
+            "components/ThemedToolChrome.kt",
+        )
+        val violations = targetPaths.flatMap { relPath ->
+            val file = File(uiDir, relPath)
+            assertTrue("Expected $relPath at ${file.path}", file.isFile)
+            findNonExhaustiveNavChromeWhenViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found non-exhaustive `when (...navChrome)` block(s) with an `else ->` fallback in shared chrome files " +
+                "(move pack-specific chrome tokens into exhaustive 21-pack resolvers in LookResolver.kt):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nonExhaustiveNavChromeWhenGuardrailRejectsElseBranchAndAllowsExhaustiveSwitches() {
+        val sampleLines = listOf(
+            "val x = when (pack.navChrome) {",
+            "    NavChrome.LCARS_SPLIT_FRAME -> 1",
+            "    else -> 0",
+            "}",
+            "val exhaustive = when (navChrome) {",
+            "    NavChrome.LCARS_SPLIT_FRAME -> {",
+            "        when (flag) {",
+            "            true -> 1",
+            "            else -> 2",
+            "        }",
+            "    }",
+            "    NavChrome.BOTTOM_DOCK -> 3",
+            "}",
+            "// when (layout.navChrome) { else -> Unit }",
+            "val y = when (layout.navChrome) {",
+            "    NavChrome.TOP_PIVOT -> 3.dp",
+            "    else -> 2.dp",
+            "}",
+        )
+        val violations = findNonExhaustiveNavChromeWhenViolations("SampleChrome.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 2 non-exhaustive navChrome when violations, got: $violations",
+            listOf(
+                "SampleChrome.kt:1: val x = when (pack.navChrome) {",
+                "SampleChrome.kt:15: val y = when (layout.navChrome) {",
+            ),
+            violations,
+        )
     }
 
     @Test

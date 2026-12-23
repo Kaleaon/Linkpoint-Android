@@ -2751,6 +2751,8 @@ class AvatarSitHandshakeTest {
                     scope = scope,
                     monotonicClock = monoClock::get,
                     silenceTimeoutMs = 3_600_000L,
+                    pingIntervalMs = 3_600_000L,
+                    pingTimeoutMs = 3_600_000L,
                 )
                 session.connect(login)
                 val _ = session.scene.awaitObject(40L)

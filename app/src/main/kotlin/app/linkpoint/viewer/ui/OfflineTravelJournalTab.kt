@@ -122,7 +122,7 @@ internal fun OfflineTravelJournalTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_journal_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
@@ -203,7 +203,7 @@ internal fun OfflineTravelJournalTab(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("offline_hub_journal_list"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     for (group in groupedRegions) {
@@ -423,7 +423,7 @@ private fun OfflineJournalEntryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = landmarkItem?.title ?: entry.fileName,
@@ -458,7 +458,7 @@ private fun OfflineJournalEntryCard(
                 if (landmarkItem != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = { onCopySlurl(landmarkItem.slurl) },
