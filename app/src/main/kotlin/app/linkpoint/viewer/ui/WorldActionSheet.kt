@@ -2403,7 +2403,7 @@ private fun WorldActionAvatarComplexitySection(
         } ?: stringResource(R.string.world_action_section_render_override)
     WorldActionAccordionSection(
         title = arcLabel,
-        icon = LinkpointIcons.System.SlidersHorizontal,
+        icon = LinkpointIcons.System.Sliders,
         count = 3,
         expanded = showRenderOverride,
         onToggle = onToggleRenderOverride,

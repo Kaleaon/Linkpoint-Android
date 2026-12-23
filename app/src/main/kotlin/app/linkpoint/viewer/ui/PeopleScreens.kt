@@ -1563,7 +1563,7 @@ private fun FriendListCard(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = LinkpointIcons.Avatar.Profile,
+                                    imageVector = LinkpointIcons.Avatar.ResidentRound,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp),
@@ -4027,7 +4027,7 @@ private fun ColumnScope.RadarObjectListSection(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        modifier = Modifier.testTag("radar_filtered_empty"),
+                        modifier = Modifier.testTag("radar_objects_filtered_empty"),
                     ) {
                         Text(
                             text = stringResource(R.string.radar_objects_filtered_empty),
@@ -4042,7 +4042,7 @@ private fun ColumnScope.RadarObjectListSection(
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_clear_filters_button"),
+                                .testTag("radar_objects_clear_filters_button"),
                         ) {
                             Text(stringResource(R.string.radar_clear_filters))
                         }
@@ -4091,7 +4091,7 @@ private fun ColumnScope.RadarObjectListSection(
                                     verticalArrangement = Arrangement.spacedBy(
                                         LocalLinkpointLook.current.densityTokens.listSpacing,
                                     ),
-                                    modifier = Modifier.testTag("radar_filtered_empty"),
+                                    modifier = Modifier.testTag("radar_objects_filtered_empty"),
                                 ) {
                                     Text(
                                         text = stringResource(R.string.radar_objects_filtered_empty),
@@ -4106,7 +4106,7 @@ private fun ColumnScope.RadarObjectListSection(
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("radar_clear_filters_button"),
+                                            .testTag("radar_objects_clear_filters_button"),
                                     ) {
                                         Text(stringResource(R.string.radar_clear_filters))
                                     }
@@ -4516,7 +4516,7 @@ private fun ColumnScope.RadarAvatarListSection(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    modifier = Modifier.testTag("radar_filtered_empty"),
+                    modifier = Modifier.testTag("radar_avatars_filtered_empty"),
                 ) {
                     Text(
                         text = stringResource(R.string.radar_avatars_filtered_empty),
@@ -4531,7 +4531,7 @@ private fun ColumnScope.RadarAvatarListSection(
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("radar_clear_filters_button"),
+                            .testTag("radar_avatars_clear_filters_button"),
                     ) {
                         Text(stringResource(R.string.radar_clear_filters))
                     }
@@ -4571,7 +4571,7 @@ private fun ColumnScope.RadarAvatarListSection(
                                 verticalArrangement = Arrangement.spacedBy(
                                     LocalLinkpointLook.current.densityTokens.listSpacing,
                                 ),
-                                modifier = Modifier.testTag("radar_filtered_empty"),
+                                modifier = Modifier.testTag("radar_avatars_filtered_empty"),
                             ) {
                                 Text(
                                     text = stringResource(R.string.radar_avatars_filtered_empty),
@@ -4586,7 +4586,7 @@ private fun ColumnScope.RadarAvatarListSection(
                                     variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("radar_clear_filters_button"),
+                                        .testTag("radar_avatars_clear_filters_button"),
                                 ) {
                                     Text(stringResource(R.string.radar_clear_filters))
                                 }

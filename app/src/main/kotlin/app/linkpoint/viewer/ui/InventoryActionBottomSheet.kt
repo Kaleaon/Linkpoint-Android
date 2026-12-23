@@ -549,7 +549,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     leadingContent = {
                                         Icon(
-                                            LinkpointIcons.System.SlidersHorizontal,
+                                            LinkpointIcons.System.Sliders,
                                             contentDescription = null,
                                             tint = if (canActOnLiveAttachment) {
                                                 MaterialTheme.colorScheme.primary
@@ -1013,7 +1013,7 @@ internal fun InventoryActionBottomSheet(
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.inventory_settings_open_eep)) },
                                     supportingContent = { Text(stringResource(R.string.inventory_settings_open_eep_desc)) },
-                                    leadingContent = { Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.System.Sliders, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(enabled = !envLockedByRlva, role = Role.Button) {
