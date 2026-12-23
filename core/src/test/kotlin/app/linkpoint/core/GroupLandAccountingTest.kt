@@ -11,6 +11,7 @@ import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupPowers
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
@@ -606,14 +607,14 @@ class GroupLandAccountingTest {
                 val state = map[groupId]
                 state != null && !state.loading
             }[groupId]!!
-            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, parcelAfterTimeout.error)
+            assertEquals(LandRequestError.TimedOut, parcelAfterTimeout.error)
 
             val _ = controller.requestAccountSummary(groupId)
             val accountingAfterTimeout = controller.groupAccounting.first { map ->
                 val state = map[groupId]
                 state != null && !state.loadingSummary
             }[groupId]!!
-            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, accountingAfterTimeout.summaryError)
+            assertEquals(LandRequestError.TimedOut, accountingAfterTimeout.summaryError)
             assertNull(accountingAfterTimeout.detailsError)
             assertNull(accountingAfterTimeout.transactionsError)
         } finally {
@@ -747,7 +748,7 @@ class GroupLandAccountingTest {
                 val state = map[groupId]
                 state != null && !state.loadingDetails && state.detailsError != null
             }[groupId]!!
-            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, afterDetailsTimeout.detailsError)
+            assertEquals(LandRequestError.TimedOut, afterDetailsTimeout.detailsError)
             assertNull(afterDetailsTimeout.summaryError)
             assertNull(afterDetailsTimeout.transactionsError)
 
@@ -759,8 +760,8 @@ class GroupLandAccountingTest {
                 currentInterval = 0,
             )
             val afterSalesOffline = controller.groupAccounting.value[groupId]!!
-            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, afterSalesOffline.detailsError)
-            assertEquals("Not connected to simulator", afterSalesOffline.transactionsError)
+            assertEquals(LandRequestError.TimedOut, afterSalesOffline.detailsError)
+            assertEquals(LandRequestError.Custom("Not connected to simulator"), afterSalesOffline.transactionsError)
             assertNull(afterSalesOffline.summaryError)
 
             // Successful summary request + reply for the same interval must not clear detailsError or transactionsError
@@ -782,8 +783,8 @@ class GroupLandAccountingTest {
             val afterSummaryReply = controller.groupAccounting.value[groupId]!!
             assertNotNull(afterSummaryReply.summary)
             assertNull(afterSummaryReply.summaryError)
-            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, afterSummaryReply.detailsError)
-            assertEquals("Not connected to simulator", afterSummaryReply.transactionsError)
+            assertEquals(LandRequestError.TimedOut, afterSummaryReply.detailsError)
+            assertEquals(LandRequestError.Custom("Not connected to simulator"), afterSummaryReply.transactionsError)
 
             // Offline error recorded on a different interval clears stale snapshots and isolates the error
             controller.recordAccountingError(
@@ -795,7 +796,7 @@ class GroupLandAccountingTest {
             val afterOfflinePeriodChange = controller.groupAccounting.value[groupId]!!
             assertEquals(1, afterOfflinePeriodChange.currentInterval)
             assertNull(afterOfflinePeriodChange.summary)
-            assertEquals("Offline for prior week", afterOfflinePeriodChange.summaryError)
+            assertEquals(LandRequestError.Custom("Offline for prior week"), afterOfflinePeriodChange.summaryError)
             assertNull(afterOfflinePeriodChange.detailsError)
             assertNull(afterOfflinePeriodChange.transactionsError)
         } finally {
