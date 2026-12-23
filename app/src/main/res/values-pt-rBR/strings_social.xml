@@ -372,7 +372,7 @@
     <string name="notif_channel_local_chat_name">Chat local</string>
     <string name="notif_channel_private_im_desc">Mensagens instantâneas diretas e de objetos com script enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_private_im_name">Mensagens privadas</string>
-    <string name="notif_channel_vip_friend_im_desc">Mensagens instantâneas diretas de amigos VIP favoritos que podem furar o Não Perturbe</string>
+    <string name="notif_channel_vip_friend_im_desc">Mensagens instantâneas diretas de amigos VIP favoritos. Ative Ignorar Não Perturbe nas configurações do canal do Android para ignorar o Não Perturbe.</string>
     <string name="notif_channel_vip_friend_im_name">IMs de amigos VIP</string>
     <string name="notif_channel_world_alerts_desc">Convites de teleporte, pedidos de amizade, convites de grupo, diálogos de script e alertas do simulador enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_world_alerts_name">Alertas do mundo</string>
@@ -673,6 +673,10 @@
     <string name="social_chat_logs_chip">Registros</string>
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s e mais %2$d pessoa estão digitando…</item>
+        <item quantity="other">%1$s e mais %2$d pessoas estão digitando…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mencionar %1$s, a %2$d metro</item>
@@ -703,6 +707,7 @@
     <string name="social_chat_send_im">Enviar IM</string>
     <string name="social_chat_show_original">Mostrar original</string>
     <string name="social_chat_show_translation">Mostrar tradução</string>
+    <string name="social_chat_someone_is_typing">Alguém está digitando…</string>
     <string name="social_chat_switch_range_action">Alternar para o alcance %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Toque para abrir a conversa</string>
     <string name="social_chat_teleport_offer">Oferta de Teletransporte</string>
@@ -718,6 +723,7 @@
     <string name="social_chat_translation_error_translation_failed">Falha na tradução</string>
     <string name="social_chat_translation_pack_required">Pacote de idioma necessário</string>
     <string name="social_chat_translation_retry">Tentar novamente</string>
+    <string name="social_chat_two_typing">%1$s e %2$s estão digitando…</string>
     <string name="social_chat_unblock_resident">Desbloquear o residente.</string>
     <string name="social_conference_cancel">Cancelar</string>
     <string name="social_conference_select">Conferência</string>

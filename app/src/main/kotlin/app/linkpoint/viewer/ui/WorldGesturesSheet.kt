@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +33,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -332,7 +329,7 @@ private fun WorldActiveGestureRow(
                     .minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    Icons.Filled.PlayArrow,
+                    LinkpointIcons.Media.Play,
                     contentDescription = stringResource(R.string.world_gestures_play_cd, gestureName),
                 )
             }
@@ -343,7 +340,7 @@ private fun WorldActiveGestureRow(
                     .minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    Icons.Filled.Close,
+                    LinkpointIcons.Action.Close,
                     contentDescription = stringResource(
                         R.string.world_gestures_deactivate_cd,
                         gestureName,
@@ -408,7 +405,7 @@ private fun WorldInventoryGestureRow(
                     .minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    Icons.Filled.PlayArrow,
+                    LinkpointIcons.Media.Play,
                     contentDescription = stringResource(R.string.world_gestures_play_cd, itemName),
                 )
             }
@@ -419,7 +416,7 @@ private fun WorldInventoryGestureRow(
                     .minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    Icons.Filled.PowerSettingsNew,
+                    LinkpointIcons.System.PowerDisconnect,
                     contentDescription = stringResource(
                         if (isActive) {
                             R.string.world_gestures_deactivate_cd

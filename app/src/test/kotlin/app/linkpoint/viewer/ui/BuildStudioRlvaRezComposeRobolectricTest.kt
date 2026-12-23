@@ -97,11 +97,13 @@ class BuildStudioRlvaRezComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioCreateTab(
-                        session = app.host.session,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         isConnected = true,
                         rlvaAllowsRez = false,
-                        disconnectedMsg = "Disconnected",
                         multiSelectEnabled = false,
                         canLink = true,
                         effectiveSelectedIds = listOf(101L, 102L),
@@ -196,12 +198,14 @@ class BuildStudioRlvaRezComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioCreateTab(
-                        session = app.host.session,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         isConnected = true,
                         // Simulate a click racing a stale UI state before rlvaAllowsRez flips false
                         rlvaAllowsRez = true,
-                        disconnectedMsg = "Disconnected",
                         multiSelectEnabled = false,
                         canLink = false,
                         effectiveSelectedIds = listOf(303L),

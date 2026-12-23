@@ -2001,6 +2001,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_experience_permission_announcement">Richiesta di autorizzazione esperienza per %1$s, proprietario %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Consentire questa esperienza permette ai suoi script di animare il tuo avatar, allegare oggetti temporanei, controllare la fotocamera e teletrasportarti senza chiedere di nuovo.</string>
     <string name="tab_chat">Chat</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amici</string>
     <string name="tab_inventory">Inventario</string>
     <string name="tab_inventory_rail">Inv</string>
@@ -2012,6 +2013,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Abbigliamento</string>
     <string name="tab_parcel">Lotto</string>
     <string name="tab_people">Persone</string>
+    <string name="tab_people_compact">Gente</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transazioni</string>
     <string name="tab_world">Mondo</string>
