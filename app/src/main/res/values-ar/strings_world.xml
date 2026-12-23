@@ -2994,6 +2994,33 @@
     <string name="world_live_face_paused_battery">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل موفر البطارية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_privacy">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل درع الخصوصية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_thermal">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب حرارة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_lsl_preproc_button">المعالج المسبق</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">القوائم الكسولة</string>
+    <string name="world_lsl_preproc_chip_optimizer">المُحسّن</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="zero">تم حل %1$d تضمين</item>
+        <item quantity="one">تم حل %1$d تضمين</item>
+        <item quantity="two">تم حل تضمينين (%1$d)</item>
+        <item quantity="few">تم حل %1$d تضمينات</item>
+        <item quantity="many">تم حل %1$d تضمينًا</item>
+        <item quantity="other">تم حل %1$d تضمين</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">تفعيل المعالج المسبق لـ LSL</string>
+    <string name="world_lsl_preproc_menu_hide_bar">إخفاء شريط الخيارات</string>
+    <string name="world_lsl_preproc_menu_show_bar">إظهار شريط الخيارات</string>
+    <string name="world_lsl_preproc_running">جارٍت المعالجة المسبقة للسكربت…</string>
+    <string name="world_lsl_preproc_status_clean">تمت المعالجة المسبقة بنجاح · %1$s كيلوبايت / %2$s كيلوبايت</string>
+    <string name="world_lsl_preproc_status_disabled">المعالج المسبق معطّل</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="zero">%1$d خطأ في المعالج المسبق</item>
+        <item quantity="one">%1$d خطأ في المعالج المسبق</item>
+        <item quantity="two">خطآن (%1$d) في المعالج المسبق</item>
+        <item quantity="few">%1$d أخطاء في المعالج المسبق</item>
+        <item quantity="many">%1$d خطأً في المعالج المسبق</item>
+        <item quantity="other">%1$d خطأ في المعالج المسبق</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">بعد المعالجة</string>
+    <string name="world_lsl_preproc_tab_source">المصدر</string>
     <string name="world_lsl_script_editor_close">محرر النصوص المغلقة</string>
     <string name="world_lsl_script_editor_close_search">إغلاق البحث والاستبدال</string>
     <string name="world_lsl_script_editor_dictate_listening">جارٍ الاستماع لإملاء النص البرمجي…</string>
@@ -3581,7 +3608,14 @@
     <string name="world_oxp_import_estimated_fee_label">رسوم الرفع التقديرية:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">غير مسعّر</string>
     <string name="world_oxp_import_estimated_fee_value">&#x2066;L$ %1$d&#x2069;</string>
-    <string name="world_oxp_import_failed_summary">فشل الاستيراد بعد %1$d بريم: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="zero">فشل الاستيراد بعد %1$d بريم: %2$s</item>
+        <item quantity="one">فشل الاستيراد بعد بريم واحد (%1$d): %2$s</item>
+        <item quantity="two">فشل الاستيراد بعد بريمين (%1$d): %2$s</item>
+        <item quantity="few">فشل الاستيراد بعد %1$d بريمات: %2$s</item>
+        <item quantity="many">فشل الاستيراد بعد %1$d بريمًا: %2$s</item>
+        <item quantity="other">فشل الاستيراد بعد %1$d بريم: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">القطعة: %1$s</string>
@@ -4232,6 +4266,8 @@
     <string name="world_snapshot_360_saved">تم حفظ صورة بانوراما 360°: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">فشل دمج بانوراما 360°</string>
     <string name="world_snapshot_360_stitching">جارٍ دمج بانوراما 360°…</string>
+    <string name="world_soft_key_hud">الواجهة</string>
+    <string name="world_soft_key_move">تحرك</string>
     <string name="world_sound_3d_ambient_summary">تلاشي حسب المسافة وتوزيع ستيريو متوازن؛ يشغّل المحرك الهجين المؤثرات القصيرة وحلقات البيئة (10–30 ث).</string>
     <string name="world_sound_3d_volume_label">مستوى صوت الأجسام 3D والبيئة</string>
     <string name="world_sound_bookmark_delete_cd">حذف %1$s</string>

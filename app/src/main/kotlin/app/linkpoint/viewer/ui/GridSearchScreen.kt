@@ -1877,8 +1877,8 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
 ) {
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
-        val eventDraft = remember(info, activeGridScope) {
-            EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope)
+        val eventDraft = remember(info, activeGridScope, ctx) {
+            EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope, context = ctx)
         }
         val existingReminder = eventDraft?.let { draft ->
             savedReminders.firstOrNull {

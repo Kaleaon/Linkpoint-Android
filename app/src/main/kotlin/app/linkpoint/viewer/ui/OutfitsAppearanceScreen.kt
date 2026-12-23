@@ -642,6 +642,7 @@ private fun OutfitsSavedSubView(
     val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -875,6 +876,14 @@ private fun OutfitsSavedSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
+            if (tryOnSession != null) {
+                item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    TryOnSandboxBannerHost(
+                        host = host,
+                        maxWidth = effectiveMaxWidth.takeIf { it != Dp.Unspecified } ?: 560.dp,
+                    )
+                }
+            }
             item(key = "outfits_header", span = { GridItemSpan(maxLineSpan) }) {
                 heroHeader()
             }
@@ -1057,6 +1066,7 @@ private fun OutfitsWornSubView(
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
     val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val cs = MaterialTheme.colorScheme
@@ -1283,6 +1293,14 @@ private fun OutfitsWornSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
+            if (tryOnSession != null) {
+                item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    TryOnSandboxBannerHost(
+                        host = host,
+                        maxWidth = effectiveMaxWidth.takeIf { it != Dp.Unspecified } ?: 560.dp,
+                    )
+                }
+            }
             item(key = "outfits_header", span = { GridItemSpan(maxLineSpan) }) {
                 heroHeader()
             }

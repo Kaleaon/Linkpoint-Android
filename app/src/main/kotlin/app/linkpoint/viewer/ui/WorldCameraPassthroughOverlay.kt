@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -140,7 +142,7 @@ internal fun WorldCameraPassthroughOverlay(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(CircleShape)
-                        .clickable(
+                        .audioClickable(
                             role = Role.Button,
                             onClick = if (state.isArCoreActive) onResetAnchor else onRecenter,
                         )
@@ -283,7 +285,7 @@ private fun ArViewfinderPillButton(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(CircleShape)
             .semantics { selected = active }
-            .clickable(role = Role.Button, onClick = onClick),
+            .audioClickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -362,8 +364,12 @@ private fun ArCaptureModeSegment(
             .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
             .clip(CircleShape)
             .background(if (selected) Color(0x3DFFFFFF) else Color.Transparent)
-            .semantics { this.selected = selected }
-            .clickable(role = Role.Tab, onClick = onClick)
+            .audioSelectable(
+                selected = selected,
+                role = Role.Tab,
+                sound = UiInteractionSound.SELECTION_TICK,
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp),
     ) {
         Text(
@@ -400,7 +406,7 @@ private fun ArShutterButton(
             .clip(CircleShape)
             .border(width = 4.dp, color = Color.White, shape = CircleShape)
             .semantics { contentDescription = cd }
-            .clickable(
+            .audioClickable(
                 enabled = !isCapturingPhoto,
                 role = Role.Button,
                 onClick = onClick,
