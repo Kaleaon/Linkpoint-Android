@@ -10,14 +10,18 @@ import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.IcsEvent
+import app.linkpoint.core.tools.IcsLabels
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerUriAction
+import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.shareCalendarIcs
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -72,12 +76,16 @@ data class CalendarEventDraft(
     fun toIcsEvent(
         reminders: List<Int> = listOf(15),
         stamp: Instant = Instant.now(),
+        context: Context? = null,
     ): IcsEvent {
         val safeStart = Instant.ofEpochMilli(startTimeUtcMs)
         val safeEndMs = endTimeUtcMs.coerceAtLeast(startTimeUtcMs + 60_000L)
+        val fallbackSummary = context?.let {
+            LocalizedContextProvider.wrap(it).getString(R.string.event_calendar_default_event_summary)
+        } ?: "Second Life Event"
         return IcsEvent(
             uid = "${id.ifBlank { UUID.randomUUID().toString() }}@linkpoint",
-            summary = title.ifBlank { "Second Life Event" },
+            summary = title.ifBlank { fallbackSummary },
             start = safeStart,
             end = Instant.ofEpochMilli(safeEndMs),
             description = descriptionWithSlurls().ifBlank { null },
@@ -97,6 +105,24 @@ object EventCalendarIntents {
     private const val MIN_DURATION_MINUTES = 1L
     private const val MS_PER_MINUTE = 60_000L
     private const val MS_PER_SECOND = 1_000L
+
+    private fun resolveLocale(localizedContext: Context): Locale {
+        val locales = localizedContext.resources.configuration.locales
+        return if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
+
+    /** Resolves localized [IcsLabels] from [context] via [LocalizedContextProvider.wrap], or English defaults if null. */
+    fun icsLabels(context: Context?): IcsLabels {
+        if (context == null) return IcsLabels()
+        val localized = LocalizedContextProvider.wrap(context)
+        return IcsLabels(
+            defaultSummary = localized.getString(R.string.event_ics_default_summary),
+            defaultGroupNoticeSummary = localized.getString(R.string.event_ics_group_notice_default_summary),
+            reminderDescription = localized.getString(R.string.event_ics_valarm_description),
+            groupHeaderFormat = localized.getString(R.string.event_ics_group_header, "%1\$s"),
+            fromHeaderFormat = localized.getString(R.string.event_ics_from_header, "%1\$s"),
+        )
+    }
 
     private fun isSecondLifeMainGrid(gridHost: String?): Boolean {
         val normalized = gridHost?.trim()?.takeIf { it.isNotEmpty() } ?: return true
@@ -188,8 +214,11 @@ object EventCalendarIntents {
     fun fromEventDirectoryInfo(
         info: EventDirectoryInfo,
         gridScope: String = "",
+        context: Context? = null,
     ): CalendarEventDraft? {
         if (info.dateUtc <= 0L) return null
+        val localized = context?.let(LocalizedContextProvider::wrap)
+        val locale = localized?.let(::resolveLocale) ?: Locale.getDefault()
         val startMs = info.dateUtc * MS_PER_SECOND
         val durationMin = if (info.durationMinutes > 0L) {
             info.durationMinutes.coerceAtLeast(MIN_DURATION_MINUTES)
@@ -207,9 +236,31 @@ object EventCalendarIntents {
             val body = info.description.trim()
             if (body.isNotEmpty()) append(body)
             val metadata = buildList {
-                if (info.category.isNotBlank()) add("Category: ${info.category.trim()}")
-                if (info.creator.isNotBlank()) add("Host: ${info.creator.trim()}")
-                if (info.cover > 0L && info.amount > 0L) add("Cover: ${LocaleFormatters.isolateLtr("L$${info.amount}")}")
+                if (info.category.isNotBlank()) {
+                    val category = info.category.trim()
+                    add(
+                        localized?.getString(R.string.event_calendar_meta_category, category)
+                            ?: "Category: $category",
+                    )
+                }
+                if (info.creator.isNotBlank()) {
+                    val host = info.creator.trim()
+                    add(
+                        localized?.getString(R.string.event_calendar_meta_host, host)
+                            ?: "Host: $host",
+                    )
+                }
+                if (info.cover > 0L && info.amount > 0L) {
+                    val formattedCover = LocaleFormatters.formatLinden(
+                        amount = info.amount,
+                        template = "L$%s",
+                        locale = locale,
+                    )
+                    add(
+                        localized?.getString(R.string.event_calendar_meta_cover, formattedCover)
+                            ?: "Cover: $formattedCover",
+                    )
+                }
             }
             if (metadata.isNotEmpty()) {
                 if (isNotEmpty()) append("\n\n")
@@ -217,9 +268,13 @@ object EventCalendarIntents {
             }
         }
         val normalizedScope = normalizeGridScope(gridScope)
+        val fallbackTitle = localized?.getString(
+            R.string.event_calendar_fallback_event_title,
+            LocaleFormatters.formatInteger(info.eventId, locale),
+        ) ?: "Event #${info.eventId}"
         return CalendarEventDraft(
             id = eventDirectoryReminderId(info.eventId, normalizedScope),
-            title = info.name.trim().ifBlank { "Event #${info.eventId}" },
+            title = info.name.trim().ifBlank { fallbackTitle },
             description = description,
             startTimeUtcMs = startMs,
             endTimeUtcMs = endMs,
@@ -239,8 +294,14 @@ object EventCalendarIntents {
         defaultZone: ZoneId = ZoneId.systemDefault(),
         now: Instant = Instant.now(),
         gridScope: String = "",
+        context: Context? = null,
     ): CalendarEventDraft {
-        val icsEvent = Ics.fromGroupNotice(notice, now = now, defaultZone = defaultZone)
+        val icsEvent = Ics.fromGroupNotice(
+            notice = notice,
+            now = now,
+            defaultZone = defaultZone,
+            labels = icsLabels(context),
+        )
         val parsedDest = icsEvent.location?.let { SlurlParser.parseUrl(it) }
             ?: extractFirstLocationDestination("${notice.subject}\n${notice.body}")
         val region = parsedDest?.region?.trim().orEmpty()
@@ -321,7 +382,10 @@ object EventCalendarIntents {
     fun fromRentLease(
         lease: RentLeaseRecord,
         gridScope: String = lease.gridScope,
+        context: Context? = null,
     ): CalendarEventDraft {
+        val localized = context?.let(LocalizedContextProvider::wrap)
+        val locale = localized?.let(::resolveLocale) ?: Locale.getDefault()
         val parsedDest = lease.slurl.takeIf { it.isNotBlank() }?.let { SlurlParser.parse(it) }
         val region = lease.regionName.trim().ifBlank { parsedDest?.region?.trim().orEmpty() }
         val gridHost = parsedDest?.gridHost
@@ -335,14 +399,38 @@ object EventCalendarIntents {
         val normalizedScope = normalizeGridScope(gridScope)
         val description = buildString {
             val details = buildList {
-                if (lease.parcelName.isNotBlank()) add("Parcel: ${lease.parcelName.trim()}")
+                if (lease.parcelName.isNotBlank()) {
+                    val parcel = lease.parcelName.trim()
+                    add(
+                        localized?.getString(R.string.event_calendar_rent_meta_parcel, parcel)
+                            ?: "Parcel: $parcel",
+                    )
+                }
                 val ownerName = lease.ownerName
-                if (!ownerName.isNullOrBlank()) add("Landlord: ${ownerName.trim()}")
+                if (!ownerName.isNullOrBlank()) {
+                    val landlord = ownerName.trim()
+                    add(
+                        localized?.getString(R.string.event_calendar_rent_meta_landlord, landlord)
+                            ?: "Landlord: $landlord",
+                    )
+                }
                 val amountLinden = lease.amountLinden
                 if (amountLinden != null && amountLinden > 0) {
-                    add("Rent: ${LocaleFormatters.isolateLtr("L$$amountLinden")}")
+                    val formattedRent = LocaleFormatters.formatLinden(
+                        amount = amountLinden,
+                        template = "L$%s",
+                        locale = locale,
+                    )
+                    add(
+                        localized?.getString(R.string.event_calendar_rent_meta_rent, formattedRent)
+                            ?: "Rent: $formattedRent",
+                    )
                 }
-                add("Cycle: ${lease.cycleDurationDays.coerceAtLeast(1)}d")
+                val cycleDays = lease.cycleDurationDays.coerceAtLeast(1)
+                add(
+                    localized?.getString(R.string.event_calendar_rent_meta_cycle, cycleDays)
+                        ?: "Cycle: ${cycleDays}d",
+                )
             }
             if (details.isNotEmpty()) {
                 append(details.joinToString(" · "))
@@ -352,11 +440,19 @@ object EventCalendarIntents {
                 append(lease.notes.trim())
             }
         }
+        val leaseLabel = lease.rentBoxName.trim()
+            .ifBlank { lease.parcelName.trim() }
+            .ifBlank { lease.regionName.trim() }
+            .ifBlank {
+                localized?.getString(R.string.event_calendar_rent_lease_fallback) ?: "Rent Lease"
+            }
+        val rentDueTitle = localized?.getString(R.string.event_calendar_rent_due_title, leaseLabel)
+            ?: "Rent Due: $leaseLabel"
         val startMs = lease.expiryTimeUtcMs
         val endMs = startMs + 30L * MS_PER_MINUTE
         return CalendarEventDraft(
             id = rentLeaseSeriesId(lease.id, normalizedScope),
-            title = "Rent Due: ${lease.displayTitle()}",
+            title = rentDueTitle,
             description = description,
             startTimeUtcMs = startMs,
             endTimeUtcMs = endMs,
@@ -435,7 +531,10 @@ object EventCalendarIntents {
             }
             if (launched) return true
         }
-        val ics = Ics.build(draft.toIcsEvent())
+        val ics = Ics.build(
+            e = draft.toIcsEvent(context = context),
+            labels = icsLabels(context),
+        )
         val _ = fallbackIcs(context, Ics.fileName(draft.title), ics)
         return false
     }
