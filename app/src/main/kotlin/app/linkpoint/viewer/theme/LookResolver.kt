@@ -565,6 +565,13 @@ data class ResolvedLook(
         get() = cardShadowElevation
 
     /**
+     * Whether this look uses command-prompt terminal chrome (`>` prefixes, wireframe log rows,
+     * and monospace chat inputs), shared by `NavChrome.BOTTOM_TERMINAL` and `NavChrome.PIP_BOY`.
+     */
+    val isCommandPromptChrome: Boolean
+        get() = chromeProfile == ChromeProfile.TERMINAL_CRT
+
+    /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
      */

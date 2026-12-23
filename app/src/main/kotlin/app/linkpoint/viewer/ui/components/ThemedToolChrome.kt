@@ -2175,7 +2175,7 @@ fun ThemedHudChip(
         Modifier
     }
     val displayLabel = when {
-        pack.navChrome == NavChrome.PIP_BOY && isActive -> "> ${label.uppercase()}"
+        resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
         pack.uppercaseHeaders -> label.uppercase()
         else -> label
     }
