@@ -685,6 +685,8 @@ internal class WorldScreenState(
             arCoreSessionFailed = arCoreSessionFailed,
             arCoreTrackingStatus = arCoreTrackingStatus,
             liveLightMatchRequested = liveLightMatchRequested,
+            rendererSupportsArCore = renderer.supportsArCorePassthrough,
+            stereoPreviewEnabled = stereoEnabled,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
