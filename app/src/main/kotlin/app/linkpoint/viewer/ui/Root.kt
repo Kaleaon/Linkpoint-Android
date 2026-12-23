@@ -5419,6 +5419,7 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
     )
     val backgrounds = buildList {
         add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+        add(colorScheme.surfaceContainer.copy(alpha = 1f))
         add(colorScheme.background.copy(alpha = 1f))
         addAll(
             ColorContrast.liquidGlassCompositeEnvelope(
@@ -5538,7 +5539,7 @@ private fun OrbitalHudShell(
                 Modifier
                     .size(10.dp)
                     .clip(look.badgeShape)
-                    .background(cs.primary),
+                    .background(accentBorderColor),
             )
             for (dest in NavDestination.ALL_ITEMS) {
                 val active = state.isDestinationActive(dest)
@@ -5647,7 +5648,7 @@ private fun OrbitalHudShell(
                         Modifier
                             .size(8.dp)
                             .clip(look.badgeShape)
-                            .background(cs.primary),
+                            .background(accentBorderColor),
                     )
                     Spacer(Modifier.width(8.dp))
                 },
