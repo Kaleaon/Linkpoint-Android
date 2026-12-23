@@ -3490,12 +3490,14 @@
     <string name="world_oxp_backup_deny_not_creator">أنشأه مقيم آخر</string>
     <string name="world_oxp_backup_deny_not_owner">غير مملوك لك</string>
     <string name="world_oxp_backup_deny_unsupported_asset">نوع أصل غير مدعوم لتصدير .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">توقف التصدير: يتجاوز %1$s حد %2$d ميجابايت لكل أصل على هذا الجهاز.</string>
     <string name="world_oxp_backup_export_button">تصدير .oxp</string>
     <string name="world_oxp_backup_failed_summary">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">تضمين النصوص البرمجية والبطاقات والأصوات والحركات المسموح بها</string>
     <string name="world_oxp_backup_include_contents_title">تضمين محتويات الكائن</string>
     <string name="world_oxp_backup_interrupted_summary">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
     <string name="world_oxp_backup_item_permitted">مسموح</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصول).</string>
     <string name="world_oxp_backup_open_output_error">تعذر فتح ملف الوجهة للكتابة.</string>
     <string name="world_oxp_backup_phase_auditing">فحص العناصر: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">جارٍ التنزيل %1$d/%2$d: %3$s</string>
@@ -3577,6 +3579,7 @@
     <string name="world_oxp_import_error_missing_manifest">الأرشيف يفتقد بيان LLSD.</string>
     <string name="world_oxp_import_error_open_file">تعذر فتح الأرشيف المحدد.</string>
     <string name="world_oxp_import_error_safety_limit">يتجاوز الأرشيف حدود أمان فك الضغط.</string>
+    <string name="world_oxp_import_error_too_large">يتجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز.</string>
     <string name="world_oxp_import_error_unsupported_version">إصدار تنسيق .oxp غير مدعوم %1$d (الحد الأقصى %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">رسوم الرفع التقديرية:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">غير مسعّر</string>
@@ -3584,6 +3587,7 @@
     <string name="world_oxp_import_failed_summary">فشل الاستيراد بعد %1$d بريم: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">تم مسح الأرشيف المحمّل لتحرير الذاكرة. اختر ملف .oxp مرة أخرى للمتابعة.</string>
     <string name="world_oxp_import_parcel_label">القطعة: %1$s</string>
     <string name="world_oxp_import_permission_allowed">إنشاء الكائنات: مسموح</string>
     <string name="world_oxp_import_permission_denied">إنشاء الكائنات: مرفوض</string>

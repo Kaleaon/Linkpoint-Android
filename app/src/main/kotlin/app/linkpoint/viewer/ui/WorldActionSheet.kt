@@ -1552,6 +1552,7 @@ fun WorldActionSheet(
                     onStatus = { msg, _ ->
                         statusMsg = msg
                     },
+                    deviceTierDefaults = host.prefs.deviceTierDefaults,
                 )
             }
 

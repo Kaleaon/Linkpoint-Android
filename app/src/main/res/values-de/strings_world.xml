@@ -3046,12 +3046,14 @@
     <string name="world_oxp_backup_deny_not_creator">Von anderem Bewohner erstellt</string>
     <string name="world_oxp_backup_deny_not_owner">Nicht in deinem Besitz</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Nicht unterstützter Asset-Typ für .oxp-Export</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Export gestoppt: %1$s überschreitet das Limit von %2$d MB pro Asset für dieses Gerät.</string>
     <string name="world_oxp_backup_export_button">.oxp exportieren</string>
     <string name="world_oxp_backup_failed_summary">Export fehlgeschlagen (%1$d von %2$d Assets heruntergeladen): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Erlaubte Skripte, Notizkarten, Sounds und Animationen einbinden</string>
     <string name="world_oxp_backup_include_contents_title">Objektinhalte einschließen</string>
     <string name="world_oxp_backup_interrupted_summary">Verbindung während des Exports getrennt (%1$d von %2$d Assets heruntergeladen).</string>
     <string name="world_oxp_backup_item_permitted">Erlaubt</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Export gestoppt: Archiv überschreitet das Limit von %1$d MB für dieses Gerät (%2$d von %3$d Assets heruntergeladen).</string>
     <string name="world_oxp_backup_open_output_error">Zieldatei konnte nicht zum Schreiben geöffnet werden.</string>
     <string name="world_oxp_backup_phase_auditing">Prims prüfen: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Herunterladen %1$d/%2$d: %3$s</string>
@@ -3109,6 +3111,7 @@
     <string name="world_oxp_import_error_missing_manifest">Im Archiv fehlt ein LLSD-Manifest.</string>
     <string name="world_oxp_import_error_open_file">Ausgewähltes Archiv konnte nicht geöffnet werden.</string>
     <string name="world_oxp_import_error_safety_limit">Archiv überschreitet Sicherheitsgrenzen beim Entpacken.</string>
+    <string name="world_oxp_import_error_too_large">Archiv überschreitet das Limit von %1$d MB für dieses Gerät.</string>
     <string name="world_oxp_import_error_unsupported_version">Nicht unterstützte .oxp-Formatversion %1$d (max. %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Geschätzte Upload-Gebühr:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Nicht berechnet</string>
@@ -3116,6 +3119,7 @@
     <string name="world_oxp_import_failed_summary">Import nach %1$d Prims fehlgeschlagen: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">Verbindung getrennt nach %1$d Prims, %2$d Uploads und %3$d Inhalten.</string>
     <string name="world_oxp_import_load_error">.oxp-Archiv konnte nicht geladen werden: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">Das geladene Archiv wurde freigegeben, um Speicher zu sparen. Wähle die .oxp-Datei erneut aus, um fortzufahren.</string>
     <string name="world_oxp_import_parcel_label">Parzelle: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Objekterstellung: Erlaubt</string>
     <string name="world_oxp_import_permission_denied">Objekterstellung: Verweigert</string>

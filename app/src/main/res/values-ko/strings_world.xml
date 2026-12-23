@@ -2935,12 +2935,14 @@
     <string name="world_oxp_backup_deny_not_creator">다른 주민이 제작함</string>
     <string name="world_oxp_backup_deny_not_owner">내 소유가 아님</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 내보내기에서 지원되지 않는 에셋 유형</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">내보내기 중지됨: %1$s 항목이 이 기기의 에셋당 %2$d MB 한도를 초과합니다.</string>
     <string name="world_oxp_backup_export_button">.oxp 내보내기</string>
     <string name="world_oxp_backup_failed_summary">내보내기 실패(%1$d/%2$d개 에셋 다운로드됨): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">허용된 스크립트, 노트카드, 사운드, 애니메이션 포함</string>
     <string name="world_oxp_backup_include_contents_title">오브젝트 콘텐츠 포함</string>
     <string name="world_oxp_backup_interrupted_summary">내보내기 중 연결 끊김(%1$d/%2$d개 에셋 다운로드됨).</string>
     <string name="world_oxp_backup_item_permitted">허용됨</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">내보내기 중지됨: 아카이브가 이 기기의 %1$d MB 한도를 초과했습니다(%2$d/%3$d개 에셋 다운로드됨).</string>
     <string name="world_oxp_backup_open_output_error">대상 파일을 쓰기용으로 열 수 없습니다.</string>
     <string name="world_oxp_backup_phase_auditing">프림 검사 중: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">다운로드 중 %1$d/%2$d: %3$s</string>
@@ -2992,6 +2994,7 @@
     <string name="world_oxp_import_error_missing_manifest">아카이브에 LLSD 매니페스트가 없습니다.</string>
     <string name="world_oxp_import_error_open_file">선택한 아카이브를 열 수 없습니다.</string>
     <string name="world_oxp_import_error_safety_limit">아카이브가 압축 해제 안전 한도를 초과합니다.</string>
+    <string name="world_oxp_import_error_too_large">아카이브가 이 기기의 %1$d MB 한도를 초과합니다.</string>
     <string name="world_oxp_import_error_unsupported_version">지원되지 않는 .oxp 형식 버전 %1$d(최대 %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">예상 업로드 비용:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">미견적</string>
@@ -2999,6 +3002,7 @@
     <string name="world_oxp_import_failed_summary">프림 %1$d개 후 가져오기 실패: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">프림 %1$d개, 업로드 %2$d건, 항목 %3$d개 후 연결 끊김.</string>
     <string name="world_oxp_import_load_error">.oxp 아카이브를 불러올 수 없습니다: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">메모리를 확보하기 위해 불러온 아카이브를 지웠습니다. 계속하려면 .oxp 파일을 다시 선택하세요.</string>
     <string name="world_oxp_import_parcel_label">구획: %1$s</string>
     <string name="world_oxp_import_permission_allowed">오브젝트 생성: 허용됨</string>
     <string name="world_oxp_import_permission_denied">오브젝트 생성: 거부됨</string>

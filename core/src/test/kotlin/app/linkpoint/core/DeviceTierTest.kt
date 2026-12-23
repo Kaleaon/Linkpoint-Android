@@ -928,4 +928,34 @@ class DeviceTierTest {
         assertTrue(highEnd.environmentAcousticsEnabled)
         assertEquals(16, highEnd.maxBinauralAudioSources)
     }
+
+    @Test
+    fun `oxp read limits and export byte caps scale monotonically by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(2_048, constrained.oxpReadLimits.maxEntries)
+        assertEquals(4L * 1024L * 1024L, constrained.oxpReadLimits.maxEntryBytes)
+        assertEquals(16L * 1024L * 1024L, constrained.oxpReadLimits.maxTotalUncompressedBytes)
+        assertEquals(4_096, constrained.oxpReadLimits.maxPrims)
+        assertEquals(16L * 1024L * 1024L, constrained.oxpExportMaxBytes)
+
+        assertEquals(32L * 1024L * 1024L, standard.oxpReadLimits.maxTotalUncompressedBytes)
+        assertEquals(32L * 1024L * 1024L, standard.oxpExportMaxBytes)
+
+        assertEquals(64L * 1024L * 1024L, highEnd.oxpReadLimits.maxTotalUncompressedBytes)
+        assertEquals(64L * 1024L * 1024L, highEnd.oxpExportMaxBytes)
+
+        assertTrue(constrained.oxpReadLimits.maxEntries < standard.oxpReadLimits.maxEntries)
+        assertTrue(standard.oxpReadLimits.maxEntries < highEnd.oxpReadLimits.maxEntries)
+        assertTrue(constrained.oxpReadLimits.maxEntryBytes < standard.oxpReadLimits.maxEntryBytes)
+        assertTrue(standard.oxpReadLimits.maxEntryBytes < highEnd.oxpReadLimits.maxEntryBytes)
+        assertTrue(constrained.oxpReadLimits.maxTotalUncompressedBytes < standard.oxpReadLimits.maxTotalUncompressedBytes)
+        assertTrue(standard.oxpReadLimits.maxTotalUncompressedBytes < highEnd.oxpReadLimits.maxTotalUncompressedBytes)
+        assertTrue(constrained.oxpReadLimits.maxPrims < standard.oxpReadLimits.maxPrims)
+        assertTrue(standard.oxpReadLimits.maxPrims < highEnd.oxpReadLimits.maxPrims)
+        assertTrue(constrained.oxpExportMaxBytes < standard.oxpExportMaxBytes)
+        assertTrue(standard.oxpExportMaxBytes < highEnd.oxpExportMaxBytes)
+    }
 }

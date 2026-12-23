@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.OxpArchive
@@ -54,7 +56,9 @@ import app.linkpoint.core.scene.StudioPlanPreflightResult
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.ViewerSessionOxpImportAdapter
 import app.linkpoint.core.scene.evaluateOxpImportPreflight
+import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -73,8 +77,13 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.FilterInputStream
+import java.io.InputStream
 
 /**
  * Interactive mobile modal wizard for importing Firestorm `.oxp` v2 linkset archives onto the
@@ -89,6 +98,9 @@ fun OxpImportWizardDialog(
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
     initialArchive: OxpArchive? = null,
     initialFileName: String? = null,
+    deviceTierDefaults: DeviceTierDefaults? = null,
+    trimMemoryEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
+    onArchiveEvicted: (() -> Unit)? = null,
 ) {
     val adapter = remember(session) { ViewerSessionOxpImportAdapter(session) }
     OxpImportWizardDialog(
@@ -98,6 +110,9 @@ fun OxpImportWizardDialog(
         onStatus = onStatus,
         initialArchive = initialArchive,
         initialFileName = initialFileName,
+        deviceTierDefaults = deviceTierDefaults,
+        trimMemoryEvent = trimMemoryEvent,
+        onArchiveEvicted = onArchiveEvicted,
     )
 }
 
@@ -110,11 +125,17 @@ internal fun OxpImportWizardDialog(
     initialArchive: OxpArchive? = null,
     initialFileName: String? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    deviceTierDefaults: DeviceTierDefaults? = null,
+    trimMemoryEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
+    onArchiveEvicted: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = context.resources
     val scope = rememberCoroutineScope()
     val density = LocalLinkpointLook.current.densityTokens
+    val resolvedTierDefaults = deviceTierDefaults ?: remember(context) {
+        LocalGridRuntime.resolveDeviceTierDefaults(context)
+    }
     val coordinator = remember(importSession, rezObjectTimeoutMs) {
         OxpImportCoordinator(importSession, rezObjectTimeoutMs = rezObjectTimeoutMs)
     }
@@ -129,6 +150,7 @@ internal fun OxpImportWizardDialog(
         mutableStateOf(initialFileName ?: initialArchive?.name?.let { "$it.oxp" })
     }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var trimmedNotice by remember { mutableStateOf<String?>(null) }
 
     var uploadBundledAssets by remember { mutableStateOf(true) }
     var restoreScriptsAndNotecards by remember { mutableStateOf(true) }
@@ -209,28 +231,56 @@ internal fun OxpImportWizardDialog(
         }
     }
 
+    LaunchedEffect(trimMemoryEvent) {
+        trimMemoryEvent?.drop(1)?.collect { event ->
+            if (event.tier.isAggressive && !isRunning && selectedArchive != null) {
+                selectedArchive = null
+                selectedFileName = null
+                quoteSummary = null
+                quoteError = null
+                pendingFeeConfirmation = null
+                trimmedNotice = resources.getString(R.string.world_oxp_import_memory_trimmed_notice)
+                onArchiveEvicted?.invoke()
+            }
+        }
+    }
+
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         loadError = null
+        trimmedNotice = null
         outcome = null
         pendingFeeConfirmation = null
         scope.launch {
             try {
-                val (bytes, displayName) = withContext(Dispatchers.IO) {
-                    val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    val name = resolveDisplayFileName(context, uri)
-                    data to name
+                val limits = resolvedTierDefaults.oxpReadLimits
+                val (parsed, displayName) = withContext(Dispatchers.IO) {
+                    val metadata = querySafDocumentMetadata(context, uri)
+                    val reportedSize = metadata.reportedSize
+                    if (reportedSize != null && reportedSize > limits.maxTotalUncompressedBytes) {
+                        throw OxpCodecException(
+                            OxpParseFailure.TotalSizeLimitExceeded(limits.maxTotalUncompressedBytes),
+                        )
+                    }
+                    val archive = context.contentResolver.openInputStream(uri)?.use { raw ->
+                        BufferedInputStream(
+                            BoundedOxpInputStream(raw, limits.maxTotalUncompressedBytes),
+                            16 * 1024,
+                        ).use { bounded ->
+                            OxpArchiveCodec.read(bounded, limits = limits)
+                        }
+                    }
+                    archive to metadata.displayName
                 }
-                if (bytes == null) {
+                if (parsed == null) {
                     selectedArchive = null
                     loadError = resources.getString(
                         R.string.world_oxp_import_load_error,
                         resources.getString(R.string.world_oxp_import_error_open_file),
                     )
                 } else {
-                    val parsed = OxpArchiveCodec.readBytes(bytes)
                     selectedArchive = parsed
                     selectedFileName = resolveOxpDisplayName(displayName, parsed.name)
                 }
@@ -413,6 +463,7 @@ internal fun OxpImportWizardDialog(
                     archive = selectedArchive,
                     fileName = selectedFileName,
                     loadError = loadError,
+                    trimmedNotice = trimmedNotice,
                     onPickFile = {
                         val _ = filePicker.safeLaunch(arrayOf("*/*")) {
                             loadError = resources.getString(R.string.picker_file_unavailable)
@@ -498,6 +549,7 @@ private fun OxpImportArchiveSummarySection(
     archive: OxpArchive?,
     fileName: String?,
     loadError: String?,
+    trimmedNotice: String?,
     onPickFile: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -636,6 +688,14 @@ private fun OxpImportArchiveSummarySection(
                 )
             }
         }
+    }
+
+    if (trimmedNotice != null) {
+        ThemedInlineStatusBanner(
+            message = trimmedNotice,
+            tone = StatusBadgeTone.WARNING,
+            modifier = Modifier.testTag("oxp_import_memory_trimmed_banner"),
+        )
     }
 
     if (loadError != null) {
@@ -1092,10 +1152,18 @@ internal fun OxpCodecException.formatLocalized(context: Context): String = when 
     is OxpParseFailure.UnsupportedFormatVersion ->
         context.getString(R.string.world_oxp_import_error_unsupported_version, f.version, f.maxSupportedVersion)
 
+    is OxpParseFailure.TotalSizeLimitExceeded -> {
+        val maxMb = (f.maxTotalBytes / (1024L * 1024L)).coerceAtLeast(1L)
+        context.getString(R.string.world_oxp_import_error_too_large, maxMb)
+    }
+
+    is OxpParseFailure.EntrySizeLimitExceeded -> {
+        val maxMb = (f.maxEntryBytes / (1024L * 1024L)).coerceAtLeast(1L)
+        context.getString(R.string.world_oxp_import_error_too_large, maxMb)
+    }
+
     is OxpParseFailure.UnsafeEntryPath,
     is OxpParseFailure.ZipEntryLimitExceeded,
-    is OxpParseFailure.EntrySizeLimitExceeded,
-    is OxpParseFailure.TotalSizeLimitExceeded,
     is OxpParseFailure.PrimLimitExceeded,
     -> context.getString(R.string.world_oxp_import_error_safety_limit)
 }
@@ -1105,13 +1173,87 @@ internal fun resolveOxpDisplayName(displayName: String?, archiveName: String): S
     return if (archiveName.endsWith(".oxp", ignoreCase = true)) archiveName else "$archiveName.oxp"
 }
 
-internal fun resolveDisplayFileName(context: Context, uri: android.net.Uri): String? = runCatching {
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) {
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (idx >= 0) cursor.getString(idx) else null
-        } else {
-            null
+internal data class SafDocumentMetadata(
+    val displayName: String?,
+    val reportedSize: Long?,
+)
+
+internal fun querySafDocumentMetadata(context: Context, uri: Uri): SafDocumentMetadata {
+    var queriedName: String? = null
+    var queriedSize: Long? = null
+    val queryResult = runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
+                    queriedName = cursor.getString(nameIdx)?.trim()
+                }
+                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                    val size = cursor.getLong(sizeIdx)
+                    if (size >= 0L) {
+                        queriedSize = size
+                    }
+                }
+            }
         }
     }
-}.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
+    val err = queryResult.exceptionOrNull()
+    if (err is CancellationException) {
+        throw err
+    }
+    val fallbackName = queriedName?.takeIf { it.isNotEmpty() }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() }
+    return SafDocumentMetadata(
+        displayName = fallbackName,
+        reportedSize = queriedSize,
+    )
+}
+
+/**
+ * [FilterInputStream] enforcing a strict byte ceiling on compressed SAF archive reads so
+ * unbounded or virtual provider streams cannot exhaust JVM heap before ZIP parsing finishes.
+ */
+internal class BoundedOxpInputStream(
+    input: InputStream,
+    private val maxBytes: Long,
+) : FilterInputStream(input) {
+    private var bytesRead: Long = 0L
+
+    override fun read(): Int {
+        val b = super.read()
+        if (b >= 0) {
+            advance(1L)
+        }
+        return b
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        val count = super.read(b, off, len)
+        if (count > 0) {
+            advance(count.toLong())
+        }
+        return count
+    }
+
+    override fun skip(n: Long): Long {
+        val skipped = super.skip(n)
+        if (skipped > 0L) {
+            advance(skipped)
+        }
+        return skipped
+    }
+
+    private fun advance(delta: Long) {
+        bytesRead += delta
+        if (bytesRead > maxBytes) {
+            throw OxpCodecException(OxpParseFailure.TotalSizeLimitExceeded(maxBytes))
+        }
+    }
+}

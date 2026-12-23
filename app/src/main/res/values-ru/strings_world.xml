@@ -3268,12 +3268,14 @@
     <string name="world_oxp_backup_deny_not_creator">Создано другим жителем</string>
     <string name="world_oxp_backup_deny_not_owner">Не принадлежит вам</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Неподдерживаемый тип ресурса для экспорта .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Экспорт остановлен: %1$s превышает лимит %2$d МБ на один ресурс для этого устройства.</string>
     <string name="world_oxp_backup_export_button">Экспорт .oxp</string>
     <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Включить разрешённые скрипты, заметки, звуки и анимации</string>
     <string name="world_oxp_backup_include_contents_title">Включить содержимое объекта</string>
     <string name="world_oxp_backup_interrupted_summary">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</string>
     <string name="world_oxp_backup_item_permitted">Разрешено</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурсов).</string>
     <string name="world_oxp_backup_open_output_error">Не удалось открыть файл назначения для записи.</string>
     <string name="world_oxp_backup_phase_auditing">Проверка примов: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Загрузка %1$d/%2$d: %3$s</string>
@@ -3343,6 +3345,7 @@
     <string name="world_oxp_import_error_missing_manifest">В архиве отсутствует манифест LLSD.</string>
     <string name="world_oxp_import_error_open_file">Не удалось открыть выбранный архив.</string>
     <string name="world_oxp_import_error_safety_limit">Архив превышает лимиты безопасности распаковки.</string>
+    <string name="world_oxp_import_error_too_large">Архив превышает лимит %1$d МБ для этого устройства.</string>
     <string name="world_oxp_import_error_unsupported_version">Неподдерживаемая версия формата .oxp: %1$d (макс. %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Оценка стоимости загрузки:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Не оценено</string>
@@ -3350,6 +3353,7 @@
     <string name="world_oxp_import_failed_summary">Ошибка импорта после %1$d примов: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">Загруженный архив очищен для освобождения памяти. Выберите файл .oxp снова, чтобы продолжить.</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>
     <string name="world_oxp_import_permission_denied">Создание объектов: Запрещено</string>

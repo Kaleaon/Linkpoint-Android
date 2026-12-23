@@ -4,6 +4,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
+import app.linkpoint.core.scene.OxpReadLimits
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.core.sim.PfsReadLimits
 import java.util.Locale
@@ -169,6 +170,8 @@ data class DeviceTierDefaults(
     val buildStudioJournalMaxEntries: Int = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
     val buildStudioMaxTrackedUndoObjects: Int = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
     val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
+    val oxpReadLimits: OxpReadLimits = STANDARD_OXP_READ_LIMITS,
+    val oxpExportMaxBytes: Long = STANDARD_OXP_EXPORT_MAX_BYTES,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
 ) {
@@ -421,6 +424,27 @@ data class DeviceTierDefaults(
             maxTotalUncompressedBytes = 64L * 1024L * 1024L,
             maxPrims = 16_384,
         )
+        val CONSTRAINED_OXP_READ_LIMITS: OxpReadLimits = OxpReadLimits(
+            maxEntries = 2_048,
+            maxEntryBytes = 4L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 16L * 1024L * 1024L,
+            maxPrims = 4_096,
+        )
+        val STANDARD_OXP_READ_LIMITS: OxpReadLimits = OxpReadLimits(
+            maxEntries = 5_000,
+            maxEntryBytes = 8L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 32L * 1024L * 1024L,
+            maxPrims = 8_192,
+        )
+        val HIGH_END_OXP_READ_LIMITS: OxpReadLimits = OxpReadLimits(
+            maxEntries = 10_000,
+            maxEntryBytes = 16L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 64L * 1024L * 1024L,
+            maxPrims = 16_384,
+        )
+        const val CONSTRAINED_OXP_EXPORT_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val STANDARD_OXP_EXPORT_MAX_BYTES: Long = 32L * 1024L * 1024L
+        const val HIGH_END_OXP_EXPORT_MAX_BYTES: Long = 64L * 1024L * 1024L
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -543,6 +567,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
+            oxpReadLimits = CONSTRAINED_OXP_READ_LIMITS,
+            oxpExportMaxBytes = CONSTRAINED_OXP_EXPORT_MAX_BYTES,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
         )
@@ -665,6 +691,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = STANDARD_PFS_READ_LIMITS,
+            oxpReadLimits = STANDARD_OXP_READ_LIMITS,
+            oxpExportMaxBytes = STANDARD_OXP_EXPORT_MAX_BYTES,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
         )
@@ -787,6 +815,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = HIGH_END_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
+            oxpReadLimits = HIGH_END_OXP_READ_LIMITS,
+            oxpExportMaxBytes = HIGH_END_OXP_EXPORT_MAX_BYTES,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
         )
