@@ -1468,6 +1468,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -2778,6 +2779,10 @@
     <string name="world_live_face_paused_thermal">Камера живого лица приостановлена из-за нагрева устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_lsl_script_editor_close">Закрыть редактор скриптов</string>
     <string name="world_lsl_script_editor_close_search">Закрыть поиск и замену</string>
+    <string name="world_lsl_script_editor_dictate_listening">Слушаю диктовку скрипта…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">Слушаю… (пространственный голос отключён)</string>
+    <string name="world_lsl_script_editor_dictate_start">Начать голосовой ввод</string>
+    <string name="world_lsl_script_editor_dictate_stop">Остановить голосовой ввод</string>
     <string name="world_lsl_script_editor_discard_body">Правки в «%1$s» ещё не сохранены и не скомпилированы. Закрытие сейчас приведёт к их потере.</string>
     <string name="world_lsl_script_editor_discard_confirm">Отменить</string>
     <string name="world_lsl_script_editor_discard_keep">Продолжить редактирование</string>
@@ -2794,10 +2799,24 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">Локальная проверка синтаксиса: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">Ошибок нет</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="one">%1$d ошибка</item>
+        <item quantity="few">%1$d ошибки</item>
+        <item quantity="many">%1$d ошибок</item>
+        <item quantity="other">%1$d ошибки</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
     <string name="world_lsl_script_editor_loading">Загрузка исходного кода скрипта…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="one">Найдена %1$d локальная синтаксическая ошибка</item>
+        <item quantity="few">Найдены %1$d локальные синтаксические ошибки</item>
+        <item quantity="many">Найдено %1$d локальных синтаксических ошибок</item>
+        <item quantity="other">Найдено %1$d локальных синтаксических ошибок</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">Учитывать регистр</string>
     <string name="world_lsl_script_editor_match_case_short">Аа</string>
@@ -2817,6 +2836,7 @@
     <string name="world_lsl_script_editor_running">Работает</string>
     <string name="world_lsl_script_editor_save_compile">Сохранить и скомпилировать</string>
     <string name="world_lsl_script_editor_saving">Сохранение…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">Сигнатура параметров: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua не поддерживается в этом регионе</string>
     <string name="world_lsl_script_editor_snippets">Вставить фрагмент</string>
@@ -2843,6 +2863,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">Отменить</string>
     <string name="world_lsl_script_editor_unsaved_changes">Несохранённые изменения</string>
+    <string name="world_lsl_script_editor_upload_anyway">Загрузить всё равно</string>
     <string name="world_lsl_source_code_cd">Исходный код скрипта LSL</string>
     <string name="world_map_action_pan_east">Сдвинуть на восток</string>
     <string name="world_map_action_pan_north">Сдвинуть на север</string>

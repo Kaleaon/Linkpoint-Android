@@ -1357,6 +1357,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Unable to open the selected file.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">Studio plan file exceeds the %1$d MB limit.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Rezzing prim \"%1$s\" was blocked by the viewer session.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -2591,6 +2592,10 @@
     <string name="world_live_face_paused_thermal">Live face camera paused due to device heat. Voice lip-sync remains active.</string>
     <string name="world_lsl_script_editor_close">Close script editor</string>
     <string name="world_lsl_script_editor_close_search">Close Find and Replace</string>
+    <string name="world_lsl_script_editor_dictate_listening">Listening for script dictation…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">Listening… (spatial voice muted)</string>
+    <string name="world_lsl_script_editor_dictate_start">Start voice dictation</string>
+    <string name="world_lsl_script_editor_dictate_stop">Stop voice dictation</string>
     <string name="world_lsl_script_editor_discard_body">Your edits to \"%1$s\" have not been saved and compiled yet. Closing now will discard them.</string>
     <string name="world_lsl_script_editor_discard_confirm">Discard</string>
     <string name="world_lsl_script_editor_discard_keep">Keep editing</string>
@@ -2607,10 +2612,20 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">Local syntax check: %1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">No issues</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="one">%1$d issue</item>
+        <item quantity="other">%1$d issues</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
     <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>
     <string name="world_lsl_script_editor_loading">Loading script source…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="one">%1$d local syntax issue found</item>
+        <item quantity="other">%1$d local syntax issues found</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">Match case</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -2630,6 +2645,7 @@
     <string name="world_lsl_script_editor_running">Running</string>
     <string name="world_lsl_script_editor_save_compile">Save &amp; Compile</string>
     <string name="world_lsl_script_editor_saving">Saving…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">Parameter signature: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua is not supported on this region</string>
     <string name="world_lsl_script_editor_snippets">Insert snippet</string>
@@ -2654,6 +2670,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">Undo</string>
     <string name="world_lsl_script_editor_unsaved_changes">Unsaved changes</string>
+    <string name="world_lsl_script_editor_upload_anyway">Upload anyway</string>
     <string name="world_lsl_source_code_cd">LSL script source code</string>
     <string name="world_map_action_pan_east">Pan east</string>
     <string name="world_map_action_pan_north">Pan north</string>

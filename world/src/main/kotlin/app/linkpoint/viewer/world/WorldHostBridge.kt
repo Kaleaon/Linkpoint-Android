@@ -17,7 +17,6 @@ import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
 import java.util.Locale
-import java.util.UUID
 
 /** Semantic haptic cue emitted by `:world` components and fulfilled by the `:app` host. */
 enum class WorldHapticCue {

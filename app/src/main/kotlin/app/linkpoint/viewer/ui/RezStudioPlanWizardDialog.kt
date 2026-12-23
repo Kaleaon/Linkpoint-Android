@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +56,9 @@ import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.SafDocumentReadResult
+import app.linkpoint.viewer.data.SafDocumentReader
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -182,19 +183,42 @@ internal fun RezStudioPlanWizardDialog(
         outcome = null
         scope.launch {
             try {
-                val decoded = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        StudioPlanCodec.readProject(stream, limits = pfsReadLimits)
-                    }
-                }
-                if (decoded == null) {
-                    selectedProject = null
-                    loadError = resources.getString(
-                        R.string.world_build_rez_studio_plan_load_error,
-                        resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
+                val readResult = withContext(Dispatchers.IO) {
+                    SafDocumentReader.readDocument(
+                        context = context,
+                        uri = uri,
+                        maxBytes = StudioPlanCodec.MAX_PLAN_BYTES,
+                        fallbackDisplayName = "studio-plan.pfs",
                     )
-                } else {
-                    selectedProject = decoded
+                }
+                when (readResult) {
+                    is SafDocumentReadResult.Success -> {
+                        selectedProject = withContext(Dispatchers.IO) {
+                            readResult.bytes.inputStream().use { stream ->
+                                StudioPlanCodec.readProject(stream, limits = pfsReadLimits)
+                            }
+                        }
+                    }
+
+                    is SafDocumentReadResult.TooLarge -> {
+                        selectedProject = null
+                        val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                        loadError = resources.getString(
+                            R.string.world_build_rez_studio_plan_load_error,
+                            resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
+                        )
+                    }
+
+                    is SafDocumentReadResult.Unreadable -> {
+                        selectedProject = null
+                        val detail = readResult.message.ifBlank {
+                            resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
+                        }
+                        loadError = resources.getString(
+                            R.string.world_build_rez_studio_plan_load_error,
+                            detail,
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -506,7 +530,7 @@ private fun RezStudioPlanPickerSection(
                     .testTag("rez_studio_plan_pick_file_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.FolderOpen,
+                    imageVector = LinkpointIcons.Inventory.FolderOpen,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

@@ -288,6 +288,9 @@ object StudioPlanCodec {
     const val CURRENT_SCHEMA_VERSION: Int = 1
     private val SCHEMA_VERSION_REGEX = Regex("""schemaVersion\s+(\d+)\s+is newer than supported version\s+(\d+)""")
 
+    /** Maximum `.pfs` studio plan payload size accepted when importing from SAF (16 MiB). */
+    const val MAX_PLAN_BYTES: Long = 16L * 1024L * 1024L
+
     /**
      * Decode a `.pfs` binary [InputStream] into a [PrimforgeProject] under [limits].
      *
