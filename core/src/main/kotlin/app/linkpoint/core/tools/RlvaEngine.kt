@@ -494,6 +494,19 @@ class RlvaEngine(
         sphereParamsByObject.remove(objectId)
     }
 
+    /**
+     * Retain restrictions, object names, and vision spheres only for issuing objects in [keepIds],
+     * removing all other tracked objects while leaving [standOrigin] untouched.
+     *
+     * @return `true` if at least one entry was removed.
+     */
+    fun retainObjects(keepIds: Set<UUID>): Boolean {
+        val removedByObject = byObject.keys.removeIf { it !in keepIds }
+        val removedObjectNames = objectNames.keys.removeIf { it !in keepIds }
+        val removedSpheres = sphereParamsByObject.keys.removeIf { it !in keepIds }
+        return removedByObject || removedObjectNames || removedSpheres
+    }
+
     /** Clear every restriction (e.g. on logout or when user disables RLVa). */
     fun clearAll() {
         byObject.clear()

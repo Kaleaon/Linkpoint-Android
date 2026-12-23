@@ -6145,16 +6145,10 @@ class ViewerSession(
         var releasedRlvaOnRegionChange = false
         val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
             val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
-            // Release RLVa restrictions from scene objects that do not travel with the local avatar
-            // before wiping the old region, preserving worn attachments and (on region crossings)
-            // the seated linkset.
-            scene.forEachObject { obj ->
-                val fullId = obj.fullId
-                if (fullId != null && fullId !in survivingObjectIds) {
-                    rlva.releaseObject(fullId)
-                    releasedRlvaOnRegionChange = true
-                }
-            }
+            // Release RLVa restrictions from objects that do not travel with the local avatar
+            // (including unstreamed or culled world objects) before wiping the old region,
+            // preserving worn attachments and (on region crossings) the seated linkset.
+            releasedRlvaOnRegionChange = rlva.retainObjects(survivingObjectIds)
             val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
             val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
             scene.clear()
@@ -6330,7 +6324,7 @@ class ViewerSession(
             while (true) {
                 val remaining = deadline - monotonicClock()
                 try {
-                    withTimeout(remaining) { done.await() }
+                    withTimeout(remaining.coerceAtLeast(0L)) { done.await() }
                     break
                 } catch (e: TimeoutCancellationException) {
                     if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
@@ -37086,7 +37080,16 @@ class ViewerSession(
      * thread). Rate-limited and deduplicated by [AgentUpdateCoordinator] before transmitting.
      */
     fun updateCameraPose(eye: Vec3, center: Vec3, up: Vec3 = Vec3(0f, 0f, 1f)) {
-        if (agentUpdateCoordinator.updateCameraPose(eye, center, up) && _state.value == ConnectionState.CONNECTED) {
+        if (
+            agentUpdateCoordinator.updateCameraPose(
+                eye = eye,
+                center = center,
+                up = up,
+                bodyYaw = bodyYaw,
+                lookAtPrivacy = _lookAtPrivacyPolicy.value,
+            ) &&
+            _state.value == ConnectionState.CONNECTED
+        ) {
             sendAgentUpdate()
         }
     }
