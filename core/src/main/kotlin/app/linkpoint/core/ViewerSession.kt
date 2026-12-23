@@ -30687,10 +30687,17 @@ class ViewerSession(
     }
 
     /**
-     * Clear only transient online prim-face local texture bindings without deleting persisted
-     * [studioLocalAssets] files on disk.
+     * Clear only transient online prim-face and BoM local texture bindings without deleting
+     * persisted [studioLocalAssets] files on disk.
      */
-    fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
+    fun clearLocalTextureBindings(): Set<UUID> {
+        val hadBom = localTextures.activeBomBindings.value.isNotEmpty()
+        val cleared = localTextures.clearFaceBindings()
+        if (hadBom) {
+            scene.notifyAppearanceRevision()
+        }
+        return cleared
+    }
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
     fun clearLocalTextures(): Set<UUID> {
@@ -37821,13 +37828,13 @@ class ViewerSession(
             inventoryFetchHandler.cancelPendingUdpFolderFetches()
             _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
             settingsAssets.clear()
-            // Logout clears only transient online face bindings (and transient session-only
-            // entries when no persistent studio store is attached), never deleting persisted
-            // StudioLocalAssetStore files on disk.
+            // Logout clears only transient online face and BoM bindings (and transient
+            // session-only entries when no persistent studio store is attached), never deleting
+            // persisted StudioLocalAssetStore files on disk.
             val _ = if (studioLocalAssets != null) {
-                localTextures.clearFaceBindings()
+                clearLocalTextureBindings()
             } else {
-                localTextures.clear()
+                clearLocalTextures()
             }
             rlvaSharedEffectsChannel?.close()
             rlvaSharedEffectsChannel = null

@@ -18,6 +18,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -25,6 +26,7 @@ import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -234,5 +236,54 @@ class StudioLocalAssetStoreRobolectricTest {
         composeRule.waitUntil(timeoutMillis = 5_000L) { lazyStore.isLoaded && lazyStore.size == 1 }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("local_texture_entry_${seededEntry.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun clearSessionLocalTextureBindingsEvictsBomSyntheticUuidFromSharedRenderPoolAndPreservesStudioStore() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val studioBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val (studioEntry, _) = try {
+            LocalTextureBitmapHelper.registerBitmap(
+                registry = host.studioLocalAssetStore,
+                bitmap = studioBmp,
+                displayName = "Studio Brick",
+            )
+        } finally {
+            studioBmp.recycle()
+        }
+        val bomBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val (bomEntry, _) = try {
+            LocalTextureBitmapHelper.registerBitmap(
+                registry = host.session.localTextures,
+                bitmap = bomBmp,
+                displayName = "Session BoM Tattoo",
+            )
+        } finally {
+            bomBmp.recycle()
+        }
+
+        try {
+            val resolved = host.resolveLocalTextureData(bomEntry.id)
+            assertNotNull(resolved)
+            val _ = host.sharedRenderPool.putTexture(bomEntry.id, resolved!!)
+            assertNotNull(host.sharedRenderPool.peekTexture(bomEntry.id))
+
+            assertTrue(host.applyLocalBomOverride(AvatarTextureSlots.HEAD_BAKED, bomEntry.id))
+            assertEquals(bomEntry.id, host.session.localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+
+            val revBefore = host.session.scene.appearanceRevision.value
+            host.clearSessionLocalTextureBindings()
+
+            assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+            assertTrue(host.session.localTextures.activeBomBindings.value.isEmpty())
+            assertTrue(host.session.scene.appearanceRevision.value > revBefore)
+            assertNull(host.sharedRenderPool.peekTexture(bomEntry.id))
+            assertNotNull(host.studioLocalAssetStore.get(studioEntry.id))
+            assertTrue(host.studioLocalAssetStore.pngFileFor(studioEntry.id).isFile)
+        } finally {
+            host.removeLocalTexture(bomEntry.id)
+            host.removeLocalTexture(studioEntry.id)
+        }
     }
 }
