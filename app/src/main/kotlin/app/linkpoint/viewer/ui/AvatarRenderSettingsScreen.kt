@@ -148,7 +148,7 @@ internal fun AvatarRenderSettingsScreen(
     }
 
     val filteredRows = remember(allRows, search, activeFilter) {
-        val query = search.trim().lowercase(Locale.ROOT)
+        val query = search.trim()
         allRows.filter { row ->
             val matchesFilter = when (activeFilter) {
                 AvatarRenderFilter.ALL -> true
@@ -156,8 +156,8 @@ internal fun AvatarRenderSettingsScreen(
                 AvatarRenderFilter.JELLYDOLL -> row.record.override == AvatarRenderOverride.ALWAYS_JELLYDOLL
             }
             val matchesQuery = query.isEmpty() ||
-                row.displayName.lowercase(Locale.ROOT).contains(query) ||
-                row.record.avatarId.toString().lowercase(Locale.ROOT).contains(query)
+                row.displayName.contains(query, ignoreCase = true) ||
+                row.record.avatarId.toString().contains(query, ignoreCase = true)
             matchesFilter && matchesQuery
         }
     }

@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -219,15 +218,15 @@ private fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RecentPeopleScreen(host: ViewerHost) {
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val recentPeople by host.session.recentPeople.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val contacts by host.contacts.collectAsState()
-    val contactSetState by host.contactSetState.collectAsState()
+    val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val contacts by host.contacts.collectAsStateWithLifecycle()
+    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(RecentPeopleFilter.ALL) }
@@ -301,12 +300,13 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .testTag("recent_people_screen"),
     ) {
-        val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
+        val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
         val cs = MaterialTheme.colorScheme
 
         val listContent: @Composable (Modifier) -> Unit = { listMod ->

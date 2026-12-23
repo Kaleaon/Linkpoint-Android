@@ -110,6 +110,10 @@ class RecordingClient:
             ("merge_pull_request", pull_request_id, merge_method, expected_head_oid)
         )
 
+    def delete_branch(self, branch: str) -> bool:
+        self.calls.append(("delete_branch", branch))
+        return True
+
 
 class RulesetConfigTest(unittest.TestCase):
     def test_loads_required_checks_and_merge_method_from_repo_ruleset(self) -> None:
@@ -1495,6 +1499,7 @@ class IdempotentActionsTest(unittest.TestCase):
                 ("remove_label", 101, audit.LABEL_MERGE_CONFLICT),
                 ("remove_label", 101, audit.LABEL_STALE_BRANCH),
                 ("merge_pull_request", "PR_kwDO_test_1", "MERGE", pr.head_ref_oid),
+                ("delete_branch", pr.head_ref_name),
             ],
         )
 
@@ -1608,7 +1613,7 @@ class IdempotentActionsTest(unittest.TestCase):
         )
         self.assertEqual(
             [c[0] for c in client4.calls],
-            ["remove_label", "update_comment", "merge_pull_request"],
+            ["remove_label", "update_comment", "merge_pull_request", "delete_branch"],
         )
         self.assertEqual(client4.calls[1][1], 555)
         self.assertIn("queue-eligible", client4.calls[1][2])
@@ -1890,7 +1895,10 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertIsNone(results[0]["error"])
         self.assertEqual(
             results[0]["actions"],
-            ["direct merge (MERGE, head=abcdef123456)"],
+            [
+                "direct merge (MERGE, head=abcdef123456)",
+                f"delete branch {pr1.head_ref_name!r}",
+            ],
         )
         self.assertEqual(results[1]["auto_merge_action"], "enable")
         self.assertTrue(results[1]["enable_auto_merge"])
@@ -1899,6 +1907,7 @@ class IdempotentActionsTest(unittest.TestCase):
             [
                 ("enable_auto_merge", "PR_101", "MERGE"),
                 ("merge_pull_request", "PR_101", "MERGE", "abcdef1234567890abcdef1234567890abcdef12"),
+                ("delete_branch", pr1.head_ref_name),
                 ("enable_auto_merge", "PR_102", "MERGE"),
             ],
         )
@@ -2262,6 +2271,7 @@ class IdempotentActionsTest(unittest.TestCase):
                     [
                         ("merge_pull_request", "PR_101", "MERGE", pr1.head_ref_oid),
                         ("merge_pull_request", "PR_102", "MERGE", pr2.head_ref_oid),
+                        ("delete_branch", pr2.head_ref_name),
                     ],
                 )
                 self.assertIn("PR #101", stderr_buf.getvalue())
@@ -2269,7 +2279,7 @@ class IdempotentActionsTest(unittest.TestCase):
 
                 summary = audit.format_step_summary(results, dry_run=False)
                 self.assertIn(f"| #101 | `queue-eligible` | 0 | `skip-merge` | — | skip direct merge (MERGE): {expected_reason} |", summary)
-                self.assertIn(f"| #102 | `queue-eligible` | 0 | `direct-merge` | — | direct merge (MERGE, head={pr2.head_ref_oid[:12]}) |", summary)
+                self.assertIn(f"| #102 | `queue-eligible` | 0 | `direct-merge` | — | direct merge (MERGE, head={pr2.head_ref_oid[:12]}); delete branch {pr2.head_ref_name!r} |", summary)
 
     def test_unexpected_graphql_error_during_direct_merge_raises(self) -> None:
         class ForbiddenMergeClient(RecordingClient):
@@ -2339,7 +2349,10 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertTrue(results[0]["direct_merge"])
         self.assertEqual(
             results[0]["actions"],
-            [f"[dry-run] direct merge (MERGE, head={pr_clean.head_ref_oid[:12]})"],
+            [
+                f"[dry-run] direct merge (MERGE, head={pr_clean.head_ref_oid[:12]})",
+                f"[dry-run] delete branch {pr_clean.head_ref_name!r}",
+            ],
         )
         self.assertEqual(results[1]["classification"], "waiting")
         self.assertEqual(results[1]["auto_merge_action"], "enable")
@@ -2351,7 +2364,7 @@ class IdempotentActionsTest(unittest.TestCase):
 
         summary = audit.format_step_summary(results, dry_run=True)
         self.assertIn("## PR Conflict & Merge Queue Audit (Dry-Run)", summary)
-        self.assertIn(f"| #101 | `queue-eligible` | 0 | `direct-merge` | — | [dry-run] direct merge (MERGE, head={pr_clean.head_ref_oid[:12]}) |", summary)
+        self.assertIn(f"| #101 | `queue-eligible` | 0 | `direct-merge` | — | [dry-run] direct merge (MERGE, head={pr_clean.head_ref_oid[:12]}); [dry-run] delete branch {pr_clean.head_ref_name!r} |", summary)
         self.assertIn("| #102 | `waiting` | 1 | `enable` | — | [dry-run] enable auto-merge (MERGE) |", summary)
 
     def test_comment_churn_suppressed_when_only_behind_by_changes(self) -> None:
@@ -2913,6 +2926,164 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
                 "expectedHeadOid": "2222222222222222222222222222222222222222",
             },
         )
+
+    def test_delete_branch_sends_rest_delete_and_handles_benign_already_deleted(self) -> None:
+        requests_made: list[tuple[str, str]] = []
+
+        class StubDeleteClient(audit.GitHubClient):
+            def __init__(self, error: RuntimeError | None = None) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                self._error = error
+
+            def _request_json(
+                self,
+                method: str,
+                url: str,
+                payload: dict[str, Any] | None = None,
+            ) -> Any:
+                requests_made.append((method, url))
+                if self._error is not None:
+                    raise self._error
+                return None
+
+        # 1. Successful deletion sends DELETE /repos/{owner}/{repo}/git/refs/heads/{branch}
+        client = StubDeleteClient()
+        self.assertTrue(client.delete_branch("stitch/fix-radial-pie-menu"))
+        self.assertEqual(
+            requests_made[-1],
+            (
+                "DELETE",
+                "https://api.github.com/repos/Kaleaon/Linkpoint-Android/git/refs/heads/stitch/fix-radial-pie-menu",
+            ),
+        )
+
+        # 2. HTTP 404 and HTTP 422 "Reference does not exist" are benign no-ops returning False.
+        for err_msg in (
+            "GitHub API DELETE https://api.github.com/... failed (404): Not Found",
+            'GitHub API DELETE https://api.github.com/... failed (422): {"message":"Reference does not exist"}',
+        ):
+            with self.subTest(err_msg=err_msg):
+                benign_client = StubDeleteClient(error=RuntimeError(err_msg))
+                self.assertFalse(benign_client.delete_branch("stitch/already-gone"))
+
+        # 3. Unexpected HTTP 500 raises.
+        err_client = StubDeleteClient(
+            error=RuntimeError("GitHub API DELETE https://api.github.com/... failed (500): Internal Server Error")
+        )
+        with self.assertRaises(RuntimeError):
+            err_client.delete_branch("stitch/server-error")
+
+        # 4. Empty or protected branch names are rejected defensively.
+        for bad_branch in ("", "   ", "main", "master", "HEAD", "stitch/pr-assets", "import-build", "tests-only"):
+            with self.subTest(bad_branch=bad_branch):
+                with self.assertRaises(ValueError):
+                    client.delete_branch(bad_branch)
+
+    def test_execute_direct_merge_deletes_same_repo_branch_and_guards_protected_or_fork(self) -> None:
+        # 1. Same-repository non-protected branch is deleted immediately after merge.
+        client = RecordingClient()
+        pr = make_pr(
+            number=3465,
+            node_id="PR_3465",
+            merge_state_status="CLEAN",
+            behind_by=0,
+            is_cross_repository=False,
+            head_ref_name="stitch/fix-radial-pie-menu",
+        )
+        executed: list[str] = []
+        audit._execute_direct_merge(client, pr, "MERGE", executed, "", dry_run=False)
+        self.assertEqual(
+            client.calls,
+            [
+                ("merge_pull_request", "PR_3465", "MERGE", pr.head_ref_oid),
+                ("delete_branch", "stitch/fix-radial-pie-menu"),
+            ],
+        )
+        self.assertEqual(
+            executed,
+            [
+                f"direct merge (MERGE, head={pr.head_ref_oid[:12]})",
+                "delete branch 'stitch/fix-radial-pie-menu'",
+            ],
+        )
+
+        # 2. Cross-repository fork PR skips branch deletion (both dry-run and live).
+        fork_client = RecordingClient()
+        fork_pr = make_pr(
+            number=3466,
+            node_id="PR_3466",
+            is_cross_repository=True,
+            head_ref_name="stitch/fork-branch",
+        )
+        fork_dry_executed: list[str] = []
+        audit._execute_direct_merge(fork_client, fork_pr, "MERGE", fork_dry_executed, "[dry-run] ", dry_run=True)
+        self.assertEqual(fork_dry_executed, [f"[dry-run] direct merge (MERGE, head={fork_pr.head_ref_oid[:12]})"])
+        fork_live_executed: list[str] = []
+        audit._execute_direct_merge(fork_client, fork_pr, "MERGE", fork_live_executed, "", dry_run=False)
+        self.assertEqual(fork_client.calls, [("merge_pull_request", "PR_3466", "MERGE", fork_pr.head_ref_oid)])
+        self.assertEqual(fork_live_executed, [f"direct merge (MERGE, head={fork_pr.head_ref_oid[:12]})"])
+
+        # 3. Empty and protected head branches are never deleted.
+        for protected_head in ("", "main", "master", "HEAD", "stitch/pr-assets", "import-build", "tests-only"):
+            with self.subTest(protected_head=protected_head):
+                p_client = RecordingClient()
+                p_pr = make_pr(
+                    number=3467,
+                    node_id="PR_3467",
+                    is_cross_repository=False,
+                    head_ref_name=protected_head,
+                )
+                p_executed: list[str] = []
+                audit._execute_direct_merge(p_client, p_pr, "MERGE", p_executed, "", dry_run=False)
+                self.assertEqual(
+                    p_client.calls,
+                    [("merge_pull_request", "PR_3467", "MERGE", p_pr.head_ref_oid)],
+                )
+                self.assertEqual(p_executed, [f"direct merge (MERGE, head={p_pr.head_ref_oid[:12]})"])
+
+        # 4. Already-deleted 404/422 responses are benign no-ops (no warning, no failure).
+        for benign_behavior in (
+            lambda _b: False,
+            lambda _b: (_ for _ in ()).throw(RuntimeError("GitHub API DELETE ... failed (404): Not Found")),
+            lambda _b: (_ for _ in ()).throw(
+                RuntimeError('GitHub API DELETE ... failed (422): {"message":"Reference does not exist"}')
+            ),
+        ):
+            class AlreadyDeletedClient(RecordingClient):
+                def delete_branch(self, branch: str) -> bool:
+                    self.calls.append(("delete_branch", branch))
+                    return benign_behavior(branch)
+
+            benign_client = AlreadyDeletedClient()
+            benign_executed: list[str] = []
+            stderr_buf = io.StringIO()
+            with redirect_stderr(stderr_buf):
+                audit._execute_direct_merge(benign_client, pr, "MERGE", benign_executed, "", dry_run=False)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            self.assertEqual(benign_executed, [f"direct merge (MERGE, head={pr.head_ref_oid[:12]})"])
+
+        # 5. Unexpected deletion errors log a warning without failing the completed merge.
+        class FailingDeleteClient(RecordingClient):
+            def delete_branch(self, branch: str) -> bool:
+                self.calls.append(("delete_branch", branch))
+                raise RuntimeError("GitHub API DELETE ... failed (403): Resource not accessible")
+
+        warn_client = FailingDeleteClient()
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=warn_client,
+                pull_requests=[pr],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+        self.assertEqual(len(results), 1)
+        self.assertIsNone(results[0]["error"])
+        self.assertTrue(results[0]["direct_merge"])
+        self.assertEqual(results[0]["actions"], [f"direct merge (MERGE, head={pr.head_ref_oid[:12]})"])
+        self.assertIn("warning: failed to delete merged head branch", stderr_buf.getvalue())
+        self.assertIn("stitch/fix-radial-pie-menu", stderr_buf.getvalue())
 
 
 class GitMergeTreeConflictParserTest(unittest.TestCase):
@@ -4505,6 +4676,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
 
     def test_default_token_skips_update_branch_and_dedicated_branch_token_updates_dependabot_pr(self) -> None:
         head_sha = "deadbeef" * 5
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
         pr = make_pr(
             number=2136,
             author_login="dependabot[bot]",
@@ -4514,7 +4686,31 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             merge_state_status="BEHIND",
             check_contexts=self._failing_checks(),
         )
-        # Without BRANCH_UPDATE_TOKEN (branch_update_client=None): fail closed, zero update_branch calls.
+        decision = audit.classify_pr(
+            pr,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        # Ordinary stale PRs short-circuit at planning time when no dedicated branch token is configured.
+        self.assertFalse(
+            audit.should_update_stale_branch(
+                pr,
+                decision,
+                now=now,
+                branch_update_client_configured=False,
+            )
+        )
+        plan_no_token = audit.plan_actions(
+            pr,
+            decision,
+            now=now,
+            branch_update_client_configured=False,
+        )
+        self.assertFalse(plan_no_token.request_branch_update)
+        self.assertEqual(plan_no_token.branch_update_method, "none")
+
+        # Without BRANCH_UPDATE_TOKEN (branch_update_client=None): fail closed, zero update_branch calls,
+        # single summary stderr warning, and no per-PR skip action noise.
         default_client = RecordingClient()
         stderr_buf = io.StringIO()
         with redirect_stderr(stderr_buf):
@@ -4524,14 +4720,17 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
                 sensitive_policy={},
-                now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+                now=now,
             )
         self.assertFalse(results_no_token[0]["branch_updated"])
         self.assertFalse(results_no_token[0]["dependabot_rebase"])
         self.assertEqual([c for c in default_client.calls if c[0] == "update_branch"], [])
-        self.assertIn("BRANCH_UPDATE_TOKEN is unset", stderr_buf.getvalue())
-        self.assertTrue(
+        self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
+        self.assertFalse(
             any("BRANCH_UPDATE_TOKEN is unset" in a for a in results_no_token[0]["actions"])
+        )
+        self.assertFalse(
+            any("skipped update" in a for a in results_no_token[0]["actions"])
         )
         triage_comments_no_token = [
             c[2] for c in default_client.calls if c[0] == "create_comment" and audit.COMMENT_MARKER in c[2]
@@ -4548,7 +4747,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
             sensitive_policy={},
-            now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+            now=now,
             branch_update_client=branch_client,
         )
         self.assertTrue(results[0]["dependabot_rebase"])
@@ -4562,6 +4761,87 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         self.assertTrue(
             any("update Dependabot branch via update-branch API" in a for a in results[0]["actions"])
         )
+
+    def test_unset_branch_update_token_short_circuits_multi_pr_sweep_with_single_warning(self) -> None:
+        now = datetime(2026, 12, 23, 10, 51, tzinfo=timezone.utc)
+        prs = (
+            make_pr(
+                number=3201,
+                author_login="octocat",
+                behind_by=45,
+                head_ref_oid="1" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+            make_pr(
+                number=3202,
+                author_login="dependabot[bot]",
+                behind_by=120,
+                head_ref_oid="2" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+            make_pr(
+                number=3203,
+                author_login="contributor",
+                behind_by=202,
+                head_ref_oid="3" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+        )
+        client = RecordingClient()
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=prs,
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                sensitive_policy={},
+                max_branch_updates=2,
+                now=now,
+                branch_update_client=None,
+            )
+
+        self.assertEqual(len(results), 3)
+        self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
+        self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
+        for item in results:
+            self.assertFalse(item["branch_updated"])
+            self.assertIn(audit.LABEL_STALE_BRANCH, item["desired_labels"])
+            self.assertFalse(any("BRANCH_UPDATE_TOKEN is unset" in a for a in item["actions"]))
+            self.assertFalse(any("skipped update" in a for a in item["actions"]))
+
+        # Direct callers of apply_actions with branch_update_client=None still fail closed.
+        direct_decision = audit.classify_pr(
+            prs[0],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        direct_plan = audit.plan_actions(
+            prs[0],
+            direct_decision,
+            now=now,
+            branch_update_client_configured=True,
+        )
+        self.assertTrue(direct_plan.request_branch_update)
+        direct_client = RecordingClient()
+        direct_stderr = io.StringIO()
+        with redirect_stderr(direct_stderr):
+            direct_actions = audit.apply_actions(
+                client=direct_client,
+                pr=prs[0],
+                plan=direct_plan,
+                merge_method="MERGE",
+                branch_update_client=None,
+            )
+        self.assertEqual([c for c in direct_client.calls if c[0] == "update_branch"], [])
+        self.assertIn("BRANCH_UPDATE_TOKEN is unset", direct_stderr.getvalue())
+        self.assertTrue(any("BRANCH_UPDATE_TOKEN is unset" in a for a in direct_actions))
 
     def test_update_branch_skipped_for_conflicting_dependabot_prs_but_dedicated_token_can_comment(self) -> None:
         for field, value in (("mergeable", "CONFLICTING"), ("merge_state_status", "DIRTY")):
@@ -4978,7 +5258,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             ):
                 rc = audit.main(base_argv)
             self.assertEqual(rc, 0)
-            self.assertIn("BRANCH_UPDATE_TOKEN is unset", stderr_buf.getvalue())
+            self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
             summary_text = summary_file.read_text(encoding="utf-8")
             self.assertIn("`BRANCH_UPDATE_TOKEN` is unset", summary_text)
 

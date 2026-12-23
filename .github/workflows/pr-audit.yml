@@ -5,13 +5,16 @@ name: PR Conflict & Merge Queue Audit
 # - Detects merge conflicts and branch drift without rewriting Git history
 # - Updates eligible non-conflicting stale same-repo PRs via GitHub's
 #   `update-branch` API ONLY when the `BRANCH_UPDATE_TOKEN` secret is
-#   configured (failing closed with a warning when unset so `GITHUB_TOKEN`
-#   never suppresses required `pull_request` workflows; bounded by per-run cap
-#   and durable per-PR cooldown, skipping PRs with pending/active checks or
-#   merge queue membership; manual `workflow_dispatch` with `recover_stalled`
+#   configured (repository-admin fine-grained PAT or GitHub App installation
+#   token scoped to this repository with `contents: write`,
+#   `pull_requests: write`, and `workflows: read`; see `docs/AUTO-PUBLISH.md`).
+#   Fails closed with a single warning when unset so `GITHUB_TOKEN` never
+#   suppresses required `pull_request` workflows; bounded by per-run cap and
+#   durable per-PR cooldown, skipping PRs with pending/active checks or merge
+#   queue membership; manual `workflow_dispatch` with `recover_stalled`
 #   validates `BRANCH_UPDATE_TOKEN` before refreshing deadlocked zero-check
 #   PRs; preserves `@dependabot rebase` when `DEPENDABOT_REBASE_TOKEN` is
-#   configured)
+#   configured.
 # - Applies/removes `merge-conflict`, `stale-branch`, and `auto-merge-excluded`
 #   labels idempotently (classifying protected-path PRs with missing or
 #   queued/in-progress `Sensitive Path Gate` runs as `waiting` without
@@ -101,7 +104,7 @@ jobs:
             exit 0
           fi
           if [ -z "${BRANCH_UPDATE_TOKEN:-}" ]; then
-            echo "::warning::BRANCH_UPDATE_TOKEN is unset; automated update-branch refreshes are skipped (failing closed to prevent GITHUB_TOKEN from suppressing pull_request checks)."
+            echo "::warning::BRANCH_UPDATE_TOKEN is unset; automated update-branch refreshes are skipped (failing closed to prevent GITHUB_TOKEN from suppressing pull_request checks). Configure repository secret BRANCH_UPDATE_TOKEN with contents: write, pull_requests: write, and workflows: read (see docs/AUTO-PUBLISH.md)."
             if [ "${INPUT_RECOVER_STALLED:-false}" = "true" ]; then
               echo "::error::recover_stalled=true requires the BRANCH_UPDATE_TOKEN secret to be configured." >&2
               if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

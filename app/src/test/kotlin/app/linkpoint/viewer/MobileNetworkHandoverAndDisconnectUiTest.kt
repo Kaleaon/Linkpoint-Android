@@ -202,7 +202,7 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(hostSrc.contains("session.setAppForeground(inForeground)"))
         assertTrue(hostSrc.contains("AutoReconnectController"))
         assertTrue(hostSrc.contains("val autoReconnectState"))
-        assertTrue(recoverySrc.contains("host.autoReconnectState.collectAsState()"))
+        assertTrue(recoverySrc.contains("host.autoReconnectState.collectAsStateWithLifecycle()"))
     }
 
     @Test

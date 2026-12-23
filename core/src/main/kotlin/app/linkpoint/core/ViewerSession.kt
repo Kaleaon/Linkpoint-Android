@@ -54,7 +54,13 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.login.WebProfileCredentials
+import app.linkpoint.core.lsl.InventoryLslIncludeResolver
+import app.linkpoint.core.lsl.LslPreprocessor
+import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.lsl.LslPreprocessorContext
+import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
+import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.BanLineKind
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
@@ -1774,11 +1780,30 @@ class ViewerSession(
             val prev = _inventory.value
             val transformed = transform(prev, itemParentIndex)
             if (transformed !== prev) {
-                val next = if (transformed.items === prev.items && transformed.landmarkIndexIfInitialized() == null) {
-                    val prevIndex = prev.landmarkIndexIfInitialized()
-                    if (prevIndex != null) transformed.withLandmarkIndex(prevIndex) else transformed
-                } else {
-                    transformed
+                var next = transformed
+                if (next.items === prev.items) {
+                    if (next.landmarkIndexIfInitialized() == null) {
+                        prev.landmarkIndexIfInitialized()?.let { next = next.withLandmarkIndex(it) }
+                    }
+                    if (next.itemIndexIfInitialized() == null) {
+                        prev.itemIndexIfInitialized()?.let { next = next.withItemIndex(it) }
+                    }
+                }
+                if (next.folderIndexIfInitialized() == null && next.libraryRootId == prev.libraryRootId) {
+                    val prevFolderIndex = prev.folderIndexIfInitialized()
+                    if (prevFolderIndex != null) {
+                        if (next.folders === prev.folders && next.loaded === prev.loaded) {
+                            next = next.withFolderIndex(prevFolderIndex)
+                        } else if (next.folders === prev.folders) {
+                            next = next.withFolderIndex(
+                                prevFolderIndex.applyLoadedDelta(
+                                    folders = next.folders,
+                                    prevLoaded = prev.loaded,
+                                    nextLoaded = next.loaded,
+                                ),
+                            )
+                        }
+                    }
                 }
                 if (!folderIndexMaintained && next.folders !== prev.folders) {
                     folderIndexDirty = true
@@ -4005,12 +4030,12 @@ class ViewerSession(
     }
 
     internal fun validateUploaderUrl(uploaderUrl: String) {
-        val _ = EndpointPolicy.requireHttpsOrLoopback(uploaderUrl)
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(uploaderUrl)
         val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
     }
 
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
-        val _ = EndpointPolicy.requireHttpsOrLoopback(base)
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(base)
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
         if (!r.ok) throw HttpStatusException(r.status, "ExtEnvironment answered HTTP ${r.status}")
@@ -7371,7 +7396,7 @@ class ViewerSession(
                         publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
                         if (seedResult.droppedCleartextCount > 0) {
                             val detail =
-                                "Remote grids require HTTPS for capabilities; blocked ${seedResult.droppedCleartextCount} insecure capability URL(s)."
+                                "Blocked cleartext capability URL(s) for ${seedResult.droppedCleartextCaps.joinToString(", ").ifEmpty { "${seedResult.droppedCleartextCount} cap(s)" }}: this grid is not enabled for cleartext http:// caps. Enable cleartext for this grid in its grid settings if it is an OpenSim grid that requires it."
                             errorRecoveryManager?.logTelemetry("caps", "CAPS_CLEARTEXT_DROPPED", detail)
                             _notices.tryEmit(
                                 ViewerNotice.Error(
@@ -7602,7 +7627,7 @@ class ViewerSession(
                                                         publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
                                                         if (fetchedResult.droppedCleartextCount > 0) {
                                                             val detail =
-                                                                "Remote grids require HTTPS for capabilities; blocked ${fetchedResult.droppedCleartextCount} insecure capability URL(s)."
+                                                                "Blocked cleartext capability URL(s) for ${fetchedResult.droppedCleartextCaps.joinToString(", ").ifEmpty { "${fetchedResult.droppedCleartextCount} cap(s)" }}: this grid is not enabled for cleartext http:// caps. Enable cleartext for this grid in its grid settings if it is an OpenSim grid that requires it."
                                                             errorRecoveryManager?.logTelemetry("caps", "CAPS_CLEARTEXT_DROPPED", detail)
                                                             _notices.tryEmit(
                                                                 ViewerNotice.Error(
@@ -12509,7 +12534,7 @@ class ViewerSession(
     fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? = inv.personalSystemFolderId(FT_LANDMARK)
 
     /** Resolve the effective landmark asset UUID for [item], following `AT_LINK` targets when loaded. */
-    fun resolveLandmarkAssetId(item: InventoryItem): UUID? = _inventory.value.resolveItem(item).assetId ?: item.assetId
+    fun resolveLandmarkAssetId(item: InventoryItem): UUID? = _inventory.value.resolveLandmarkItem(item).assetId ?: item.assetId
 
     /** Lazily hydrate both the `Favorites` (`typeDefault == 23`) and `Landmarks` (`typeDefault == 3`) folders. */
     suspend fun ensurePlacesFoldersLoaded() {
@@ -21634,6 +21659,311 @@ class ViewerSession(
     suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean = wearOutfitFolderResult(folderId, replace).isSuccess
 
     /**
+     * Capture an in-memory [TryOnOutfitSnapshot] of the resident's current appearance before
+     * applying a try-on demo. Creates zero temporary inventory folders or links.
+     */
+    fun captureTryOnSnapshot(
+        complexityReport: app.linkpoint.core.scene.AvatarComplexityReport? = null,
+    ): TryOnOutfitSnapshot {
+        val inv = _inventory.value
+        val cofId = inv.currentOutfitFolderId()
+        return TryOnOutfitSandbox.captureSnapshot(
+            inventory = inv,
+            cofId = cofId,
+            baseOutfitFolderId = activeBaseOutfitFolderId(),
+            wornWearables = wornWearables.value,
+            attachedItemIds = attachmentStateReconciler.snapshotAttachedItemIds(),
+            wornAttachmentTracker = wornAttachmentTracker,
+            scene = scene,
+            selfId = selfId,
+            confirmedMissingItemIds = confirmedMissingInventoryItemIds,
+            activeGestures = _activeGestures.value,
+            complexityReport = complexityReport,
+            resolveWearableSlot = ::resolveWearableSlot,
+        )
+    }
+
+    /**
+     * Compute a live slot-level [TryOnOutfitDiff] comparing [baseline] against the resident's
+     * current wearables, attachments, and optional [complexityReport].
+     */
+    fun computeTryOnDiff(
+        baseline: TryOnOutfitSnapshot,
+        complexityReport: app.linkpoint.core.scene.AvatarComplexityReport? = null,
+    ): TryOnOutfitDiff {
+        val inv = _inventory.value
+        val cofId = inv.currentOutfitFolderId()
+        val currentAttachments = TryOnOutfitSandbox.collectCurrentAttachments(
+            inventory = inv,
+            cofId = cofId,
+            attachedItemIds = attachmentStateReconciler.snapshotAttachedItemIds(),
+            wornAttachmentTracker = wornAttachmentTracker,
+            scene = scene,
+            selfId = selfId,
+            complexityReport = complexityReport,
+            resolveWearableSlot = ::resolveWearableSlot,
+        )
+        return TryOnOutfitSandbox.computeDiff(
+            baseline = baseline,
+            currentWearables = wornWearables.value,
+            currentAttachments = currentAttachments,
+            currentComplexity = complexityReport,
+        )
+    }
+
+    /**
+     * Restore a single displaced attachment item from a try-on diff (respecting [attachmentRlvaGate]).
+     */
+    fun restoreTryOnAttachmentItemResult(
+        itemId: UUID,
+        pointId: Int = 0,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val item = _inventory.value.findItem(itemId)
+            ?: return OutfitActionResult.Failed("Item is no longer available in Inventory.")
+        return attachInventoryItemResult(item = item, attachmentPt = pointId.coerceAtLeast(0), add = true)
+    }
+
+    /**
+     * Restore a single displaced wearable item from a try-on diff.
+     */
+    fun restoreTryOnWearableItemResult(
+        itemId: UUID,
+        slot: WearableType,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val item = _inventory.value.findItem(itemId)
+            ?: return OutfitActionResult.Failed("Wearable is no longer available in Inventory.")
+        return wearItemResult(item = item, replace = !slot.allowsMultipleLayers)
+    }
+
+    /**
+     * Revert the resident's appearance back to [snapshot] in a single serialized mutation.
+     *
+     * Every attachment detach and re-attach is gated per slot by [attachmentRlvaGate], every
+     * wearable slot is gated by RLVa outfit locks, and all Current Outfit Folder link and BoM
+     * layer-order updates run inside [cofCoordinator]'s mutex. Unlocked slots are restored even
+     * when one or more slots are blocked by RLVa, and every blocked slot is returned in
+     * [TryOnRevertResult.blockedSlots].
+     */
+    suspend fun revertToTryOnSnapshotResult(snapshot: TryOnOutfitSnapshot): TryOnRevertResult {
+        if (!isConnectedForOutfitAction()) {
+            val msg = "Not connected to Second Life"
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
+            return TryOnRevertResult(failureMessage = msg)
+        }
+        return withOutfitMutationLock {
+            if (!isConnectedForOutfitAction()) {
+                val msg = "Not connected to Second Life"
+                val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
+                return@withOutfitMutationLock TryOnRevertResult(failureMessage = msg)
+            }
+            val inv = _inventory.value
+            val cofId = inv.currentOutfitFolderId()
+            val blockedSlots = ArrayList<TryOnBlockedSlot>()
+
+            // 1. Reconcile attachments: detach added try-on items, re-attach displaced baseline items.
+            val currentAttachments = TryOnOutfitSandbox.collectCurrentAttachments(
+                inventory = inv,
+                cofId = cofId,
+                attachedItemIds = attachmentStateReconciler.snapshotAttachedItemIds(),
+                wornAttachmentTracker = wornAttachmentTracker,
+                scene = scene,
+                selfId = selfId,
+                resolveWearableSlot = ::resolveWearableSlot,
+            )
+            val detachedTargetIds = LinkedHashSet<UUID>()
+            for ((itemId, curRec) in currentAttachments) {
+                if (itemId in snapshot.attachmentsByItemId) continue
+                val pointName = WornAttachmentTracker.canonicalNameForPointId(curRec.pointId).orEmpty()
+                val gate = attachmentRlvaGate.canDetachInventoryItem(
+                    itemId = itemId,
+                    targetId = itemId,
+                    rawPointName = pointName,
+                )
+                if (gate is AttachmentRlvaGate.Decision.Blocked) {
+                    blockedSlots += TryOnBlockedSlot(
+                        slotLabel = curRec.pointLabel,
+                        reason = gate.reason,
+                    )
+                    continue
+                }
+                val detachResult = detachInventoryItemInternal(
+                    itemId = itemId,
+                    attachmentPointName = pointName,
+                    syncCof = false,
+                    recordOptimisticCofRemoval = cofId != null,
+                )
+                when (detachResult) {
+                    is OutfitActionResult.Success -> detachedTargetIds += itemId
+
+                    is OutfitActionResult.BlockedByRlva -> {
+                        blockedSlots += TryOnBlockedSlot(
+                            slotLabel = curRec.pointLabel,
+                            reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                        )
+                    }
+
+                    else -> Unit
+                }
+            }
+
+            val attachmentsToRestore = ArrayList<Pair<InventoryItem, TryOnAttachmentRecord>>()
+            for ((itemId, baseRec) in snapshot.attachmentsByItemId) {
+                if (itemId in currentAttachments) continue
+                val invItem = inv.findItem(itemId) ?: continue
+                val gate = attachmentRlvaGate.canAttachInventoryItem(
+                    itemId = invItem.id,
+                    targetId = itemId,
+                    attachmentPt = baseRec.pointId,
+                    add = true,
+                )
+                if (gate is AttachmentRlvaGate.Decision.Blocked) {
+                    blockedSlots += TryOnBlockedSlot(
+                        slotLabel = baseRec.pointLabel,
+                        reason = gate.reason,
+                    )
+                    continue
+                }
+                attachmentsToRestore += (invItem to baseRec)
+            }
+
+            // 2. Reconcile wearables & BoM layer order per slot, respecting RLVa outfit locks.
+            val currentWearables = wornWearables.value
+            val allWearableSlots = (snapshot.wearablesBySlot.keys + currentWearables.keys).sortedBy { it.code }
+            val desiredWearables = LinkedHashMap<WearableType, List<WornWearable>>()
+            val restoredWearableSlots = HashSet<WearableType>()
+            val removedWearableTargetIds = LinkedHashSet<UUID>()
+            val wearableItemsToLink = ArrayList<InventoryItem>()
+
+            for (slot in allWearableSlots) {
+                val baseLayers = snapshot.wearablesBySlot[slot].orEmpty()
+                val curLayers = currentWearables[slot].orEmpty()
+                val baseIds = baseLayers.map { it.itemId }
+                val curIds = curLayers.map { it.itemId }
+                if (baseIds == curIds) {
+                    if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                    continue
+                }
+                val needsRemove = curIds.any { it !in baseIds }
+                val needsWear = baseIds.any { it !in curIds }
+                val removeBlocked = needsRemove && rlva.enabled && !rlva.canRemoveOutfit(slot.rlvaName)
+                val wearBlocked = needsWear && rlva.enabled && !rlva.canAddOutfitLayer(slot.rlvaName)
+                if (removeBlocked || wearBlocked) {
+                    val reason = if (removeBlocked) {
+                        "Removing ${slot.label} is restricted by RLVa"
+                    } else {
+                        "Wearing ${slot.label} is restricted by RLVa"
+                    }
+                    blockedSlots += TryOnBlockedSlot(slotLabel = slot.label, reason = reason)
+                    if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                    continue
+                }
+                if (baseLayers.isNotEmpty()) {
+                    desiredWearables[slot] = baseLayers
+                    for (worn in baseLayers) {
+                        inv.findItem(worn.itemId)?.let { wearableItemsToLink += it }
+                    }
+                }
+                for (cur in curLayers) {
+                    if (cur.itemId !in baseIds) {
+                        removedWearableTargetIds += cur.itemId
+                    }
+                }
+                restoredWearableSlots += slot
+            }
+
+            val baselineDescriptions = TryOnOutfitSandbox.resolveBaselineWearableDescriptions(snapshot)
+            val initialLayerPlan = WearableLayerOrderPlanner.plan(desiredWearables)
+            var stackableOrderDescriptions = LinkedHashMap<UUID, String>(baselineDescriptions).apply {
+                putAll(initialLayerPlan.descriptionsByTargetId)
+            }
+            var committedStackableOrder = initialLayerPlan.orderedTargetIdsBySlot
+            val restoredAttachmentItems = ArrayList<InventoryItem>()
+            val optimisticCofAddIds = LinkedHashSet<UUID>()
+            val baseOutfitFolderForCof = snapshot.baseOutfitFolderId?.let { id ->
+                inv.folders[id]?.takeUnless { inv.isLibraryFolder(it.id) || inv.isCurrentOutfitFolder(it.id) }
+            }
+
+            try {
+                val _ = runGuardedWearableLayerOrderMutation(
+                    stackableOrderBySlot = committedStackableOrder,
+                    triggerSync = true,
+                    mutateLocalState = {
+                        if (restoredWearableSlots.isNotEmpty()) {
+                            val invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.forWearOutfit(
+                                replace = false,
+                                touchedSlots = restoredWearableSlots,
+                                appliedStackableItemIds = restoredWearableSlots.asSequence()
+                                    .filter { it.allowsMultipleLayers }
+                                    .flatMap { slot -> desiredWearables[slot].orEmpty().asSequence().map { it.itemId } }
+                                    .filter { it != Messages.NULL_UUID }
+                                    .toSet(),
+                            )
+                            val committedSnapshot = commitWearableUpdateAndTransmit(invalidationPolicy = invalidationPolicy) { _ ->
+                                desiredWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
+                            }
+                            val committedPlan = WearableLayerOrderPlanner.plan(committedSnapshot)
+                            stackableOrderDescriptions = LinkedHashMap<UUID, String>(baselineDescriptions).apply {
+                                putAll(committedPlan.descriptionsByTargetId)
+                            }
+                            committedStackableOrder = committedPlan.orderedTargetIdsBySlot
+                        }
+
+                        if (attachmentsToRestore.isNotEmpty()) {
+                            val items = attachmentsToRestore.map { it.first }
+                            for ((item, baseRec) in attachmentsToRestore) {
+                                if (baseRec.pointId > 0) {
+                                    wornAttachmentTracker.recordFallback(inv.linkTargetId(item), baseRec.pointId)
+                                }
+                            }
+                            restoredAttachmentItems += items
+                            optimisticCofAddIds += transmitBatchAttachments(
+                                items,
+                                inv,
+                                recordOptimisticCofAdds = true,
+                            )
+                        }
+                    },
+                    cofMutation = {
+                        val removeTargetIds = detachedTargetIds + removedWearableTargetIds
+                        if (cofId != null && removeTargetIds.isNotEmpty()) {
+                            val _ = cofCoordinator.removeLinksMatching(cofId, removeTargetIds)
+                        }
+                        val itemsToLink = wearableItemsToLink + restoredAttachmentItems
+                        val addOk = if (itemsToLink.isNotEmpty() || baseOutfitFolderForCof != null) {
+                            cofCoordinator.syncAddItems(
+                                itemsToLink = itemsToLink,
+                                replacedItemIds = removeTargetIds,
+                                baseOutfitFolder = baseOutfitFolderForCof,
+                                wearableOrderDescriptions = stackableOrderDescriptions,
+                            )
+                        } else {
+                            true
+                        }
+                        addOk
+                    },
+                )
+            } finally {
+                attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
+            }
+
+            TryOnRevertResult(
+                restoredAttachmentCount = restoredAttachmentItems.size,
+                detachedAttachmentCount = detachedTargetIds.size,
+                restoredWearableSlotCount = restoredWearableSlots.size,
+                blockedSlots = blockedSlots,
+            )
+        }
+    }
+
+    /**
      * Remove all currently worn wearables, attachments (including HUDs), and active gestures
      * belonging to [folderId] (including nested subfolders and `AT_LINK_FOLDER` links) in a single
      * batched pass.
@@ -29032,7 +29362,7 @@ class ViewerSession(
         require(EmailValidator.isValidEmail(cleanRecipient)) { "Enter a valid recipient email address." }
         val cap = _capabilities.value["SendPostcard"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("Email postcards are not supported in this region.")
-        val _ = EndpointPolicy.requireHttpsOrLoopback(cap)
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(cap)
         val _ = endpointPolicy.validateUrl(cap, allowUnresolvedHost = true)
 
         val resolvedGlobalPos = globalPosition ?: run {
@@ -29692,7 +30022,7 @@ class ViewerSession(
         // The cap URL is region-advertised: never PUT the payload (or the cap
         // path itself) over cleartext to a remote host. Loopback OpenSim caps
         // stay usable.
-        EndpointPolicy.requireHttpsOrLoopback(cap)
+        endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(cap)
         val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
         val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
         val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = dayOffset)
@@ -31293,6 +31623,61 @@ class ViewerSession(
     }
 
     /**
+     * Provider for the active Firestorm-compatible LSL preprocessor configuration.
+     * Defaults to disabled until wired by the viewer host.
+     */
+    @Volatile
+    var lslPreprocessorConfigProvider: () -> LslPreprocessorConfig = { LslPreprocessorConfig() }
+
+    /**
+     * Optional platform reader (e.g. Android SAF document tree) for local `#include` files
+     * when a local include folder is configured.
+     */
+    @Volatile
+    var lslLocalIncludeReader: (suspend (String) -> String?)? = null
+
+    /**
+     * Run the Firestorm-compatible LSL preprocessor off the main thread (`Dispatchers.Default`),
+     * resolving `#include` targets from agent inventory (and optional local storage) on `Dispatchers.IO`.
+     */
+    suspend fun preprocessLslScript(
+        source: String,
+        scriptName: String,
+        assetId: UUID? = null,
+        config: LslPreprocessorConfig = lslPreprocessorConfigProvider(),
+    ): LslPreprocessorResult = withContext(Dispatchers.Default) {
+        val localReader = lslLocalIncludeReader
+        val resolver = InventoryLslIncludeResolver(
+            inventoryProvider = { _inventory.value },
+            fetchAssetText = { includeAssetId ->
+                withContext(Dispatchers.IO) {
+                    fetchAssetText(includeAssetId, assetType = 10)
+                }
+            },
+            localIncludeReader = if (config.localIncludeFolderUri.isNullOrBlank() || localReader == null) {
+                null
+            } else {
+                { includeName ->
+                    withContext(Dispatchers.IO) {
+                        localReader(includeName)
+                    }
+                }
+            },
+        )
+        LslPreprocessor.preprocess(
+            source = source,
+            config = config,
+            context = LslPreprocessorContext(
+                scriptName = scriptName,
+                assetId = assetId,
+                agentId = selfId,
+                agentName = selfName,
+            ),
+            includeResolver = resolver,
+        )
+    }
+
+    /**
      * Save and compile a script (LSL Mono, LSL2, or SLua) inside an in-world object via the
      * two-step `UpdateScriptTask` capability.
      */
@@ -31302,6 +31687,9 @@ class ViewerSession(
         source: String,
         target: ScriptTarget = ScriptTarget.MONO,
         running: Boolean = true,
+        scriptName: String? = null,
+        preprocess: Boolean = true,
+        preprocessorConfig: LslPreprocessorConfig? = null,
     ): ScriptCompileResult {
         requireConnected()
         requireCanModifyTaskObject(objectId = taskId)
@@ -31317,6 +31705,27 @@ class ViewerSession(
                 _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForScript))
                 throw IllegalArgumentException(message)
             }
+        }
+        val effectiveConfig = (preprocessorConfig ?: lslPreprocessorConfigProvider()).sanitized()
+        val uploadSource = if (target.language == ScriptLanguage.LSL && preprocess && effectiveConfig.enabled) {
+            val preproc = preprocessLslScript(
+                source = source,
+                scriptName = scriptName ?: loadedItem?.name ?: "script.lsl",
+                assetId = loadedItem?.assetId,
+                config = effectiveConfig,
+            )
+            if (preproc.hasErrors) {
+                return ScriptCompileResult(
+                    success = false,
+                    compiled = false,
+                    running = false,
+                    errors = preproc.errors.map { it.formatForCompilerBanner() },
+                    newAssetId = null,
+                )
+            }
+            preproc.encodedOutput
+        } else {
+            source
         }
         val cap = _capabilities.value["UpdateScriptTask"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
@@ -31340,9 +31749,10 @@ class ViewerSession(
             throw java.io.IOException(err)
         }
         validateUploaderUrl(uploader)
+        val uploadBytes = uploadSource.toByteArray(Charsets.UTF_8)
         val step2 = http.post(
             uploader,
-            source.toByteArray(Charsets.UTF_8),
+            uploadBytes,
             "application/octet-stream",
             mapOf("Accept" to "application/llsd+xml"),
             60_000,
@@ -31372,7 +31782,7 @@ class ViewerSession(
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
                     scriptAssetCacheKey(newAssetId),
-                    source.toByteArray(Charsets.UTF_8),
+                    uploadBytes,
                     expectedDirGeneration = expectedDirGen,
                 )
             }
@@ -31448,11 +31858,36 @@ class ViewerSession(
         itemId: UUID,
         source: String,
         target: ScriptTarget = ScriptTarget.MONO,
+        scriptName: String? = null,
+        preprocess: Boolean = true,
+        preprocessorConfig: LslPreprocessorConfig? = null,
     ): ScriptCompileResult {
         requireConnected()
-        val resolvedItemId = _inventory.value.findItem(itemId)?.let { existing ->
+        val existingItem = _inventory.value.findItem(itemId)
+        val resolvedItemId = existingItem?.let { existing ->
             requireEditableInventoryItem(existing, "script").id
         } ?: itemId
+        val effectiveConfig = (preprocessorConfig ?: lslPreprocessorConfigProvider()).sanitized()
+        val uploadSource = if (target.language == ScriptLanguage.LSL && preprocess && effectiveConfig.enabled) {
+            val preproc = preprocessLslScript(
+                source = source,
+                scriptName = scriptName ?: existingItem?.name ?: "script.lsl",
+                assetId = existingItem?.assetId,
+                config = effectiveConfig,
+            )
+            if (preproc.hasErrors) {
+                return ScriptCompileResult(
+                    success = false,
+                    compiled = false,
+                    running = false,
+                    errors = preproc.errors.map { it.formatForCompilerBanner() },
+                    newAssetId = null,
+                )
+            }
+            preproc.encodedOutput
+        } else {
+            source
+        }
         val cap = _capabilities.value["UpdateScriptAgent"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
         val expectedDirGen = assetDiskCache?.dirGeneration()
@@ -31473,9 +31908,10 @@ class ViewerSession(
             throw java.io.IOException(err)
         }
         validateUploaderUrl(uploader)
+        val uploadBytes = uploadSource.toByteArray(Charsets.UTF_8)
         val step2 = http.post(
             uploader,
-            source.toByteArray(Charsets.UTF_8),
+            uploadBytes,
             "application/octet-stream",
             mapOf("Accept" to "application/llsd+xml"),
             60_000,
@@ -31493,7 +31929,7 @@ class ViewerSession(
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
                     scriptAssetCacheKey(newAssetId),
-                    source.toByteArray(Charsets.UTF_8),
+                    uploadBytes,
                     expectedDirGeneration = expectedDirGen,
                 )
             }
@@ -39605,7 +40041,7 @@ class ViewerSession(
         val capUrl = _capabilities.value["SendUserReportWithScreenshot"]?.takeIf { it.isNotBlank() }
 
         if (screenshotBytes != null && capUrl != null) {
-            val _ = EndpointPolicy.requireHttpsOrLoopback(capUrl)
+            val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(capUrl)
             val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
             val screenshotId = request.screenshotId?.takeUnless { it == Messages.NULL_UUID } ?: UUID.randomUUID()
             val payloadMap = AbuseReportCodec.toLlsdMap(

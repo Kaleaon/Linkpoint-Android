@@ -322,11 +322,11 @@
     <string name="inventory_pipboy_inspector_collapse_cd">Réduire l\'inspecteur de télémétrie</string>
     <string name="inventory_pipboy_inspector_empty">SÉLECTIONNEZ UN OBJET OU DOSSIER POUR LA TÉLÉMÉTRIE</string>
     <string name="inventory_pipboy_inspector_expand_cd">Développer l\'inspecteur de télémétrie</string>
-    <string name="inventory_pipboy_inspector_field_desc">DESC</string>
+    <string name="inventory_pipboy_inspector_field_desc">DESCR.</string>
     <string name="inventory_pipboy_inspector_field_layer">ÉTAT</string>
     <string name="inventory_pipboy_inspector_field_path">CHEMIN</string>
-    <string name="inventory_pipboy_inspector_field_perms">PERMS</string>
-    <string name="inventory_pipboy_inspector_field_type">TYPE</string>
+    <string name="inventory_pipboy_inspector_field_perms">DROITS</string>
+    <string name="inventory_pipboy_inspector_field_type">CATÉGORIE</string>
     <string name="inventory_pipboy_inspector_heading">TÉLÉMÉTRIE</string>
     <string name="inventory_pipboy_inspector_no_target">AUCUNE CIBLE</string>
     <string name="inventory_pipboy_state_attached">ATTACHÉ</string>
@@ -450,6 +450,10 @@
         <item quantity="many">%1$d notifications non lues</item>
         <item quantity="other">%1$d notifications non lues</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Le contournement de Ne pas déranger est activé dans les paramètres du canal Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">Ouvrir les paramètres du canal</string>
+    <string name="notif_vip_dnd_override_required_body">Les MI d\'amis VIP contournent le mode Occupé en jeu, mais Android exige d\'activer Ignorer Ne pas déranger dans les paramètres système du canal.</string>
+    <string name="notif_vip_dnd_override_required_title">Le contournement de Ne pas déranger Android est désactivé</string>
     <string name="notif_world_alert_fallback">Alerte du monde</string>
     <string name="outfits_attachment_actions_cd">Options de l\'accessoire</string>
     <string name="outfits_worn_attachment_attach_to">Attacher à…</string>
@@ -473,7 +477,7 @@
     <string name="radar_action_mute_owner">Ignorer le propriétaire</string>
     <string name="radar_always_render_toggle_enable">Toujours afficher</string>
     <string name="radar_always_render_toggle_enable_cd">Toujours afficher %1$s en détail complet</string>
-    <string name="radar_always_render_toggle_restore_cd">Rétablir le rendu automatique pour %1$s</string>
+    <string name="radar_always_render_toggle_restore_cd">Restaurer le rendu automatique pour %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -1241,7 +1245,7 @@
     <string name="social_presence_status_chip_action">Statut de présence %1$s. Appuyez pour modifier.</string>
     <string name="social_presence_status_chip_action_auto_response">Statut de présence %1$s, réponse automatique active. Appuyez pour modifier.</string>
     <string name="social_presence_status_section">Statut de présence</string>
-    <string name="social_presence_sync_android_dnd_summary">Passe en Occupé lorsque Ne pas déranger s\'active et revient en En ligne à la fin sauf réglage manuel</string>
+    <string name="social_presence_sync_android_dnd_summary">Passe en Occupé lorsque Ne pas déranger s\'active et repasse au statut En ligne à la fin sauf réglage manuel</string>
     <string name="social_presence_sync_android_dnd_title">Synchroniser Ne pas déranger Android avec Occupé SL</string>
     <string name="social_presence_vip_skip_auto_reply_summary">Ne pas envoyer de réponse automatique Occupé aux amis VIP favoris</string>
     <string name="social_presence_vip_skip_auto_reply_title">Ignorer la réponse auto Occupé pour les amis VIP</string>

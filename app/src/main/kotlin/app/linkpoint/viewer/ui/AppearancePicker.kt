@@ -170,33 +170,87 @@ fun AppearanceBottomSheet(
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
+    val context = LocalContext.current
+    val systemDarkTheme = isSystemInDarkTheme()
+    val uiMode = LocalConfiguration.current.uiMode
     val activePalette = Palettes.byKey(paletteKey)
-    val fallbackColors = remember(activePalette.key) {
-        CustomThemeCodec.fallbackColorsForPalette(activePalette)
+    val resolvedActivePalette = remember(context, activePalette.key, activeLayout.key, systemDarkTheme, uiMode) {
+        if (!activePalette.isDynamicPalette()) {
+            activePalette
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val rawDynamicScheme = if (systemDarkTheme) {
+                dynamicDarkColorScheme(context)
+            } else {
+                dynamicLightColorScheme(context)
+            }
+            val dynamicScheme = buildLinkpointColorScheme(
+                dynamicScheme = rawDynamicScheme,
+                isLight = !systemDarkTheme,
+                layout = activeLayout,
+            )
+            val dynamicExtra = buildLinkpointExtraColors(
+                dynamicScheme = rawDynamicScheme,
+                isLight = !systemDarkTheme,
+                layout = activeLayout,
+                scheme = dynamicScheme,
+            )
+            CustomThemeCodec.paletteFromDynamicColors(
+                scheme = dynamicScheme,
+                extra = dynamicExtra,
+                darkTheme = systemDarkTheme,
+            )
+        } else {
+            val fallback = Palettes.dynamicFallbackFor(darkTheme = systemDarkTheme)
+            PaletteDef(
+                key = activePalette.key,
+                name = activePalette.name,
+                light = fallback.light,
+                note = activePalette.note,
+                c = fallback.c,
+                surfaceDim = fallback.surfaceDim,
+                surfaceContainerLowest = fallback.surfaceContainerLowest,
+                surfaceContainerLow = fallback.surfaceContainerLow,
+                surfaceContainer = fallback.surfaceContainer,
+                surfaceContainerHigh = fallback.surfaceContainerHigh,
+                surfaceContainerHighest = fallback.surfaceContainerHighest,
+                surfaceBright = fallback.surfaceBright,
+                effects = fallback.effects,
+                desktopAdaptation = fallback.desktopAdaptation,
+            )
+        }
+    }
+    val fallbackColors = remember(resolvedActivePalette) {
+        CustomThemeCodec.fallbackColorsForPalette(resolvedActivePalette)
     }
     var persistedRevision by remember { mutableIntStateOf(0) }
     val persistedCustomTheme = remember(savedCustomTheme, paletteKey, persistedRevision) {
         CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
     }
-    var draftTheme by remember(activePalette.key) {
+    var draftTheme by remember(resolvedActivePalette) {
         mutableStateOf(
-            savedCustomTheme ?: CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name),
+            savedCustomTheme ?: CustomThemeCodec.themeFromPalette(
+                resolvedActivePalette,
+                name = resolvedActivePalette.name,
+            ),
         )
     }
-    LaunchedEffect(savedCustomTheme, activePalette.key) {
+    LaunchedEffect(savedCustomTheme, resolvedActivePalette) {
         val external = savedCustomTheme
         if (external != null && external != draftTheme) {
             draftTheme = external
         } else if (external == null && draftTheme.active) {
-            draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+            draftTheme = CustomThemeCodec.themeFromPalette(
+                resolvedActivePalette,
+                name = resolvedActivePalette.name,
+            )
         }
     }
 
-    val isDirty = remember(draftTheme, persistedCustomTheme, activePalette.key) {
+    val isDirty = remember(draftTheme, persistedCustomTheme, resolvedActivePalette) {
         isCustomThemeDraftDirty(
             draftTheme = draftTheme,
             persistedTheme = persistedCustomTheme,
-            activePalette = activePalette,
+            activePalette = resolvedActivePalette,
         )
     }
     val latestIsDirty by rememberUpdatedState(isDirty)
@@ -211,7 +265,6 @@ fun AppearanceBottomSheet(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val performUiAudio = rememberUiAudioPerformer()
@@ -582,7 +635,10 @@ fun AppearanceBottomSheet(
                                 } else {
                                     host.resetCustomTheme()
                                     persistedRevision++
-                                    draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+                                    draftTheme = CustomThemeCodec.themeFromPalette(
+                                        resolvedActivePalette,
+                                        name = resolvedActivePalette.name,
+                                    )
                                     errorMessage = null
                                     validationErrors = emptyList()
                                     statusMessage = context.getString(R.string.theme_studio_status_reset, activePalette.name)
@@ -809,7 +865,10 @@ fun AppearanceBottomSheet(
                 showResetConfirmDialog = false
                 host.resetCustomTheme()
                 persistedRevision++
-                draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+                draftTheme = CustomThemeCodec.themeFromPalette(
+                    resolvedActivePalette,
+                    name = resolvedActivePalette.name,
+                )
                 errorMessage = null
                 validationErrors = emptyList()
                 statusMessage = resetStatus

@@ -296,10 +296,10 @@
     <string name="inventory_pipboy_action_more">MEHR</string>
     <string name="inventory_pipboy_action_open">ÖFFNEN</string>
     <string name="inventory_pipboy_action_remove">ENTFERNEN</string>
-    <string name="inventory_pipboy_action_teleport">TELEPORT</string>
+    <string name="inventory_pipboy_action_teleport">TELEPORTIEREN</string>
     <string name="inventory_pipboy_action_wear">TRAGEN</string>
-    <string name="inventory_pipboy_cmd_filter">FILTER</string>
-    <string name="inventory_pipboy_cmd_filter_active">FILTER(%1$d)</string>
+    <string name="inventory_pipboy_cmd_filter">FILTERN</string>
+    <string name="inventory_pipboy_cmd_filter_active">FILTERN(%1$d)</string>
     <string name="inventory_pipboy_cmd_find">SUCHE</string>
     <string name="inventory_pipboy_cmd_sort_alpha">A-Z</string>
     <string name="inventory_pipboy_cmd_sort_newest">NEU</string>
@@ -316,7 +316,7 @@
     <string name="inventory_pipboy_state_attached">ANGEHÄNGT</string>
     <string name="inventory_pipboy_state_attached_point">ANGEHÄNGT (%1$s)</string>
     <string name="inventory_pipboy_state_folder">ORDNER</string>
-    <string name="inventory_pipboy_state_link">LINK</string>
+    <string name="inventory_pipboy_state_link">VERKNÜPFUNG</string>
     <string name="inventory_pipboy_state_stored">GELAGERT</string>
     <string name="inventory_pipboy_state_unequipped">%1$s (NICHT GETRAGEN)</string>
     <string name="inventory_pipboy_state_worn">GETRAGEN (%1$s)</string>
@@ -427,6 +427,10 @@
         <item quantity="one">%1$d ungelesene Benachrichtigung</item>
         <item quantity="other">%1$d ungelesene Benachrichtigungen</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Das Umgehen von Bitte nicht stören ist in den Android-Kanaleinstellungen aktiviert.</string>
+    <string name="notif_vip_dnd_override_open_settings">Kanaleinstellungen öffnen</string>
+    <string name="notif_vip_dnd_override_required_body">VIP-Freundes-IMs umgehen den In-World-Beschäftigt-Modus, aber Android erfordert die Aktivierung von Bitte nicht stören umgehen in den System-Kanaleinstellungen.</string>
+    <string name="notif_vip_dnd_override_required_title">Android Bitte nicht stören-Ausnahme ist aus</string>
     <string name="notif_world_alert_fallback">Weltwarnung</string>
     <string name="outfits_attachment_actions_cd">Anhang-Optionen</string>
     <string name="outfits_worn_attachment_attach_to">Anhängen an…</string>
@@ -449,7 +453,7 @@
     <string name="radar_action_moderation">Moderieren</string>
     <string name="radar_action_mute_owner">Besitzer stummschalten</string>
     <string name="radar_always_render_toggle_enable">Immer rendern</string>
-    <string name="radar_always_render_toggle_enable_cd">%1$s immer in vollem Detail rendern</string>
+    <string name="radar_always_render_toggle_enable_cd">%1$s immer vollständig darstellen</string>
     <string name="radar_always_render_toggle_restore_cd">Automatisches Rendern für %1$s wiederherstellen</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
