@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryBoundedCrawlAndEvictionTest {
 
-    private fun buildConnectedSession(
+    private suspend fun buildConnectedSession(
         sim: FakeSim,
         scope: CoroutineScope,
         rootId: UUID,
@@ -113,11 +115,9 @@ class InventoryBoundedCrawlAndEvictionTest {
             inventoryMaxLoadedFolders = inventoryMaxLoadedFolders,
             maxKnownInventoryIds = maxKnownInventoryIds,
         )
-        runBlocking {
-            session.connect(login)
-            val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
-                "FetchInventoryDescendents2" in it
-            }
+        session.connect(login)
+        val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
+            "FetchInventoryDescendents2" in it
         }
         return session
     }
@@ -995,7 +995,7 @@ class InventoryBoundedCrawlAndEvictionTest {
     }
 
     @Test
-    fun `fetchAndPinInventorySubtreesAsync keeps 200-folder subtree loaded under 128-folder cap until closed and restores LRU bounds`(): Unit = runBlocking {
+    fun `fetchAndPinInventorySubtreesAsync keeps 200-folder subtree loaded under 128-folder cap until closed and restores LRU bounds`() = runTest {
         val rootId = UUID(0, 1)
         val bulkRootId = UUID(70, 0)
         val subtreeFolders = ArrayList<InventoryFolder>(200)
@@ -1010,7 +1010,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
             try {
                 // Constrained tier: 128 folders / 5,000 items. Subtree has 200 folders * 30 items = 6,000 items.
                 val session = buildConnectedSession(
@@ -1075,7 +1075,7 @@ class InventoryBoundedCrawlAndEvictionTest {
     }
 
     @Test
-    fun `fetchAndPinInventorySubtreesAsync releases pins immediately when traversal fails`(): Unit = runBlocking {
+    fun `fetchAndPinInventorySubtreesAsync releases pins immediately when traversal fails`() = runTest {
         val rootId = UUID(0, 1)
         val bulkRootId = UUID(71, 0)
         val failingFolderId = UUID(71, 15)
@@ -1090,7 +1090,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
             try {
                 val session = buildConnectedSession(
                     sim = sim,
