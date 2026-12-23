@@ -268,6 +268,7 @@ fun HelpAndGridStatusScreen(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("help_grid_status_screen"),
             maxWidth = 780.dp,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "live_grid_status") {
                 ThemedToolPanel(

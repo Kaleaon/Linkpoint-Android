@@ -70,6 +70,7 @@ internal fun WorldScreenActiveContent(
     onOpenWorldMap: () -> Unit,
     isSplitCockpitDocked: Boolean,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
+    viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit,
     desktopCameraHudVisible: Boolean,
     onToggleDesktopCameraHud: (() -> Unit)?,
@@ -168,6 +169,7 @@ internal fun WorldScreenActiveContent(
     state.onOpenWorldMap = onOpenWorldMap
     state.isSplitCockpitDocked = isSplitCockpitDocked
     state.onOpenDockedPane = onOpenDockedPane
+    state.viewportFocusReturnNonce = viewportFocusReturnNonce
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
     state.desktopCameraHudVisible = desktopCameraHudVisible
     state.onToggleDesktopCameraHud = onToggleDesktopCameraHud ?: host::toggleDesktopCameraHudVisible
