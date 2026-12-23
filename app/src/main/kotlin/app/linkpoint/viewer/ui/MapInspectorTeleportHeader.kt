@@ -3,12 +3,8 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +26,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -105,7 +102,7 @@ internal fun MapInspectorTeleportHeader(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("map_open_places_button"),
                 ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_map_places))
                 }
@@ -123,7 +120,7 @@ internal fun MapInspectorTeleportHeader(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("map_open_places_button"),
                 ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_map_places))
                 }
@@ -195,7 +192,7 @@ internal fun MapInspectorTeleportHeader(
                                 .testTag("map_friend_tracking_dismiss"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.world_map_friend_dismiss),
                             )
                         }
@@ -242,7 +239,7 @@ internal fun MapInspectorTeleportHeader(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("map_friend_teleport_button"),
                             ) {
-                                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = stringResource(R.string.world_map_friend_teleport, friendDisplayName),
@@ -267,7 +264,7 @@ internal fun MapInspectorTeleportHeader(
                                     .testTag("map_friend_refresh_button"),
                             ) {
                                 Icon(
-                                    Icons.Filled.Refresh,
+                                    LinkpointIcons.Action.Refresh,
                                     contentDescription = stringResource(R.string.world_map_friend_refresh),
                                     modifier = Modifier.size(18.dp),
                                 )

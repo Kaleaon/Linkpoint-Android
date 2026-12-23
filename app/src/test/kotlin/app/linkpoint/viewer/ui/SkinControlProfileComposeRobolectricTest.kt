@@ -54,13 +54,18 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MotionProfile
+import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
 import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
@@ -70,14 +75,21 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
+import app.linkpoint.viewer.ui.components.resolveStargateCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveStargateRadioColors
+import app.linkpoint.viewer.ui.components.resolveStargateSliderThumbColors
+import app.linkpoint.viewer.ui.components.resolveStargateSwitchColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -793,6 +805,7 @@ class SkinControlProfileComposeRobolectricTest {
                 capturedLighting = resolveSkeuomorphRecessedLighting(
                     isLight = lp.isLight,
                     scrim = cs.scrim,
+                    surfaceContainerLowest = cs.surfaceContainerLowest,
                     specularHighlight = lp.specularHighlight,
                 )
                 capturedBaseFills = listOf(
@@ -893,6 +906,193 @@ class SkinControlProfileComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun skeuomorphHighlightsPreserveTopLitShadingAcrossAll64Palettes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val lightPalettes = Palettes.ALL.filter { it.light }
+        val darkPalettes = Palettes.ALL.filter { !it.light }
+        assertTrue("Expected at least one light palette", lightPalettes.isNotEmpty())
+        assertTrue("Expected at least one dark palette", darkPalettes.isNotEmpty())
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+            val highlight = resolveSkeuomorphHighlightColor(
+                isLight = lp.isLight,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+            )
+            val lighting = resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+            )
+            val ctx = "${palette.key} (light=${lp.isLight})"
+
+            assertTrue("$ctx top shadow alpha must be positive", lighting.topShadowColor.alpha > 0f)
+            assertTrue("$ctx bottom catchlight alpha must be positive", lighting.bottomCatchlightColor.alpha > 0f)
+            assertTrue(
+                "$ctx top shadow stop must be darker than bottom catchlight stop",
+                lighting.topShadowColor.luminance() < lighting.bottomCatchlightColor.luminance(),
+            )
+
+            if (lp.isLight) {
+                assertEquals(
+                    "$ctx light palette highlight must use surfaceContainerLowest",
+                    cs.surfaceContainerLowest,
+                    highlight,
+                )
+                assertTrue(
+                    "$ctx raised thumb top stop luminance (${highlight.luminance()}) must be >= bottom stop (${cs.surfaceContainerHigh.luminance()})",
+                    highlight.luminance() >= cs.surfaceContainerHigh.luminance(),
+                )
+                assertTrue(
+                    "$ctx recessed catchlight luminance (${lighting.bottomCatchlightColor.luminance()}) must be >= trackFill (${lp.trackFill.luminance()})",
+                    lighting.bottomCatchlightColor.luminance() >= lp.trackFill.luminance(),
+                )
+                val topComposite = lighting.topShadowColor.compositeOver(lp.trackFill)
+                val bottomComposite = lighting.bottomCatchlightColor.compositeOver(lp.trackFill)
+                assertTrue(
+                    "$ctx composited catchlight luminance (${bottomComposite.luminance()}) must be >= trackFill (${lp.trackFill.luminance()})",
+                    bottomComposite.luminance() >= lp.trackFill.luminance(),
+                )
+                assertTrue(
+                    "$ctx composited top shadow must remain darker than bottom catchlight over trackFill",
+                    topComposite.luminance() < bottomComposite.luminance(),
+                )
+            } else {
+                assertEquals(
+                    "$ctx dark palette highlight must preserve specularHighlight",
+                    lp.specularHighlight,
+                    highlight,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun skeuomorphSwitchAnimatesWhenMotionActiveAndSnapsImmediatelyUnderReducedMotion() {
+        val activeMotionProfile = MotionResolver.resolve(
+            motionProfile = MotionProfile.EXPRESSIVE,
+            reducedMotion = false,
+            powerOrThermalSuspended = false,
+            expressiveAllowed = true,
+        )
+        assertFalse(activeMotionProfile.isMotionCollapsed)
+
+        val collapsedMotionProfile = MotionResolver.collapsedFor(MotionProfile.EXPRESSIVE)
+        assertTrue(collapsedMotionProfile.isMotionCollapsed)
+
+        var activeMotion by mutableStateOf(activeMotionProfile)
+        var isChecked by mutableStateOf(false)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }, layout = LayoutPacks.SKEUOMORPH) {
+                CompositionLocalProvider(LocalLinkpointMotion provides activeMotion) {
+                    SkinSwitchIndicator(checked = isChecked, enabled = true)
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        val offLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .assertExists()
+            .getBoundsInRoot()
+            .left
+
+        // Active motion: 160ms tween should be mid-flight at 48ms and settled after 200ms.
+        composeRule.runOnUiThread { isChecked = true }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(48L)
+        composeRule.waitForIdle()
+        val midFlightLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+
+        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.waitForIdle()
+        val onLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+
+        assertTrue(
+            "Expected active-motion thumb to travel smoothly (off=$offLeft, mid=$midFlightLeft, on=$onLeft)",
+            midFlightLeft > offLeft && midFlightLeft < onLeft,
+        )
+
+        // Reduced motion: toggling checked must snap immediately on the next frame without intermediate travel.
+        composeRule.runOnUiThread {
+            activeMotion = collapsedMotionProfile
+            isChecked = false
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        val snappedOffLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+        assertEquals(
+            "Expected reduced-motion switch thumb to snap immediately to off position",
+            offLeft.value,
+            snappedOffLeft.value,
+            0.01f,
+        )
+
+        composeRule.runOnUiThread { isChecked = true }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        val snappedOnLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+        assertEquals(
+            "Expected reduced-motion switch thumb to snap immediately to on position",
+            onLeft.value,
+            snappedOnLeft.value,
+            0.01f,
+        )
+
+        // Mid-flight collapse: enabling reduced motion while a tween is in flight snaps immediately to target.
+        composeRule.runOnUiThread {
+            activeMotion = activeMotionProfile
+            isChecked = false
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(48L)
+        composeRule.waitForIdle()
+        val returnMidFlightLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+        assertTrue(
+            "Expected return animation to be mid-flight before collapse (off=$offLeft, mid=$returnMidFlightLeft, on=$onLeft)",
+            returnMidFlightLeft > offLeft && returnMidFlightLeft < onLeft,
+        )
+
+        composeRule.runOnUiThread { activeMotion = collapsedMotionProfile }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        val collapsedMidFlightLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+        assertEquals(
+            "Expected enabling reduced motion mid-flight to snap immediately to target off position",
+            offLeft.value,
+            collapsedMidFlightLeft.value,
+            0.01f,
+        )
     }
 
     @Test
@@ -1087,6 +1287,99 @@ class SkinControlProfileComposeRobolectricTest {
                 pack.headerLetterSpacing.sp,
                 resolvedStyle.letterSpacing,
             )
+        }
+    }
+
+    @Test
+    fun stargateControlsMeetWcagContrastAcrossAllPalettesAndExposeSliderThumbTag() {
+        assertTrue("Expected at least 64 palettes", Palettes.ALL.size >= 64)
+        for (palette in Palettes.ALL) {
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+            val resolved = LookResolver.resolve(LayoutPacks.STARGATE, colorScheme, extra)
+            val stateTokens = ThemedControlStateTokens.resolve(resolved, colorScheme, extra.trackFill)
+            val surface = colorScheme.surface.copy(alpha = 1f)
+
+            for (checked in listOf(true, false)) {
+                val sw = resolveStargateSwitchColors(colorScheme, stateTokens, checked)
+                assertTrue(
+                    "Stargate switch border contrast < 3.0 for ${palette.key} (checked=$checked)",
+                    ColorContrast.contrastRatio(sw.border, sw.trackFill) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Stargate switch thumb contrast < 3.0 for ${palette.key} (checked=$checked)",
+                    ColorContrast.contrastRatio(sw.thumb, sw.trackFill) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val cb = resolveStargateCheckboxColors(colorScheme, stateTokens, checked)
+                if (checked) {
+                    assertTrue(
+                        "Stargate checkbox fill contrast < 3.0 for ${palette.key}",
+                        ColorContrast.contrastRatio(cb.boxFill, surface) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "Stargate checkbox check tint contrast < 4.5 for ${palette.key}",
+                        ColorContrast.contrastRatio(cb.checkTint, cb.boxFill) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                } else {
+                    assertTrue(
+                        "Stargate unchecked checkbox border contrast < 3.0 for ${palette.key}",
+                        ColorContrast.contrastRatio(cb.border, cb.boxFill) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                val radio = resolveStargateRadioColors(colorScheme, stateTokens, selected = checked)
+                assertTrue(
+                    "Stargate radio ring border contrast < 3.0 for ${palette.key} (selected=$checked)",
+                    ColorContrast.contrastRatio(radio.ringBorder, surface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Stargate radio dot fill contrast < 3.0 for ${palette.key}",
+                    ColorContrast.contrastRatio(radio.dotFill, surface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
+            val thumb = resolveStargateSliderThumbColors(colorScheme)
+            assertTrue(
+                "Stargate slider thumb fill contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(thumb.fill, surface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate slider thumb border contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(thumb.border, thumb.fill) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        var isEnabled by mutableStateOf(true)
+        var isChecked by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.STARGATE) {
+                Column(modifier = Modifier.width(240.dp)) {
+                    SkinSwitchIndicator(checked = isChecked, enabled = isEnabled)
+                    SkinCheckboxIndicator(checked = isChecked, enabled = isEnabled)
+                    SkinRadioIndicator(selected = isChecked, enabled = isEnabled)
+                    SkinSlider(value = 0.5f, onValueChange = {}, enabled = isEnabled)
+                }
+            }
+        }
+
+        for (enabledState in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                isEnabled = enabledState
+                isChecked = enabledState
+            }
+            composeRule.waitForIdle()
+            val expectedTags = listOf(
+                "skin_switch_stargate",
+                "skin_checkbox_stargate",
+                "skin_radio_stargate",
+                "skin_slider_thumb_stargate",
+            )
+            for (tag in expectedTags) {
+                val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertExists().getBoundsInRoot()
+                assertTrue("Expected positive width for $tag (enabled=$enabledState)", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("Expected positive height for $tag (enabled=$enabledState)", (bounds.bottom - bounds.top) > 0.dp)
+            }
         }
     }
 
