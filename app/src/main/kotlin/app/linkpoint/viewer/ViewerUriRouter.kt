@@ -2,6 +2,9 @@ package app.linkpoint.viewer
 
 import android.content.Intent
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.AvatarClassifiedDetail
+import app.linkpoint.core.model.EventDirectoryInfo
+import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.tools.PairingPayload
@@ -76,6 +79,72 @@ sealed class UriParcelInspectorState {
     ) : UriParcelInspectorState()
 }
 
+/** Pending sensitive agent action URI (`pay`, `offerteleport`, `requestfriend`, `removefriend`, `mute`, `unmute`) awaiting confirmation. */
+data class PendingUriAgentAction(
+    val agentId: UUID,
+    val verb: ViewerAgentVerb,
+    val sourceLabel: String? = null,
+)
+
+/** Info sheet payload opened from a `secondlife:///app/objectim/<uuid>?...` link. */
+data class PendingObjectImInfo(
+    val objectId: UUID,
+    val name: String,
+    val ownerId: UUID?,
+    val slurl: SlurlDestination?,
+    val rawSlurl: String?,
+    val groupOwned: Boolean,
+    val sourceLabel: String? = null,
+)
+
+/** Loading/loaded/error state for the in-app Experience Inspector opened from a viewer URI. */
+sealed class UriExperienceInspectorState {
+    data class Loading(
+        val experienceId: UUID,
+    ) : UriExperienceInspectorState()
+
+    data class Loaded(
+        val summary: ExperienceSummary,
+    ) : UriExperienceInspectorState()
+
+    data class Error(
+        val experienceId: UUID,
+        val message: String,
+    ) : UriExperienceInspectorState()
+}
+
+/** Loading/loaded/error state for the in-app Classified Inspector opened from a viewer URI. */
+sealed class UriClassifiedInspectorState {
+    data class Loading(
+        val classifiedId: UUID,
+    ) : UriClassifiedInspectorState()
+
+    data class Loaded(
+        val detail: AvatarClassifiedDetail,
+    ) : UriClassifiedInspectorState()
+
+    data class Error(
+        val classifiedId: UUID,
+        val message: String,
+    ) : UriClassifiedInspectorState()
+}
+
+/** Loading/loaded/error state for the in-app Event Inspector opened from a viewer URI. */
+sealed class UriEventInspectorState {
+    data class Loading(
+        val eventId: Long,
+    ) : UriEventInspectorState()
+
+    data class Loaded(
+        val info: EventDirectoryInfo,
+    ) : UriEventInspectorState()
+
+    data class Error(
+        val eventId: Long,
+        val message: String,
+    ) : UriEventInspectorState()
+}
+
 /** Side-effect sink invoked by [ViewerUriRouter] so routing logic stays unit-testable on the JVM. */
 interface ViewerUriRouteTarget {
     val isConnected: Boolean
@@ -104,6 +173,27 @@ interface ViewerUriRouteTarget {
         channel: Int,
         message: String,
     )
+
+    fun onConfirmAgentAction(
+        agentId: UUID,
+        verb: ViewerAgentVerb,
+        sourceLabel: String? = null,
+    ) = Unit
+
+    fun onOpenObjectIm(
+        action: ViewerUriAction.ObjectIm,
+        sourceLabel: String? = null,
+    ) = Unit
+
+    fun onSelectInventoryItem(itemId: UUID) = Unit
+
+    fun onOpenExperienceProfile(experienceId: UUID) = Unit
+
+    fun onOpenClassified(classifiedId: UUID) = Unit
+
+    fun onOpenEvent(eventId: Long) = Unit
+
+    fun onUnsupportedAppCommand(command: String) = Unit
 
     fun onOpenWebUrlCaution(
         url: String,
@@ -216,8 +306,24 @@ class ViewerUriRouter(
                 if (!target.isConnected) return false
                 target.onRecordBreadcrumb("uri", "Agent URI (${action.verb.name.lowercase()}): ${action.agentId}")
                 when (action.verb) {
-                    ViewerAgentVerb.ABOUT, ViewerAgentVerb.INSPECT -> target.onOpenProfile(action.agentId)
+                    ViewerAgentVerb.ABOUT,
+                    ViewerAgentVerb.INSPECT,
+                    ViewerAgentVerb.MENTION,
+                    ViewerAgentVerb.COMPLETE_NAME,
+                    ViewerAgentVerb.LEGACY_NAME,
+                    ViewerAgentVerb.DISPLAY_NAME,
+                    ViewerAgentVerb.USERNAME,
+                    -> target.onOpenProfile(action.agentId)
+
                     ViewerAgentVerb.IM -> target.onOpenIm(action.agentId)
+
+                    ViewerAgentVerb.PAY,
+                    ViewerAgentVerb.OFFER_TELEPORT,
+                    ViewerAgentVerb.REQUEST_FRIEND,
+                    ViewerAgentVerb.REMOVE_FRIEND,
+                    ViewerAgentVerb.MUTE,
+                    ViewerAgentVerb.UNMUTE,
+                    -> target.onConfirmAgentAction(action.agentId, action.verb, sourceLabel)
                 }
                 true
             }
@@ -243,6 +349,58 @@ class ViewerUriRouter(
                 if (!target.isConnected) return false
                 target.onRecordBreadcrumb("uri", "Chat command URI queued for confirmation on ch ${action.channel}")
                 target.onConfirmChatCommand(action.channel, action.message)
+                true
+            }
+
+            is ViewerUriAction.ObjectIm -> {
+                if (!target.isConnected) return false
+                target.onRecordBreadcrumb("uri", "ObjectIM URI opened: ${action.objectId}")
+                target.onOpenObjectIm(action, sourceLabel)
+                true
+            }
+
+            is ViewerUriAction.Inventory -> {
+                if (!target.isConnected) return false
+                target.onRecordBreadcrumb("uri", "Inventory select URI: ${action.itemId}")
+                target.onSelectInventoryItem(action.itemId)
+                true
+            }
+
+            is ViewerUriAction.Experience -> {
+                if (!target.isConnected) return false
+                target.onRecordBreadcrumb("uri", "Experience profile URI: ${action.experienceId}")
+                target.onOpenExperienceProfile(action.experienceId)
+                true
+            }
+
+            is ViewerUriAction.Region -> {
+                routeWorldMap(action.destination)
+            }
+
+            is ViewerUriAction.Place -> {
+                if (!target.isConnected) return false
+                target.onRecordBreadcrumb("uri", "Place URI: ${action.placeId}")
+                target.onOpenParcelInfo(action.placeId)
+                true
+            }
+
+            is ViewerUriAction.Classified -> {
+                if (!target.isConnected) return false
+                target.onRecordBreadcrumb("uri", "Classified URI: ${action.classifiedId}")
+                target.onOpenClassified(action.classifiedId)
+                true
+            }
+
+            is ViewerUriAction.Event -> {
+                if (!target.isConnected) return false
+                target.onRecordBreadcrumb("uri", "Event URI: ${action.eventId}")
+                target.onOpenEvent(action.eventId)
+                true
+            }
+
+            is ViewerUriAction.UnsupportedAppCommand -> {
+                target.onRecordBreadcrumb("uri", "Unsupported app URI command: ${action.command}")
+                target.onUnsupportedAppCommand(action.command)
                 true
             }
 
