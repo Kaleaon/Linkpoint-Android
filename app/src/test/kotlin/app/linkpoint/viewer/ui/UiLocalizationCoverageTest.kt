@@ -4567,6 +4567,16 @@ class UiLocalizationCoverageTest {
             R.string.settings_theme_combo_art_deco_gold_label,
             artDecoCombo.copy(labelRes = null).localizedLabelResOrNull(),
         )
+        val skeuomorphCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "skeuomorph_cassette" }
+        assertNotNull("Expected skeuomorph_cassette in LayoutPacks.FEATURED_COMBOS", skeuomorphCombo)
+        assertEquals(
+            R.string.settings_theme_combo_skeuomorph_cassette_label,
+            skeuomorphCombo!!.localizedLabelResOrNull(),
+        )
+        assertEquals(
+            R.string.settings_theme_combo_skeuomorph_cassette_label,
+            skeuomorphCombo.copy(labelRes = null).localizedLabelResOrNull(),
+        )
         for (combo in LayoutPacks.FEATURED_COMBOS) {
             assertNotNull("Missing labelRes on featured combo ${combo.id}", combo.labelRes)
             assertNotNull(
@@ -4629,7 +4639,7 @@ class UiLocalizationCoverageTest {
                 add(key)
             }
         }
-        assertEquals("Expected 189 canonical theme catalog keys", 189, requiredCatalogKeys.size)
+        assertEquals("Expected 190 canonical theme catalog keys", 190, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
