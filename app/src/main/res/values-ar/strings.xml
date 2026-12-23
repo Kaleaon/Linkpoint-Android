@@ -4815,6 +4815,7 @@
     <string name="parcel_shared_media_title">الوسائط المشتركة</string>
     <string name="pay_price_load_failed">ولم تبلغ المنطقة عن خيارات الأجور لهذا الغرض.</string>
     <string name="payment_notices_empty">ولم تصدر أي إشعارات بمدفوعات ⁦L$⁩ في هذه الدورة بعد.</string>
+    <string name="persistent_map_mini_footer">الشمال للأعلى · مدى الرسم %1$dm</string>
     <string name="phototools_action_2d_photo">2D فوتو</string>
     <string name="phototools_action_360_pano">360 درجة Pano</string>
     <string name="phototools_action_freeze_frame">تجميد الإطار</string>
@@ -10323,6 +10324,10 @@
     <string name="social_voice_captions_error_recognizer_busy">مُعرّف الكلام على الجهاز مشغول.</string>
     <string name="social_voice_captions_error_unavailable">الترجمة المباشرة غير متوفرة مؤقتًا.</string>
     <string name="social_voice_captions_hide_cd">إخفاء الترجمة المباشرة</string>
+    <string name="social_voice_captions_layout_bar">الشريط فقط</string>
+    <string name="social_voice_captions_layout_both">كلاهما</string>
+    <string name="social_voice_captions_layout_cd">تخطيط الترجمة: %1$s. انقر مرتين للتبديل.</string>
+    <string name="social_voice_captions_layout_spatial">مكاني</string>
     <string name="social_voice_captions_listening">جارٍ الاستماع للصوت الوارد…</string>
     <string name="social_voice_captions_model_download_confirm">تنزيل</string>
     <string name="social_voice_captions_model_download_dismiss">تجاهل</string>
@@ -10340,6 +10345,7 @@
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
     <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>
     <string name="social_voice_captions_saved">تم حفظ النص</string>
+    <string name="social_voice_captions_speaker_redacted">متحدث</string>
     <string name="social_voice_captions_spoken_language_auto">افتراضي التطبيق</string>
     <string name="social_voice_captions_spoken_language_chip">المنطوقة: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">اللغة المنطوقة</string>
@@ -10600,6 +10606,7 @@
     <string name="split_detail_label_distance">المسافة</string>
     <string name="split_detail_label_flags">الأعلام</string>
     <string name="split_detail_label_folders">المجلدات</string>
+    <string name="split_detail_label_heading">الاتجاه</string>
     <string name="split_detail_label_items">العناصر</string>
     <string name="split_detail_label_nearby_objects">الكائنات القريبة</string>
     <string name="split_detail_label_position">الموقع</string>
@@ -14291,10 +14298,12 @@
     <string name="world_oxp_backup_deny_not_owner">غير مملوك لك</string>
     <string name="world_oxp_backup_deny_unsupported_asset">نوع أصل غير مدعوم لتصدير .oxp</string>
     <string name="world_oxp_backup_export_button">تصدير .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">تعذّر تنزيل %1$d أصول و%2$d عناصر محتوى.</string>
     <string name="world_oxp_backup_failed_summary">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">تضمين النصوص البرمجية والبطاقات والأصوات والحركات المسموح بها</string>
     <string name="world_oxp_backup_include_contents_title">تضمين محتويات الكائن</string>
     <string name="world_oxp_backup_interrupted_summary">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
+    <string name="world_oxp_backup_inventory_load_warning">تعذّر تحميل مخزون المهام لـ: %1$s. قد تكون بعض المحتويات مفقودة.</string>
     <string name="world_oxp_backup_item_permitted">مسموح</string>
     <string name="world_oxp_backup_open_output_error">تعذر فتح ملف الوجهة للكتابة.</string>
     <string name="world_oxp_backup_phase_auditing">فحص العناصر: %1$s</string>

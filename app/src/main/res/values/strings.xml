@@ -4326,6 +4326,7 @@
     <string name="parcel_shared_media_title">Shared Media</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
+    <string name="persistent_map_mini_footer">North-up · draw %1$dm</string>
     <string name="phototools_action_2d_photo">2D Photo</string>
     <string name="phototools_action_360_pano">360° Pano</string>
     <string name="phototools_action_freeze_frame">Freeze Frame</string>
@@ -9292,6 +9293,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_error_recognizer_busy">On-device speech recognizer is busy.</string>
     <string name="social_voice_captions_error_unavailable">Live captions temporarily unavailable.</string>
     <string name="social_voice_captions_hide_cd">Hide live captions</string>
+    <string name="social_voice_captions_layout_bar">Bar Only</string>
+    <string name="social_voice_captions_layout_both">Both</string>
+    <string name="social_voice_captions_layout_cd">Caption layout: %1$s. Double-tap to switch.</string>
+    <string name="social_voice_captions_layout_spatial">Spatial</string>
     <string name="social_voice_captions_listening">Listening for remote voice…</string>
     <string name="social_voice_captions_model_download_confirm">Download</string>
     <string name="social_voice_captions_model_download_dismiss">Dismiss</string>
@@ -9309,6 +9314,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_save_cd">Save voice transcript</string>
     <string name="social_voice_captions_save_failed">Could not save transcript</string>
     <string name="social_voice_captions_saved">Transcript saved</string>
+    <string name="social_voice_captions_speaker_redacted">Speaker</string>
     <string name="social_voice_captions_spoken_language_auto">App Default</string>
     <string name="social_voice_captions_spoken_language_chip">Spoken: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Spoken Language</string>
@@ -9557,6 +9563,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Distance</string>
     <string name="split_detail_label_flags">Flags</string>
     <string name="split_detail_label_folders">Folders</string>
+    <string name="split_detail_label_heading">Heading</string>
     <string name="split_detail_label_items">Items</string>
     <string name="split_detail_label_nearby_objects">Nearby Objects</string>
     <string name="split_detail_label_position">Position</string>
@@ -12791,10 +12798,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_backup_deny_not_owner">Not owned by you</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">Missing %1$d assets and %2$d content items that failed to download.</string>
     <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Bundle permitted scripts, notecards, sounds, and animations</string>
     <string name="world_oxp_backup_include_contents_title">Include object contents</string>
     <string name="world_oxp_backup_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during export (%1$d of %2$d assets downloaded).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Could not load task inventory for: %1$s. Some contents may be missing.</string>
     <string name="world_oxp_backup_item_permitted">Permitted</string>
     <string name="world_oxp_backup_open_output_error">Could not open destination file for writing.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecting prims: %1$s</string>

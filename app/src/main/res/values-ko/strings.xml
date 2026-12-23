@@ -4180,6 +4180,7 @@
     <string name="parcel_shared_media_title">공유 미디어</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
+    <string name="persistent_map_mini_footer">북쪽 고정 · 가시거리 %1$dm</string>
     <string name="phototools_action_2d_photo">2D 사진</string>
     <string name="phototools_action_360_pano">360° 팬</string>
     <string name="phototools_action_freeze_frame">화면 정지</string>
@@ -8993,6 +8994,10 @@
     <string name="social_voice_captions_error_recognizer_busy">기기 내 음성 인식기가 사용 중입니다.</string>
     <string name="social_voice_captions_error_unavailable">실시간 자막을 일시적으로 사용할 수 없습니다.</string>
     <string name="social_voice_captions_hide_cd">실시간 자막 숨기기</string>
+    <string name="social_voice_captions_layout_bar">바만 표시</string>
+    <string name="social_voice_captions_layout_both">모두 표시</string>
+    <string name="social_voice_captions_layout_cd">자막 레이아웃: %1$s. 두 번 탭하여 전환하세요.</string>
+    <string name="social_voice_captions_layout_spatial">공간</string>
     <string name="social_voice_captions_listening">수신 음성을 듣는 중…</string>
     <string name="social_voice_captions_model_download_confirm">다운로드</string>
     <string name="social_voice_captions_model_download_dismiss">닫기</string>
@@ -9010,6 +9015,7 @@
     <string name="social_voice_captions_save_cd">음성 대화 기록 저장</string>
     <string name="social_voice_captions_save_failed">대화 기록을 저장할 수 없습니다</string>
     <string name="social_voice_captions_saved">대화 기록이 저장되었습니다</string>
+    <string name="social_voice_captions_speaker_redacted">화자</string>
     <string name="social_voice_captions_spoken_language_auto">앱 기본값</string>
     <string name="social_voice_captions_spoken_language_chip">음성: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">음성 언어</string>
@@ -9255,6 +9261,7 @@
     <string name="split_detail_label_distance">거리</string>
     <string name="split_detail_label_flags">플래그</string>
     <string name="split_detail_label_folders">폴더</string>
+    <string name="split_detail_label_heading">방향</string>
     <string name="split_detail_label_items">항목</string>
     <string name="split_detail_label_nearby_objects">주변 오브젝트</string>
     <string name="split_detail_label_position">위치</string>
@@ -12331,10 +12338,12 @@
     <string name="world_oxp_backup_deny_not_owner">내 소유가 아님</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 내보내기에서 지원되지 않는 에셋 유형</string>
     <string name="world_oxp_backup_export_button">.oxp 내보내기</string>
+    <string name="world_oxp_backup_failed_downloads_detail">다운로드에 실패한 에셋 %1$d개 및 콘텐츠 항목 %2$d개가 누락되었습니다.</string>
     <string name="world_oxp_backup_failed_summary">내보내기 실패(%1$d/%2$d개 에셋 다운로드됨): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">허용된 스크립트, 노트카드, 사운드, 애니메이션 포함</string>
     <string name="world_oxp_backup_include_contents_title">오브젝트 콘텐츠 포함</string>
     <string name="world_oxp_backup_interrupted_summary">내보내기 중 연결 끊김(%1$d/%2$d개 에셋 다운로드됨).</string>
+    <string name="world_oxp_backup_inventory_load_warning">다음 항목의 작업 인벤토리를 불러올 수 없습니다: %1$s. 일부 콘텐츠가 누락될 수 있습니다.</string>
     <string name="world_oxp_backup_item_permitted">허용됨</string>
     <string name="world_oxp_backup_open_output_error">대상 파일을 쓰기용으로 열 수 없습니다.</string>
     <string name="world_oxp_backup_phase_auditing">프림 검사 중: %1$s</string>

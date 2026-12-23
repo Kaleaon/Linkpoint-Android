@@ -4434,6 +4434,7 @@
     <string name="parcel_shared_media_title">Media condivisi</string>
     <string name="pay_price_load_failed">La regione non ha fornito opzioni di pagamento per questo oggetto.</string>
     <string name="payment_notices_empty">Nessun avviso di pagamento L$ in questa sessione.</string>
+    <string name="persistent_map_mini_footer">Nord in alto · distanza %1$dm</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
     <string name="phototools_action_freeze_frame">Fermo immagine</string>
@@ -9525,6 +9526,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_error_recognizer_busy">Il riconoscimento vocale sul dispositivo è occupato.</string>
     <string name="social_voice_captions_error_unavailable">Sottotitoli dal vivo temporaneamente non disponibili.</string>
     <string name="social_voice_captions_hide_cd">Nascondi sottotitoli dal vivo</string>
+    <string name="social_voice_captions_layout_bar">Solo barra</string>
+    <string name="social_voice_captions_layout_both">Entrambi</string>
+    <string name="social_voice_captions_layout_cd">Layout sottotitoli: %1$s. Tocca due volte per cambiare.</string>
+    <string name="social_voice_captions_layout_spatial">Spaziale</string>
     <string name="social_voice_captions_listening">In ascolto della voce in arrivo…</string>
     <string name="social_voice_captions_model_download_confirm">Scarica</string>
     <string name="social_voice_captions_model_download_dismiss">Chiudi</string>
@@ -9542,6 +9547,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_save_cd">Salva trascrizione vocale</string>
     <string name="social_voice_captions_save_failed">Impossibile salvare la trascrizione</string>
     <string name="social_voice_captions_saved">Trascrizione salvata</string>
+    <string name="social_voice_captions_speaker_redacted">Voce</string>
     <string name="social_voice_captions_spoken_language_auto">Predefinita</string>
     <string name="social_voice_captions_spoken_language_chip">Parlata: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Lingua parlata</string>
@@ -9793,6 +9799,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Distanza</string>
     <string name="split_detail_label_flags">Opzioni</string>
     <string name="split_detail_label_folders">Cartelle</string>
+    <string name="split_detail_label_heading">Direzione</string>
     <string name="split_detail_label_items">Elementi</string>
     <string name="split_detail_label_nearby_objects">Oggetti vicini</string>
     <string name="split_detail_label_position">Posizione</string>
@@ -13115,10 +13122,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_backup_deny_not_owner">Non di tua proprietà</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo di risorsa non supportato per l\'esportazione .oxp</string>
     <string name="world_oxp_backup_export_button">Esporta .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">Mancano %1$d risorse e %2$d elementi di contenuto il cui download non è riuscito.</string>
     <string name="world_oxp_backup_failed_summary">Esportazione fallita (%1$d di %2$d risorse scaricate): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Includi script, notecard, suoni e animazioni consentiti</string>
     <string name="world_oxp_backup_include_contents_title">Includi contenuto oggetto</string>
     <string name="world_oxp_backup_interrupted_summary">Disconnesso durante l\'esportazione (%1$d di %2$d risorse scaricate).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Impossibile caricare l\'inventario delle attività per: %1$s. Alcuni contenuti potrebbero mancare.</string>
     <string name="world_oxp_backup_item_permitted">Consentito</string>
     <string name="world_oxp_backup_open_output_error">Impossibile aprire il file di destinazione in scrittura.</string>
     <string name="world_oxp_backup_phase_auditing">Analisi prim: %1$s</string>

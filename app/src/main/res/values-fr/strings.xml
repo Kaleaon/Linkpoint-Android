@@ -4434,6 +4434,7 @@
     <string name="parcel_shared_media_title">Médias partagés</string>
     <string name="pay_price_load_failed">La région n\'a pas déclaré d\'options de paye pour cet objet.</string>
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
+    <string name="persistent_map_mini_footer">Nord en haut · portée %1$dm</string>
     <string name="phototools_action_2d_photo">Photo 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
     <string name="phototools_action_freeze_frame">Arrêt sur image</string>
@@ -9525,6 +9526,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="social_voice_captions_error_recognizer_busy">La reconnaissance vocale sur l’appareil est occupée.</string>
     <string name="social_voice_captions_error_unavailable">Sous-titres en direct temporairement indisponibles.</string>
     <string name="social_voice_captions_hide_cd">Masquer les sous-titres en direct</string>
+    <string name="social_voice_captions_layout_bar">Barre seule</string>
+    <string name="social_voice_captions_layout_both">Les deux</string>
+    <string name="social_voice_captions_layout_cd">Disposition des sous-titres : %1$s. Touchez deux fois pour changer.</string>
+    <string name="social_voice_captions_layout_spatial">Spatial</string>
     <string name="social_voice_captions_listening">Écoute de la voix entrante…</string>
     <string name="social_voice_captions_model_download_confirm">Télécharger</string>
     <string name="social_voice_captions_model_download_dismiss">Ignorer</string>
@@ -9542,6 +9547,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="social_voice_captions_save_cd">Enregistrer la transcription vocale</string>
     <string name="social_voice_captions_save_failed">Impossible d’enregistrer la transcription</string>
     <string name="social_voice_captions_saved">Transcription enregistrée</string>
+    <string name="social_voice_captions_speaker_redacted">Interlocuteur</string>
     <string name="social_voice_captions_spoken_language_auto">Langue de l\'app</string>
     <string name="social_voice_captions_spoken_language_chip">Parlée : %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Langue parlée</string>
@@ -9793,6 +9799,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_label_distance">Distance</string>
     <string name="split_detail_label_flags">Indicateurs</string>
     <string name="split_detail_label_folders">Dossiers</string>
+    <string name="split_detail_label_heading">Cap</string>
     <string name="split_detail_label_items">Éléments</string>
     <string name="split_detail_label_nearby_objects">Objets proches</string>
     <string name="split_detail_label_position">Position</string>
@@ -13115,10 +13122,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_oxp_backup_deny_not_owner">Ne vous appartient pas</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Type de ressource non pris en charge pour .oxp</string>
     <string name="world_oxp_backup_export_button">Exporter .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$d ressources et %2$d éléments de contenu n\'ont pas pu être téléchargés.</string>
     <string name="world_oxp_backup_failed_summary">Échec de l\'exportation (%1$d sur %2$d ressources téléchargées) : %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Inclure les scripts, notes, sons et animations autorisés</string>
     <string name="world_oxp_backup_include_contents_title">Inclure le contenu de l\'objet</string>
     <string name="world_oxp_backup_interrupted_summary">Déconnecté pendant l\'exportation (%1$d sur %2$d ressources téléchargées).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Impossible de charger l\'inventaire de tâches pour : %1$s. Certains contenus peuvent manquer.</string>
     <string name="world_oxp_backup_item_permitted">Autorisé</string>
     <string name="world_oxp_backup_open_output_error">Impossible d\'ouvrir le fichier de destination en écriture.</string>
     <string name="world_oxp_backup_phase_auditing">Inspection des prims : %1$s</string>

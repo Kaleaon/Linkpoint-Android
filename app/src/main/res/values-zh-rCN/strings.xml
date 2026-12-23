@@ -4180,6 +4180,7 @@
     <string name="parcel_shared_media_title">共享媒体</string>
     <string name="pay_price_load_failed">该区域没有报告该对象的支付选项。</string>
     <string name="payment_notices_empty">目前尚没有L$的付款通知。</string>
+    <string name="persistent_map_mini_footer">正北朝上 · 视距 %1$dm</string>
     <string name="phototools_action_2d_photo">二维相片</string>
     <string name="phototools_action_360_pano">360° 全景</string>
     <string name="phototools_action_freeze_frame">定格画面</string>
@@ -8993,6 +8994,10 @@
     <string name="social_voice_captions_error_recognizer_busy">设备端语音识别器正忙。</string>
     <string name="social_voice_captions_error_unavailable">实时字幕暂时不可用。</string>
     <string name="social_voice_captions_hide_cd">隐藏实时字幕</string>
+    <string name="social_voice_captions_layout_bar">仅字幕栏</string>
+    <string name="social_voice_captions_layout_both">同时显示</string>
+    <string name="social_voice_captions_layout_cd">字幕布局：%1$s。双击切换。</string>
+    <string name="social_voice_captions_layout_spatial">空间</string>
     <string name="social_voice_captions_listening">正在监听远端语音…</string>
     <string name="social_voice_captions_model_download_confirm">下载</string>
     <string name="social_voice_captions_model_download_dismiss">忽略</string>
@@ -9010,6 +9015,7 @@
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>
     <string name="social_voice_captions_saved">已保存文字记录</string>
+    <string name="social_voice_captions_speaker_redacted">发言者</string>
     <string name="social_voice_captions_spoken_language_auto">应用默认</string>
     <string name="social_voice_captions_spoken_language_chip">语音：%1$s</string>
     <string name="social_voice_captions_spoken_language_label">语音语言</string>
@@ -9255,6 +9261,7 @@
     <string name="split_detail_label_distance">距离</string>
     <string name="split_detail_label_flags">标志</string>
     <string name="split_detail_label_folders">文件夹</string>
+    <string name="split_detail_label_heading">朝向</string>
     <string name="split_detail_label_items">物品</string>
     <string name="split_detail_label_nearby_objects">附近物体</string>
     <string name="split_detail_label_position">位置</string>
@@ -12331,10 +12338,12 @@
     <string name="world_oxp_backup_deny_not_owner">不属于您</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 导出不支持此资产类型</string>
     <string name="world_oxp_backup_export_button">导出 .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">有 %1$d 项资产和 %2$d 项内容下载失败。</string>
     <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
     <string name="world_oxp_backup_include_contents_summary">打包允许的脚本、记事卡、声音和动画</string>
     <string name="world_oxp_backup_include_contents_title">包含对象内容</string>
     <string name="world_oxp_backup_interrupted_summary">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</string>
+    <string name="world_oxp_backup_inventory_load_warning">无法加载以下对象的任务库存：%1$s。部分内容可能缺失。</string>
     <string name="world_oxp_backup_item_permitted">允许</string>
     <string name="world_oxp_backup_open_output_error">无法打开目标文件进行写入。</string>
     <string name="world_oxp_backup_phase_auditing">正在检查图元：%1$s</string>
