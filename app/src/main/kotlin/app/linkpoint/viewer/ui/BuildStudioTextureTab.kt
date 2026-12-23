@@ -13,10 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +46,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
@@ -274,7 +272,7 @@ internal fun BuildStudioTextureTab(
                         .testTag("build_copy_face"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ContentCopy,
+                        imageVector = LinkpointIcons.Action.Copy,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -876,7 +874,7 @@ private fun BuildStudioLegacyTextureCard(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Image,
+                    imageVector = LinkpointIcons.Inventory.Texture,
                     contentDescription = null,
                     tint = if (isLocalLegacyTexture) cs.tertiary else cs.primary,
                 )
@@ -1001,7 +999,7 @@ private fun BuildStudioLegacyTextureCard(
                                     .testTag("build_local_tex_revert"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Restore,
+                                    imageVector = LinkpointIcons.Action.ResetUndo,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )

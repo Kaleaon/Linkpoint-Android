@@ -450,6 +450,10 @@
         <item quantity="many">%1$d notifications non lues</item>
         <item quantity="other">%1$d notifications non lues</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Le contournement de Ne pas déranger est activé dans les paramètres du canal Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">Ouvrir les paramètres du canal</string>
+    <string name="notif_vip_dnd_override_required_body">Les MI d\'amis VIP contournent le mode Occupé en jeu, mais Android exige d\'activer Ignorer Ne pas déranger dans les paramètres système du canal.</string>
+    <string name="notif_vip_dnd_override_required_title">Le contournement de Ne pas déranger Android est désactivé</string>
     <string name="notif_world_alert_fallback">Alerte du monde</string>
     <string name="outfits_attachment_actions_cd">Options de l\'accessoire</string>
     <string name="outfits_worn_attachment_attach_to">Attacher à…</string>

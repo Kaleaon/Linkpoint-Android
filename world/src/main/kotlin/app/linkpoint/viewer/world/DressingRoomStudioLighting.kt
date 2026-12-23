@@ -11,15 +11,33 @@ import kotlin.math.sqrt
 
 const val STUDIO_POINT_LIGHT_RADIUS_METERS: Float = 4.0f
 const val STUDIO_POINT_LIGHT_FALLOFF_METERS: Float = 20.0f
-const val STUDIO_INDIRECT_LIGHT_INTENSITY: Float = 28_000f
+
+/**
+ * Conversion factor from Filament's default Sunny-16 camera exposure (`1 / 38400`) to Linkpoint's
+ * unit-exposure camera baseline (`1.0`). Dividing Sunny-16 lux intensities by this constant
+ * preserves exact `intensity * getExposure()` scene radiance under unit exposure.
+ */
+const val STUDIO_SUNNY16_EXPOSURE_SCALE: Float = 38_400f
+
+/**
+ * Indirect IBL intensity in Linkpoint unit-exposure units (equivalent to legacy `28_000f` lux
+ * under Filament's default Sunny-16 camera exposure).
+ */
+const val STUDIO_INDIRECT_LIGHT_INTENSITY: Float = 28_000f / STUDIO_SUNNY16_EXPOSURE_SCALE
+
+/**
+ * Reference key/fill/rim intensity used to normalize studio softbox reflection lobes in
+ * [generateStudioReflectionsCubemap] (equivalent to legacy `100_000f` lux under Sunny-16).
+ */
+const val STUDIO_REFLECTION_LOBE_REFERENCE_INTENSITY: Float = 100_000f / STUDIO_SUNNY16_EXPOSURE_SCALE
 const val STUDIO_REFLECTIONS_CUBEMAP_SIZE: Int = 32
 
 /**
  * Pure-Kotlin placement and luminous power specification for a studio point light (fill or rim).
  * Filament allows only one directional light per Scene, so fill and rim lights are placed as
  * point lights opposite their preset ray directions at [STUDIO_POINT_LIGHT_RADIUS_METERS] with
- * luminous power scaled by `4 * pi * r^2` to preserve the preset's target illuminance (lux) at
- * the avatar center.
+ * luminous power scaled by `4 * pi * r^2` to preserve the preset's target unit-exposure
+ * illuminance at the avatar center.
  */
 data class StudioPointLightSpec(
     val position: Vec3,
@@ -95,9 +113,9 @@ fun generateStudioReflectionsCubemap(
     val fillToward = normalizeStudioLightVec(-preset.fillDirection[0], -preset.fillDirection[1], -preset.fillDirection[2])
     val rimToward = normalizeStudioLightVec(-preset.rimDirection[0], -preset.rimDirection[1], -preset.rimDirection[2])
 
-    val keyWeight = (preset.keyIntensity / 100_000f).coerceAtLeast(0.1f)
-    val fillWeight = (preset.fillIntensity / 100_000f).coerceAtLeast(0.05f)
-    val rimWeight = (preset.rimIntensity / 100_000f).coerceAtLeast(0.05f)
+    val keyWeight = (preset.keyIntensity / STUDIO_REFLECTION_LOBE_REFERENCE_INTENSITY).coerceAtLeast(0.1f)
+    val fillWeight = (preset.fillIntensity / STUDIO_REFLECTION_LOBE_REFERENCE_INTENSITY).coerceAtLeast(0.05f)
+    val rimWeight = (preset.rimIntensity / STUDIO_REFLECTION_LOBE_REFERENCE_INTENSITY).coerceAtLeast(0.05f)
 
     val ambientR = preset.ambientSh[0].coerceAtLeast(0.02f)
     val ambientG = preset.ambientSh[1].coerceAtLeast(0.02f)
