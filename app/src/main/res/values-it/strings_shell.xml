@@ -24,6 +24,16 @@
         <item quantity="other">%1$d temporanei</item>
     </plurals>
     <string name="blacklist_type_all">Tutti i tipi</string>
+    <string name="calendar_duration_custom_label">Personalizzato (min)</string>
+    <string name="calendar_duration_label">Durata</string>
+    <string name="calendar_duration_minutes_chip">%1$d min</string>
+    <string name="calendar_picker_confirm">Conferma</string>
+    <string name="calendar_share_ics_short">Condividi .ics</string>
+    <string name="calendar_start_date_label">Data di inizio</string>
+    <string name="calendar_start_time_label">Ora di inizio</string>
+    <string name="calendar_tab_events">Eventi</string>
+    <string name="calendar_tab_land_watchdog">Monitoraggio terreni</string>
+    <string name="calendar_tab_land_watchdog_short">Monitor</string>
     <string name="custom_grid_nearby_heading">Grid nelle vicinanze</string>
     <string name="custom_grid_nearby_item_cd">Seleziona grid vicino %1$s su %2$s</string>
     <string name="custom_grid_nearby_scanning">Ricerca sulla rete Wi-Fi…</string>
@@ -144,7 +154,8 @@
     <string name="event_action_reminder_set">Promemoria attivo</string>
     <string name="event_action_save_to_calendar">Salva nel calendario</string>
     <string name="event_error_share_failed">Impossibile condividere l’evento del calendario su questo dispositivo.</string>
-    <string name="event_planner_manual_form_title">Crea evento manuale</string>
+    <string name="event_planner_new_event_action">Nuovo evento</string>
+    <string name="event_planner_new_event_title">Nuovo evento</string>
     <string name="event_planner_reminder_meta">%1$s · Avviso %2$d min prima</string>
     <string name="event_planner_upcoming_empty">Nessun promemoria programmato. Salva un promemoria dalla ricerca nella griglia o da un avviso di gruppo.</string>
     <string name="event_planner_upcoming_title">Prossimi eventi</string>
@@ -339,6 +350,28 @@
     <string name="notif_channel_event_reminders_name">Promemoria eventi</string>
     <string name="notif_channel_mcp_approvals_desc">Avvisi ad alta priorità per approvare, rifiutare o estendere le richieste degli strumenti dell’agente MCP in background o in modalità Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approvazioni MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">%1$d prim eliminato</item>
+        <item quantity="many">%1$d prim eliminati</item>
+        <item quantity="other">%1$d prim eliminati</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Crea prim</string>
+    <string name="offline_build_edit_kind_delete">Elimina prim</string>
+    <string name="offline_build_edit_kind_nudge">Spostamento fine</string>
+    <string name="offline_build_edit_kind_position">Posizione</string>
+    <string name="offline_build_edit_kind_prim_params">Parametri forma</string>
+    <string name="offline_build_edit_kind_rotation">Rotazione</string>
+    <string name="offline_build_edit_kind_scale">Scala</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">Ripristinato %1$s (%2$d prim)</item>
+        <item quantity="many">Ripristinato %1$s (%2$d prim)</item>
+        <item quantity="other">Ripristinato %1$s (%2$d prim)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">Annullato %1$s (%2$d prim)</item>
+        <item quantity="many">Annullato %1$s (%2$d prim)</item>
+        <item quantity="other">Annullato %1$s (%2$d prim)</item>
+    </plurals>
     <string name="offline_build_shape_box">Cubo</string>
     <string name="offline_build_shape_cylinder">Cilindro</string>
     <string name="offline_build_shape_prism">Prisma</string>
@@ -1098,6 +1131,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">HUD CAM</string>
     <string name="shell_desktop_floater_open">Apri</string>
+    <string name="shell_desktop_menu_build">Costruisci</string>
+    <string name="shell_desktop_menu_edit">Modifica</string>
+    <string name="shell_desktop_menu_file">File</string>
+    <string name="shell_desktop_menu_help">Aiuto</string>
+    <string name="shell_desktop_menu_view">Vista</string>
+    <string name="shell_desktop_menu_world">Mondo</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat nelle vicinanze…</string>
     <string name="shell_desktop_say_button">PARLA</string>
     <string name="shell_desktop_theme_studio">Studio temi</string>
@@ -1429,11 +1468,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_contact_deleted_undo">Contatto \"%1$s\" eliminato</string>
     <string name="shell_more_controller_l_stick_move_r">Controller: Levetta S Movimento · Levetta D Telecamera · Salto %1$s · Volo %2$s</string>
     <string name="shell_more_copy">Copia</string>
-    <string name="shell_more_create_and_share_ics">Crea e condividi .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Impostazioni sviluppatore (HUD 3D: %1$s · Esportazione log: %2$s · Prest.: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Filtra residenti, oggetti e suoni bloccati</string>
     <string name="shell_more_invite_code">Codice invito: %1$s</string>
-    <string name="shell_more_length_in_minutes">Durata in minuti</string>
     <string name="shell_more_links">Collegamenti</string>
     <string name="shell_more_mute_all_channels_off">Tutti i canali silenziati sono disattivati. Questa voce non è più silenziata finché non riattivi un canale o la sblocchi.</string>
     <string name="shell_more_mute_flag_particles">Particelle</string>
@@ -1444,10 +1481,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_note">Nota</string>
     <string name="shell_more_remove">Rimuovi</string>
     <string name="shell_more_return_to_tab">Torna a %1$s</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Inizio (locale, es. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">L\'indirizzo di condivisione appare dopo l\'avvio del server. I visitatori lo inseriscono come URL di accesso di una grid personalizzata.</string>
     <string name="shell_more_title">Titolo</string>
-    <string name="shell_more_turn_an_event_you_read">Trasforma un evento letto in un avviso di gruppo in un file calendario per qualsiasi app calendario.</string>
     <string name="shell_more_unblock">Sblocca</string>
     <string name="shell_more_username_id_or_address">Nome utente, ID o indirizzo</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mappatura visiva controller di gioco e tasti (predefiniti SL)</string>

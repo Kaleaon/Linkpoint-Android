@@ -24,6 +24,7 @@ material {
 
 fragment {
 //!include pbr_lit_helpers.glsl
+//!include pbr_ibl_sh_helpers.glsl
 //!include pbr_water_fog_helpers.glsl
 //!include pbr_projector_helper.glsl
 

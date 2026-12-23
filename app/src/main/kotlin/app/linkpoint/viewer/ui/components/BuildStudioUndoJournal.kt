@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.StudioJournalEntry
@@ -233,6 +234,16 @@ internal class BuildStudioUndoJournal(
                 physicsData = s.features.physicsData?.let {
                     JournalPhysicsDto(it.physicsShapeType, it.density, it.friction, it.restitution, it.gravityMultiplier)
                 },
+                reflectionProbe = s.features.reflectionProbe?.let {
+                    JournalReflectionProbeDto(
+                        ambiance = it.ambiance,
+                        clipDistance = it.clipDistance,
+                        isBox = it.isBox,
+                        isDynamic = it.isDynamic,
+                        isMirror = it.isMirror,
+                    )
+                },
+                isAnimesh = s.features.isAnimesh,
             ),
             flags = JournalFlagsDto(
                 physics = s.flags.physics,
@@ -297,6 +308,16 @@ internal class BuildStudioUndoJournal(
                 physicsData = dto.features.physicsData?.let {
                     ObjectPhysicsData(it.physicsShapeType, it.density, it.friction, it.restitution, it.gravityMultiplier)
                 },
+                reflectionProbe = dto.features.reflectionProbe?.let {
+                    ReflectionProbeParams(
+                        ambiance = it.ambiance,
+                        clipDistance = it.clipDistance,
+                        isBox = it.isBox,
+                        isDynamic = it.isDynamic,
+                        isMirror = it.isMirror,
+                    )
+                },
+                isAnimesh = dto.features.isAnimesh,
             ),
             flags = BuildObjectFlagsSnapshot(
                 physics = dto.flags.physics,
@@ -576,11 +597,22 @@ private data class JournalPhysicsDto(
 )
 
 @Serializable
+private data class JournalReflectionProbeDto(
+    val ambiance: Float = 0f,
+    val clipDistance: Float = 0f,
+    val isBox: Boolean = false,
+    val isDynamic: Boolean = false,
+    val isMirror: Boolean = false,
+)
+
+@Serializable
 private data class JournalFeaturesSnapshotDto(
     val light: JournalLightDto? = null,
     val lightImage: JournalLightImageDto? = null,
     val flexible: JournalFlexibleDto? = null,
     val physicsData: JournalPhysicsDto? = null,
+    val reflectionProbe: JournalReflectionProbeDto? = null,
+    val isAnimesh: Boolean = false,
 )
 
 @Serializable

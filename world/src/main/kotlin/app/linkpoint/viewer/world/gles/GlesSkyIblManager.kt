@@ -1418,10 +1418,10 @@ class GlesSkyIblManager internal constructor(
 
     companion object {
         // Lit units 0-4: diffuse/normal/MR/emissive/shadow; 5-7: spot projectors;
-        // 8: occlusion sampler2D. IBL env is a samplerCube, so it must not share
-        // unit 8 (GLSL ES forbids two active sampler types on one unit; strict
-        // ES 3.0 drivers may fail the draw). IBL takes 10/11, within the ES 3.0
-        // minimum of 16 fragment texture units.
+        // 8: occlusion sampler2D; 12: glTF specular sampler2D. IBL env is a samplerCube,
+        // so it must not share unit 8 (GLSL ES forbids two active sampler types on one
+        // unit; strict ES 3.0 drivers may fail the draw). IBL takes 10/11, within the
+        // ES 3.0 minimum of 16 fragment texture units (12 units total).
         const val LIT_IBL_ENV_TEXTURE_UNIT: Int = 10
         const val LIT_BRDF_LUT_TEXTURE_UNIT: Int = 11
         const val TERRAIN_IBL_ENV_TEXTURE_UNIT: Int = 9

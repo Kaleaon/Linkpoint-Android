@@ -314,4 +314,39 @@ class QuickRoutineRunnerTest {
         assertTrue(bridge.calls.isEmpty())
         assertTrue(runner.status.value is QuickRoutineStatus.Failed)
     }
+
+    @Test
+    fun `custom routine with HUD_TAP step invokes trigger_hud_macro with macroId and macroName`() = runTest {
+        val toolDef = McpCatalog.TOOLS_BY_NAME["trigger_hud_macro"]
+        assertNotNull("trigger_hud_macro must be registered in McpCatalog", toolDef)
+        assertEquals(McpToolCategory.SOCIAL, toolDef!!.category)
+        assertEquals(McpToolPermission.ASK, toolDef.defaultPermission)
+        assertTrue(QuickRoutineRunner.isToolAllowedInRoutine("trigger_hud_macro"))
+
+        val step = AutomationStepBuilders.hudTapStep(
+            macroName = "AO Sit",
+            macroId = "macro-ao-sit",
+        )
+        assertEquals("trigger_hud_macro", step.toolName)
+        assertEquals(AutomationStepKind.HUD_TAP, AutomationStepKind.fromToolName(step.toolName))
+
+        val routine = QuickRoutine(
+            id = "custom_hud_macro_routine",
+            name = "HUD Sit Routine",
+            summary = "Triggers a pinned HUD macro",
+            icon = QuickRoutineIcon.AUTO_AWESOME,
+            steps = listOf(step),
+            isBuiltIn = false,
+        )
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+
+        val result = runner.run(routine)
+        assertTrue("Expected Completed, got $result", result is QuickRoutineStatus.Completed)
+        assertEquals(1, bridge.calls.size)
+        assertEquals("trigger_hud_macro", bridge.calls.first().first)
+        assertEquals("macro-ao-sit", bridge.calls.first().second["macroId"]?.toString()?.trim('"'))
+        assertEquals("AO Sit", bridge.calls.first().second["macroName"]?.toString()?.trim('"'))
+    }
 }
