@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zum Aufnehmen von Live-Farben mit der Kamerapipette zuzulassen.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Kamerazugriff für Farbpipette</string>
     <string name="camera_permission_recovery_eep_lighting_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um Kamerazugriff zum Abtasten realer Beleuchtung für deinen EEP-Himmel zu erlauben.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Kamerazugriff für EEP-Lichtabgleich</string>
     <string name="camera_permission_recovery_live_face_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für das Live-Streaming von Gesichtsausdrücken auf deinen Avatar zuzulassen.</string>

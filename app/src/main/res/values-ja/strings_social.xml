@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">カメラの権限がオフになっています。カメラのスポイトでライブカラーをサンプリングするには、Android の設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">カラースポイト用のカメラアクセス</string>
     <string name="camera_permission_recovery_eep_lighting_body">カメラの権限がオフになっています。Android の設定を開いてカメラへのアクセスを許可すると、現実の照明から EEP スカイを作成できます。</string>
     <string name="camera_permission_recovery_eep_lighting_title">EEP 照明一致のためのカメラアクセス</string>
     <string name="camera_permission_recovery_live_face_body">カメラの権限がオフになっています。アバターにライブで表情をストリーミングするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>

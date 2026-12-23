@@ -889,6 +889,9 @@ class MainActivity :
             val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
             host.setRenderEngineBackend(backend)
         }
+        if (shouldEnablePbrForBenchmarkWorkload(workloadExtra)) {
+            host.setPbrMaterialsEnabled(true)
+        }
         val resolvedTab = explicitTab ?: if (workloadExtra != null) "WORLD" else null
         if (resolvedTab != null) {
             host.debugTab.value = resolvedTab
@@ -929,6 +932,15 @@ class MainActivity :
             tosAccepted = true,
         )
     }
+}
+
+internal fun shouldEnablePbrForBenchmarkWorkload(workloadExtra: String?): Boolean {
+    val normalized = workloadExtra
+        ?.trim()
+        ?.lowercase()
+        ?.replace('_', '-')
+        ?: return false
+    return normalized == "dense-pbr" || normalized == "teleport-churn"
 }
 
 internal fun resolveApplicationLabel(

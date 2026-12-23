@@ -445,6 +445,31 @@ class ThemedToolPanelStyleTest {
                         )
                         assertEquals("${pack.key} AQUA_PORCELAIN must preserve elevated shadow", 8.dp, elevated.shadow)
                     }
+                    if (pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP) {
+                        val lcarsFallbackBorder = BorderStroke(resolved.lcars.hudSurfaceBorderWidth, cs.primary)
+                        val lcarsHudBorder = resolveHudSurfaceBorderPolicy(
+                            pack = pack,
+                            styleBorder = style.border,
+                            fallbackBorder = lcarsFallbackBorder,
+                        )
+                        assertEquals(
+                            "${pack.key} LCARS HUD surface must apply fallback LCARS framing border",
+                            lcarsFallbackBorder,
+                            lcarsHudBorder.surfaceBorder,
+                        )
+                        val overrideBorder = BorderStroke(2.dp, cs.error)
+                        val lcarsOverrideBorder = resolveHudSurfaceBorderPolicy(
+                            pack = pack,
+                            styleBorder = style.border,
+                            fallbackBorder = lcarsFallbackBorder,
+                            borderOverride = overrideBorder,
+                        )
+                        assertEquals(
+                            "${pack.key} LCARS HUD surface must honor explicit borderOverride",
+                            overrideBorder,
+                            lcarsOverrideBorder.surfaceBorder,
+                        )
+                    }
                 }
             }
         }
@@ -958,6 +983,7 @@ class ThemedToolPanelStyleTest {
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))
         assertNull(sectionTitleDividerStyle(NavChrome.BOTTOM_DOCK))
+        assertNull(sectionTitleDividerStyle(NavChrome.TOP_PIVOT))
     }
 
     @Test
@@ -987,8 +1013,7 @@ class ThemedToolPanelStyleTest {
                 shadowPolicy = terminalStyle.shadowPolicy,
                 elevatedShadow = 8.dp,
                 bevelShadow = 2.dp,
-                cardStyle = terminalPack.look.card,
-                resolvedCardElevation = terminalLook.cardElevation,
+                flatOverlayChrome = terminalStyle.flatOverlayChrome,
             ),
         )
 
@@ -1013,8 +1038,7 @@ class ThemedToolPanelStyleTest {
                 shadowPolicy = pipBoyStyle.shadowPolicy,
                 elevatedShadow = 8.dp,
                 bevelShadow = 2.dp,
-                cardStyle = pipBoyPack.look.card,
-                resolvedCardElevation = pipBoyLook.cardElevation,
+                flatOverlayChrome = pipBoyStyle.flatOverlayChrome,
             ),
         )
 
@@ -1044,8 +1068,7 @@ class ThemedToolPanelStyleTest {
                 shadowPolicy = pack.shadowPolicy,
                 elevatedShadow = 8.dp,
                 bevelShadow = 2.dp,
-                cardStyle = pack.look.card,
-                resolvedCardElevation = look.cardElevation,
+                flatOverlayChrome = look.flatOverlayChrome,
             )
             assertTrue("${pack.key} must preserve non-zero shadow elevation", elevation.shadow > 0.dp)
         }
