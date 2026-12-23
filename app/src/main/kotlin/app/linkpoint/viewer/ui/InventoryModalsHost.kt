@@ -1268,15 +1268,58 @@ private fun InventoryBulkActionDialogsHost(
             var permSubtreeRetryNonce by remember(eligibleFolderIds) { mutableIntStateOf(0) }
             var activePermissionsJob by remember { mutableStateOf<Job?>(null) }
             var permissionsCancelledByUser by remember { mutableStateOf(false) }
+            val permSubtreePinHolder = remember(eligibleFolderIds) {
+                object {
+                    var handle: AutoCloseable? = null
+                    var disposed: Boolean = false
+
+                    fun replace(next: AutoCloseable?) {
+                        val previous = handle
+                        handle = if (disposed) {
+                            next?.close()
+                            null
+                        } else {
+                            next
+                        }
+                        if (previous !== next) {
+                            previous?.close()
+                        }
+                    }
+
+                    fun dispose() {
+                        disposed = true
+                        handle?.close()
+                        handle = null
+                    }
+                }
+            }
+
+            DisposableEffect(eligibleFolderIds) {
+                onDispose {
+                    permSubtreePinHolder.dispose()
+                }
+            }
 
             LaunchedEffect(eligibleFolderIds, bulkPermResolution.hasUnloadedSubtree, permSubtreeRetryNonce) {
                 if (eligibleFolderIds.isNotEmpty() && bulkPermResolution.hasUnloadedSubtree && permSubtreeLoadError == null) {
                     permSubtreeLoadInProgress = true
                     try {
-                        host.session.fetchInventorySubtreesAsync(eligibleFolderIds)
+                        val pinHandle = host.session.fetchAndPinInventorySubtreesAsync(eligibleFolderIds)
+                        val postFetchResolution = InventoryActionLogic.resolveBulkPermissionTargets(
+                            host.session.inventory.value,
+                            selectedTargets,
+                        )
+                        if (postFetchResolution.hasUnloadedSubtree) {
+                            pinHandle.close()
+                            permSubtreePinHolder.replace(null)
+                            permSubtreeLoadError = permSubtreeLoadFailedMsg
+                        } else {
+                            permSubtreePinHolder.replace(pinHandle)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        permSubtreePinHolder.replace(null)
                         permSubtreeLoadError = e.toUserFacingError(ctx, fallbackMessage = permSubtreeLoadFailedMsg)
                     } finally {
                         permSubtreeLoadInProgress = false
@@ -1327,6 +1370,8 @@ private fun InventoryBulkActionDialogsHost(
                                 nextOwnerMask = request.nextOwnerMask,
                                 groupMask = request.groupMask,
                                 everyoneMask = request.everyoneMask,
+                                groupEditableBits = request.groupEditableBits,
+                                everyoneEditableBits = request.everyoneEditableBits,
                                 onProgress = { done, total ->
                                     val nowMs = System.currentTimeMillis()
                                     val prevMs = lastProgressUpdateMs.get()
