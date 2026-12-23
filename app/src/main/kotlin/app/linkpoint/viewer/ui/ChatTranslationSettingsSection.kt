@@ -352,7 +352,9 @@ internal fun TranslationTargetLanguageSheet(
                                 fontWeight = if (followsAppLanguage) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .padding(end = 8.dp),
                             )
                             Text(
                                 text = resolvedAppTargetCode.uppercase(activeLocale),
@@ -386,6 +388,9 @@ internal fun TranslationTargetLanguageSheet(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .padding(end = 8.dp),
                         )
                         Text(
                             text = lang.code.uppercase(activeLocale),

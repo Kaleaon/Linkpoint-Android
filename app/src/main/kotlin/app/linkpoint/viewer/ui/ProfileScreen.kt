@@ -82,6 +82,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -103,6 +104,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
+import app.linkpoint.viewer.ui.qr.ResidentPassSheet
+import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -299,6 +303,7 @@ internal fun ProfileScreen(
     var pendingTeleportPrompt by remember(activeTargetId) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var showGroupInviteDialog by remember(activeTargetId) { mutableStateOf(false) }
     var showFriendControlsDialog by remember(activeTargetId) { mutableStateOf(false) }
+    var residentPassSheetMode by remember(activeTargetId) { mutableStateOf<ResidentPassSheetMode?>(null) }
     var lastShareFeedbackSeq by remember(activeTargetId) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
 
     fun emitFeedback(message: String) {
@@ -307,6 +312,15 @@ internal fun ProfileScreen(
             val _ = snackbarHostState?.showSnackbar(message)
         }
     }
+
+    val launchProfileQrScanner = rememberQrScannerLauncher(
+        onPayloadScanned = { payload ->
+            val _ = host.handleScannedPairingPayload(payload)
+        },
+        onScanError = { message ->
+            emitFeedback(message)
+        },
+    )
 
     LaunchedEffect(friendRecord) {
         if (friendRecord == null) {
@@ -549,10 +563,15 @@ internal fun ProfileScreen(
                     },
                     onShareProfile = {
                         overflowExpanded = false
-                        val id = activeTargetId ?: return@ProfileActionBar
-                        val uri = buildAgentProfileUri(id)
-                        val copied = onCopyToClipboard(context, shareProfileLabel, uri)
-                        emitFeedback(if (copied) copiedUriMsg else copyFailedMsg)
+                        if (activeTargetId != null) {
+                            residentPassSheetMode = ResidentPassSheetMode.RESIDENT_PASS
+                        }
+                    },
+                    onReceiveLinden = {
+                        overflowExpanded = false
+                        if (activeTargetId != null && isOwnProfile) {
+                            residentPassSheetMode = ResidentPassSheetMode.REQUEST_LINDEN
+                        }
                     },
                     onCopyName = {
                         overflowExpanded = false
@@ -702,6 +721,25 @@ internal fun ProfileScreen(
             onDismissFriendControls = { showFriendControlsDialog = false },
             onFeedback = ::emitFeedback,
         )
+
+        residentPassSheetMode?.let { initialMode ->
+            ResidentPassSheet(
+                agentId = activeTargetId,
+                displayName = displayName,
+                allowRequestLinden = isOwnProfile,
+                initialMode = initialMode,
+                onCopyPayload = { payload, isPaymentRequest ->
+                    val copyValue = if (isPaymentRequest) payload else buildAgentProfileUri(activeTargetId)
+                    val copied = onCopyToClipboard(context, shareProfileLabel, copyValue)
+                    emitFeedback(if (copied) copiedUriMsg else copyFailedMsg)
+                },
+                onDismiss = { residentPassSheetMode = null },
+                onScanQrClick = {
+                    residentPassSheetMode = null
+                    launchProfileQrScanner()
+                },
+            )
+        }
     }
 }
 
@@ -902,6 +940,7 @@ private fun ProfileActionBar(
     onOpenClassifieds: () -> Unit,
     onOpenNotes: () -> Unit,
     onShareProfile: () -> Unit,
+    onReceiveLinden: () -> Unit,
     onCopyName: () -> Unit,
     onReportResident: () -> Unit,
 ) {
@@ -1114,6 +1153,19 @@ private fun ProfileActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("profile_menu_share"),
                 )
+                if (isOwnProfile) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.qr_pass_mode_request_linden)) },
+                        leadingIcon = {
+                            Icon(LinkpointIcons.World.Currency, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        enabled = canShareProfile,
+                        onClick = onReceiveLinden,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("profile_menu_receive_linden"),
+                    )
+                }
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_profile_copy_name)) },
                     leadingIcon = {

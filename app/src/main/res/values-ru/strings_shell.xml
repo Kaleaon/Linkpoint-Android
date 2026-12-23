@@ -778,6 +778,8 @@
     <string name="privacy_shield_topbar_turn_off_action">Выключить Щит приватности</string>
     <string name="qr_action_close">Закрыть панель QR</string>
     <string name="qr_action_scan">Сканировать QR</string>
+    <string name="qr_action_scan_pass">Сканировать пропуск</string>
+    <string name="qr_action_share_pass">Поделиться пропуском</string>
     <string name="qr_action_show">Показать QR</string>
     <string name="qr_action_write_nfc">Записать на NFC-метку</string>
     <string name="qr_code_content_description">QR-код для %1$s</string>
@@ -807,6 +809,19 @@
     <string name="qr_nfc_waiting_body">Поднесите записываемую NFC-метку к задней панели устройства.</string>
     <string name="qr_nfc_waiting_title">Готово к записи NFC-метки</string>
     <string name="qr_nfc_write_success">Записано на NFC-метку.</string>
+    <string name="qr_pass_copy_link">Копировать ссылку</string>
+    <string name="qr_pass_mode_request_linden">Запросить L$</string>
+    <string name="qr_pass_mode_resident">Пропуск резидента</string>
+    <string name="qr_pass_summary_amount">Сумма</string>
+    <string name="qr_pass_summary_group">Группа</string>
+    <string name="qr_pass_summary_link">Ссылка приглашения</string>
+    <string name="qr_pass_summary_memo">Заметка</string>
+    <string name="qr_pass_summary_resident">Резидент</string>
+    <string name="qr_pass_summary_slurl">SLurl профиля</string>
+    <string name="qr_pay_amount_custom">Другая</string>
+    <string name="qr_pay_custom_amount_label">Своя сумма в L$</string>
+    <string name="qr_pay_guardrail_notice">Отсканированные платежи открывают проверку и биометрическое подтверждение.</string>
+    <string name="qr_pay_memo_placeholder">Добавить заметку…</string>
     <string name="qr_places_share_current_cd">Показать QR-код для текущего места</string>
     <string name="qr_scan_confirm_apply">Заполнить данные</string>
     <string name="qr_scan_confirm_local_region_body">Проверьте LAN URL входа и 8-значный код приглашения перед заполнением. Подключайтесь только в доверенных сетях Wi-Fi.</string>
@@ -815,8 +830,10 @@
     <string name="qr_scan_error_non_lan">QR-код локального региона отклонён: разрешены только частные адреса Wi-Fi/LAN.</string>
     <string name="qr_scan_error_unrecognized">В этом QR-коде не найден поддерживаемый SLurl Linkpoint или код привязки.</string>
     <string name="qr_screen_capture_blocked">Захват экрана заблокирован, пока показаны секреты</string>
+    <string name="qr_sheet_title_group_pass">Поделиться пропуском группы</string>
     <string name="qr_sheet_title_local_region">Поделиться локальным регионом</string>
     <string name="qr_sheet_title_mcp">Привязать клиент MCP</string>
+    <string name="qr_sheet_title_resident_pass">Поделиться пропуском резидента</string>
     <string name="qr_sheet_title_slurl">Поделиться местом</string>
     <string name="qr_summary_destination">Назначение</string>
     <string name="qr_summary_endpoint">Адрес</string>
@@ -1570,7 +1587,10 @@
     <string name="shell_login_password_optional">Пароль (необязательно)</string>
     <string name="shell_login_password_saved_disclosure">Сохранённые пароли и хэши MFA шифруются в Android Keystore и отправляются только на выбранный грид.</string>
     <string name="shell_login_qr_destination_set">Место назначения задано: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Войдите, чтобы открыть отсканированное приглашение в группу.</string>
     <string name="shell_login_qr_mcp_hint">QR-коды MCP сканируются вашим внешним ИИ-клиентом.</string>
+    <string name="shell_login_qr_pass_signin_hint">Войдите, чтобы открыть отсканированный пропуск резидента.</string>
+    <string name="shell_login_qr_pay_signin_hint">Войдите, чтобы проверить отсканированный запрос оплаты на L$ %1$d.</string>
     <string name="shell_login_qr_routine_hint">Сначала войдите в аккаунт, чтобы запускать метки сценариев.</string>
     <string name="shell_login_read_the_terms_of_service">Прочитать Условия использования %1$s</string>
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
@@ -1746,6 +1766,9 @@
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Веб-ссылка</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, уровень сигнала %3$d из %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">Недоступно</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
@@ -2044,6 +2067,7 @@
     <string name="system_dialog_experience_permission_announcement">Запрос разрешения опыта для %1$s, владелец %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Разрешение этого опыта позволяет его скриптам анимировать ваш аватар, прикреплять временные объекты, управлять камерой и телепортировать вас без повторного запроса.</string>
     <string name="tab_chat">Чат</string>
+    <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
@@ -2055,6 +2079,7 @@
     <string name="tab_outfits">Наряды</string>
     <string name="tab_parcel">Участок</string>
     <string name="tab_people">Люди</string>
+    <string name="tab_people_compact">Люди</string>
     <string name="tab_radar">Радар</string>
     <string name="tab_transactions">Транзакции</string>
     <string name="tab_world">Мир</string>

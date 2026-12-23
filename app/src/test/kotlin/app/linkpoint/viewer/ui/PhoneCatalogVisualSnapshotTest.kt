@@ -158,6 +158,7 @@ class PhoneCatalogVisualSnapshotTest {
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
+        val initialCacheOverview = app.host.cacheOverview.value
         composeRule.mainClock.autoAdvance = false
         var activeEntry by mutableStateOf(entries.first())
         entries.first().setup(app)
@@ -180,6 +181,10 @@ class PhoneCatalogVisualSnapshotTest {
                 }
             }
             advanceDeterministicFrames()
+            if (entry.id == "cache") {
+                app.host.setCacheOverviewForTest(initialCacheOverview)
+                advanceDeterministicFrames(frameCount = 2)
+            }
             val snapshotFile = snapshotOutputFile(
                 PhoneCatalogVisualSnapshotSpec.snapshotFileName(
                     bucket = config.name,
@@ -210,6 +215,7 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -225,6 +231,7 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -240,6 +247,7 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -255,6 +263,7 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.5f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }

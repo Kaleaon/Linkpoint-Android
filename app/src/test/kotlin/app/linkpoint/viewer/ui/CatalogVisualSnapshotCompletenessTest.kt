@@ -3,21 +3,28 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.viewer.theme.LayoutPacks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.security.MessageDigest
 
 /**
- * CI completeness guardrail verifying that every canonical screen in [CatalogScreenRegistry.ENTRIES]
- * has committed, valid Roborazzi golden PNGs under `app/src/test/snapshots/` for all required
- * form factors (`compact_phone_360dp`, `foldable_book_600dp`, `foldable_tabletop_600dp`,
- * `tablet_1024dp`) and that representative core screens have committed `font_scale_1.5x`,
- * `density_compact`, and `density_comfortable` golden PNGs.
- *
- * Fails immediately with the missing screen ID and bucket names when a new canonical screen is
- * added to [CatalogScreenRegistry.ENTRIES] without recording its golden PNGs via:
- * `./gradlew :app:recordRoborazziDebug --tests "*CatalogFormFactorVisualSnapshotTest" --dependency-verification=strict`
+ * CI completeness and deduplication guardrail verifying that:
+ * - Every canonical screen in [CatalogScreenRegistry.ENTRIES] has committed, valid Roborazzi golden
+ *   PNGs under `app/src/test/snapshots/` for all required dark form factors and the light palette.
+ * - Representative core screens have committed golden PNGs for all accessibility & density buckets
+ *   (`font_scale_1.5x`, `font_scale_2.0x`, `density_compact`, `foldable_book_font_scale_1.5x`,
+ *   `foldable_tabletop_font_scale_1.5x`, `tablet_density_compact`).
+ * - All 21 canonical layout packs in [LayoutPacks.ALL] have committed phone and tablet shell PNGs.
+ * - All registered overlay, dialog, drawer, and desktop chrome surfaces in
+ *   [OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS] have committed golden PNGs.
+ * - Zero pairs of distinct catalog buckets for the same screen produce byte-identical PNGs.
  */
 class CatalogVisualSnapshotCompletenessTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     @Test
     fun all23CanonicalScreensHaveCommittedGoldenPngsAcrossAllFormFactors() {
@@ -36,6 +43,34 @@ class CatalogVisualSnapshotCompletenessTest {
         )
         assertTrue(
             "Missing or invalid catalog form-factor Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*CatalogFormFactorVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun all23CanonicalScreensHaveCommittedLightThemeGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        assertEquals(
+            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
+            23,
+            registeredIds.size,
+        )
+        assertTrue(
+            "CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE must be a light palette",
+            CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE.light,
+        )
+
+        val missing = findMissingOrInvalidGoldens(
+            snapshotsDir = snapshotsDir,
+            screenIds = registeredIds,
+            buckets = CatalogVisualSnapshotSpec.REQUIRED_LIGHT_BUCKETS,
+        )
+        assertTrue(
+            "Missing or invalid light-theme catalog Roborazzi golden PNGs (${missing.size}):\n" +
                 missing.joinToString("\n") +
                 "\nRecord missing goldens with: " +
                 "./gradlew :app:recordRoborazziDebug --tests \"*CatalogFormFactorVisualSnapshotTest\" --dependency-verification=strict",
@@ -73,6 +108,90 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun all21CanonicalLayoutPacksHaveCommittedPhoneAndTabletGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val packKeys = LayoutPacks.ALL.map { it.key }
+        assertEquals(
+            "Expected 21 canonical layout packs in LayoutPacks.ALL",
+            21,
+            packKeys.size,
+        )
+
+        val expectedFiles = buildList {
+            for (packKey in packKeys) {
+                for (bucket in LayoutPackVisualSnapshotSpec.REQUIRED_BUCKETS) {
+                    add(
+                        "pack=$packKey bucket=$bucket" to LayoutPackVisualSnapshotSpec.snapshotFileName(
+                            packKey = packKey,
+                            bucket = bucket,
+                        ),
+                    )
+                }
+            }
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid layout-pack Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*LayoutPackMatrixVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun registeredOverlayAndDesktopSurfacesHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedFiles = OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
+            "overlay=$fileName" to fileName
+        }
+        assertTrue(
+            "Expected non-empty overlay/desktop snapshot specification",
+            expectedFiles.isNotEmpty(),
+        )
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid overlay/desktop Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*OverlayAndDesktopVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun distinctCatalogBucketsProduceDistinctPngHashes() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+        val duplicateIssues = mutableListOf<String>()
+
+        for (entry in CatalogScreenRegistry.ENTRIES) {
+            val bucketsForScreen = if (entry.id in representativeSet) {
+                CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS +
+                    CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS
+            } else {
+                CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS
+            }
+            val bucketFiles = bucketsForScreen.map { bucket ->
+                bucket to File(
+                    snapshotsDir,
+                    CatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = bucket),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "screen=${entry.id}",
+                labeledFiles = bucketFiles,
+            )
+        }
+
+        assertTrue(
+            "Detected byte-identical PNGs across distinct catalog buckets (${duplicateIssues.size}):\n" +
+                duplicateIssues.joinToString("\n"),
+            duplicateIssues.isEmpty(),
+        )
+    }
+
+    @Test
     fun completenessValidatorDetectsMissingScreenAndFormFactorGoldens() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val missing = findMissingOrInvalidGoldens(
@@ -103,7 +222,7 @@ class CatalogVisualSnapshotCompletenessTest {
                     PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
             }
         }
-        val missing = findMissingOrInvalidNamedGoldens(snapshotsDir, expectedFiles)
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
         assertTrue(
             "Missing or invalid PhoneCatalogVisualSnapshotTest 23-screen golden PNGs (${missing.size}):\n" +
                 missing.joinToString("\n") +
@@ -135,7 +254,10 @@ class CatalogVisualSnapshotCompletenessTest {
                 PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack)
         }
 
-        val missing = findMissingOrInvalidNamedGoldens(snapshotsDir, expandedFiles + navChromeFiles)
+        val missing = findMissingOrInvalidFiles(
+            snapshotsDir = snapshotsDir,
+            labeledFiles = expandedFiles + navChromeFiles,
+        )
         assertTrue(
             "Missing or invalid expanded phone/NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
                 missing.joinToString("\n") +
@@ -154,7 +276,7 @@ class CatalogVisualSnapshotCompletenessTest {
                     ModalSheetVisualSnapshotSpec.snapshotFileName(bucket = bucket, sheetId = sheetId)
             }
         }
-        val missing = findMissingOrInvalidNamedGoldens(snapshotsDir, expectedFiles)
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
         assertTrue(
             "Missing or invalid modal bottom sheet Roborazzi golden PNGs (${missing.size}):\n" +
                 missing.joinToString("\n") +
@@ -164,28 +286,26 @@ class CatalogVisualSnapshotCompletenessTest {
         )
     }
 
-    private fun findMissingOrInvalidNamedGoldens(
-        snapshotsDir: File,
-        expected: List<Pair<String, String>>,
-    ): List<String> {
-        val issues = mutableListOf<String>()
-        for ((label, fileName) in expected) {
-            val file = File(snapshotsDir, fileName)
-            when {
-                !file.isFile -> {
-                    issues += "$label: missing golden PNG '$fileName'"
-                }
-
-                file.length() < PNG_SIGNATURE.size -> {
-                    issues += "$label: empty or truncated PNG '$fileName' (${file.length()} bytes)"
-                }
-
-                !hasPngSignature(file) -> {
-                    issues += "$label: invalid PNG header in '$fileName'"
-                }
-            }
+    @Test
+    fun duplicateHashValidatorDetectsByteIdenticalBuckets() {
+        val payload = PNG_SIGNATURE + byteArrayOf(1, 2, 3, 4)
+        val fileA = tempFolder.newFile("catalog_chat_bucket_a.png").apply { writeBytes(payload) }
+        val fileB = tempFolder.newFile("catalog_chat_bucket_b.png").apply { writeBytes(payload) }
+        val fileC = tempFolder.newFile("catalog_chat_bucket_c.png").apply {
+            writeBytes(PNG_SIGNATURE + byteArrayOf(5, 6, 7, 8))
         }
-        return issues
+
+        val duplicates = findDuplicatePngHashes(
+            scopeLabel = "screen=chat",
+            labeledFiles = listOf(
+                "bucket_a" to fileA,
+                "bucket_b" to fileB,
+                "bucket_c" to fileC,
+            ),
+        )
+        assertEquals("Expected one duplicate-hash collision", 1, duplicates.size)
+        assertTrue(duplicates.first().contains("bucket_a"))
+        assertTrue(duplicates.first().contains("bucket_b"))
     }
 
     private fun resolveSnapshotsDirectory(): File {
@@ -205,30 +325,74 @@ class CatalogVisualSnapshotCompletenessTest {
         screenIds: List<String>,
         buckets: List<String>,
     ): List<String> {
+        val labeledFiles = buildList {
+            for (screenId in screenIds) {
+                for (bucket in buckets) {
+                    add(
+                        "screen=$screenId bucket=$bucket" to CatalogVisualSnapshotSpec.snapshotFileName(
+                            screenId = screenId,
+                            bucket = bucket,
+                        ),
+                    )
+                }
+            }
+        }
+        return findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = labeledFiles)
+    }
+
+    private fun findMissingOrInvalidFiles(
+        snapshotsDir: File,
+        labeledFiles: List<Pair<String, String>>,
+    ): List<String> {
         val issues = mutableListOf<String>()
-        for (screenId in screenIds) {
-            for (bucket in buckets) {
-                val fileName = CatalogVisualSnapshotSpec.snapshotFileName(
-                    screenId = screenId,
-                    bucket = bucket,
-                )
-                val file = File(snapshotsDir, fileName)
-                when {
-                    !file.isFile -> {
-                        issues += "screen=$screenId bucket=$bucket: missing golden PNG '$fileName'"
-                    }
+        for ((label, fileName) in labeledFiles) {
+            val file = File(snapshotsDir, fileName)
+            when {
+                !file.isFile -> {
+                    issues += "$label: missing golden PNG '$fileName'"
+                }
 
-                    file.length() < PNG_SIGNATURE.size -> {
-                        issues += "screen=$screenId bucket=$bucket: empty or truncated PNG '$fileName' (${file.length()} bytes)"
-                    }
+                file.length() < PNG_SIGNATURE.size -> {
+                    issues += "$label: empty or truncated PNG '$fileName' (${file.length()} bytes)"
+                }
 
-                    !hasPngSignature(file) -> {
-                        issues += "screen=$screenId bucket=$bucket: invalid PNG header in '$fileName'"
-                    }
+                !hasPngSignature(file) -> {
+                    issues += "$label: invalid PNG header in '$fileName'"
                 }
             }
         }
         return issues
+    }
+
+    private fun findDuplicatePngHashes(
+        scopeLabel: String,
+        labeledFiles: List<Pair<String, File>>,
+    ): List<String> {
+        val bucketsByHash = linkedMapOf<String, MutableList<Pair<String, String>>>()
+        for ((bucket, file) in labeledFiles) {
+            if (!file.isFile) continue
+            val digest = sha256Hex(file)
+            bucketsByHash.getOrPut(digest) { mutableListOf() }.add(bucket to file.name)
+        }
+        return bucketsByHash.entries
+            .filter { it.value.size > 1 }
+            .map { (hash, entries) ->
+                val details = entries.joinToString(", ") { (bucket, name) -> "$bucket ($name)" }
+                "$scopeLabel: byte-identical PNGs share sha256=${hash.take(12)}: $details"
+            }
+    }
+
+    private fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun hasPngSignature(file: File): Boolean {

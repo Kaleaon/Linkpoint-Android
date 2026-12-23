@@ -53,6 +53,9 @@ fragment {
             float fadeDist = max(materialParams.uSoftFadeDistance, 0.05);
             c.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
         }
-        material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);
+        // Clamp exposed screen RGB to [0, 1] so hardware screen blending (src + dst * (1 - src))
+        // never produces negative (1 - src) factors in floating-point HDR targets.
+        float alpha = clamp(c.a, 0.0, 1.0);
+        material.baseColor = vec4(clamp(c.rgb * getExposure() * alpha, vec3(0.0), vec3(1.0)), alpha);
     }
 }
