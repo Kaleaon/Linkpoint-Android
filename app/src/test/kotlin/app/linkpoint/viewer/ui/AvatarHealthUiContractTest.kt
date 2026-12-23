@@ -22,6 +22,7 @@ class AvatarHealthUiContractTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldToolsMenuSheet.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
