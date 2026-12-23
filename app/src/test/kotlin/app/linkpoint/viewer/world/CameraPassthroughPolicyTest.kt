@@ -394,6 +394,63 @@ class CameraPassthroughPolicyTest {
     }
 
     @Test
+    fun runtimeArCoreFailureTransitionsActiveRearSessionToCameraX2d() {
+        val initial = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreSessionFailed = false,
+            rendererSupportsArCore = true,
+            stereoPreviewEnabled = false,
+        )
+        assertTrue(initial.isArCoreActive)
+        assertEquals(CameraPassthroughBackend.ARCORE_6DOF, initial.backend)
+        assertEquals(
+            SwapChainFlags.CONFIG_DEFAULT,
+            CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+                backend = initial.backend,
+                translucentBlendSupported = true,
+            ),
+        )
+
+        val afterFatalError = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreSessionFailed = true,
+            rendererSupportsArCore = true,
+            stereoPreviewEnabled = false,
+        )
+        assertTrue(afterFatalError.isCameraXActive)
+        assertFalse(afterFatalError.isArCoreActive)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, afterFatalError.backend)
+        assertEquals(ArCoreFallbackReason.ARCORE_SESSION_FAILED, afterFatalError.arCoreFallbackReason)
+        assertEquals(
+            SwapChainFlags.CONFIG_TRANSPARENT,
+            CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+                backend = afterFatalError.backend,
+                translucentBlendSupported = true,
+            ),
+        )
+    }
+
+    @Test
     fun viewportTouchControllerDeliversTapCoordinatesForArCoreHitTest() {
         val rig = CameraRig()
         var tappedX = -1f
