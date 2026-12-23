@@ -345,6 +345,7 @@ internal class ArCoreFilamentSceneLayer(
                 // GL context may already be torn down on destroy.
             }
         }
+        activeShadowOpacity = DEFAULT_SHADOW_OPACITY
         hasUploadedUvs = false
         initialized = false
     }
