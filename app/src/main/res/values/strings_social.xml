@@ -571,6 +571,11 @@
     <string name="social_chat_block_resident">Block Resident</string>
     <string name="social_chat_copy_message">Copy Message</string>
     <string name="social_chat_decline">Decline</string>
+    <string name="social_chat_group_moderation_capability_unavailable">Group moderation is unavailable on this region.</string>
+    <string name="social_chat_group_moderation_invalid_target">Invalid group or participant.</string>
+    <string name="social_chat_group_moderation_not_connected">Not connected to the grid.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">You cannot group-mute yourself.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">The simulator rejected the group mute update.</string>
     <string name="social_chat_group_roster">Group Roster</string>
     <string name="social_chat_group_roster_block_personally">Block Personally</string>
     <string name="social_chat_group_roster_block_personally_cd">Block %1$s personally</string>

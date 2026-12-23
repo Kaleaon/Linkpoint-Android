@@ -5,9 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -115,7 +114,7 @@ internal fun DesktopMenuBar(
     ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
-            .height(DESKTOP_MENU_BAR_HEIGHT)
+            .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
             .then(
                 if (isBevel) {
                     Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
@@ -136,8 +135,8 @@ internal fun DesktopMenuBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = 6.dp),
+                .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -184,7 +183,6 @@ internal fun DesktopMenuButtonsRow(
 
     Row(
         modifier = modifier
-            .fillMaxHeight()
             .horizontalScroll(rememberScrollState())
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -213,7 +211,6 @@ internal fun DesktopMenuButtonsRow(
             val isOpen = navState.openMenu == menuId
             val isFocusedHeader = navState.focusedMenuIndex == index
             Box(
-                modifier = Modifier.fillMaxHeight(),
                 contentAlignment = Alignment.Center,
             ) {
                 val look = LocalLinkpointLook.current
@@ -226,7 +223,9 @@ internal fun DesktopMenuButtonsRow(
                     label = stringResource(menuId.labelRes),
                     expanded = isOpen,
                     emphasized = isOpen || isFocusedHeader,
+                    minHeight = 28.dp,
                     shape = controlShape,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     frameModifier = if (isBevel && isOpen) {
                         Modifier.bevel3DFrame(
                             sunken = true,
@@ -253,7 +252,6 @@ internal fun DesktopMenuButtonsRow(
                         }
                     },
                     modifier = Modifier
-                        .fillMaxHeight()
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
                 )
 
@@ -351,7 +349,6 @@ internal fun DesktopMenuTelemetryStrip(
     val controlShape = LocalLinkpointShapes.current.extraSmall
     Row(
         modifier = Modifier
-            .fillMaxHeight()
             .testTag("desktop_menu_status_strip"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -368,6 +365,7 @@ internal fun DesktopMenuTelemetryStrip(
                 color = cs.primary,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(
@@ -386,6 +384,7 @@ internal fun DesktopMenuTelemetryStrip(
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("desktop_status_fps"),
         )
         Text(
@@ -394,6 +393,7 @@ internal fun DesktopMenuTelemetryStrip(
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("desktop_status_clock"),
         )
         DesktopStatusActionButton(
@@ -455,7 +455,7 @@ internal fun DesktopTaskbar(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
-            .height(DESKTOP_CHROME_TASKBAR_HEIGHT)
+            .heightIn(min = DESKTOP_CHROME_TASKBAR_HEIGHT)
             .then(
                 if (isBevel) {
                     Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
@@ -477,12 +477,12 @@ internal fun DesktopTaskbar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = 8.dp),
+                .heightIn(min = DESKTOP_CHROME_TASKBAR_HEIGHT)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp input height, SAY submit)
+            // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp min input height, SAY submit)
             DesktopInlineChatInput(
                 value = chatDraft,
                 onValueChange = { chatDraft = it },
@@ -521,7 +521,6 @@ internal fun DesktopTaskbar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_floater_pills"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -560,7 +559,7 @@ internal fun DesktopTaskbar(
                 enabled = true,
                 onClick = desktop.onToggleCamHud,
                 shape = controlShape,
-                contentPadding = PaddingValues(horizontal = 8.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
                 frameModifier = if (isBevel) {
                     Modifier.bevel3DFrame(
@@ -586,13 +585,13 @@ internal fun DesktopTaskbar(
                     color = contentColor,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
             // 4. 8 default dock buttons from the 12-item CBTN palette
             Row(
                 modifier = Modifier
-                    .fillMaxHeight()
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_dock_buttons"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -628,6 +627,7 @@ internal fun DesktopTaskbar(
                             color = contentColor,
                             maxLines = 1,
                             softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
