@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
@@ -2165,6 +2166,95 @@ class OfflineDressingRoomRendererTest {
                 }
                 assertEquals(DynamicCubemap.FACE_COUNT * s * s, nonZeroChannels)
             }
+        }
+    }
+
+    @Test
+    fun studioLightingPresetsAndIndirectLightMatchUnitExposureParity() {
+        val exposurePlan = resolveStudioCameraExposure()
+        assertEquals(FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP, exposurePlan.aperture, 0f)
+        assertEquals(FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS, exposurePlan.shutterSpeed, 0f)
+        assertEquals(FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO, exposurePlan.sensitivity, 0f)
+        assertEquals(1.0f, exposurePlan.exposureMultiplier, 0f)
+        applyStudioCameraExposure(camera = null)
+
+        val sunny16Exposure = (1.0f / 125.0f * 100.0f) / (120.0f * 16.0f * 16.0f)
+        assertEquals(1.0f / STUDIO_SUNNY16_EXPOSURE_SCALE, sunny16Exposure, 1e-9f)
+        assertEquals(28_000f * sunny16Exposure, STUDIO_INDIRECT_LIGHT_INTENSITY * exposurePlan.exposureMultiplier, 1e-6f)
+        assertTrue(
+            "STUDIO_INDIRECT_LIGHT_INTENSITY ($STUDIO_INDIRECT_LIGHT_INTENSITY) should be in unit-exposure range",
+            STUDIO_INDIRECT_LIGHT_INTENSITY in 0.5f..1.5f,
+        )
+
+        val expectedLegacyLux = mapOf(
+            DressingRoomLightingPreset.SOFT_STUDIO to Triple(95_000f, 38_000f, 52_000f),
+            DressingRoomLightingPreset.WARM_PORTRAIT to Triple(105_000f, 34_000f, 60_000f),
+            DressingRoomLightingPreset.RIM_DRAMA to Triple(85_000f, 20_000f, 92_000f),
+            DressingRoomLightingPreset.NEUTRAL_DAYLIGHT to Triple(110_000f, 48_000f, 40_000f),
+        )
+        assertEquals(DressingRoomLightingPreset.entries.size, expectedLegacyLux.size)
+
+        for (preset in DressingRoomLightingPreset.entries) {
+            val (legacyKey, legacyFill, legacyRim) = expectedLegacyLux.getValue(preset)
+            assertEquals("${preset.name}.keyIntensity", legacyKey * sunny16Exposure, preset.keyIntensity, 1e-5f)
+            assertEquals("${preset.name}.fillIntensity", legacyFill * sunny16Exposure, preset.fillIntensity, 1e-5f)
+            assertEquals("${preset.name}.rimIntensity", legacyRim * sunny16Exposure, preset.rimIntensity, 1e-5f)
+            assertTrue("${preset.name}.keyIntensity in unit-exposure range", preset.keyIntensity in 1.5f..3.5f)
+            assertTrue("${preset.name}.fillIntensity in unit-exposure range", preset.fillIntensity in 0.4f..2.0f)
+            assertTrue("${preset.name}.rimIntensity in unit-exposure range", preset.rimIntensity in 0.8f..3.0f)
+            assertEquals("${preset.name}.backdropRgba alpha unchanged", 1.0f, preset.backdropRgba[3], 0f)
+        }
+    }
+
+    @Test
+    fun studioReflectionsCubemapPreservesNormalizedSoftboxWeightsAfterRescaling() {
+        assertEquals(100_000f / STUDIO_SUNNY16_EXPOSURE_SCALE, STUDIO_REFLECTION_LOBE_REFERENCE_INTENSITY, 1e-6f)
+
+        val expectedWeights = mapOf(
+            DressingRoomLightingPreset.SOFT_STUDIO to Triple(0.95f, 0.38f, 0.52f),
+            DressingRoomLightingPreset.WARM_PORTRAIT to Triple(1.05f, 0.34f, 0.60f),
+            DressingRoomLightingPreset.RIM_DRAMA to Triple(0.85f, 0.20f, 0.92f),
+            DressingRoomLightingPreset.NEUTRAL_DAYLIGHT to Triple(1.10f, 0.48f, 0.40f),
+        )
+
+        for (preset in DressingRoomLightingPreset.entries) {
+            val (expectedKeyW, expectedFillW, expectedRimW) = expectedWeights.getValue(preset)
+            assertEquals(
+                "${preset.name} normalized key weight",
+                expectedKeyW,
+                (preset.keyIntensity / STUDIO_REFLECTION_LOBE_REFERENCE_INTENSITY).coerceAtLeast(0.1f),
+                1e-5f,
+            )
+            assertEquals(
+                "${preset.name} normalized fill weight",
+                expectedFillW,
+                (preset.fillIntensity / STUDIO_REFLECTION_LOBE_REFERENCE_INTENSITY).coerceAtLeast(0.05f),
+                1e-5f,
+            )
+            assertEquals(
+                "${preset.name} normalized rim weight",
+                expectedRimW,
+                (preset.rimIntensity / STUDIO_REFLECTION_LOBE_REFERENCE_INTENSITY).coerceAtLeast(0.05f),
+                1e-5f,
+            )
+
+            // Confirm mip 0 peak radiance reflects full-strength softboxes (not clamped to 0.1f floor).
+            val cubemap = generateStudioReflectionsCubemap(preset)
+            var peakLuma = 0f
+            val s = cubemap.levelSize(0)
+            for (face in 0 until DynamicCubemap.FACE_COUNT) {
+                for (y in 0 until s) {
+                    for (x in 0 until s) {
+                        val rgb = cubemap.unpackTexel(0, face, x, y)
+                        val luma = 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2]
+                        if (luma > peakLuma) peakLuma = luma
+                    }
+                }
+            }
+            assertTrue(
+                "${preset.name} mip 0 peak luma ($peakLuma) should exceed 2.0f with uncollapsed softbox weights",
+                peakLuma > 2.0f,
+            )
         }
     }
 
