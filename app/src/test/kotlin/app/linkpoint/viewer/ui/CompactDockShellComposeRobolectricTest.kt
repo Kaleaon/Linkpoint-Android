@@ -57,6 +57,7 @@ class CompactDockShellComposeRobolectricTest {
     @Composable
     private fun CompactDockFixture(
         isWide: Boolean,
+        isCompactHeight: Boolean = false,
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
         destinationBadges: Map<NavDestination, Int> = mapOf(NavDestination.CHAT to 3),
@@ -70,6 +71,7 @@ class CompactDockShellComposeRobolectricTest {
                 subtitle = "Ahern · 128, 128",
                 balance = "L$ 1,250",
                 isWide = isWide,
+                isCompactHeight = isCompactHeight,
                 snack = remember { SnackbarHostState() },
                 host = testHost(),
                 destinationBadges = destinationBadges,
@@ -304,5 +306,107 @@ class CompactDockShellComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MAP, lastSelected)
         val _ = composeRule.onNodeWithTag(mapTabTag).assertIsSelected()
+    }
+
+    @Test
+    fun wideCompactHeight840x412MergesHeaderIntoRailOmitsTopBarAndPreservesTouchTargets() {
+        RuntimeEnvironment.setQualifiers("w840dp-h412dp")
+        var lastSelected = NavDestination.WORLD
+
+        composeRule.setContent {
+            var selected by remember { mutableStateOf(NavDestination.WORLD) }
+            CompactDockFixture(
+                isWide = true,
+                isCompactHeight = true,
+                selected = selected,
+                onSelect = { dest ->
+                    selected = dest
+                    lastSelected = dest
+                },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val railNode = composeRule.onNodeWithTag("shell_compact_rail")
+        val _ = railNode.assertIsDisplayed()
+        val headerNode = composeRule.onNodeWithTag("shell_compact_rail_header")
+        val _ = headerNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_topbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_compact_bar").assertDoesNotExist()
+
+        val headerBounds = headerNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail header width (${headerBounds.width}) must be >= 48.dp",
+            headerBounds.width >= 47.5.dp,
+        )
+        assertTrue(
+            "Merged rail header height (${headerBounds.height}) must be >= 48.dp",
+            headerBounds.height >= 47.5.dp,
+        )
+
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.assertExists()
+            val _ = tabNode.performScrollTo()
+            composeRule.waitForIdle()
+            val bounds = tabNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Wide compact-height rail tab ${dest.testTagKey} width (${bounds.width}) must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Wide compact-height rail tab ${dest.testTagKey} height (${bounds.height}) must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val chatTabTag = "nav_tab_${NavDestination.CHAT.testTagKey}"
+        val _ = composeRule.onNodeWithTag(chatTabTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, lastSelected)
+        val _ = composeRule.onNodeWithTag(chatTabTag).assertIsSelected()
+    }
+
+    @Test
+    fun compactDockRailChromeBudgetAccountsForMergedHeaderAndClampsNegativeInputs() {
+        val unmerged = resolveCompactDockRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 0.75.dp,
+        )
+        assertEquals(0.dp, unmerged.baseHeaderHeight)
+        assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, unmerged.minHeaderHeight)
+        assertEquals(0.dp, unmerged.extraFixedHeight)
+
+        val merged = resolveCompactDockRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 0.75.dp,
+        )
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, merged.baseHeaderHeight)
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, merged.minHeaderHeight)
+        assertEquals(4.75.dp, merged.extraFixedHeight)
+
+        val clampedMerged = resolveCompactDockRailChromeBudget(
+            baseGap = (-3).dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = (-1).dp,
+        )
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, clampedMerged.baseHeaderHeight)
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, clampedMerged.minHeaderHeight)
+        assertEquals(0.dp, clampedMerged.extraFixedHeight)
+
+        val compactMetrics = computeFitRailMetrics(
+            availableHeight = 412.dp - 12.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = merged.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = merged.minHeaderHeight,
+            extraFixedHeight = merged.extraFixedHeight,
+        )
+        assertTrue("Compact 412dp rail with merged header must require scroll", compactMetrics.requiresScroll)
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, compactMetrics.headerHeight)
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, compactMetrics.itemHeight)
     }
 }
