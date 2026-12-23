@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Public
@@ -48,6 +47,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1015,7 +1015,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                                         .testTag("build_media_whitelist_item_$idx"),
                                 )
                                 ThemedEntityIconButton(
-                                    icon = Icons.Filled.Delete,
+                                    icon = LinkpointIcons.Action.Trash,
                                     actionLabel = stringResource(
                                         R.string.world_build_studio_media_whitelist_delete_cd,
                                     ),
