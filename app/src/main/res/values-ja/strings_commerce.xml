@@ -198,7 +198,9 @@
     <string name="commerce_inv_texture_zoom_state">ズーム %1$s</string>
     <string name="commerce_inventory_properties_discard_body">「%1$s」のプロパティ変更はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_inventory_properties_discard_title">未保存の変更を破棄しますか？</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d バイト</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="other">%1$d / %2$d バイト</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">閉じる</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">ノートカード本文</string>
     <string name="commerce_inventory_shopping_too_notecard_title">ノートカードのタイトル</string>
@@ -454,7 +456,9 @@
     <string name="transactions_guardrails_button">支出ガード</string>
     <string name="transactions_guardrails_daily_cap_label">1日の支出上限（L$、0=オフ）</string>
     <string name="transactions_guardrails_duplicate_window_label">重複支払い警告ウィンドウ（秒、0=オフ）</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">0〜%1$d秒の範囲で入力してください。</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="other">0〜%1$d秒の範囲で入力してください。</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">0〜L$ %1$dの範囲で入力してください。</string>
     <string name="transactions_guardrails_mode_hard">完全ブロック</string>
     <string name="transactions_guardrails_mode_label">制限モード</string>

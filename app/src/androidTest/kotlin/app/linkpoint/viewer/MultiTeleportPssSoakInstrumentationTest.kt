@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.NativeTextureCompressor
+import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.gles.GlesContextManager
@@ -69,7 +70,36 @@ class MultiTeleportPssSoakInstrumentationTest {
 
     @Test
     fun filamentMultiTeleportPssSoakAndTrimReclamation() {
-        runMultiTeleportSoakAndTrim(backendName = "filament", useGles = false)
+        runMultiTeleportSoakAndTrim(
+            backendName = "filament",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun filamentVulkanMultiTeleportPssSoakAndTrimReclamation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        assumeTrue(
+            "Skipping Filament Vulkan PSS soak on software emulator / swiftshader_indirect",
+            !isSoftwareEmulator,
+        )
+        val capability = RenderBackendProbe.detectDeviceVulkanCapability(context)
+        val hardwareVulkanSupported = capability.isVulkan11OrHigher &&
+            capability.hardwareLevel >= 0 &&
+            !RenderBackendProbe.isVulkanDriverDenylisted(capability)
+        assumeTrue(
+            "Skipping Filament Vulkan PSS soak: hardware Vulkan 1.1+ unavailable or denylisted " +
+                "(vulkan11=${capability.isVulkan11OrHigher}, hwLevel=${capability.hardwareLevel}, " +
+                "gpu=${capability.gpuRenderer}, model=${capability.deviceModel})",
+            hardwareVulkanSupported,
+        )
+        runMultiTeleportSoakAndTrim(
+            backendName = "filament-vulkan",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.VULKAN,
+        )
     }
 
     @Test
@@ -246,6 +276,7 @@ class MultiTeleportPssSoakInstrumentationTest {
     private fun runMultiTeleportSoakAndTrim(
         backendName: String,
         useGles: Boolean,
+        requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     ) {
         assertTrue(
             "Expected liblinkpoint_j2k.so to be available on Android runtime",
@@ -469,7 +500,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 sculpts = host.sculpts,
                                 materialFetcher = host.materials,
                                 sharedPool = host.sharedRenderPool,
-                                requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
+                                requestedFilamentApi = requestedFilamentApi,
                                 memoryBudgetProfile = profile,
                                 deviceTier = app.deviceTier,
                             )
@@ -490,6 +521,13 @@ class MultiTeleportPssSoakInstrumentationTest {
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
                 assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
+                if (!useGles && requestedFilamentApi == FilamentBackendApi.VULKAN) {
+                    assertEquals(
+                        "Expected Filament renderer to initialize with Vulkan backend",
+                        FilamentBackendApi.VULKAN,
+                        filamentRenderer?.activeFilamentApi,
+                    )
+                }
 
                 try {
                     host.login(
@@ -706,6 +744,17 @@ class MultiTeleportPssSoakInstrumentationTest {
                     )
                     trimEvaluations += finalTrimEval
 
+                    val activeGraphicsApi = if (useGles) {
+                        "GLES"
+                    } else {
+                        filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
+                    }
+                    val executionProfile = if (ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()) {
+                        "software_emulator"
+                    } else {
+                        "physical_device"
+                    }
+                    val usedSoftwareGlFallback = trimEvaluations.any { it.usedSoftwareGlFallback }
                     val report = MemorySoakReport(
                         suiteName = "MultiTeleportPssSoakInstrumentationTest",
                         backend = backendName,
@@ -714,6 +763,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                         teleportSamples = teleportSamples,
                         plateauEvaluation = plateauEval,
                         trimEvaluations = trimEvaluations,
+                        activeGraphicsApi = activeGraphicsApi,
+                        executionProfile = executionProfile,
+                        usedSoftwareGlFallback = usedSoftwareGlFallback,
                     )
                     markStage("report-emitted")
                     emitSoakReport(context, backendName, report)

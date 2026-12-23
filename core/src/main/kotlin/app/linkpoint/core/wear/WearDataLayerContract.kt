@@ -35,6 +35,7 @@ object WearDataLayerPaths {
     const val CMD_RUN_QUICK_ROUTINE = "${COMMAND_PATH_PREFIX}run_quick_routine"
     const val CMD_STOP_QUICK_ROUTINE = "${COMMAND_PATH_PREFIX}stop_quick_routine"
     const val CMD_CAPTURE_SNAPSHOT = "${COMMAND_PATH_PREFIX}capture_snapshot"
+    const val CMD_TRIGGER_HUD_MACRO = "${COMMAND_PATH_PREFIX}trigger_hud_macro"
 }
 
 /**
@@ -647,6 +648,8 @@ sealed class WearCommand {
 
     data class CaptureSnapshot(val countdownSeconds: Int = 0) : WearCommand()
 
+    data class TriggerHudMacro(val macroId: String) : WearCommand()
+
     fun toPathAndPayload(): Pair<String, ByteArray> = when (this) {
         ToggleVoiceMute -> WearDataLayerPaths.CMD_TOGGLE_VOICE_MUTE to ByteArray(0)
 
@@ -680,6 +683,10 @@ sealed class WearCommand {
             }.toString()
             WearDataLayerPaths.CMD_CAPTURE_SNAPSHOT to json.toByteArray(Charsets.UTF_8)
         }
+
+        is TriggerHudMacro ->
+            WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO to
+                macroId.trim().toByteArray(Charsets.UTF_8)
     }
 
     companion object {
@@ -730,6 +737,11 @@ sealed class WearCommand {
                         CaptureSnapshot(countdownSeconds = rawSeconds)
                     }
                 }
+            }
+
+            WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO -> {
+                val macroId = payload?.toString(Charsets.UTF_8)?.trim()
+                if (macroId.isNullOrEmpty() || macroId.length > 128) null else TriggerHudMacro(macroId)
             }
 
             else -> null

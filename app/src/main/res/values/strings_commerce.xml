@@ -199,7 +199,10 @@
     <string name="commerce_inv_texture_zoom_state">Zoom %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="one">%1$d / %2$d byte</item>
+        <item quantity="other">%1$d / %2$d bytes</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">Close</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notecard body</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Notecard title</string>
@@ -462,7 +465,10 @@
     <string name="transactions_guardrails_button">Spend Guardrails</string>
     <string name="transactions_guardrails_daily_cap_label">Daily spend cap (L$, 0 = off)</string>
     <string name="transactions_guardrails_duplicate_window_label">Duplicate-payment alert window (seconds, 0 = off)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error" tools:ignore="PluralsCandidate">Enter 0 to %1$d seconds.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="one">Enter 0 to %1$d second.</item>
+        <item quantity="other">Enter 0 to %1$d seconds.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error" tools:ignore="PluralsCandidate">Enter 0 to L$ %1$d.</string>
     <string name="transactions_guardrails_mode_hard">Hard Block</string>
     <string name="transactions_guardrails_mode_label">Limit Enforcement</string>
