@@ -76,7 +76,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("map_search_loading"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(4.dp)),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 SkeletonCardList(
                     count = 2,
@@ -152,7 +152,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 val nowMs = System.currentTimeMillis()
                                 RegionHealthBadge(
@@ -221,7 +221,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                 }
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 AdaptiveCoordinateInputGroup(
                     spacing = 8.dp,

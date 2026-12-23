@@ -306,7 +306,7 @@ private fun ProtectedFolderRow(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
         ) {
             Text(
                 text = entry.folder.name,

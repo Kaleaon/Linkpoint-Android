@@ -354,7 +354,9 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     .testTag("inventory_breadcrumb_row"),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(2.dp)),
+                horizontalArrangement = Arrangement.spacedBy(
+                    (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceIn(2.dp, 6.dp),
+                ),
             ) {
                 breadcrumbFolders.forEachIndexed { index, folder ->
                     val isCurrentSegment = index == breadcrumbFolders.lastIndex

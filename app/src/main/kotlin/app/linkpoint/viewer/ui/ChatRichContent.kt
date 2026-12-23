@@ -373,12 +373,9 @@ internal fun LandmarkCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -481,12 +478,9 @@ internal fun LureCard(
             .fillMaxWidth()
             .testTag("chat_lure_card_${lure.id}"),
         accentBarColor = cs.secondary,
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(

@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -153,6 +154,7 @@ internal fun DesktopMenuBarTrigger(
             color = contentColor,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -224,7 +226,7 @@ internal fun DesktopDropdownMenuItemRow(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (checked != null) {
             Box(
@@ -262,6 +264,7 @@ internal fun DesktopDropdownMenuItemRow(
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -335,20 +338,21 @@ internal fun DesktopInlineChatInput(
         applySurfaceTreatment = false,
         modifier = modifier
             .widthIn(min = minWidth, max = maxWidth)
-            .height(height)
+            .heightIn(min = height)
+            .height(IntrinsicSize.Min)
             .then(frameModifier ?: Modifier)
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) {
@@ -406,7 +410,7 @@ internal fun DesktopInlineChatInput(
                         role = Role.Button,
                         onClick = onSubmit,
                     )
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
                     .testTag("desktop_taskbar_chat_say"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -417,6 +421,7 @@ internal fun DesktopInlineChatInput(
                     color = cs.onPrimary,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -475,7 +480,7 @@ internal fun DesktopTaskbarWindowPill(
         applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
-            .height(height)
+            .heightIn(min = height)
             .then(frameModifier ?: Modifier)
             .semantics {
                 selected = isFocused
@@ -490,9 +495,9 @@ internal fun DesktopTaskbarWindowPill(
             ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(4.dp)),
+            horizontalArrangement = Arrangement.spacedBy((densityTokens.listSpacing / 2).coerceAtMost(4.dp)),
         ) {
             when {
                 isFocused -> {
@@ -544,7 +549,7 @@ internal fun DesktopTaskbarToggleButton(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
     frameModifier: Modifier? = null,
     content: @Composable RowScope.(contentColor: Color) -> Unit,
@@ -567,7 +572,7 @@ internal fun DesktopTaskbarToggleButton(
         applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
-            .height(height)
+            .heightIn(min = height)
             .then(frameModifier ?: Modifier)
             .semantics {
                 contentDescription = accessibleLabel
@@ -585,7 +590,7 @@ internal fun DesktopTaskbarToggleButton(
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(4.dp)),
+            horizontalArrangement = Arrangement.spacedBy((densityTokens.listSpacing / 2).coerceAtMost(4.dp)),
         ) {
             if (active) {
                 Icon(

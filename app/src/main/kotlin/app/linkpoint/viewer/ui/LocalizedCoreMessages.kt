@@ -28,6 +28,7 @@ import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.EditableInventoryItemIssue
+import app.linkpoint.core.model.GroupModerationFailureReason
 import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryMutationOp
@@ -1814,3 +1815,17 @@ internal fun StudioPlanRezOutcome.Failed.formatLocalized(): String {
         failureReason.formatLocalized()
     }
 }
+
+@StringRes
+internal fun GroupModerationFailureReason.toStringResId(): Int = when (this) {
+    GroupModerationFailureReason.NOT_CONNECTED -> R.string.social_chat_group_moderation_not_connected
+    GroupModerationFailureReason.INVALID_TARGET -> R.string.social_chat_group_moderation_invalid_target
+    GroupModerationFailureReason.SELF_MUTE_NOT_ALLOWED -> R.string.social_chat_group_moderation_self_mute_not_allowed
+    GroupModerationFailureReason.CAPABILITY_UNAVAILABLE -> R.string.social_chat_group_moderation_capability_unavailable
+    GroupModerationFailureReason.SIMULATOR_REJECTED -> R.string.social_chat_group_moderation_simulator_rejected
+}
+
+internal fun GroupModerationFailureReason.formatLocalized(context: Context): String = context.getString(toStringResId())
+
+@Composable
+internal fun GroupModerationFailureReason.formatLocalized(): String = stringResource(toStringResId())

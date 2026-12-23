@@ -249,7 +249,7 @@ internal fun RentLeaseConfirmDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = nameInput,
@@ -267,7 +267,7 @@ internal fun RentLeaseConfirmDialog(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = expiryInput,
@@ -433,7 +433,7 @@ internal fun LandWatchdogPanelContent(
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (lease in leases) {
                     RentLeaseCard(
@@ -477,7 +477,7 @@ private fun RentLeaseCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -519,8 +519,8 @@ private fun RentLeaseCard(
                 )
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (lease.slurl.isNotBlank()) {
                     ThemedHudChip(
@@ -647,7 +647,7 @@ internal fun RentLeaseEditorDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = nameInput,
@@ -698,8 +698,8 @@ internal fun RentLeaseEditorDialog(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.land_watchdog_stage_48h),
@@ -801,7 +801,7 @@ internal fun LandWatchdogTopBanner(
     )
 }
 
-private fun ViewerHost.openGroupLandAndMoney(groupId: UUID) {
+internal fun ViewerHost.openGroupLandAndMoney(groupId: UUID) {
     val stamp = requestAppNavigation(tab = "MORE", moreScreen = "GROUPS")
     pendingGroupLandNavigation.value = stamp to groupId
 }
