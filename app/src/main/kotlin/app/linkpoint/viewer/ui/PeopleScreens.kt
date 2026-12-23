@@ -189,6 +189,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
@@ -2155,113 +2156,122 @@ internal fun RadarScreenContent(
             )
         }
 
-        val nearbyList: @Composable (Modifier, Boolean, Boolean) -> Unit = { mod, isPortrait, showFilterChips ->
-            Column(mod) {
-                RadarNearbyFilterHeader(
-                    host = host,
-                    uiState = uiState,
-                    isPortrait = isPortrait,
-                    showFilterChips = showFilterChips,
-                    nearby = nearby,
-                    isObjectMode = isObjectMode,
-                    refPos = refPos,
-                    nearbyObjects = nearbyObjects,
-                    isConnected = isConnected,
-                    autoPilot = autoPilot,
-                    hideNames = hideNames,
-                    hideLocation = hideLocation,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    avatarFilter = avatarFilter,
-                    onAvatarFilterChange = { avatarFilter = it },
-                    avatarSort = avatarSort,
-                    onAvatarSortChange = { avatarSort = it },
-                    objectFilter = objectFilter,
-                    onObjectFilterChange = { objectFilter = it },
-                    objectSort = objectSort,
-                    onObjectSortChange = { objectSort = it },
-                    radarAlertsActive = radarAlertsActive,
-                    freezeOrder = freezeOrder,
-                    onFreezeOrderChange = { freezeOrder = it },
-                    effectiveAvatarFilter = effectiveAvatarFilter,
-                    effectiveAvatarSort = effectiveAvatarSort,
-                    effectiveObjectSort = effectiveObjectSort,
-                    hasActiveAvatarFilter = hasActiveAvatarFilter,
-                    hasActiveObjectFilter = hasActiveObjectFilter,
-                    displayedNearby = displayedNearby,
-                    displayedObjects = displayedObjects,
-                )
-                if (isObjectMode) {
-                    RadarObjectListSection(
+        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
+            { mod, isPortrait, showFilterChips, scrollableHeader ->
+                val filterHeader: @Composable () -> Unit = {
+                    RadarNearbyFilterHeader(
                         host = host,
                         uiState = uiState,
+                        isPortrait = isPortrait,
+                        showFilterChips = showFilterChips,
+                        nearby = nearby,
+                        isObjectMode = isObjectMode,
                         refPos = refPos,
-                        isConnected = isConnected,
-                        activeBeacon = activeBeacon,
-                        canModerateLand = canModerateLand,
-                        hideLocation = hideLocation,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        objectFilter = objectFilter,
-                        onObjectFilterChange = { objectFilter = it },
-                        objectListState = objectListState,
-                        hasActiveObjectFilter = hasActiveObjectFilter,
-                        displayedObjects = displayedObjects,
-                    )
-                } else {
-                    RadarAvatarListSection(
-                        host = host,
-                        uiState = uiState,
-                        friends = friends,
-                        contactSetState = contactSetState,
-                        avatarMarkColors = avatarMarkColors,
-                        refPos = refPos,
-                        mutedIds = mutedIds,
+                        nearbyObjects = nearbyObjects,
                         isConnected = isConnected,
                         autoPilot = autoPilot,
-                        activeBeacon = activeBeacon,
-                        canModerateLand = canModerateLand,
-                        canManageEstate = canManageEstate,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         avatarFilter = avatarFilter,
                         onAvatarFilterChange = { avatarFilter = it },
-                        listState = listState,
-                        friendIdSet = friendIdSet,
+                        avatarSort = avatarSort,
+                        onAvatarSortChange = { avatarSort = it },
+                        objectFilter = objectFilter,
+                        onObjectFilterChange = { objectFilter = it },
+                        objectSort = objectSort,
+                        onObjectSortChange = { objectSort = it },
+                        radarAlertsActive = radarAlertsActive,
+                        freezeOrder = freezeOrder,
+                        onFreezeOrderChange = { freezeOrder = it },
+                        effectiveAvatarFilter = effectiveAvatarFilter,
+                        effectiveAvatarSort = effectiveAvatarSort,
+                        effectiveObjectSort = effectiveObjectSort,
                         hasActiveAvatarFilter = hasActiveAvatarFilter,
+                        hasActiveObjectFilter = hasActiveObjectFilter,
                         displayedNearby = displayedNearby,
-                        selectedAvatar = selectedAvatar,
-                        nearbyComplexity = nearbyComplexity,
-                        avatarOverrides = avatarOverrides,
-                        maxAvatarComplexity = maxAvatarComplexity,
+                        displayedObjects = displayedObjects,
+                        horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
                     )
                 }
-                if (!isObjectMode && conferenceSelectMode) {
-                    ConferenceSelectionActionBar(
-                        selectedCount = selectedConferenceIds.size,
-                        onStart = {
-                            val sid = runCatching {
-                                host.session.startConferenceSession(selectedConferenceIds)
-                            }.getOrNull()
-                            if (sid != null) {
-                                val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                Column(mod) {
+                    if (!scrollableHeader) {
+                        filterHeader()
+                    }
+                    if (isObjectMode) {
+                        RadarObjectListSection(
+                            host = host,
+                            uiState = uiState,
+                            refPos = refPos,
+                            isConnected = isConnected,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            objectFilter = objectFilter,
+                            onObjectFilterChange = { objectFilter = it },
+                            objectListState = objectListState,
+                            hasActiveObjectFilter = hasActiveObjectFilter,
+                            displayedObjects = displayedObjects,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    } else {
+                        RadarAvatarListSection(
+                            host = host,
+                            uiState = uiState,
+                            friends = friends,
+                            contactSetState = contactSetState,
+                            avatarMarkColors = avatarMarkColors,
+                            refPos = refPos,
+                            mutedIds = mutedIds,
+                            isConnected = isConnected,
+                            autoPilot = autoPilot,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            canManageEstate = canManageEstate,
+                            hideNames = hideNames,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            avatarFilter = avatarFilter,
+                            onAvatarFilterChange = { avatarFilter = it },
+                            listState = listState,
+                            friendIdSet = friendIdSet,
+                            hasActiveAvatarFilter = hasActiveAvatarFilter,
+                            displayedNearby = displayedNearby,
+                            selectedAvatar = selectedAvatar,
+                            nearbyComplexity = nearbyComplexity,
+                            avatarOverrides = avatarOverrides,
+                            maxAvatarComplexity = maxAvatarComplexity,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    }
+                    if (!isObjectMode && conferenceSelectMode) {
+                        ConferenceSelectionActionBar(
+                            selectedCount = selectedConferenceIds.size,
+                            onStart = {
+                                val sid = runCatching {
+                                    host.session.startConferenceSession(selectedConferenceIds)
+                                }.getOrNull()
+                                if (sid != null) {
+                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                    conferenceSelectMode = false
+                                    selectedConferenceIds = emptySet()
+                                    host.conferenceTarget.value = sid to title
+                                }
+                            },
+                            onCancel = {
                                 conferenceSelectMode = false
                                 selectedConferenceIds = emptySet()
-                                host.conferenceTarget.value = sid to title
-                            }
-                        },
-                        onCancel = {
-                            conferenceSelectMode = false
-                            selectedConferenceIds = emptySet()
-                        },
-                        barTestTag = "radar_conference_action_bar",
-                        buttonTestTag = "radar_conference_start_btn",
-                    )
+                            },
+                            barTestTag = "radar_conference_action_bar",
+                            buttonTestTag = "radar_conference_start_btn",
+                        )
+                    }
                 }
             }
-        }
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
@@ -2280,7 +2290,7 @@ internal fun RadarScreenContent(
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
                         radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false)
                         ThemedVerticalDivider()
-                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true)
+                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true, availH < 460.dp)
                     }
                 } else {
                     val isCompactHeight = availH < 460.dp
@@ -2411,7 +2421,7 @@ internal fun RadarScreenContent(
                                 }
                             }
                         }
-                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, availH >= 240.dp)
+                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, availH >= 240.dp, isCompactHeight)
                     }
                 }
             }
@@ -3147,6 +3157,13 @@ private fun RadarPlotCanvas(
         RadarElevationTagCache<TextLayoutResult>()
     }
     val radarShape = LocalLinkpointLook.current.cardShape
+    val pipBoyTokens = remember(cs, lp) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
 
     val activateRegionCenter: () -> Unit = {
         val safeZ = host.session.agentPosition.value?.z ?: 30f
@@ -3329,6 +3346,7 @@ private fun RadarPlotCanvas(
             specularHighlight = specularHighlight,
             radarSurfaceColor = radarSurfaceColor,
             cyberpunkRadarColors = cyberpunkRadarColors,
+            pipBoyTokens = pipBoyTokens,
         )
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
@@ -3593,11 +3611,15 @@ private fun RadarNearbyFilterHeader(
     hasActiveObjectFilter: Boolean,
     displayedNearby: List<NearbyAvatar>,
     displayedObjects: List<AreaSearchItem>,
+    horizontalPadding: Dp = 16.dp,
 ) {
     with(uiState) {
         if (!isConnected) {
             SimulatorReconnectingBanner(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(
+                    horizontal = (horizontalPadding - 4.dp).coerceAtLeast(0.dp),
+                    vertical = 6.dp,
+                ),
                 testTag = "people_radar_reconnecting_banner",
             )
         }
@@ -3646,7 +3668,7 @@ private fun RadarNearbyFilterHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = horizontalPadding, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
@@ -4013,12 +4035,13 @@ private fun ColumnScope.RadarObjectListSection(
     objectListState: LazyListState,
     hasActiveObjectFilter: Boolean,
     displayedObjects: List<AreaSearchItem>,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     fun bandColorFor(band: RadarDistanceBand): Color = radarBandColor(band, cs, lp)
     with(uiState) {
-        if (displayedObjects.isEmpty()) {
+        if (displayedObjects.isEmpty() && headerContent == null) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -4065,11 +4088,66 @@ private fun ColumnScope.RadarObjectListSection(
                 state = objectListState,
                 modifier = Modifier.weight(1f),
                 listModifier = Modifier.testTag("radar_object_list"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = if (headerContent != null) 0.dp else 6.dp,
+                    end = 12.dp,
+                    bottom = 6.dp,
+                ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                if (headerContent != null) {
+                    item(key = "radar_filter_header") {
+                        headerContent()
+                    }
+                }
+                if (displayedObjects.isEmpty()) {
+                    item(key = "radar_objects_empty_state") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (hasActiveObjectFilter) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(
+                                        LocalLinkpointLook.current.densityTokens.listSpacing,
+                                    ),
+                                    modifier = Modifier.testTag("radar_filtered_empty"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.radar_objects_filtered_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                    ThemedButton(
+                                        onClick = {
+                                            onSearchQueryChange("")
+                                            onObjectFilterChange(RadarObjectFilter.ALL)
+                                        },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("radar_clear_filters_button"),
+                                    ) {
+                                        Text(stringResource(R.string.radar_clear_filters))
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.radar_objects_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("radar_objects_empty"),
+                                )
+                            }
+                        }
+                    }
+                }
                 items(displayedObjects, key = { it.localId }) { obj ->
                     val isSelectedObj = selectedObjectLocalId == obj.localId
                     val isObjModerationOpen = moderationObjectLocalId == obj.localId
@@ -4449,10 +4527,11 @@ private fun ColumnScope.RadarAvatarListSection(
     nearbyComplexity: Map<UUID, AvatarComplexityReport>,
     avatarOverrides: Map<UUID, AvatarRenderOverride>,
     maxAvatarComplexity: Int,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
-        if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {
+        if (hasActiveAvatarFilter && displayedNearby.isEmpty() && headerContent == null) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -4490,11 +4569,57 @@ private fun ColumnScope.RadarAvatarListSection(
                 state = listState,
                 modifier = Modifier.weight(1f),
                 listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = if (headerContent != null) 0.dp else 6.dp,
+                    end = 12.dp,
+                    bottom = 6.dp,
+                ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                if (headerContent != null) {
+                    item(key = "radar_filter_header") {
+                        headerContent()
+                    }
+                }
+                if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {
+                    item(key = "radar_filtered_empty_state") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(
+                                    LocalLinkpointLook.current.densityTokens.listSpacing,
+                                ),
+                                modifier = Modifier.testTag("radar_filtered_empty"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.radar_avatars_filtered_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                ThemedButton(
+                                    onClick = {
+                                        onSearchQueryChange("")
+                                        onAvatarFilterChange(RadarAvatarFilter.ALL)
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("radar_clear_filters_button"),
+                                ) {
+                                    Text(stringResource(R.string.radar_clear_filters))
+                                }
+                            }
+                        }
+                    }
+                }
                 items(displayedNearby, key = { it.id }) { a ->
                     RadarAvatarCard(
                         host = host,

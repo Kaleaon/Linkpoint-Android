@@ -73,6 +73,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1217,6 +1218,7 @@ fun ThemedChip(
     shape: Shape? = null,
     playInteractionSound: Boolean = true,
     respectLookChips: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
 ) {
     val look = LocalLinkpointLook.current
     if (respectLookChips && !look.chipsEnabled) return
@@ -1233,14 +1235,36 @@ fun ThemedChip(
     val chipLabelVerticalPadding = (densityTokens.controlVerticalPadding - 6.dp).coerceAtLeast(0.dp)
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.chipShape
-    val interactionSource = remember { MutableInteractionSource() }
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val retroBevel = look.retroControlBevel
-    val isPressed = if (retroBevel.enabled || isRetroBevel || isSkeuomorphBevel) {
-        interactionSource.collectIsPressedAsState().value
+    val isAquaSurface = !retroBevel.enabled &&
+        !isRetroBevel &&
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
+        look.chipsEnabled
+    val applyAquaSelectedGel = isAquaSurface &&
+        enabled &&
+        selected == true &&
+        look.chipActiveContainer.alpha > 0f
+    val applyAquaUnselectedPorcelain = isAquaSurface && enabled && selected != true
+    val aquaChipCornerRadius = if (shape == null || shape == look.chipShape) 999.dp else 0.dp
+    val isPressed = if (retroBevel.enabled || isRetroBevel || isSkeuomorphBevel || applyAquaSelectedGel) {
+        resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
+    }
+    val aquaGelStyle = if (applyAquaSelectedGel) {
+        resolveMacAquaButtonGelStyle(
+            containerColor = look.chipActiveContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = isPressed,
+            cornerRadius = aquaChipCornerRadius,
+        )
+    } else {
+        null
     }
     val chipBevelRaised = resolveRetroChipBevelRaised(
         selected = selected,
@@ -1303,7 +1327,7 @@ fun ThemedChip(
     }
     val sizedModifier = modifier
         .minimumInteractiveComponentSize()
-        .linkpointFocusRingIndicator(interactionSource)
+        .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             when {
                 retroBevel.enabled -> Modifier.bevel3DFrame(
@@ -1333,6 +1357,22 @@ fun ThemedChip(
                 }
 
                 useFrostedGlass -> frostedChipModifier
+
+                aquaGelStyle != null ->
+                    Modifier
+                        .clip(resolvedShape)
+                        .macAquaGel(
+                            base = aquaGelStyle.base,
+                            highlight = aquaGelStyle.highlight,
+                            cornerRadius = aquaGelStyle.cornerRadius,
+                        )
+
+                applyAquaUnselectedPorcelain ->
+                    Modifier
+                        .clip(resolvedShape)
+                        .macAquaPorcelainSurface(
+                            cornerRadius = aquaChipCornerRadius,
+                        )
 
                 else -> Modifier
             },
@@ -1364,7 +1404,7 @@ fun ThemedChip(
             enabled = enabled,
             playInteractionSound = playInteractionSound,
             leadingIcon = leadingIcon,
-            interactionSource = interactionSource,
+            interactionSource = resolvedInteractionSource,
             tokens = hairlineTokens,
             minTouchTarget = densityTokens.minTouchTarget,
             horizontalPadding = densityTokens.menuItemHorizontalPadding,
@@ -1388,7 +1428,7 @@ fun ThemedChip(
                 enabled = enabled,
                 leadingIcon = leadingIcon,
                 shape = resolvedShape,
-                interactionSource = interactionSource,
+                interactionSource = resolvedInteractionSource,
                 colors = resolveThemedFilterChipColors(
                     selected = selected,
                     look = look,
@@ -1396,6 +1436,8 @@ fun ThemedChip(
                     stateTokens = stateTokens,
                     useFrostedGlass = useFrostedGlass,
                     forceOpaqueContainer = forceOpaqueContainer,
+                    useAquaSelectedGel = aquaGelStyle != null,
+                    aquaSelectedGelBase = aquaGelStyle?.base,
                 ),
                 border = if (isRetroBevel || useFrostedGlass) {
                     null
@@ -1422,7 +1464,7 @@ fun ThemedChip(
                 enabled = enabled,
                 leadingIcon = leadingIcon,
                 shape = resolvedShape,
-                interactionSource = interactionSource,
+                interactionSource = resolvedInteractionSource,
                 colors = resolveThemedAssistChipColors(
                     look = look,
                     colorScheme = cs,
@@ -1453,6 +1495,8 @@ internal fun resolveThemedFilterChipColors(
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
     useFrostedGlass: Boolean = false,
     forceOpaqueContainer: Boolean = false,
+    useAquaSelectedGel: Boolean = false,
+    aquaSelectedGelBase: Color? = null,
 ): SelectableChipColors {
     val disabledContentColor = if (selected) {
         stateTokens.chipDisabledSelectedContentColor
@@ -1465,9 +1509,19 @@ internal fun resolveThemedFilterChipColors(
         else -> look.chipInactiveContainer
     }
     val activeContainer = when {
-        useFrostedGlass -> Color.Transparent
+        useFrostedGlass || useAquaSelectedGel -> Color.Transparent
         forceOpaqueContainer -> look.chipActiveContainer.copy(alpha = 1f)
         else -> look.chipActiveContainer
+    }
+    val selectedContentColor = if (useAquaSelectedGel && aquaSelectedGelBase != null) {
+        ColorContrast.bestOnColor(
+            container = aquaSelectedGelBase.copy(alpha = 1f),
+            preferred = look.chipActiveContent,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        look.chipActiveContent
     }
     val disabledContainer = when {
         useFrostedGlass -> Color.Transparent
@@ -1489,8 +1543,8 @@ internal fun resolveThemedFilterChipColors(
         disabledTrailingIconColor = disabledContentColor,
         selectedContainerColor = activeContainer,
         disabledSelectedContainerColor = disabledSelectedContainer,
-        selectedLabelColor = look.chipActiveContent,
-        selectedLeadingIconColor = look.chipActiveContent,
+        selectedLabelColor = selectedContentColor,
+        selectedLeadingIconColor = selectedContentColor,
     )
 }
 
@@ -1874,10 +1928,13 @@ fun ThemedTabRow(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isRetroBevel = look.usesRetroBevelChrome()
     val isPivot = look.look.seg == SegStyle.PIVOT
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val isAquaPorcelain = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val useFrostedGlass = isFrostedSurface && glassEnabled && containerColor != Color.Transparent
+    val useAquaPorcelainRow = isAquaPorcelain && containerColor != Color.Transparent
     val tabRowStyle = resolveThemedTabRowStyle(look)
     val effectiveContainerColor = when {
         useFrostedGlass -> Color.Transparent
@@ -1896,8 +1953,14 @@ fun ThemedTabRow(
     } else {
         Modifier
     }
+    val aquaPorcelainTabRowModifier = if (useAquaPorcelainRow) {
+        Modifier.macAquaPorcelainSurface(cornerRadius = 0.dp)
+    } else {
+        Modifier
+    }
     val rowModifier = modifier
         .then(frostedTabRowModifier)
+        .then(aquaPorcelainTabRowModifier)
         .retroBevelChrome(
             look = look,
             polarity = RetroBevelPolarity.SUNKEN,
@@ -1932,21 +1995,23 @@ fun ThemedTabRow(
             contentColor = contentColor,
             edgePadding = 0.dp,
             indicator = {
-                if (isPivot) {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                        width = Dp.Unspecified,
-                        height = 2.dp,
-                        color = contentColor,
-                        shape = RectangleShape,
-                    )
-                } else {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                        width = Dp.Unspecified,
-                        color = contentColor,
-                        shape = indicatorShape,
-                    )
+                if (!isAquaPorcelain) {
+                    if (isPivot) {
+                        TabRowDefaults.PrimaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                            width = Dp.Unspecified,
+                            height = 2.dp,
+                            color = contentColor,
+                            shape = RectangleShape,
+                        )
+                    } else {
+                        TabRowDefaults.PrimaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                            width = Dp.Unspecified,
+                            color = contentColor,
+                            shape = indicatorShape,
+                        )
+                    }
                 }
             },
             divider = tabRowDivider,
@@ -1959,21 +2024,23 @@ fun ThemedTabRow(
             containerColor = effectiveContainerColor,
             contentColor = contentColor,
             indicator = {
-                if (isPivot) {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                        width = Dp.Unspecified,
-                        height = 2.dp,
-                        color = contentColor,
-                        shape = RectangleShape,
-                    )
-                } else {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                        width = Dp.Unspecified,
-                        color = contentColor,
-                        shape = indicatorShape,
-                    )
+                if (!isAquaPorcelain) {
+                    if (isPivot) {
+                        TabRowDefaults.PrimaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                            width = Dp.Unspecified,
+                            height = 2.dp,
+                            color = contentColor,
+                            shape = RectangleShape,
+                        )
+                    } else {
+                        TabRowDefaults.PrimaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                            width = Dp.Unspecified,
+                            color = contentColor,
+                            shape = indicatorShape,
+                        )
+                    }
                 }
             },
             divider = tabRowDivider,
@@ -2002,6 +2069,8 @@ fun ThemedTab(
 ) {
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
     val performUiAudio = LocalUiAudioFeedback.current
     val isPivot = look.look.seg == SegStyle.PIVOT
     val baseLabelStyle = if (isPivot) {
@@ -2011,11 +2080,39 @@ fun ThemedTab(
     }
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val tabBevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource, selectedOrChecked = selected)
+    val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-    val isTabPressed = if (isSkeuomorphBevel) {
+    val applyAquaTabGel = !isRetroBevel &&
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
+        selected &&
+        enabled &&
+        cs.primaryContainer.alpha > 0f
+    val isTabPressed = if (isSkeuomorphBevel || applyAquaTabGel) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
+    }
+    val aquaGelStyle = if (applyAquaTabGel) {
+        resolveMacAquaButtonGelStyle(
+            containerColor = cs.primaryContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = isTabPressed,
+            cornerRadius = layout.navIndicatorRadius.topStart,
+        )
+    } else {
+        null
+    }
+    val effectiveSelectedContentColor = if (aquaGelStyle != null) {
+        ColorContrast.bestOnColor(
+            container = aquaGelStyle.base.copy(alpha = 1f),
+            preferred = selectedContentColor,
+            alternate = cs.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        selectedContentColor
     }
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
@@ -2050,23 +2147,33 @@ fun ThemedTab(
                     doubleBevel = false,
                 )
                 .then(
-                    if (isSkeuomorphBevel) {
-                        Modifier
-                            .clip(look.navIndicatorShape)
-                            .roundedTactileBevel(
-                                cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                                raised = !selected && !isTabPressed,
-                                drawRim = true,
-                            )
-                    } else {
-                        Modifier
+                    when {
+                        isSkeuomorphBevel ->
+                            Modifier
+                                .clip(look.navIndicatorShape)
+                                .roundedTactileBevel(
+                                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                    raised = !selected && !isTabPressed,
+                                    drawRim = true,
+                                )
+
+                        aquaGelStyle != null ->
+                            Modifier
+                                .clip(look.navIndicatorShape)
+                                .macAquaGel(
+                                    base = aquaGelStyle.base,
+                                    highlight = aquaGelStyle.highlight,
+                                    cornerRadius = aquaGelStyle.cornerRadius,
+                                )
+
+                        else -> Modifier
                     },
                 )
                 .themedEnabledState(enabled),
             enabled = enabled,
             text = styledText,
             icon = icon,
-            selectedContentColor = selectedContentColor,
+            selectedContentColor = effectiveSelectedContentColor,
             unselectedContentColor = unselectedContentColor,
             interactionSource = resolvedInteractionSource,
         )
@@ -2471,8 +2578,8 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
-    enabled: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -3116,7 +3223,7 @@ fun ThemedIconButton(
                 content = content,
             )
         } else if (minSize < 40.dp) {
-            val contentColor = if (enabled) containerStyle.contentColor else baseColors.disabledContentColor
+            val contentColor = if (enabled) containerStyle.contentColor else resolvedDisabledContentColor
             Box(
                 modifier = sizedModifier
                     .clip(buttonShape)
@@ -3185,6 +3292,7 @@ fun ThemedFilledTonalIconButton(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val resolvedColors = if (colors != null) {
         calibrateThemedIconButtonColors(
@@ -3199,13 +3307,29 @@ fun ThemedFilledTonalIconButton(
     }
     val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-    val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+    val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
+    val applyAquaGel = !isRetroBevel &&
+        enabled &&
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
+        baseContainer.alpha > 0f
+    val isPressed = if (isSkeuomorphBevel || applyAquaGel) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
     }
-    val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-    val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
+    val aquaGelStyle = if (applyAquaGel) {
+        resolveMacAquaButtonGelStyle(
+            containerColor = baseContainer,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = isPressed,
+            cornerRadius = if (shape == look.buttonShape) 999.dp else 0.dp,
+        )
+    } else {
+        null
+    }
     val frostedCornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerLarge
     val frostedModifier = if (useFrostedGlass && baseContainer != Color.Transparent) {
         val frostedButtonSurface = resolveFrostedControlSurface(
@@ -3235,19 +3359,44 @@ fun ThemedFilledTonalIconButton(
     } else {
         Modifier
     }
-    val effectiveColors = if (useFrostedGlass && baseContainer != Color.Transparent) {
-        resolvedColors.copy(
+    val aquaModifier = if (aquaGelStyle != null) {
+        Modifier
+            .clip(shape)
+            .macAquaGel(
+                base = aquaGelStyle.base,
+                highlight = aquaGelStyle.highlight,
+                cornerRadius = aquaGelStyle.cornerRadius,
+            )
+    } else {
+        Modifier
+    }
+    val effectiveColors = when {
+        useFrostedGlass && baseContainer != Color.Transparent -> resolvedColors.copy(
             containerColor = Color.Transparent,
             disabledContainerColor = Color.Transparent,
         )
-    } else {
-        resolvedColors
+
+        aquaGelStyle != null -> {
+            val effectiveContentColor = ColorContrast.bestOnColor(
+                container = aquaGelStyle.base.copy(alpha = 1f),
+                preferred = resolvedColors.contentColor,
+                alternate = cs.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            resolvedColors.copy(
+                containerColor = Color.Transparent,
+                contentColor = effectiveContentColor,
+            )
+        }
+
+        else -> resolvedColors
     }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
         .then(frostedModifier)
+        .then(aquaModifier)
         .retroBevelChrome(
             look = look,
             polarity = bevelPolarity,
@@ -3259,7 +3408,7 @@ fun ThemedFilledTonalIconButton(
                     .clip(shape)
                     .roundedTactileBevel(
                         cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !isSkeuomorphPressed,
+                        raised = !isPressed,
                         drawRim = true,
                     )
             } else {
@@ -3414,7 +3563,12 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
     )
     val decorated = if (style.showCrtBrackets) {
-        treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
+        treatmentModifier.pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = containerColor,
+            ),
+        )
     } else {
         treatmentModifier
     }
@@ -3463,14 +3617,25 @@ fun ThemedDropdownMenu(
         surfacePolicy = surfacePolicy,
         shape = shape,
     )
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = expanded,
+        canDismiss = expanded,
+        lifecycleKey = expanded,
+        autoEmitOpen = false,
+    )
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val handleDismissRequest: () -> Unit = {
+        transitionAudio.emitCloseOnce()
+        currentOnDismissRequest()
+    }
     DropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismissRequest,
         modifier = modifier
             .then(surfaceModifier)
             .onPreviewKeyEvent { keyEvent ->
                 if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, properties.dismissOnBackPress)) {
-                    onDismissRequest()
+                    handleDismissRequest()
                     true
                 } else {
                     false
@@ -3529,15 +3694,26 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         surfacePolicy = surfacePolicy,
         shape = shape,
     )
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = expanded,
+        canDismiss = expanded,
+        lifecycleKey = expanded,
+        autoEmitOpen = false,
+    )
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val handleDismissRequest: () -> Unit = {
+        transitionAudio.emitCloseOnce()
+        currentOnDismissRequest()
+    }
     ExposedDropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismissRequest,
         modifier = modifier
             .semantics { testTagsAsResourceId = true }
             .then(surfaceModifier)
             .onPreviewKeyEvent { keyEvent ->
                 if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                    onDismissRequest()
+                    handleDismissRequest()
                     true
                 } else {
                     false

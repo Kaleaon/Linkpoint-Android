@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -427,6 +429,7 @@ internal fun PipBoyConsoleShell(
                             tonalElevation = chromeElevation,
                             shadowElevation = chromeElevation,
                             modifier = Modifier
+                                .semantics { isTraversalGroup = true }
                                 .testTag("shell_pipboy_bottom_dock")
                                 .then(
                                     if (isCompactDockScrollable) {
@@ -917,6 +920,12 @@ private fun PipBoyLinkGaugeCell(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val linkLabel = stringResource(R.string.shell_design_pack_link)
     val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
@@ -975,7 +984,7 @@ private fun PipBoyLinkGaugeCell(
                         .weight(1f)
                         .height(4.dp)
                         .background(
-                            if (filled) cs.primary else cs.primary.copy(alpha = 0.18f),
+                            if (filled) cs.primary else contrastTokens.linkGaugeEmptyBar,
                         )
                         .testTag(if (filled) "shell_pipboy_link_bar_filled_$i" else "shell_pipboy_link_bar_empty_$i"),
                 )
