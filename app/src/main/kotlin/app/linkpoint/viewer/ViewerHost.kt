@@ -123,6 +123,7 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -442,6 +443,7 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -1512,6 +1514,11 @@ class ViewerHost(
             appInForeground = appInForeground,
             doNotDisturb = session.doNotDisturb,
             notifyAppUpdates = notifyAppUpdates,
+            freeSpaceProvider = ::queryFreeDiskBytesFor,
+            reclaimSpace = { bytesToFree -> caches.reclaimBytes(bytesToFree).bytesFreed },
+            minFreeDiskBytesProvider = {
+                prefs.cacheMinFreeDiskMb.toLong().coerceAtLeast(0L) * AssetCacheManager.BYTES_PER_MIB
+            },
         )
     }
 
@@ -1668,6 +1675,9 @@ class ViewerHost(
     @Volatile
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
+    @Volatile
+    private var uiSoundsRef: LocalUiSounds? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1739,6 +1749,51 @@ class ViewerHost(
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
         externalStorageContributors = listOf(
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_UPDATE_APKS,
+                purgePriority = -3,
+                bytesUsedProvider = {
+                    UpdateController.cachedUpdateBytes(File(app.cacheDir, "updates"))
+                },
+                reclaimer = { bytesToFree ->
+                    if (updatesDelegate.isInitialized()) {
+                        updates.reclaimUpdateApks(bytesToFree)
+                    } else {
+                        UpdateController.reclaimUpdateApks(
+                            updatesDir = File(app.cacheDir, "updates"),
+                            bytesToFree = bytesToFree,
+                        )
+                    }
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS,
+                purgePriority = -2,
+                bytesUsedProvider = {
+                    AutoBugReporter.sharedExportsBytesUsed(File(app.cacheDir, "shared"))
+                },
+                reclaimer = { bytesToFree ->
+                    AutoBugReporter.reclaimSharedExports(
+                        sharedDir = File(app.cacheDir, "shared"),
+                        bytesToFree = bytesToFree,
+                        bypassGraceWindow = false,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_UI_SOUNDS,
+                purgePriority = -1,
+                bytesUsedProvider = {
+                    uiSoundsRef?.cachedWavBytesUsed()
+                        ?: AutoBugReporter.sharedExportsBytesUsed(File(app.cacheDir, "ui_sounds"))
+                },
+                reclaimer = { bytesToFree ->
+                    uiSoundsRef?.reclaimCachedWavs(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
@@ -2182,10 +2237,10 @@ class ViewerHost(
         ),
         studioLocalAssets = studioLocalAssetStore,
         onBeforeInventoryReset = { snapshot ->
-            persistInventorySnapshotAsync(snapshot)
+            val _ = persistInventorySnapshotAsync(snapshot)
         },
         onNotecardCached = { assetId ->
-            recordCachedNotecardAsync(assetId)
+            val _ = recordCachedNotecardAsync(assetId)
         },
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
@@ -2567,7 +2622,7 @@ class ViewerHost(
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         notificationToneProvider = { channel -> notificationToneUris.value[channel] },
-    )
+    ).also { uiSoundsRef = it }
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
     val uiSoundPolicy = UiSoundPolicy()
@@ -3070,7 +3125,6 @@ class ViewerHost(
         spokenReadout = spokenReadout,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         isHideLocationActive = { privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation()) },
-        isMasterMuted = { audioSettings.value.masterMuted },
         stringsProvider = { CommuteBriefingStrings.fromContext(app) },
     )
     val chatLogStore = ChatLogStore(
@@ -5571,9 +5625,10 @@ class ViewerHost(
         uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
         dndPresenceSyncEnabled: Boolean = syncAndroidDndToBusy.value,
+        commuteBriefingActive: Boolean = commuteBriefingController.state.value.isActive,
     ) {
         if (resourcesReleased.get()) return
-        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled || commuteBriefingActive) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -5750,6 +5805,15 @@ class ViewerHost(
             }
         }
         val _ = scope.launch {
+            var initialized = false
+            commuteBriefingController.state.map { it.isActive }.distinctUntilChanged().collect { active ->
+                if (initialized || active) {
+                    syncSystemAudioPolicyObservation(commuteBriefingActive = active)
+                }
+                initialized = true
+            }
+        }
+        val _ = scope.launch {
             systemAudioPolicyGate.policyState.collect {
                 notifySystemAudioPolicyChanged()
             }
@@ -5795,6 +5859,7 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         McpRuntime.quickRoutineRunner = quickRoutineRunner
         McpRuntime.routinesProvider = { allRoutinesState.value }
@@ -7086,9 +7151,7 @@ class ViewerHost(
                     if (inv.folders.isEmpty() && inv.items.isEmpty()) return@collectLatest
                     delay(1_500L)
                     val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
-                    withContext(Dispatchers.IO) {
-                        val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, inv)
-                    }
+                    val _ = persistInventorySnapshotAsync(inv, accountScope)
                 }
         }
         scope.launch {
@@ -8725,16 +8788,100 @@ class ViewerHost(
         return prefs.canonicalAccountScope(gridKey, residentName)
     }
 
-    private fun persistInventorySnapshotAsync(state: InventoryState) {
-        if (state.folders.isEmpty() && state.items.isEmpty()) return
-        val accountScope = resolveActiveAccountScopeOrNull() ?: return
-        val _ = scope.launch(Dispatchers.IO) {
-            val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, state)
+    private val inventorySnapshotJobsLock = Any()
+    private val pendingInventorySnapshotJobsByAccount = HashMap<String, MutableSet<Job>>()
+
+    private fun trackInventorySnapshotWriteJob(
+        accountScope: String,
+        block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit,
+    ): Job {
+        val normalizedScope = accountScope.trim()
+        val epoch = offlineInventorySnapshotStore.currentWriteEpoch(normalizedScope)
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            block(epoch)
+        }
+        synchronized(inventorySnapshotJobsLock) {
+            val _ = pendingInventorySnapshotJobsByAccount
+                .getOrPut(normalizedScope) { LinkedHashSet() }
+                .add(job)
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(inventorySnapshotJobsLock) {
+                val jobs = pendingInventorySnapshotJobsByAccount[normalizedScope]
+                if (jobs != null) {
+                    val _ = jobs.remove(job)
+                    if (jobs.isEmpty()) {
+                        val _ = pendingInventorySnapshotJobsByAccount.remove(normalizedScope)
+                    }
+                }
+            }
+        }
+        val _ = job.start()
+        return job
+    }
+
+    private fun cancelPendingInventorySnapshotWritesForAccount(accountScope: String) {
+        val normalizedScope = accountScope.trim()
+        if (normalizedScope.isEmpty()) return
+        val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
+            pendingInventorySnapshotJobsByAccount.remove(normalizedScope)?.toList().orEmpty()
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
         }
     }
 
-    private fun recordCachedNotecardAsync(assetId: UUID) {
-        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+    private fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String) {
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
+            val matchingScopes = pendingInventorySnapshotJobsByAccount.keys.filter { scopeKey ->
+                OfflineInventorySnapshotStore.matchesGrid(scopeKey, safeGrid)
+            }
+            val collected = ArrayList<Job>()
+            for (scopeKey in matchingScopes) {
+                pendingInventorySnapshotJobsByAccount.remove(scopeKey)?.let { collected.addAll(it) }
+            }
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun cancelAllPendingInventorySnapshotWrites() {
+        val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
+            val collected = ArrayList<Job>()
+            for (jobs in pendingInventorySnapshotJobsByAccount.values) {
+                collected.addAll(jobs)
+            }
+            pendingInventorySnapshotJobsByAccount.clear()
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    internal fun persistInventorySnapshotAsync(
+        state: InventoryState,
+        accountScope: String? = resolveActiveAccountScopeOrNull(),
+    ): Job? {
+        if (state.folders.isEmpty() && state.items.isEmpty()) return null
+        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return trackInventorySnapshotWriteJob(targetScope) { epoch ->
+            val _ = offlineInventorySnapshotStore.saveSnapshot(
+                accountScope = targetScope,
+                state = state,
+                expectedEpoch = epoch,
+            )
+        }
+    }
+
+    internal fun recordCachedNotecardAsync(
+        assetId: UUID,
+        accountScope: String? = resolveActiveAccountScopeOrNull(),
+    ): Job? {
+        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val inv = session.inventory.value
         val matchingItem = inv.items.values
             .asSequence()
@@ -8750,8 +8897,12 @@ class ViewerHost(
             folderPath = folderPath,
             lastReadAtMs = System.currentTimeMillis(),
         )
-        val _ = scope.launch(Dispatchers.IO) {
-            val _ = offlineInventorySnapshotStore.recordCachedNotecard(accountScope, entry)
+        return trackInventorySnapshotWriteJob(targetScope) { epoch ->
+            val _ = offlineInventorySnapshotStore.recordCachedNotecard(
+                accountScope = targetScope,
+                entry = entry,
+                expectedEpoch = epoch,
+            )
         }
     }
 
@@ -9123,6 +9274,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
+                cancelPendingInventorySnapshotWritesForGrid(activeKey)
                 offlineInventorySnapshotStore.clearGrid(activeKey)
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
@@ -9165,12 +9317,27 @@ class ViewerHost(
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
+                        cancelAllPendingInventorySnapshotWrites()
                         offlineInventorySnapshotStore.clearAllGrids()
                         parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
                         clearInMemoryRecentPeopleForPurgedStorage()
                         val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
+                        val _ = if (updatesDelegate.isInitialized()) {
+                            updates.clearIdleUpdateApks()
+                        } else {
+                            UpdateController.reclaimUpdateApks(
+                                updatesDir = File(app.cacheDir, "updates"),
+                                bytesToFree = Long.MAX_VALUE,
+                            )
+                        }
+                        val _ = AutoBugReporter.reclaimSharedExports(
+                            sharedDir = File(app.cacheDir, "shared"),
+                            bytesToFree = Long.MAX_VALUE,
+                            bypassGraceWindow = true,
+                        )
+                        val _ = uiSounds.reclaimCachedWavs(Long.MAX_VALUE)
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -9226,6 +9393,7 @@ class ViewerHost(
             val _ = outfitLookbookStore.clearGrid(targetKey)
             val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             val _ = trackJournalStore.clearGrid(targetKey)
+            cancelPendingInventorySnapshotWritesForGrid(targetKey)
             offlineInventorySnapshotStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
@@ -13489,8 +13657,11 @@ class ViewerHost(
     }
 
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
-        val cx = x.coerceIn(1f, 255f)
-        val cy = y.coerceIn(1f, 255f)
+        val reg = session.region.value
+        val maxX = ((RegionInfo.sanitizeSizeMeters(reg?.regionSizeX) ?: RegionInfo.DEFAULT_SIZE_METERS) - 1f).coerceAtLeast(1f)
+        val maxY = ((RegionInfo.sanitizeSizeMeters(reg?.regionSizeY) ?: RegionInfo.DEFAULT_SIZE_METERS) - 1f).coerceAtLeast(1f)
+        val cx = x.coerceIn(1f, maxX)
+        val cy = y.coerceIn(1f, maxY)
         val ok = session.startAutoPilotTo(cx, cy, z, label = label)
         if (ok && session.autoPilot.value !is AutoPilotState.Idle) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }
@@ -14567,6 +14738,7 @@ class ViewerHost(
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                     hopItineraryController.clearAccount(accountScope)
+                                    cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
@@ -14616,7 +14788,14 @@ class ViewerHost(
                                         hopItineraryController.clearAccount(accountScope)
                                     }
                                 }
+                                cancelPendingInventorySnapshotWritesForGrid(removedCacheKey)
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        cancelPendingInventorySnapshotWritesForAccount(accountScope)
+                                        offlineInventorySnapshotStore.clearAccount(accountScope)
+                                    }
+                                }
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
                             publishCacheOverview(caches.overview())
@@ -15176,6 +15355,8 @@ class ViewerHost(
             asyncStreamsCompleted = st.asyncStreamsCompleted,
             asyncPrefetchesCompleted = st.asyncPrefetchesCompleted,
             failedStreams = st.failedStreams,
+            workerPoolCoreSize = st.workerPoolCoreSize,
+            workerPoolMaxSize = st.workerPoolMaxSize,
         )
     }
 
@@ -15255,6 +15436,7 @@ class ViewerHost(
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         bugReporter.trimMemory(tier)
+        uiSounds.trimMemory(aggressive = aggressive)
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value
             val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
@@ -15268,6 +15450,7 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
+            val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         if (aggressive) {
             terrainTilePipeline.clear()
@@ -17084,6 +17267,7 @@ class ViewerHost(
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         hopItineraryController.clearAccount(removedScope)
+        cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)

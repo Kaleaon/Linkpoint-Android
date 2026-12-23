@@ -132,6 +132,50 @@ class GlesFrameCounters {
 }
 
 /**
+ * Zero-allocation, thread-safe counter for OpenGL ES skipped-frame reasons mirroring
+ * [app.linkpoint.viewer.world.FilamentSkipFrameStatsTracker] for cross-backend diagnostics parity.
+ */
+internal class GlesSkipFrameStatsTracker {
+    @Volatile var idleCount: Long = 0L
+        private set
+
+    @Volatile var spuriousCount: Long = 0L
+        private set
+
+    @Volatile var displayStuffedCount: Long = 0L
+        private set
+
+    @Volatile var reclaimMemoryCount: Long = 0L
+        private set
+
+    val totalCount: Long
+        get() = idleCount + spuriousCount + displayStuffedCount + reclaimMemoryCount
+
+    fun recordIdle() {
+        idleCount++
+    }
+
+    fun recordSpurious() {
+        spuriousCount++
+    }
+
+    fun recordDisplayStuffed() {
+        displayStuffedCount++
+    }
+
+    fun recordReclaimMemory() {
+        reclaimMemoryCount++
+    }
+
+    fun reset() {
+        idleCount = 0L
+        spuriousCount = 0L
+        displayStuffedCount = 0L
+        reclaimMemoryCount = 0L
+    }
+}
+
+/**
  * Reusable, zero-allocation holder for the most recent frame's live OpenGL ES post-processing
  * execution state, written on the GL thread at the end of `renderFrame` and read by
  * `captureSceneDiagnostics`.
@@ -158,6 +202,18 @@ internal class GlesPostPassTelemetrySnapshot {
         private set
 
     @Volatile
+    var bloomHighlightClamp: Float = 0f
+        private set
+
+    @Volatile
+    var viewFogEnabled: Boolean = false
+        private set
+
+    @Volatile
+    var viewFogIblColor: Boolean = false
+        private set
+
+    @Volatile
     var godRaysActive: Boolean = false
         private set
 
@@ -175,6 +231,9 @@ internal class GlesPostPassTelemetrySnapshot {
         bloomEnabled = false
         bloomStrength = 0f
         bloomLevels = 0
+        bloomHighlightClamp = 0f
+        viewFogEnabled = false
+        viewFogIblColor = false
         godRaysActive = false
         godRaysStrength = 0f
         refractionPassActive = false
@@ -189,6 +248,9 @@ internal class GlesPostPassTelemetrySnapshot {
         godRaysActive: Boolean,
         godRaysStrength: Float,
         refractionPassActive: Boolean,
+        bloomHighlightClamp: Float = if (usePostComposite && runBloom) FilamentRenderPolicy.MAX_BLOOM_HIGHLIGHT_CLAMP else 0f,
+        viewFogEnabled: Boolean = false,
+        viewFogIblColor: Boolean = false,
     ) {
         postProcessingEnabled = usePostComposite
         toneMapping =
@@ -201,6 +263,9 @@ internal class GlesPostPassTelemetrySnapshot {
         bloomEnabled = activeBloom
         bloomStrength = if (activeBloom) appliedBloomStrength.coerceAtLeast(0f) else 0f
         this.bloomLevels = if (activeBloom) bloomLevels.coerceAtLeast(0) else 0
+        this.bloomHighlightClamp = if (activeBloom && bloomHighlightClamp.isFinite()) bloomHighlightClamp.coerceAtLeast(0f) else 0f
+        this.viewFogEnabled = viewFogEnabled
+        this.viewFogIblColor = viewFogEnabled && viewFogIblColor
         this.godRaysActive = godRaysActive
         this.godRaysStrength = if (godRaysActive) godRaysStrength.coerceAtLeast(0f) else 0f
         this.refractionPassActive = refractionPassActive
@@ -213,6 +278,10 @@ internal class GlesPostPassTelemetrySnapshot {
         auroraSkyActive: Boolean,
         shaderVariantsWarmed: Int = 0,
         shaderVariantsScheduled: Int = 0,
+        skipFrameIdleCount: Long = 0L,
+        skipFrameSpuriousCount: Long = 0L,
+        skipFrameDisplayStuffedCount: Long = 0L,
+        skipFrameReclaimMemoryCount: Long = 0L,
     ): RenderPipelineTelemetry = RenderPipelineTelemetry(
         backendLabel = if (isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
         postProcessingEnabled = postProcessingEnabled,
@@ -220,9 +289,9 @@ internal class GlesPostPassTelemetrySnapshot {
         bloomEnabled = bloomEnabled,
         bloomStrength = bloomStrength,
         bloomLevels = bloomLevels,
-        bloomHighlightClamp = 1f,
-        viewFogEnabled = false,
-        viewFogIblColor = false,
+        bloomHighlightClamp = bloomHighlightClamp,
+        viewFogEnabled = viewFogEnabled,
+        viewFogIblColor = viewFogIblColor,
         dynamicResolutionEnabled = dynamicResolutionEnabled,
         maxRenderScalePercent = maxRenderScalePercent,
         auroraSkyActive = auroraSkyActive,
@@ -231,6 +300,10 @@ internal class GlesPostPassTelemetrySnapshot {
         refractionPassActive = refractionPassActive,
         shaderVariantsWarmed = shaderVariantsWarmed,
         shaderVariantsScheduled = shaderVariantsScheduled,
+        skipFrameIdleCount = skipFrameIdleCount.coerceAtLeast(0L),
+        skipFrameSpuriousCount = skipFrameSpuriousCount.coerceAtLeast(0L),
+        skipFrameDisplayStuffedCount = skipFrameDisplayStuffedCount.coerceAtLeast(0L),
+        skipFrameReclaimMemoryCount = skipFrameReclaimMemoryCount.coerceAtLeast(0L),
     )
 
     companion object {
@@ -660,6 +733,10 @@ fun buildGles1HzWorldStats(
     texBytesUsed: Long = 0L,
     gpuTextureEvictions: Long = 0L,
     gpuTextureEvictedBytes: Long = 0L,
+    skipFrameIdleCount: Long = 0L,
+    skipFrameSpuriousCount: Long = 0L,
+    skipFrameDisplayStuffedCount: Long = 0L,
+    skipFrameReclaimMemoryCount: Long = 0L,
 ): WorldStats {
     val snap = frameTelemetry.snapshot(nowNanos)
     val sim = session.simTelemetry.value
@@ -733,5 +810,9 @@ fun buildGles1HzWorldStats(
         gpuOverloaded = thermalGov.gpuOverloaded,
         preferPowerEfficiency = thermalGov.preferPowerEfficiency,
         emaFrameTimeMs = thermalGov.emaFrameTimeMs,
+        skipFrameIdleCount = skipFrameIdleCount,
+        skipFrameSpuriousCount = skipFrameSpuriousCount,
+        skipFrameDisplayStuffedCount = skipFrameDisplayStuffedCount,
+        skipFrameReclaimMemoryCount = skipFrameReclaimMemoryCount,
     )
 }

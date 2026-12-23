@@ -140,11 +140,6 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         "—"
     }
-    val uiToSwapText = if (stats.uiToSwapMs > 0f) {
-        LocaleFormatters.formatMilliseconds(stats.uiToSwapMs)
-    } else {
-        "—"
-    }
     val sourceBadge = stringResource(R.string.world_world_performance_source_render_loop)
     val hasPhaseSamples = hasPacingSamples ||
         stats.syncPhaseMs > 0f ||
@@ -361,7 +356,6 @@ internal fun WorldPerformanceMonitorOverlay(
                     R.string.world_world_performance_cpu_gpu_ui_source,
                     cpuFrameText,
                     gpuFrameText,
-                    uiToSwapText,
                     sourceBadge,
                 ),
                 style = bodyTextStyle,
@@ -590,10 +584,12 @@ private fun PerfOverlayAssetSection(
     val texHttpText = formatHttpFetchSummary(assetTelemetry?.textures)
     val meshHttpText = formatHttpFetchSummary(assetTelemetry?.meshes)
     val matHttpText = formatHttpFetchSummary(assetTelemetry?.materials)
+    val sculptHttpText = formatHttpFetchSummary(assetTelemetry?.sculpts)
     val hasCacheStats = assetTelemetry != null && assetTelemetry.hasAnyActivity
     val ramHitText = assetTelemetry?.ramHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val diskHitText = assetTelemetry?.diskHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val missText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalMisses.toInt()) else "—"
+    val coalescedText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalCoalescedJoins.toInt()) else "—"
     val errText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpErrors.toInt()) else "—"
     val activeHttpText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalActiveHttp) else "—"
     val qText = streamerStats?.let { LocaleFormatters.formatInteger(it.queuedCount) } ?: "—"
@@ -643,6 +639,7 @@ private fun PerfOverlayAssetSection(
                 texHttpText,
                 meshHttpText,
                 matHttpText,
+                sculptHttpText,
             ),
             style = bodyTextStyle,
             color = cs.onSurfaceVariant,
@@ -654,6 +651,7 @@ private fun PerfOverlayAssetSection(
                 ramHitText,
                 diskHitText,
                 missText,
+                coalescedText,
                 errText,
                 activeHttpText,
             ),
