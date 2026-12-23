@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -240,23 +241,29 @@ class Circuit @JvmOverloads constructor(
         )
     }
     private class Pending(var bytes: ByteArray, var sentAt: Long, var tries: Int, val id: Int)
+    private sealed interface SendItem {
+        class Packet(val bytes: ByteArray) : SendItem
+        class FlushBarrier(val ack: CompletableDeferred<Unit>) : SendItem
+    }
+    private data class MaintenanceProgress(val completed: Long = 0L, val active: Boolean = false)
+
     private val pending = ConcurrentHashMap<Int, Pending>()
     private val toAck = java.util.Collections.synchronizedList(ArrayList<Int>())
     private var ackDeadlineAt: Long = Long.MAX_VALUE
-    private sealed interface SendOp {
-        class Datagram(val bytes: ByteArray) : SendOp
-        class Flush(val ack: CompletableDeferred<Unit>) : SendOp
-    }
 
     private val seen = LinkedHashSet<Int>()
-    private val sendQueue = Channel<SendOp>(Channel.UNLIMITED)
-
-    @Volatile private var sendJob: Job? = null
+    private val sendQueue = Channel<SendItem>(Channel.UNLIMITED)
+    private val activeSendBarriers = ConcurrentHashMap.newKeySet<CompletableDeferred<Unit>>()
     private val maintenanceWake = Channel<Unit>(Channel.CONFLATED)
     private val _maintenanceWakeCount = MutableStateFlow(0L)
     private val _maintenanceWakeRequestCount = MutableStateFlow(0L)
+    private val _maintenanceProgress = MutableStateFlow(MaintenanceProgress())
     private val _inboundPacketCount = MutableStateFlow(0L)
     private val jobs = CopyOnWriteArrayList<Job>()
+
+    @Volatile private var sendJob: Job? = null
+
+    @Volatile private var maintenanceJob: Job? = null
 
     @Volatile private var closed = false
     internal val isClosed: Boolean get() = closed
@@ -350,12 +357,19 @@ class Circuit @JvmOverloads constructor(
             jobs.forEach { it.cancel() }
             return
         }
-        val launchedSendJob = scope.launch(Dispatchers.IO) { sendLoop() }
-        sendJob = launchedSendJob
-        jobs += launchedSendJob
+        val sJob = scope.launch(Dispatchers.IO) { sendLoop() }
+        sendJob = sJob
+        jobs += sJob
         jobs += scope.launch(Dispatchers.IO) { receiveLoop() }
-        jobs += scope.launch(maintenanceDispatcher) { maintenanceLoop() }
+        _maintenanceProgress.update { it.copy(active = true) }
+        val mJob = scope.launch(maintenanceDispatcher) { maintenanceLoop() }
+        val _ = mJob.invokeOnCompletion {
+            _maintenanceProgress.update { it.copy(active = false) }
+        }
+        maintenanceJob = mJob
+        jobs += mJob
         if (closed) {
+            _maintenanceProgress.update { it.copy(active = false) }
             jobs.forEach { it.cancel() }
         }
     }
@@ -431,7 +445,7 @@ class Circuit @JvmOverloads constructor(
 
     private fun transmit(bytes: ByteArray) {
         if (closed) return
-        val _ = sendQueue.trySend(SendOp.Datagram(bytes))
+        val _ = sendQueue.trySend(SendItem.Packet(bytes))
     }
 
     /**
@@ -440,30 +454,77 @@ class Circuit @JvmOverloads constructor(
      */
     internal suspend fun flushPendingSends() {
         if (closed || isSocketClosed) return
-        val job = sendJob ?: return
-        if (!job.isActive) return
-        val fence = CompletableDeferred<Unit>()
-        if (!sendQueue.trySend(SendOp.Flush(fence)).isSuccess) return
-        val handle = job.invokeOnCompletion { val _ = fence.complete(Unit) }
+        val sJob = sendJob ?: return
+        if (!sJob.isActive) return
+        val barrier = CompletableDeferred<Unit>()
+        val _ = activeSendBarriers.add(barrier)
+        val completionHandle = sJob.invokeOnCompletion {
+            val _ = barrier.complete(Unit)
+        }
         try {
-            if (closed || isSocketClosed || !job.isActive) return
-            fence.await()
+            if (closed || isSocketClosed || !sJob.isActive || sendQueue.trySend(SendItem.FlushBarrier(barrier)).isFailure) {
+                return
+            }
+            if (closed || isSocketClosed || !sJob.isActive) return
+            barrier.await()
         } finally {
-            handle.dispose()
+            val _ = activeSendBarriers.remove(barrier)
+            completionHandle.dispose()
+        }
+    }
+
+    /**
+     * Enqueues a FIFO barrier behind all datagrams currently queued on [sendQueue] and suspends
+     * up to [timeoutMs] until [sendLoop] has passed every preceding packet to `DatagramSocket.send`
+     * on [Dispatchers.IO] (or the circuit closes / stops).
+     */
+    suspend fun awaitSendQueueDrain(timeoutMs: Long): Boolean {
+        if (closed || timeoutMs <= 0L) return false
+        val sJob = sendJob ?: return false
+        if (!sJob.isActive) return false
+        val barrier = CompletableDeferred<Unit>()
+        val _ = activeSendBarriers.add(barrier)
+        val completionHandle = sJob.invokeOnCompletion {
+            val _ = barrier.complete(Unit)
+        }
+        return try {
+            if (closed || sendQueue.trySend(SendItem.FlushBarrier(barrier)).isFailure) {
+                return false
+            }
+            val completed = withTimeoutOrNull(timeoutMs) {
+                barrier.await()
+                true
+            }
+            completed == true && !closed
+        } finally {
+            val _ = activeSendBarriers.remove(barrier)
+            completionHandle.dispose()
+        }
+    }
+
+    private fun drainPendingSendBarriers() {
+        for (barrier in activeSendBarriers) {
+            val _ = barrier.complete(Unit)
+        }
+        while (true) {
+            val remaining = sendQueue.tryReceive().getOrNull() ?: break
+            if (remaining is SendItem.FlushBarrier) {
+                val _ = remaining.ack.complete(Unit)
+            }
         }
     }
 
     private suspend fun sendLoop() {
         try {
-            for (op in sendQueue) {
-                when (op) {
-                    is SendOp.Flush -> {
-                        val _ = op.ack.complete(Unit)
+            for (item in sendQueue) {
+                if (closed) return
+                when (item) {
+                    is SendItem.FlushBarrier -> {
+                        val _ = item.ack.complete(Unit)
                     }
 
-                    is SendOp.Datagram -> {
-                        if (closed) return
-                        val bytes = op.bytes
+                    is SendItem.Packet -> {
+                        val bytes = item.bytes
                         val s = socket
                         try {
                             s.send(DatagramPacket(bytes, bytes.size, remote))
@@ -485,12 +546,7 @@ class Circuit @JvmOverloads constructor(
                 }
             }
         } finally {
-            while (true) {
-                val op = sendQueue.tryReceive().getOrNull() ?: break
-                if (op is SendOp.Flush) {
-                    val _ = op.ack.complete(Unit)
-                }
-            }
+            drainPendingSendBarriers()
         }
     }
 
@@ -617,6 +673,25 @@ class Circuit @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Signals [maintenanceLoop] and suspends up to [timeoutMs] until one post-wake maintenance
+     * tick (`flushAcksIfDue`, `resend`, `checkPing`) finishes enqueueing its packets (or the
+     * circuit closes / stops).
+     */
+    internal suspend fun wakeMaintenanceAndAwait(timeoutMs: Long): Boolean {
+        val before = _maintenanceProgress.value
+        if (closed || timeoutMs <= 0L || !before.active || maintenanceJob?.isActive != true) {
+            wakeMaintenance()
+            return false
+        }
+        val target = before.completed + 1L
+        wakeMaintenance()
+        val result = withTimeoutOrNull(timeoutMs) {
+            _maintenanceProgress.first { it.completed >= target || !it.active || closed }
+        }
+        return result != null && result.completed >= target
+    }
+
     internal fun nextMaintenanceDeadlineAt(): Long {
         var next = Long.MAX_VALUE
         synchronized(toAck) {
@@ -645,27 +720,32 @@ class Circuit @JvmOverloads constructor(
     }
 
     private suspend fun maintenanceLoop() {
-        while (scope.isActive && !closed) {
-            val now = monotonicClock()
-            val deadline = nextMaintenanceDeadlineAt()
-            if (deadline == Long.MAX_VALUE) {
-                val result = maintenanceWake.receiveCatching()
-                if (result.isClosed || closed || !scope.isActive) return
-            } else {
-                val waitMs = deadline - now
-                if (waitMs > 0L) {
-                    val _ = withTimeoutOrNull(waitMs) {
-                        maintenanceWake.receiveCatching()
+        try {
+            while (scope.isActive && !closed) {
+                val now = monotonicClock()
+                val deadline = nextMaintenanceDeadlineAt()
+                if (deadline == Long.MAX_VALUE) {
+                    val result = maintenanceWake.receiveCatching()
+                    if (result.isClosed || closed || !scope.isActive) return
+                } else {
+                    val waitMs = deadline - now
+                    if (waitMs > 0L) {
+                        val _ = withTimeoutOrNull(waitMs) {
+                            maintenanceWake.receiveCatching()
+                        }
+                        if (closed || !scope.isActive) return
                     }
-                    if (closed || !scope.isActive) return
                 }
+                if (closed || !scope.isActive) return
+                _maintenanceWakeCount.update { it + 1L }
+                val tickNow = monotonicClock()
+                flushAcksIfDue(tickNow)
+                resend(tickNow)
+                checkPing(tickNow)
+                _maintenanceProgress.update { it.copy(completed = it.completed + 1L) }
             }
-            if (closed || !scope.isActive) return
-            _maintenanceWakeCount.update { it + 1L }
-            val tickNow = monotonicClock()
-            flushAcksIfDue(tickNow)
-            resend(tickNow)
-            checkPing(tickNow)
+        } finally {
+            _maintenanceProgress.update { it.copy(active = false) }
         }
     }
 
@@ -789,8 +869,10 @@ class Circuit @JvmOverloads constructor(
 
     fun close() {
         closed = true
-        sendQueue.close()
-        maintenanceWake.close()
+        _maintenanceProgress.update { it.copy(active = false) }
+        val _ = sendQueue.close()
+        drainPendingSendBarriers()
+        val _ = maintenanceWake.close()
         jobs.forEach { it.cancel() }
         synchronized(socketLock) {
             flushAcksDirectlyLocked(socket)
