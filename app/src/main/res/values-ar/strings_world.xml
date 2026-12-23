@@ -154,6 +154,8 @@
     <string name="automation_trigger_battery_thermal">البطارية / الحرارة</string>
     <string name="automation_trigger_bt_connected">اتصال Bluetooth</string>
     <string name="automation_trigger_bt_disconnected">انفصال Bluetooth</string>
+    <string name="automation_trigger_car_connected">اتصال Android Auto</string>
+    <string name="automation_trigger_car_disconnected">انفصال Android Auto</string>
     <string name="automation_trigger_cat_device">الجهاز</string>
     <string name="automation_trigger_cat_location">الموقع</string>
     <string name="automation_trigger_cat_schedule">الجدول</string>
@@ -169,6 +171,8 @@
     <string name="automation_trigger_desc_bt_connected_device">المشغل: عند اتصال صوت Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">المشغل: عند انفصال صوت Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">المشغل: عند انفصال صوت Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">عند اتصال Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">عند انفصال Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">المشغّل: وصول الحشد إلى %1$d+ أفاتار</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">المشغّل: انخفاض الحشد إلى %1$d أفاتار أو أقل</string>
     <string name="automation_trigger_desc_friend_nearby_any">المشغّل: عند وصول أي صديق بالقرب</string>

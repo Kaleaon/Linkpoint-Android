@@ -52,6 +52,7 @@ import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadPreset
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CanonicalPalettes
@@ -2813,8 +2814,8 @@ class UiLocalizationCoverageTest {
             record("SsaoQuality.${it.name}.short", it.shortLabelRes)
         }
 
-        // All 6 built-in Quick Routines + all 17 built-in steps
-        assertEquals(6, BuiltInRoutines.ALL.size)
+        // All 7 built-in Quick Routines + all 20 built-in steps
+        assertEquals(7, BuiltInRoutines.ALL.size)
         var totalBuiltInSteps = 0
         for (routine in BuiltInRoutines.ALL) {
             val nameRes = LocalizedQuickRoutines.nameResOrNull(routine.id)
@@ -2833,7 +2834,7 @@ class UiLocalizationCoverageTest {
                 assertTrue("Expected non-zero builtInStepLabelResOrNull", byToolAndLabel!! != 0)
             }
         }
-        assertEquals(17, totalBuiltInSteps)
+        assertEquals(20, totalBuiltInSteps)
         assertNull(LocalizedQuickRoutines.nameResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.summaryResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.stepLabelResOrNull("custom_user_routine", 0))
@@ -4530,6 +4531,128 @@ class UiLocalizationCoverageTest {
             "데모" in koWinampDeck!!,
         )
         assertEquals("WINAMP // LINKPOINT 데크", koWinampDeck)
+    }
+
+    @Test
+    fun desktopChromeFloatersPanelsAndShortcutsUseLocalizedStringResourcesAcrossAllTier1Locales() {
+        // Verify no raw English string fields remain on desktop chrome and shortcut models.
+        val forbiddenFieldsByClass = mapOf(
+            DesktopMenuId::class.java to setOf("label"),
+            DesktopDockButtonId::class.java to setOf("label", "contentDescription"),
+            DesktopMenuItemSpec::class.java to setOf("label"),
+            DesktopFloaterEntry::class.java to setOf("title"),
+            DesktopShortcutSheetGroup::class.java to setOf("label"),
+            DesktopShortcutEntry::class.java to setOf("label", "sheetLabel"),
+        )
+        for ((clazz, forbidden) in forbiddenFieldsByClass) {
+            val present = clazz.declaredFields.map { it.name }.toSet() intersect forbidden
+            assertTrue(
+                "${clazz.simpleName} must not declare raw English fields $present",
+                present.isEmpty(),
+            )
+        }
+
+        val rStringNameById: Map<Int, String> = R.string::class.java.fields
+            .filter { it.type == Int::class.javaPrimitiveType }
+            .associate { field -> field.getInt(null) to field.name }
+
+        val referencedKeys = linkedMapOf<String, String>()
+        fun recordDesktopRes(owner: String, resId: Int?) {
+            assertNotNull("Expected non-null @StringRes for $owner", resId)
+            assertTrue("Expected non-zero @StringRes for $owner", resId!! != 0)
+            val keyName = rStringNameById[resId]
+            assertNotNull("Unknown R.string ID $resId for $owner", keyName)
+            referencedKeys[owner] = keyName!!
+        }
+
+        // 1. All 6 top-level desktop menus
+        DesktopMenuId.entries.forEach { menu ->
+            recordDesktopRes("DesktopMenuId.${menu.name}.labelRes", menu.labelRes)
+        }
+
+        // 2. All 12 dock buttons (compact label + accessibility contentDescription)
+        DesktopDockButtonId.entries.forEach { btn ->
+            recordDesktopRes("DesktopDockButtonId.${btn.name}.labelRes", btn.labelRes)
+            recordDesktopRes("DesktopDockButtonId.${btn.name}.contentDescriptionRes", btn.contentDescriptionRes)
+        }
+
+        // 3. All 32 LpLayoutModel.REGISTRY panels
+        assertEquals(32, LpLayoutModel.REGISTRY.size)
+        LpLayoutModel.REGISTRY.forEach { panelDef ->
+            recordDesktopRes("LpLayoutModel.REGISTRY.${panelDef.id}.titleRes", panelDef.titleRes)
+        }
+
+        // 4. All desktop menu items across all 6 menus (including all 20 View floaters)
+        val floaters = defaultDesktopFloaters()
+        assertEquals(20, floaters.size)
+        floaters.forEach { floater ->
+            recordDesktopRes("DesktopFloaterEntry.${floater.id}.titleRes", floater.titleRes)
+        }
+        DesktopMenuId.entries.forEach { menuId ->
+            buildDesktopMenuItems(menuId, floaters)
+                .filterNot { it.isSeparator }
+                .forEach { item ->
+                    recordDesktopRes("DesktopMenuItem.${menuId.name}.${item.id}.labelRes", item.labelRes)
+                }
+        }
+
+        // 5. All shortcut sheet groups and shortcut catalog entries
+        DesktopShortcutSheetGroup.entries.forEach { group ->
+            recordDesktopRes("DesktopShortcutSheetGroup.${group.name}.labelRes", group.labelRes)
+        }
+        DesktopShortcutCatalog.ALL.forEachIndexed { index, entry ->
+            recordDesktopRes("DesktopShortcutCatalog.ALL[$index].labelRes", entry.labelRes)
+            recordDesktopRes("DesktopShortcutCatalog.ALL[$index].sheetLabelRes", entry.sheetLabelRes)
+        }
+
+        // 6. Telemetry fallback strings used by DesktopMenuTelemetryStrip
+        recordDesktopRes("DesktopMenuTelemetryStrip.fps", R.string.world_lag_meter_fps_value)
+        recordDesktopRes("DesktopMenuTelemetryStrip.balance", R.string.commerce_linden_placeholder)
+
+        // Verify every referenced string key exists and is non-blank in base English + all 10 Tier-1 locales.
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val xmlFiles = discoverBaseStringCatalogs(File(resDir, "values"))
+        val factory = DocumentBuilderFactory.newInstance()
+        val missing = mutableListOf<String>()
+        for (dirName in allLocaleDirs) {
+            val stringsByKey = mutableMapOf<String, String>()
+            for (xmlName in xmlFiles) {
+                val xmlFile = File(File(resDir, dirName), xmlName)
+                assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        stringsByKey[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                    }
+                }
+            }
+            for ((owner, keyName) in referencedKeys) {
+                val value = stringsByKey[keyName]
+                if (value.isNullOrBlank()) {
+                    missing += "$dirName missing or blank <string name=\"$keyName\"> (referenced by $owner)"
+                }
+            }
+        }
+        assertEquals(
+            "Every desktop chrome, floater, panel, and shortcut resource must exist across all 11 locales",
+            emptyList<String>(),
+            missing,
+        )
     }
 
     @Test

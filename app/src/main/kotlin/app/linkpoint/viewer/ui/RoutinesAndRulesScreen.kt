@@ -39,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -222,19 +221,19 @@ fun RoutinesAndRulesDialog(
     onDismiss: () -> Unit,
     initialTab: String = TAB_AUTO_RULES,
 ) {
-    val allRoutines by host.allRoutines.collectAsState()
-    val customRoutines by host.customRoutines.collectAsState()
-    val rules by host.automationRules.collectAsState()
-    val routineStatus by host.quickRoutineStatus.collectAsState()
-    val killSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
-    val bannerState by host.automationBannerState.collectAsState()
-    val aoProfile by host.aoProfile.collectAsState()
+    val allRoutines by host.allRoutines.collectAsStateWithLifecycle()
+    val customRoutines by host.customRoutines.collectAsStateWithLifecycle()
+    val rules by host.automationRules.collectAsStateWithLifecycle()
+    val routineStatus by host.quickRoutineStatus.collectAsStateWithLifecycle()
+    val killSwitchEngaged by host.mcpKillSwitchEngaged.collectAsStateWithLifecycle()
+    val bannerState by host.automationBannerState.collectAsStateWithLifecycle()
+    val aoProfile by host.aoProfile.collectAsStateWithLifecycle()
     val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
-    val inv by host.session.inventory.collectAsState()
-    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
-    val allLandmarks by host.session.allLandmarks.collectAsState()
-    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
-    val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
+    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
 
     val myOutfitsId = host.session.myOutfitsFolderId()
@@ -3394,6 +3393,10 @@ private fun formatTriggerDescription(
         AutomationTriggerType.NETWORK_WIFI -> stringResource(R.string.automation_trigger_desc_network_wifi)
 
         AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_desc_network_cellular)
+
+        AutomationTriggerType.CAR_MODE_CONNECTED -> stringResource(R.string.automation_trigger_desc_car_connected)
+
+        AutomationTriggerType.CAR_MODE_DISCONNECTED -> stringResource(R.string.automation_trigger_desc_car_disconnected)
     }
 
     if (rule.conditions.isEmpty()) return primary
@@ -3429,6 +3432,8 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> stringResource(R.string.automation_trigger_bt_disconnected)
     AutomationTriggerType.NETWORK_WIFI -> stringResource(R.string.automation_trigger_network_wifi)
     AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_network_cellular)
+    AutomationTriggerType.CAR_MODE_CONNECTED -> stringResource(R.string.automation_trigger_car_connected)
+    AutomationTriggerType.CAR_MODE_DISCONNECTED -> stringResource(R.string.automation_trigger_car_disconnected)
 }
 
 private tailrec fun Context.findActivityForRoutineNfc(): Activity? = when (this) {

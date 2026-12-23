@@ -65,6 +65,12 @@ import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
+import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
 
@@ -265,6 +271,11 @@ fun ThemedModalDialog(
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRight: SoftKeyAction? = null,
+    registerSoftKeys: Boolean = true,
+    showSoftKeyBar: Boolean = true,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -284,6 +295,16 @@ fun ThemedModalDialog(
             currentOnDismissBlocked?.invoke()
         }
     }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val defaultDialogCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        SoftKeyAction(
+            label = defaultDialogCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
+    }
 
     RegisterBackdropBlurOverlay()
     Dialog(
@@ -294,35 +315,58 @@ fun ThemedModalDialog(
         },
         properties = properties,
     ) {
+        if (registerSoftKeys) {
+            RegisterSoftKeys(
+                left = softKeyLeft,
+                center = softKeyCenter,
+                right = resolvedSoftKeyRight,
+            )
+        }
         SyncDialogWindowSystemBars()
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
-                Box(
-                    modifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                        if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
-                            dpadCaptureCoordinator.tryExitActiveCapture()
-                        ) {
-                            true
-                        } else if (
-                            shouldRouteOverlayEscapeToDismissHandler(
-                                keyEvent.key,
-                                keyEvent.type,
-                                currentDismissOnBackPress,
-                                currentCanDismiss,
-                            ) || (
-                                keyEvent.key == Key.Back &&
-                                    keyEvent.type == KeyEventType.KeyDown &&
-                                    (currentDismissOnBackPress || !currentCanDismiss)
-                                )
-                        ) {
-                            handleDismiss()
-                            true
-                        } else {
-                            false
+                val renderSoftKeyBar = showSoftKeyBar &&
+                    LocalKeypadMode.current.isKeypadActive &&
+                    !rememberImeVisible()
+                val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                        true
+                    } else if (
+                        isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                        dpadCaptureCoordinator.tryExitActiveCapture()
+                    ) {
+                        true
+                    } else if (
+                        shouldRouteOverlayEscapeToDismissHandler(
+                            keyEvent.key,
+                            keyEvent.type,
+                            currentDismissOnBackPress,
+                            currentCanDismiss,
+                        ) || (
+                            keyEvent.key == Key.Back &&
+                                keyEvent.type == KeyEventType.KeyDown &&
+                                (currentDismissOnBackPress || !currentCanDismiss)
+                            )
+                    ) {
+                        handleDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (renderSoftKeyBar) {
+                    Column(modifier = keyDispatchModifier) {
+                        Box(modifier = Modifier.weight(1f, fill = false)) {
+                            content(handleDismiss)
                         }
-                    },
-                ) {
-                    content(handleDismiss)
+                        ModalSoftKeyBar(
+                            applySystemBarPadding = !properties.decorFitsSystemWindows,
+                        )
+                    }
+                } else {
+                    Box(modifier = keyDispatchModifier) {
+                        content(handleDismiss)
+                    }
                 }
             }
         }
@@ -709,6 +753,8 @@ internal fun ThemedDialog(
                                     confirmButton?.invoke(this)
                                 }
                             }
+
+                            ModalSoftKeyBar(applySystemBarPadding = false)
                         }
                     }
 

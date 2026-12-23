@@ -150,6 +150,8 @@
     <string name="automation_trigger_battery_thermal">Akku / Wärme</string>
     <string name="automation_trigger_bt_connected">Bluetooth verbunden</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth getrennt</string>
+    <string name="automation_trigger_car_connected">Android Auto verbunden</string>
+    <string name="automation_trigger_car_disconnected">Android Auto getrennt</string>
     <string name="automation_trigger_cat_device">Gerät</string>
     <string name="automation_trigger_cat_location">Ort</string>
     <string name="automation_trigger_cat_schedule">Zeitplan</string>
@@ -165,6 +167,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Auslöser: Wenn Bluetooth-Audio verbunden wird (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Auslöser: Wenn Bluetooth-Audio getrennt wird</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Auslöser: Wenn Bluetooth-Audio getrennt wird (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Wenn Android Auto verbunden wird</string>
+    <string name="automation_trigger_desc_car_disconnected">Wenn Android Auto getrennt wird</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Auslöser: Mindestens %1$d Avatare in der Nähe</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Auslöser: Höchstens %1$d Avatare in der Nähe</string>
     <string name="automation_trigger_desc_friend_nearby_any">Auslöser: Wenn ein Freund in die Nähe kommt</string>

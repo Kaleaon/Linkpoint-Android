@@ -149,6 +149,8 @@
     <string name="automation_trigger_battery_thermal">省电 / 温控</string>
     <string name="automation_trigger_bt_connected">蓝牙已连接</string>
     <string name="automation_trigger_bt_disconnected">蓝牙已断开</string>
+    <string name="automation_trigger_car_connected">Android Auto 已连接</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 已断开</string>
     <string name="automation_trigger_cat_device">设备</string>
     <string name="automation_trigger_cat_location">位置</string>
     <string name="automation_trigger_cat_schedule">时间</string>
@@ -164,6 +166,8 @@
     <string name="automation_trigger_desc_bt_connected_device">触发器：当蓝牙音频连接时（%1$s）</string>
     <string name="automation_trigger_desc_bt_disconnected">触发器：当蓝牙音频断开时</string>
     <string name="automation_trigger_desc_bt_disconnected_device">触发器：当蓝牙音频断开时（%1$s）</string>
+    <string name="automation_trigger_desc_car_connected">连接 Android Auto 时</string>
+    <string name="automation_trigger_desc_car_disconnected">断开 Android Auto 时</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">触发器：附近人数达到 %1$d 人以上</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">触发器：附近人数降至 %1$d 人及以下</string>
     <string name="automation_trigger_desc_friend_nearby_any">触发器：任意好友到达附近时</string>

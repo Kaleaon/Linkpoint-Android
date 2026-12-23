@@ -149,6 +149,8 @@
     <string name="automation_trigger_battery_thermal">省電力 / 発熱</string>
     <string name="automation_trigger_bt_connected">Bluetooth 接続時</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth 切断時</string>
+    <string name="automation_trigger_car_connected">Android Auto 接続時</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 切断時</string>
     <string name="automation_trigger_cat_device">デバイス</string>
     <string name="automation_trigger_cat_location">場所</string>
     <string name="automation_trigger_cat_schedule">時間</string>
@@ -164,6 +166,8 @@
     <string name="automation_trigger_desc_bt_connected_device">トリガー: Bluetooth オーディオ接続時（%1$s）</string>
     <string name="automation_trigger_desc_bt_disconnected">トリガー: Bluetooth オーディオ切断時</string>
     <string name="automation_trigger_desc_bt_disconnected_device">トリガー: Bluetooth オーディオ切断時（%1$s）</string>
+    <string name="automation_trigger_desc_car_connected">Android Auto に接続したとき</string>
+    <string name="automation_trigger_desc_car_disconnected">Android Auto から切断したとき</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">トリガー: 周囲が %1$d 人以上</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">トリガー: 周囲が %1$d 人以下</string>
     <string name="automation_trigger_desc_friend_nearby_any">トリガー: フレンドが近くに来たとき</string>

@@ -149,6 +149,8 @@
     <string name="automation_trigger_battery_thermal">배터리 / 발열</string>
     <string name="automation_trigger_bt_connected">Bluetooth 연결됨</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth 연결 해제됨</string>
+    <string name="automation_trigger_car_connected">Android Auto 연결됨</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 연결 해제됨</string>
     <string name="automation_trigger_cat_device">기기</string>
     <string name="automation_trigger_cat_location">위치</string>
     <string name="automation_trigger_cat_schedule">일정</string>
@@ -164,6 +166,8 @@
     <string name="automation_trigger_desc_bt_connected_device">트리거: Bluetooth 오디오 연결 시(%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">트리거: Bluetooth 오디오 연결 해제 시</string>
     <string name="automation_trigger_desc_bt_disconnected_device">트리거: Bluetooth 오디오 연결 해제 시(%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Android Auto가 연결될 때</string>
+    <string name="automation_trigger_desc_car_disconnected">Android Auto 연결이 해제될 때</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이상</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이하</string>
     <string name="automation_trigger_desc_friend_nearby_any">트리거: 친구가 근처에 도착했을 때</string>

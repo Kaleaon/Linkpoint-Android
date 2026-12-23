@@ -151,6 +151,8 @@
     <string name="automation_trigger_battery_thermal">Batterie / Thermique</string>
     <string name="automation_trigger_bt_connected">Bluetooth connecté</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth déconnecté</string>
+    <string name="automation_trigger_car_connected">Android Auto connecté</string>
+    <string name="automation_trigger_car_disconnected">Android Auto déconnecté</string>
     <string name="automation_trigger_cat_device">Appareil</string>
     <string name="automation_trigger_cat_location">Lieu</string>
     <string name="automation_trigger_cat_schedule">Horaire</string>
@@ -166,6 +168,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l\’audio Bluetooth se connecte (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Lors de la connexion à Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">Lors de la déconnexion d\'Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Déclencheur : La foule atteint %1$d+ avatars</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Déclencheur : La foule descend à %1$d avatars ou moins</string>
     <string name="automation_trigger_desc_friend_nearby_any">Déclencheur : Lorsqu’un ami arrive à proximité</string>
