@@ -656,6 +656,7 @@ class ViewportVideoRecorderTest {
             far: Float,
             frameTimeNanos: Long,
             resolution: VideoResolution,
+            customProjectionMatrix: DoubleArray?,
         ): Boolean = onRenderFrame?.invoke() ?: false
 
         override fun destroy(flushAfter: Boolean) {

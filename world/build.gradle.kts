@@ -243,6 +243,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     api(libs.filament.android)
     api(libs.filamat.android)
+    implementation(libs.arcore)
     if (hasWorldTestFixtures) {
         testFixturesImplementation(project(":core"))
         testFixturesImplementation(libs.kotlinx.coroutines.android)

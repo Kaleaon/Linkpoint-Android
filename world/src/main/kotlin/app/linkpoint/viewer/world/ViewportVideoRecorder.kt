@@ -734,6 +734,7 @@ interface VideoSwapChainHandle {
         far: Float,
         frameTimeNanos: Long,
         resolution: VideoResolution,
+        customProjectionMatrix: DoubleArray? = null,
     ): Boolean {
         val sc = filamentSwapChain ?: return false
         val activeRenderer = renderer ?: return false
@@ -743,13 +744,22 @@ interface VideoSwapChainHandle {
         var rendered = false
         try {
             activeView.viewport = Viewport(0, 0, resolution.width, resolution.height)
-            activeCamera.setProjection(
-                fovDegrees.toDouble(),
-                videoAspect,
-                near.toDouble(),
-                far.toDouble(),
-                Camera.Fov.VERTICAL,
-            )
+            if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
+                val videoProj = ArCoreCoordinateBridge.adaptProjectionForAspect(
+                    arProjection = customProjectionMatrix,
+                    displayAspect = displayAspect,
+                    targetAspect = videoAspect,
+                )
+                activeCamera.setCustomProjection(videoProj, near.toDouble(), far.toDouble())
+            } else {
+                activeCamera.setProjection(
+                    fovDegrees.toDouble(),
+                    videoAspect,
+                    near.toDouble(),
+                    far.toDouble(),
+                    Camera.Fov.VERTICAL,
+                )
+            }
             if (activeRenderer.beginFrame(sc, frameTimeNanos)) {
                 try {
                     activeRenderer.render(activeView)
@@ -760,13 +770,17 @@ interface VideoSwapChainHandle {
             }
         } finally {
             activeView.viewport = Viewport(0, 0, displayWidth, displayHeight)
-            activeCamera.setProjection(
-                fovDegrees.toDouble(),
-                displayAspect,
-                near.toDouble(),
-                far.toDouble(),
-                Camera.Fov.VERTICAL,
-            )
+            if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
+                activeCamera.setCustomProjection(customProjectionMatrix, near.toDouble(), far.toDouble())
+            } else {
+                activeCamera.setProjection(
+                    fovDegrees.toDouble(),
+                    displayAspect,
+                    near.toDouble(),
+                    far.toDouble(),
+                    Camera.Fov.VERTICAL,
+                )
+            }
         }
         return rendered
     }
@@ -1937,6 +1951,7 @@ class ViewportVideoRecorder constructor(
         near: Float,
         far: Float,
         frameTimeNanos: Long,
+        customProjectionMatrix: DoubleArray? = null,
     ): Boolean {
         val curState = stateMachine.state
         if (curState == VideoRecordingState.ERROR) {
@@ -1970,6 +1985,7 @@ class ViewportVideoRecorder constructor(
             far = far,
             frameTimeNanos = frameTimeNanos,
             resolution = activeResolution,
+            customProjectionMatrix = customProjectionMatrix,
         )
         if (rendered) {
             framePacer.recordEncodedFrame(frameTimeNanos)

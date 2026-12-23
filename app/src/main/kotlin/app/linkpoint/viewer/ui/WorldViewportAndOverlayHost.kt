@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
 import kotlinx.coroutines.launch
@@ -295,17 +296,43 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHudPadBottom = extraHudPadBottom,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
-                WorldHudTopOverlay(boxScope = this, metrics = metrics)
-                if (inputModeManager.inputMode != InputMode.Touch && !zenMode && !anyOverlayOpen) {
-                    ViewportFocusModeHintPill(
-                        hudFocused = composeHudFocused,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = hudTopClearance + extraHudPadTop + 6.dp)
-                            .testTag("world_viewport_focus_mode_hint"),
+                val showArPassthroughHud = cameraPassthroughState.active &&
+                    !zenMode &&
+                    !anyBottomSheetExpanded &&
+                    !showSnapshotPreview &&
+                    !hud2dEditLayoutMode &&
+                    !hudEditLayoutMode
+                if (showArPassthroughHud) {
+                    val videoState = renderer.videoRecordingState.collectAsStateWithLifecycle().value
+                    WorldCameraPassthroughOverlay(
+                        state = cameraPassthroughState,
+                        notice = cameraPassthroughNotice,
+                        captureMode = phototoolsCaptureMode,
+                        videoRecordingSupported = renderer.supportsViewportVideoRecording,
+                        isVideoRecording = videoState.isRecording,
+                        isCapturingPhoto = capturingPhoto,
+                        onExitPassthrough = ::exitCameraPassthrough,
+                        onResetAnchor = ::resetArCoreAnchor,
+                        onRecenter = ::recenterCameraPassthrough,
+                        onToggleLiveLightMatch = ::toggleLiveLightMatch,
+                        onToggleLens = ::toggleCameraPassthroughLens,
+                        onOpenPhototools = { activeTool = ActiveWorldTool.PHOTOTOOLS },
+                        onSelectCaptureMode = { phototoolsCaptureMode = it },
+                        onShutterClick = ::triggerArPassthroughShutter,
                     )
+                } else {
+                    WorldHudTopOverlay(boxScope = this, metrics = metrics)
+                    if (inputModeManager.inputMode != InputMode.Touch && !zenMode && !anyOverlayOpen) {
+                        ViewportFocusModeHintPill(
+                            hudFocused = composeHudFocused,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = hudTopClearance + extraHudPadTop + 6.dp)
+                                .testTag("world_viewport_focus_mode_hint"),
+                        )
+                    }
+                    WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
                 }
-                WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
                 val isDesktopViewport = isDesktopHudViewport(

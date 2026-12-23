@@ -1,0 +1,26 @@
+// Fullscreen ARCore external camera background quad rendered inside Filament.
+// Uses vertexDomain : device with depthWrite/depthCulling disabled so the live
+// rear camera feed renders behind all 3D geometry and shadow catchers, enabling
+// unified snapshots (with Ultra HDR gainmaps) and MP4 viewport video recording.
+material {
+    name : ar_camera_bg,
+    shadingModel : unlit,
+    vertexDomain : device,
+    depthWrite : false,
+    depthCulling : false,
+    culling : none,
+    variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
+    parameters : [
+        { type : samplerExternal, name : uCameraTexture }
+    ],
+    requires : [ uv0 ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec2 uv = getUV0();
+        vec4 cam = texture(materialParams_uCameraTexture, uv);
+        material.baseColor = vec4(cam.rgb, 1.0);
+    }
+}

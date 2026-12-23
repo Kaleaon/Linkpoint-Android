@@ -23,10 +23,14 @@ class ShaderExposureContractTest {
     private companion object {
         /**
          * Explicit allowlist of canonical `.mat` shaders exempt from main-view `getExposure()`:
+         * - `ar_camera_bg.mat`: Fullscreen ARCore external camera feed already tone-mapped/exposed by the Android camera ISP.
+         * - `ar_shadow_catcher.mat`: Transparent `shadowMultiplier` ground plane outputting pure black alpha-modulated shadow occlusion.
          * - `flat.mat`: Simple fallback/debug translucent flat-colour surface.
          * - `probe_ggx_prefilter.mat`: Offscreen cubemap-to-cubemap GGX prefilter pass operating on already-captured linear radiance.
          */
         val NON_WORLD_EXPOSURE_ALLOWLIST = setOf(
+            "ar_camera_bg.mat",
+            "ar_shadow_catcher.mat",
             "flat.mat",
             "probe_ggx_prefilter.mat",
         )

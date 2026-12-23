@@ -49,6 +49,7 @@ mlkitPoseDetection = "18.0.0-beta5"
 mlkitTextRecognition = "16.0.1"
 mediapipeTasksVision = "0.10.29"
 camerax = "1.4.1"
+arcore = "1.58.0"
 exifinterface = "1.4.1"
 zxingCore = "3.5.4"
 playServicesCodeScanner = "16.1.0"
@@ -124,6 +125,7 @@ camerax-core = { module = "androidx.camera:camera-core", version.ref = "camerax"
 camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camerax-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+arcore = { module = "com.google.ar:core", version.ref = "arcore" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "playServicesCodeScanner" }
 play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
