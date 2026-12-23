@@ -118,6 +118,18 @@ class OxpExportImportCoordinatorTest {
             InventoryItem(
                 id = UUID.randomUUID(),
                 parentId = folderId,
+                name = "MyScript.lsl",
+                assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                invType = 10,
+                description = "",
+                assetId = scriptAssetId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
                 name = "Third Party Script",
                 assetType = 10,
                 invType = 10,
@@ -229,6 +241,408 @@ class OxpExportImportCoordinatorTest {
         assertFalse(blockedScriptAssetId in decoded.assets)
         // Restricted face texture must be sanitized back to BLANK_ID in exported manifest.
         assertEquals(FaceAppearance.BLANK_ID, decoded.linkset[0].textures?.face(1)?.textureId)
+    }
+
+    @Test
+    fun `export fails without emitting dangling inventory items when asset or content downloads return null or empty`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val emptyTexId = UUID.randomUUID()
+        val missingScriptAssetId = UUID.randomUUID()
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 200L, fullId = rootFullId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(200L) {
+            it.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(permittedTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(1 to FaceAppearance(emptyTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)),
+                ),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val invItems = listOf(
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Valid Tex",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = permittedTexId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Empty Tex",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = emptyTexId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "MissingScript.lsl",
+                assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                invType = 10,
+                description = "",
+                assetId = missingScriptAssetId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+        val missingScriptItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = rootFullId,
+            assetId = missingScriptAssetId,
+            name = "MissingScript.lsl",
+            description = "",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            ownerId = creatorId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Incomplete Build",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(mapOf(rootFullId to listOf(missingScriptItem))),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(listOf(missingScriptItem)))),
+            inventory = MutableStateFlow(InventoryState(items = mapOf(folderId to invItems))),
+            textureBytes = mapOf(
+                permittedTexId to byteArrayOf(1, 2, 3),
+                emptyTexId to byteArrayOf(), // empty download must fail
+            ),
+            taskAssetBytes = emptyMap(), // null download must fail
+        )
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(200L, includeContents = true)
+        assertEquals(2, audit.permittedAssets.size)
+        assertEquals(1, audit.permittedContents.size)
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = true, output = out)
+        assertTrue("Expected Failed outcome on missing/empty downloads, got $outcome", outcome is OxpExportOutcome.Failed)
+        val failed = outcome as OxpExportOutcome.Failed
+        assertEquals(1, failed.downloadedAssetsCount)
+        assertEquals(3, failed.totalAssetsCount)
+        assertEquals(1, failed.failedAssetsCount)
+        assertEquals(1, failed.failedContentsCount)
+        assertEquals(0, out.size())
+    }
+
+    @Test
+    fun `audit records task inventory Failed and TimedOut states instead of collapsing to empty lists`() = runTest {
+        val scene = SceneStore()
+        val failedPrimId = UUID.randomUUID()
+        val timedOutPrimId = UUID.randomUUID()
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 300L, fullId = failedPrimId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 301L, fullId = timedOutPrimId, position = Vec3(129f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(301L) { it.copy(parentId = 300L) }
+
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    failedPrimId to ObjectInspectInfo(
+                        objectId = failedPrimId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Failed Inventory Prim",
+                    ),
+                    timedOutPrimId to ObjectInspectInfo(
+                        objectId = timedOutPrimId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "TimedOut Inventory Prim",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(
+                mapOf(
+                    failedPrimId to TaskInventoryLoadState.Failed("Xfer aborted"),
+                    timedOutPrimId to TaskInventoryLoadState.Loading,
+                ),
+            ),
+            inventory = MutableStateFlow(InventoryState()),
+        )
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 50L)
+        val audit = coordinator.auditLinkset(300L, includeContents = true)
+
+        assertEquals(2, audit.inventoryLoadFailures.size)
+        val failedEntry = audit.inventoryLoadFailures.first { it.primFullId == failedPrimId }
+        assertEquals(OxpTaskInventoryFailureReason.FAILED, failedEntry.reason)
+        assertEquals("Xfer aborted", failedEntry.detail)
+        val timedOutEntry = audit.inventoryLoadFailures.first { it.primFullId == timedOutPrimId }
+        assertEquals(OxpTaskInventoryFailureReason.TIMED_OUT, timedOutEntry.reason)
+        assertFalse(audit.isFullyPermitted)
+    }
+
+    @Test
+    fun `export maps 0x00000010L update flag to isTemporary true and ignores 0x00000800L`() = runTest {
+        val scene = SceneStore()
+        val tempFullId = UUID.randomUUID()
+        val nonTempFullId = UUID.randomUUID()
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 400L, fullId = tempFullId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(400L) { it.copy(updateFlags = 0x00000010L) }
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 401L, fullId = nonTempFullId, position = Vec3(129f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(401L) { it.copy(parentId = 400L, updateFlags = 0x00000800L) }
+
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    tempFullId to ObjectInspectInfo(
+                        objectId = tempFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Temporary Root",
+                    ),
+                    nonTempFullId to ObjectInspectInfo(
+                        objectId = nonTempFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Permanent Child",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(
+                mapOf(
+                    tempFullId to TaskInventoryLoadState.Loaded(emptyList()),
+                    nonTempFullId to TaskInventoryLoadState.Loaded(emptyList()),
+                ),
+            ),
+            inventory = MutableStateFlow(InventoryState()),
+        )
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(400L, includeContents = false)
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = false, output = out)
+        assertTrue(outcome is OxpExportOutcome.Completed)
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertTrue(decoded.linkset[0].flags.isTemporary)
+        assertFalse(decoded.linkset[1].flags.isTemporary)
+    }
+
+    @Test
+    fun `export audits bundles permitted legacy Blinn-Phong materials and strips denied legacy materials`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val permittedLegacyMatId = UUID.randomUUID()
+        val deniedLegacyMatId = UUID.randomUUID()
+        val permittedNormId = UUID.randomUUID()
+        val permittedSpecId = UUID.randomUUID()
+        val thirdPartyNormId = UUID.randomUUID()
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 500L, fullId = rootFullId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(500L) {
+            it.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(
+                        textureId = permittedTexId,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                        materialId = permittedLegacyMatId,
+                    ),
+                    faces = mapOf(
+                        1 to FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = deniedLegacyMatId,
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val invItems = listOf(
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Base Diffuse",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = permittedTexId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "My Normal Map",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = permittedNormId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "My Specular Map",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = permittedSpecId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Store Normal Map",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = thirdPartyNormId,
+                creatorId = thirdPartyId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+
+        val permittedLegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 120,
+            normMap = permittedNormId,
+            specMap = permittedSpecId,
+            specExp = 80,
+            envIntensity = 30,
+        )
+        val deniedLegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.BLEND,
+            normMap = thirdPartyNormId,
+            specMap = permittedSpecId,
+        )
+
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Legacy Surface Prim",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(emptyList()))),
+            inventory = MutableStateFlow(InventoryState(items = mapOf(folderId to invItems))),
+            textureBytes = mapOf(
+                permittedTexId to byteArrayOf(1, 2, 3),
+                permittedNormId to byteArrayOf(4, 5, 6),
+                permittedSpecId to byteArrayOf(7, 8, 9),
+                thirdPartyNormId to byteArrayOf(9, 9, 9),
+            ),
+            legacyMaterials = mapOf(
+                permittedLegacyMatId to permittedLegacyMat,
+                deniedLegacyMatId to deniedLegacyMat,
+            ),
+        )
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(500L, includeContents = false)
+
+        assertTrue(permittedLegacyMatId in audit.legacyMaterials)
+        assertFalse(deniedLegacyMatId in audit.legacyMaterials)
+        assertTrue(audit.permittedAssets.any { it.assetId == permittedNormId })
+        assertTrue(audit.permittedAssets.any { it.assetId == permittedSpecId })
+        assertTrue(audit.blockedAssets.any { it.assetId == thirdPartyNormId })
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = false, output = out)
+        assertTrue(outcome is OxpExportOutcome.Completed)
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(permittedLegacyMat, decoded.legacyMaterials[permittedLegacyMatId])
+        assertFalse(deniedLegacyMatId in decoded.legacyMaterials)
+        assertTrue(permittedNormId in decoded.assets)
+        assertTrue(permittedSpecId in decoded.assets)
+        assertFalse(thirdPartyNormId in decoded.assets)
+        assertEquals(permittedLegacyMatId, decoded.linkset[0].textures?.default?.materialId)
+        assertEquals(FaceAppearance.NULL_ID, decoded.linkset[0].textures?.face(1)?.materialId)
     }
 
     @Test
@@ -1227,6 +1641,18 @@ class OxpExportImportCoordinatorTest {
                             InventoryItem(
                                 id = UUID.randomUUID(),
                                 parentId = folderId,
+                                name = "PbrMaterial",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                                invType = 0,
+                                description = "",
+                                assetId = matId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
                                 name = "BaseTex",
                                 assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
                                 invType = 0,
@@ -1836,6 +2262,7 @@ class OxpExportImportCoordinatorTest {
         override val inventory: MutableStateFlow<InventoryState>,
         private val textureBytes: Map<UUID, ByteArray> = emptyMap(),
         private val taskAssetBytes: Map<UUID, ByteArray> = emptyMap(),
+        private val legacyMaterials: Map<UUID, LegacyMaterial> = emptyMap(),
     ) : OxpExportSession {
         override val state: StateFlow<ConnectionState> = MutableStateFlow(ConnectionState.CONNECTED)
         override val gridName: String = "TestGrid"
@@ -1851,6 +2278,7 @@ class OxpExportImportCoordinatorTest {
             ownerId: UUID?,
             assetId: UUID?,
         ): ByteArray? = assetId?.let { taskAssetBytes[it] } ?: taskAssetBytes[itemId]
+        override suspend fun fetchLegacyMaterials(materialIds: List<UUID>): Map<UUID, LegacyMaterial> = materialIds.mapNotNull { id -> legacyMaterials[id]?.let { id to it } }.toMap()
     }
 
     private data class TransformEdit(
