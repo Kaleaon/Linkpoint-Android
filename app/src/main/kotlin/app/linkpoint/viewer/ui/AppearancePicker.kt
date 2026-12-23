@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -16,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectableGroup
@@ -45,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -923,8 +926,9 @@ internal fun AppearanceStudioLauncherCard(
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
-        if (activePalette.light) {
+        if (isEffectiveLight) {
             R.string.settings_appearance_mode_light
         } else {
             R.string.settings_appearance_mode_dark
@@ -1401,7 +1405,7 @@ private fun LiveDesignPreviewCard(
 
                                                 else -> SettingsAccentBadge(
                                                     text = stringResource(
-                                                        if (activePalette.light) {
+                                                        if (if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light) {
                                                             R.string.enum_palette_family_daylight
                                                         } else {
                                                             R.string.settings_appearance_mode_dark
@@ -1529,6 +1533,26 @@ internal fun resolveFeaturedComboChipColors(
     borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant,
 )
 
+@Composable
+private fun rememberMaterialYouPreviewSwatches(): List<Color> {
+    val context = LocalContext.current
+    val systemDarkTheme = isSystemInDarkTheme()
+    val uiMode = LocalConfiguration.current.uiMode
+    return remember(context, systemDarkTheme, uiMode) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val raw = if (systemDarkTheme) {
+                dynamicDarkColorScheme(context)
+            } else {
+                dynamicLightColorScheme(context)
+            }
+            listOf(raw.background, raw.surface, raw.primary, raw.secondary, raw.tertiary)
+        } else {
+            val fallback = Palettes.dynamicFallbackFor(darkTheme = systemDarkTheme)
+            listOf("bg", "surf", "pri", "sec", "sec2").map { Color(fallback.c.getValue(it)) }
+        }
+    }
+}
+
 /**
  * Resolves the container and clip shape for a featured design combo chip.
  *
@@ -1555,6 +1579,7 @@ private fun FeaturedDesignCombosStrip(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
+    val materialYouSwatches = rememberMaterialYouPreviewSwatches()
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_featured_combos_title))
@@ -1574,7 +1599,12 @@ private fun FeaturedDesignCombosStrip(
                     comboLayout = comboLayout,
                 )
                 val chipColors = resolveFeaturedComboChipColors(cs, isSelected)
-                val comboAccent = Color(comboPalette.c.getValue("pri"))
+                val comboSwatches = if (comboPalette.isDynamicPalette()) {
+                    listOf(materialYouSwatches[0], materialYouSwatches[2], materialYouSwatches[3])
+                } else {
+                    listOf("bg", "pri", "sec").map { Color(comboPalette.c.getValue(it)) }
+                }
+                val comboAccent = comboSwatches[1]
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = shape,
@@ -1620,12 +1650,12 @@ private fun FeaturedDesignCombosStrip(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            for (tok in listOf("bg", "pri", "sec")) {
+                            for (swatch in comboSwatches) {
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)
                                         .clip(MaterialTheme.shapes.extraSmall)
-                                        .background(Color(comboPalette.c.getValue(tok)))
+                                        .background(swatch)
                                         .border(0.5.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                                 )
                             }
@@ -1804,7 +1834,9 @@ private fun AppearanceColourPackSection(
     val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
     val activePalette = Palettes.byKey(currentPaletteKey)
+    val isMaterialYouActive = activePalette.isDynamicPalette()
     val activeGroup = activePalette.family()
+    val materialYouSwatches = rememberMaterialYouPreviewSwatches()
 
     // All colour preset groups start minimized and clearly labelled; users expand any group on demand.
     var expandedGroupKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -1869,12 +1901,17 @@ private fun AppearanceColourPackSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
+                    val activeSwatches = if (isMaterialYouActive) {
+                        materialYouSwatches
+                    } else {
+                        listOf("bg", "surf", "pri", "sec", "sec2").map { Color(activePalette.c.getValue(it)) }
+                    }
+                    for (swatch in activeSwatches) {
                         Box(
                             modifier = Modifier
                                 .size(14.dp)
                                 .clip(MaterialTheme.shapes.extraSmall)
-                                .background(Color(activePalette.c.getValue(k)))
+                                .background(swatch)
                                 .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                         )
                     }
@@ -1891,7 +1928,17 @@ private fun AppearanceColourPackSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(R.string.settings_appearance_picker_tap_any_preset_group_below, stringResource(activeGroup.labelRes)),
+                        text = if (isMaterialYouActive) {
+                            stringResource(
+                                if (isDynamicColorSupported()) {
+                                    R.string.settings_theme_palette_material_you_note
+                                } else {
+                                    R.string.settings_theme_palette_material_you_fallback_note
+                                },
+                            )
+                        } else {
+                            stringResource(R.string.settings_appearance_picker_tap_any_preset_group_below, stringResource(activeGroup.labelRes))
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -1900,6 +1947,15 @@ private fun AppearanceColourPackSection(
                 }
             }
         }
+
+        MaterialYouPaletteTile(
+            selected = currentPaletteKey == Palettes.MATERIAL_YOU_KEY,
+            swatches = materialYouSwatches,
+            onClick = {
+                performHaptic(HapticEffect.CHIP_TAP)
+                onSelectPalette(Palettes.MATERIAL_YOU_KEY)
+            },
+        )
 
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -1927,7 +1983,7 @@ private fun AppearanceColourPackSection(
                 if (palettesInGroup.isEmpty()) continue
                 val groupAccent = SettingsThemeStyle.presetGroupAccent(group, cs, lp)
                 val isExpanded = group.name in expandedGroupKeys
-                val containsActive = activeGroup == group
+                val containsActive = !isMaterialYouActive && activeGroup == group
                 val previewSwatches = remember(group, palettesInGroup, activePalette.key, containsActive) {
                     if (containsActive) {
                         listOf("bg", "surf", "pri", "sec", "sec2").map { Color(activePalette.c.getValue(it)) }
@@ -2619,6 +2675,86 @@ internal fun LayoutWireframePreview(
 }
 
 @Composable
+private fun PalettePolarityIcon(
+    isLight: Boolean,
+    tint: Color,
+) {
+    Icon(
+        imageVector = if (isLight) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+        contentDescription = stringResource(
+            if (isLight) {
+                R.string.settings_appearance_palette_light_cd
+            } else {
+                R.string.settings_appearance_palette_dark_cd
+            },
+        ),
+        modifier = Modifier.size(13.dp),
+        tint = tint,
+    )
+}
+
+@Composable
+private fun MaterialYouPaletteTile(
+    selected: Boolean,
+    swatches: List<Color>,
+    onClick: () -> Unit,
+) {
+    val activeLayout = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val systemDarkTheme = isSystemInDarkTheme()
+    val borderColor = if (selected) cs.primary else cs.outlineVariant
+    val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp),
+        containerColor = bgColor,
+        contentColor = cs.onSurface,
+        border = LocalLinkpointLook.current.borderStroke(
+            color = borderColor,
+            width = if (selected) 2.dp else 1.dp,
+        ),
+    ) {
+        ThemedRadioRow(
+            title = SettingsThemeStyle.formatTitle(Palettes.MATERIAL_YOU.localizedName(), activeLayout),
+            summary = stringResource(
+                if (isDynamicColorSupported()) {
+                    R.string.settings_theme_palette_material_you_note
+                } else {
+                    R.string.settings_theme_palette_material_you_fallback_note
+                },
+            ),
+            selected = selected,
+            onClick = onClick,
+            modifier = Modifier
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("palette_${Palettes.MATERIAL_YOU_KEY}"),
+            leadingPreview = {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (swatch in swatches) {
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(swatch)
+                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                        )
+                    }
+                }
+            },
+            titleAccessory = {
+                PalettePolarityIcon(
+                    isLight = !systemDarkTheme,
+                    tint = if (selected) cs.primary else cs.onSurfaceVariant,
+                )
+            },
+        )
+    }
+}
+
+@Composable
 private fun PaletteRow(
     palette: PaletteDef,
     groupAccent: Color,
@@ -2668,16 +2804,8 @@ private fun PaletteRow(
                 }
             },
             titleAccessory = {
-                Icon(
-                    imageVector = if (palette.light) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                    contentDescription = stringResource(
-                        if (palette.light) {
-                            R.string.settings_appearance_palette_light_cd
-                        } else {
-                            R.string.settings_appearance_palette_dark_cd
-                        },
-                    ),
-                    modifier = Modifier.size(13.dp),
+                PalettePolarityIcon(
+                    isLight = palette.light,
                     tint = if (selected) groupAccent else cs.onSurfaceVariant,
                 )
             },
