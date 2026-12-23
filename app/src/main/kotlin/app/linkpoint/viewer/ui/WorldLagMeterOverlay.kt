@@ -205,7 +205,7 @@ internal fun WorldLagMeterOverlay(
                     )
                     LagMeterNetworkSection(
                         simTelemetry = simTelemetry,
-                        freshness = assessment.freshness,
+                        assessment = assessment,
                         nowMs = effectiveNowMs,
                         expanded = networkExpanded,
                         onToggle = { networkExpanded = !networkExpanded },
@@ -250,7 +250,7 @@ private fun LagMeterHeaderRow(
         "—"
     }
     val isLive = assessment.freshness == SimStatsFreshness.LIVE
-    val pingMetric = simTelemetry.pingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
+    val pingMetric = assessment.effectivePingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
     val simFpsMetric = simTelemetry.simFps?.let {
         stringResource(R.string.world_lag_meter_fps_value, LocaleFormatters.formatDecimal(it, decimals = 1))
     } ?: "—"
@@ -598,7 +598,7 @@ private fun LagMeterClientSection(
 @Composable
 private fun LagMeterNetworkSection(
     simTelemetry: SimTelemetry,
-    freshness: SimStatsFreshness,
+    assessment: LagMeterAssessment,
     nowMs: Long,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -609,19 +609,17 @@ private fun LagMeterNetworkSection(
     val monoSmall = MaterialTheme.typography.labelSmall.copy(
         fontFamily = LocalLinkpointLook.current.monoFontFamily,
     ).scaledForHudOverlay(scale)
-    val pingText = simTelemetry.pingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
-    val lossText = if (simTelemetry.hasLiveSample) {
-        "${LocaleFormatters.formatDecimal((simTelemetry.packetLossRatio * 100f).coerceIn(0f, 100f), decimals = 1)}%"
-    } else {
-        "—"
-    }
+    val pingText = assessment.effectivePingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
+    val lossText = assessment.effectivePacketLossRatio?.let { ratio ->
+        "${LocaleFormatters.formatDecimal((ratio * 100f).coerceIn(0f, 100f), decimals = 1)}%"
+    } ?: "—"
     val ageLabel = lagMeterAgeLabel(simTelemetry.ageMs(nowMs))
-    val freshnessLabel = when (freshness) {
+    val freshnessLabel = when (assessment.freshness) {
         SimStatsFreshness.LIVE -> stringResource(R.string.world_lag_meter_status_live_label, ageLabel)
         SimStatsFreshness.STALE -> stringResource(R.string.world_lag_meter_status_stale_label, ageLabel)
         SimStatsFreshness.NO_SAMPLE -> stringResource(R.string.world_lag_meter_status_no_sample_label)
     }
-    val freshnessColor = when (freshness) {
+    val freshnessColor = when (assessment.freshness) {
         SimStatsFreshness.LIVE -> lp.ok
         SimStatsFreshness.STALE, SimStatsFreshness.NO_SAMPLE -> cs.onSurfaceVariant
     }

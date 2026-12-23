@@ -349,7 +349,11 @@
     <string name="offline_build_studio_delete">Supprimer</string>
     <string name="offline_build_studio_empty_scene">Aucune prim dans la scène locale. Appuyez sur Créer une prim pour commencer.</string>
     <string name="offline_build_studio_position_section">Position (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d prims · %2$d sélectionnées</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d prim · %2$d sélectionnée</item>
+        <item quantity="many">%1$d prims · %2$d sélectionnées</item>
+        <item quantity="other">%1$d prims · %2$d sélectionnées</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Tout sélectionner</string>
     <string name="offline_build_studio_subtitle">Espace prim local · Aucun compte ni réseau requis</string>
     <string name="offline_build_studio_title">Studio de construction hors ligne</string>
@@ -878,7 +882,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_inverted_repeat_faces">Faces à répétition TextureEntry inversée : %1$s</string>
     <string name="shell_bug_report_last_upload_error">Dernière erreur de téléchargement : %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint s\'est écrasé lors de votre session précédente. Les mots de passe, les jetons d\'auth, les identifiants de session, les URLs de capacité et les IP publiques ont été supprimés automatiquement.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$ss / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d face · %4$ss / %5$st</item>
+        <item quantity="many">%1$s · LOD %2$s · %3$d faces · %4$ss / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d faces · %4$ss / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">La trace de la pile longue sera parée pour s\'adapter aux limites de l\'URL de GitHub; le rapport complet sera également copié automatiquement dans votre presse-papiers.</string>
     <string name="shell_bug_report_manual_general">Général</string>
     <string name="shell_bug_report_manual_notes_title">Rapport de bug manuel (%1$s)</string>
@@ -1610,6 +1618,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
     <string name="shell_subview_cache">Mémoire cache</string>
     <string name="shell_subview_chat_local_short">LOCAL</string>
+    <string name="shell_subview_contacts_blocked_short">BLQ</string>
+    <string name="shell_subview_contacts_friends_short">AMI</string>
     <string name="shell_subview_grid_console_errors">Erreurs</string>
     <string name="shell_subview_groups_short">GRPE</string>
     <string name="shell_subview_inventory_library_short">BIBL</string>
@@ -1668,10 +1678,22 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_checking">Vérification des mises à jour…</string>
     <string name="shell_update_dismiss">Rejeter</string>
     <string name="shell_update_download_detail_checksum">Le téléchargement a échoué à la vérification de la somme de contrôle SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">Le téléchargement a dépassé la taille maximale autorisée de %1$d octets</string>
-    <string name="shell_update_download_detail_exceeds">Le téléchargement dépasse la taille maximale autorisée de %1$d octets</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Le téléchargement a dépassé la taille maximale autorisée de %1$d octet</item>
+        <item quantity="many">Le téléchargement a dépassé la taille maximale autorisée de %1$d octets</item>
+        <item quantity="other">Le téléchargement a dépassé la taille maximale autorisée de %1$d octets</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Le téléchargement dépasse la taille maximale autorisée de %1$d octet</item>
+        <item quantity="many">Le téléchargement dépasse la taille maximale autorisée de %1$d octets</item>
+        <item quantity="other">Le téléchargement dépasse la taille maximale autorisée de %1$d octets</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Échec du téléchargement (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Téléchargement incomplet : %1$d octets sur %2$d reçus</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Téléchargement incomplet : %1$d octet sur %2$d reçu</item>
+        <item quantity="many">Téléchargement incomplet : %1$d octets sur %2$d reçus</item>
+        <item quantity="other">Téléchargement incomplet : %1$d octets sur %2$d reçus</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Téléchargement de Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Téléchargement de la mise à jour</string>
@@ -1713,6 +1735,16 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_empty_outfits">Sélectionnez une tenue enregistrée pour inspecter ses éléments et actions.</string>
     <string name="split_detail_empty_parcel">Aucun détail de parcelle chargé pour le moment.</string>
     <string name="split_detail_empty_transactions">Sélectionnez une transaction pour inspecter son reçu et ses actions.</string>
+    <string name="split_detail_inventory_rename_failed">Impossible de renommer « %1$s »</string>
+    <string name="split_detail_inventory_renamed_notice">Renommé en « %1$s »</string>
+    <string name="split_detail_inventory_restore_failed">Impossible de restaurer « %1$s »</string>
+    <string name="split_detail_inventory_restored_notice">« %1$s » restauré</string>
+    <string name="split_detail_inventory_rez_failed">Impossible de déployer « %1$s »</string>
+    <string name="split_detail_inventory_rezzed_notice">« %1$s » déployé</string>
+    <string name="split_detail_inventory_trash_confirm_body">Déplacer « %1$s » vers la corbeille ?</string>
+    <string name="split_detail_inventory_trash_failed">Impossible de déplacer « %1$s » vers la corbeille</string>
+    <string name="split_detail_inventory_trashed_notice">« %1$s » déplacé vers la corbeille</string>
+    <string name="split_detail_inventory_wear_failed">Impossible de porter « %1$s »</string>
     <string name="split_detail_label_area">Surface</string>
     <string name="split_detail_label_balance">Solde</string>
     <string name="split_detail_label_blocked_objects">Objets</string>
@@ -1729,6 +1761,23 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_label_transactions">Transactions</string>
     <string name="split_detail_label_type">Type</string>
     <string name="split_detail_label_worn">Portés</string>
+    <string name="split_detail_mute_restore_failed">Impossible de restaurer le blocage de « %1$s »</string>
+    <string name="split_detail_mute_restored_notice">Blocage restauré pour « %1$s »</string>
+    <string name="split_detail_mute_unblock_failed">Impossible de débloquer « %1$s »</string>
+    <string name="split_detail_mute_unblocked_notice">« %1$s » débloqué</string>
+    <string name="split_detail_object_mute_failed">Impossible de mettre « %1$s » en sourdine</string>
+    <string name="split_detail_object_muted_notice">« %1$s » mis en sourdine</string>
+    <string name="split_detail_object_sat_notice">Assis sur « %1$s »</string>
+    <string name="split_detail_object_sit_failed">Impossible de s’asseoir sur « %1$s »</string>
+    <string name="split_detail_object_take_failed">Impossible de prendre « %1$s »</string>
+    <string name="split_detail_object_taken_notice">« %1$s » pris dans l’inventaire</string>
+    <string name="split_detail_object_touch_failed">Impossible de toucher « %1$s »</string>
+    <string name="split_detail_object_touched_notice">« %1$s » touché</string>
+    <string name="split_detail_object_unmute_failed">Impossible de réactiver le son de « %1$s »</string>
+    <string name="split_detail_object_unmuted_notice">Son réactivé pour « %1$s »</string>
+    <string name="split_detail_outfit_action_add">Ajouter à la tenue</string>
+    <string name="split_detail_outfit_action_remove">Retirer la tenue</string>
+    <string name="split_detail_outfit_action_wear">Porter la tenue</string>
     <string name="split_detail_rename_label">Nouveau nom</string>
     <string name="state_block_loading_progress_cd">Progression du chargement</string>
     <string name="system_dialog_experience_allow">Autoriser</string>

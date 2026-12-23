@@ -385,6 +385,7 @@ fun PeopleHubScreen(host: ViewerHost) {
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    val contacts by host.contacts.collectAsStateWithLifecycle()
     val offers by host.session.offers.collectAsStateWithLifecycle()
     val pendingFriendOfferCount = remember(offers) { offers.count { it is PendingOffer.Friend } }
     val unreadNotices by host.session.unreadNoticeCount.collectAsStateWithLifecycle()
@@ -447,7 +448,8 @@ fun PeopleHubScreen(host: ViewerHost) {
                     PeopleHubTab.NEARBY -> if (nearby.isNotEmpty()) " (${nearby.size})" else ""
                     PeopleHubTab.GROUPS -> if (groups.isNotEmpty()) " (${groups.size})" else ""
                     PeopleHubTab.RECENT -> if (recentPeople.isNotEmpty()) " (${recentPeople.size})" else ""
-                    PeopleHubTab.CONTACTS, null -> ""
+                    PeopleHubTab.CONTACTS -> if (contacts.isNotEmpty()) " (${contacts.size})" else ""
+                    null -> ""
                 }
                 "${entry.label}$countSuffix"
             },
