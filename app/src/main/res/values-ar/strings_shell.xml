@@ -857,7 +857,7 @@
     <plurals name="qr_nfc_error_too_small">
         <item quantity="zero">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
         <item quantity="one">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
-        <item quantity="two">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
+        <item quantity="two">علامة NFC صغيرة جدًا (المطلوب بايتان، %1$d، المتاح %2$d بايت).</item>
         <item quantity="few">علامة NFC صغيرة جدًا (المطلوب %1$d بايتات، المتاح %2$d بايتات).</item>
         <item quantity="many">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
         <item quantity="other">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
@@ -1098,7 +1098,7 @@
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="zero">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="one">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
-        <item quantity="two">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="two">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلثان (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلثان) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="few">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلثات (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلثات) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="many">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
@@ -1466,7 +1466,7 @@
     <plurals name="shell_dev_file_log_export_subtitle">
         <item quantity="zero">%1$d تقرير محفوظ · %2$s</item>
         <item quantity="one">%1$d تقرير محفوظ · %2$s</item>
-        <item quantity="two">%1$d تقرير محفوظ · %2$s</item>
+        <item quantity="two">تقريران محفوظان (%1$d) · %2$s</item>
         <item quantity="few">%1$d تقارير محفوظة · %2$s</item>
         <item quantity="many">%1$d تقرير محفوظ · %2$s</item>
         <item quantity="other">%1$d تقرير محفوظ · %2$s</item>
@@ -1726,7 +1726,7 @@
     <plurals name="shell_mcp_per_tool_permissions">
         <item quantity="zero">أذونات كل أداة (%1$d أداة)</item>
         <item quantity="one">أذونات كل أداة (%1$d أداة)</item>
-        <item quantity="two">أذونات كل أداة (%1$d أداة)</item>
+        <item quantity="two">أذونات كل أداة (أداتان، %1$d)</item>
         <item quantity="few">أذونات كل أداة (%1$d أدوات)</item>
         <item quantity="many">أذونات كل أداة (%1$d أداة)</item>
         <item quantity="other">أذونات كل أداة (%1$d أداة)</item>
@@ -1867,7 +1867,7 @@
     <plurals name="shell_root_group_inspector_subtitle">
         <item quantity="zero">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="one">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
-        <item quantity="two">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
+        <item quantity="two">عضوان (%1$d) · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="few">%1$d أعضاء · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="many">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
         <item quantity="other">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
