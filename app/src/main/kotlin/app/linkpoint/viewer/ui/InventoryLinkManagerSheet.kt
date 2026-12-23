@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -2048,7 +2049,7 @@ private fun EmptyStateNote(text: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LinkManagerItemPickerSheet(
+internal fun LinkManagerItemPickerSheet(
     inv: InventoryState,
     title: String,
     allowLinks: Boolean,
@@ -2106,6 +2107,7 @@ private fun LinkManagerItemPickerSheet(
         modifier = Modifier.testTag("link_manager_item_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2127,10 +2129,14 @@ private fun LinkManagerItemPickerSheet(
                         .linkpointHeading(),
                 )
                 ThemedIconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("link_manager_picker_close"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
