@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
@@ -29,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -255,7 +253,7 @@ internal fun Composer(
                         add(
                             AdaptiveActionItem(
                                 label = historyRecallLabel,
-                                icon = Icons.Filled.KeyboardArrowUp,
+                                icon = LinkpointIcons.Nav.ChevronUp,
                                 iconTint = cs.onSurfaceVariant,
                                 onClick = composerAssist.onRecallPrevious,
                                 testTag = "chat_composer_history_recall",
@@ -266,7 +264,7 @@ internal fun Composer(
                         add(
                             AdaptiveActionItem(
                                 label = dictateActionLabel,
-                                icon = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                icon = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
                                 iconTint = if (isListening) cs.error else cs.onSurfaceVariant,
                                 stateDescription = dictateStateLabel,
                                 playInteractionSound = false,
@@ -375,7 +373,7 @@ internal fun Composer(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("chat_composer_send"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
+                            Icon(LinkpointIcons.Comms.Send, stringResource(R.string.chat_composer_send_cd))
                         }
                     },
                 )

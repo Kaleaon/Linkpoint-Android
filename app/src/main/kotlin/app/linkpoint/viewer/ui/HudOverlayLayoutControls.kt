@@ -23,9 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -85,6 +83,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -125,7 +124,7 @@ internal fun resolveHudOverlayCornerStyle(
     look: ResolvedLook,
 ): HudOverlayCornerStyle = when {
     layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> HudOverlayCornerStyle.CHAMFER
-    layout.isSharpCorners -> HudOverlayCornerStyle.SHARP
+    layout.collapsesToZeroCornerRadius -> HudOverlayCornerStyle.SHARP
     else -> HudOverlayCornerStyle.ROUNDED
 }
 
@@ -531,7 +530,7 @@ fun HudOverlayLayoutControls(
                         .testTag("${tagPrefix}_edit_2d_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.GridView,
+                        imageVector = LinkpointIcons.Nav.TilesGrid,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -657,7 +656,7 @@ private fun HudClusterVisibilityControls(
                     .testTag("${tagPrefix}_show_all_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Visibility,
+                    imageVector = LinkpointIcons.Action.VisibilityOn,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

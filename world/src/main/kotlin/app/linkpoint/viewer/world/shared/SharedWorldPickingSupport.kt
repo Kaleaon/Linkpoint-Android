@@ -137,8 +137,9 @@ class SharedWorldPickingSupport(
             return built
         }
         val lod = MeshLod.selectLodName(distance, meshRadius(o), lodFactorProvider())
+        val decoded = peekMesh(s.assetId, lod)
         requestMeshForLod(s.assetId, lod)
-        val decoded = peekMesh(s.assetId, lod) ?: return null
+        if (decoded == null) return null
         val skin = decoded.skin
         if (skin != null && decoded.faces.any { it.isRigged }) {
             val animeshRoot = scene.animeshRoot(o)
