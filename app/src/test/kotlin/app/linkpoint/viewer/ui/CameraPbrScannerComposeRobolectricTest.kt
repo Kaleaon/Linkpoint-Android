@@ -343,4 +343,101 @@ class CameraPbrScannerComposeRobolectricTest {
             if (!sampleBmp.isRecycled) sampleBmp.recycle()
         }
     }
+
+    @Test
+    fun `PBR scanner disables controls during confirm and discards stale targetParams`() {
+        val sampleBmp = testSquareBitmap(512)
+        val pbrParamsState = mutableStateOf(PbrSynthesisParams())
+        val firstConfirmStarted = CountDownLatch(1)
+        val allowFirstConfirmFinish = CountDownLatch(1)
+        val capturedResults = CopyOnWriteArrayList<SynthesizedPbrMaps>()
+        var fullResCalls = 0
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CameraTextureCaptureDialog(
+                        mode = CameraCaptureMode.PBR_MATERIAL,
+                        maxDimension = 512,
+                        initialCapturedBitmap = sampleBmp,
+                        onCaptured = { _, _ -> },
+                        onPbrCaptured = { maps, _ -> val _ = capturedResults.add(maps) },
+                        onDismiss = {},
+                        pbrPreviewDebounceMs = 0L,
+                        pbrParamsState = pbrParamsState,
+                        pbrSynthesizer = { size, rgba, params ->
+                            if (size == 512) {
+                                fullResCalls++
+                                if (fullResCalls == 1) {
+                                    firstConfirmStarted.countDown()
+                                    val _ = allowFirstConfirmFinish.await(5, TimeUnit.SECONDS)
+                                }
+                            }
+                            PbrMaterialSynthesizer.synthesize(size, rgba, params)
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("camera_capture_use_btn").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+
+            val controlTags = listOf(
+                "camera_pbr_seam_blend",
+                "camera_pbr_normal_strength",
+                "camera_pbr_roughness",
+                "camera_pbr_metallic",
+                "camera_pbr_invert_normal_y",
+            )
+            for (tag in controlTags) {
+                val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+            }
+
+            // Start full-resolution confirm and verify every PBR control disables while pbrConfirming is true.
+            composeRule.mainClock.autoAdvance = false
+            try {
+                val _ = composeRule.onNodeWithTag("camera_capture_use_btn").performClick()
+                assertTrue("Full-resolution confirm synthesis did not start", firstConfirmStarted.await(5, TimeUnit.SECONDS))
+                composeRule.mainClock.advanceTimeByFrame()
+
+                for (tag in controlTags) {
+                    val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotEnabled()
+                }
+
+                // Mutate pbrParams out-of-band so the in-flight confirm targetParams becomes stale.
+                pbrParamsState.value = pbrParamsState.value.copy(roughnessBias = 0.9f, invertNormalY = true)
+                allowFirstConfirmFinish.countDown()
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+
+            // Wait for the stale confirm to finish and preview synthesis for updated params to settle.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("camera_capture_use_btn").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+
+            assertTrue("Stale full-resolution confirm result must not be delivered", capturedResults.isEmpty())
+            for (tag in controlTags) {
+                val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+            }
+
+            // Confirming again delivers the updated parameters.
+            val _ = composeRule.onNodeWithTag("camera_capture_use_btn").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { capturedResults.isNotEmpty() }
+            assertEquals(1, capturedResults.size)
+            assertEquals(512, capturedResults[0].size)
+            assertEquals(0.9f, capturedResults[0].params.roughnessBias, 0.01f)
+            assertTrue(capturedResults[0].params.invertNormalY)
+        } finally {
+            allowFirstConfirmFinish.countDown()
+            if (!sampleBmp.isRecycled) sampleBmp.recycle()
+        }
+    }
 }

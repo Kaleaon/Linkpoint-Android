@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,6 +36,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
@@ -57,6 +60,7 @@ import app.linkpoint.core.scene.OxpInventoryItem
 import app.linkpoint.core.scene.OxpPermissionsMetadata
 import app.linkpoint.core.scene.OxpPrim
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureEntry
@@ -67,6 +71,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -75,6 +80,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
@@ -108,6 +114,7 @@ class OxpBackupAndImportComposeRobolectricTest {
             ),
         )
 
+        val folderId = UUID.randomUUID()
         val fakeSession = FakeUiExportSession(
             selfId = selfId,
             scene = scene,
@@ -134,6 +141,24 @@ class OxpBackupAndImportComposeRobolectricTest {
                         baseMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
                         ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
                         assetId = scriptAssetId,
+                    ),
+                ),
+            ),
+            inventoryState = InventoryState(
+                items = mapOf(
+                    folderId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = "LightController.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            description = "",
+                            assetId = scriptAssetId,
+                            creatorId = selfId,
+                            ownerId = selfId,
+                            ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                        ),
                     ),
                 ),
             ),
@@ -231,6 +256,64 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.world_oxp_backup_deny_not_creator))
         val _ = composeRule.onNodeWithTag("oxp_backup_export_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun backupDialogSurfacesTaskInventoryLoadFailureWarning() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.randomUUID()
+        val rootFullId = UUID.randomUUID()
+
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 203L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 25f),
+                    ),
+                ),
+            ),
+        )
+
+        val fakeSession = FakeUiExportSession(
+            selfId = selfId,
+            scene = scene,
+            properties = mapOf(
+                rootFullId to ObjectInspectInfo(
+                    objectId = rootFullId,
+                    name = "Scripted Turret",
+                    creatorId = selfId,
+                    ownerId = selfId,
+                    baseMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                    ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                ),
+            ),
+            taskInventoryStatesOverride = mapOf(
+                rootFullId to TaskInventoryLoadState.Failed("Simulator denied inventory"),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectBackupExportDialog(
+                    exportSession = fakeSession,
+                    targetLocalId = 203L,
+                    fallbackName = "Scripted Turret",
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_backup_permission_badge")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.world_oxp_backup_badge_partial))
+        val _ = composeRule.onNodeWithTag("oxp_backup_inventory_warning_banner")
+            .assertIsDisplayed()
+            .assertTextContains("Scripted Turret", substring = true)
     }
 
     @Test
@@ -341,6 +424,81 @@ class OxpBackupAndImportComposeRobolectricTest {
     }
 
     @Test
+    fun importDialogShowsLegacyCoordinateRecoveryToggleAndComposesChildTransform() {
+        val selfId = UUID.randomUUID()
+        val rootRot = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val legacyArchive = OxpArchive(
+            name = "Legacy_Linkpoint_Build",
+            client = OxpArchiveCodec.DEFAULT_CLIENT_NAME,
+            coordinateSpace = null,
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = Vec3(128f, 128f, 30f),
+                    rotation = rootRot,
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Child",
+                    position = Vec3(2f, 0f, 1f),
+                    rotation = Quat.IDENTITY,
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+            ),
+        )
+
+        val fakeSession = FakeUiImportSession(selfId = selfId, pricePerAsset = 0)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = legacyArchive,
+                    initialFileName = "Legacy_Linkpoint_Build.oxp",
+                    rezObjectTimeoutMs = 2_000L,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_legacy_coords_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("oxp_import_legacy_coords_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsOn()
+
+        // Toggle off and back on to verify user control.
+        val _ = composeRule.onNodeWithTag("oxp_import_legacy_coords_toggle")
+            .performClick()
+            .assertIsOff()
+            .performClick()
+            .assertIsOn()
+
+        val _ = composeRule.onNodeWithTag("oxp_import_rez_button")
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            fakeSession.linkedCalls.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val linkedIds = fakeSession.linkedCalls.first()
+        assertEquals(2, linkedIds.size)
+        val rootPos = fakeSession.recordedPositions.getValue(linkedIds[0])
+        val childPos = fakeSession.recordedPositions.getValue(linkedIds[1])
+        val expectedChildPos = rootPos + rootRot.rotate(Vec3(2f, 0f, 1f))
+        assertTrue((childPos - expectedChildPos).length() <= 0.01f)
+    }
+
+    @Test
     fun buildStudioCreateTabExposesImportOxpChipAndRespectsRlva() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var importClicked = false
@@ -377,6 +535,62 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertIsEnabled()
             .performClick()
         assertTrue(importClicked)
+    }
+
+    @Test
+    fun loadOxpArchiveFromUriLoadsValidArchiveWithinByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val archive = OxpArchive(
+            name = "BoundedBuild",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Bounded Root",
+                ),
+            ),
+        )
+        val file = File(app.cacheDir, "bounded-valid-${UUID.randomUUID()}.oxp")
+        try {
+            file.outputStream().use { out ->
+                val _ = OxpArchiveCodec.write(archive, out)
+            }
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+            )
+            assertTrue(result is OxpUriLoadResult.Success)
+            val success = result as OxpUriLoadResult.Success
+            assertEquals("BoundedBuild", success.archive.name)
+            assertEquals(1, success.archive.linkset.size)
+        } finally {
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun loadOxpArchiveFromUriRejectsFileExceedingByteLimit() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val file = File(app.cacheDir, "bounded-oversized-${UUID.randomUUID()}.oxp")
+        try {
+            file.writeBytes(ByteArray(2048) { 0x5A })
+            val result = loadOxpArchiveFromUri(
+                context = app,
+                uri = Uri.fromFile(file),
+                maxBytes = 512L,
+            )
+            assertTrue(result is OxpUriLoadResult.Error)
+            val error = result as OxpUriLoadResult.Error
+            assertEquals(
+                app.getString(
+                    R.string.world_oxp_import_load_error,
+                    app.getString(R.string.settings_backup_restore_too_large, 1L),
+                ),
+                error.message,
+            )
+        } finally {
+            val _ = file.delete()
+        }
     }
 
     @Test
@@ -655,6 +869,8 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val scene: SceneStore,
         properties: Map<UUID, ObjectInspectInfo> = emptyMap(),
         taskInventories: Map<UUID, List<TaskInventoryItem>> = emptyMap(),
+        taskInventoryStatesOverride: Map<UUID, TaskInventoryLoadState>? = null,
+        inventoryState: InventoryState = InventoryState(),
         private val taskAssetBytes: Map<UUID, ByteArray> = emptyMap(),
     ) : OxpExportSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
@@ -663,9 +879,10 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val objectProperties = MutableStateFlow(properties)
         override val taskInventories = MutableStateFlow(taskInventories)
         override val taskInventoryStates = MutableStateFlow(
-            taskInventories.mapValues { (_, items) -> TaskInventoryLoadState.Loaded(items) as TaskInventoryLoadState },
+            taskInventoryStatesOverride
+                ?: taskInventories.mapValues { (_, items) -> TaskInventoryLoadState.Loaded(items) as TaskInventoryLoadState },
         )
-        override val inventory = MutableStateFlow(InventoryState())
+        override val inventory = MutableStateFlow(inventoryState)
 
         override fun requestObjectProperties(localId: Long, fullId: UUID?, force: Boolean) = Unit
         override fun requestTaskInventory(localId: Long) = Unit
@@ -707,11 +924,13 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez = true
         override val scene = SceneStore()
-        override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
+        override val inventory = MutableStateFlow(InventoryState())
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         var quoteCallCount = 0
         var uploadCallCount = 0
         val linkedCalls = mutableListOf<List<Long>>()
+        val recordedPositions = LinkedHashMap<Long, Vec3>()
         private var nextLocalId = 7000L
 
         private suspend fun makeQuote(name: String, type: Int): AssetUploadQuote {
@@ -754,9 +973,9 @@ class OxpBackupAndImportComposeRobolectricTest {
         override suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
         override suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
 
-        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3 {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             val id = nextLocalId++
-            val spawnPos = Vec3(128f, 128f, 25f)
+            val target = agentPosition.value ?: Vec3(128f, 128f, 25f)
             scene.process(
                 Received(
                     Msg.ObjectUpdate,
@@ -764,7 +983,9 @@ class OxpBackupAndImportComposeRobolectricTest {
                         ObjectSpec(
                             localId = id,
                             fullId = UUID.randomUUID(),
-                            position = spawnPos,
+                            position = target,
+                            updateFlags = addFlags,
+                            params = PrimParams(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
                         ),
                     ),
                 ),
@@ -776,13 +997,15 @@ class OxpBackupAndImportComposeRobolectricTest {
                     params = it.params.copy(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
                 )
             }
-            return spawnPos
+            return target
         }
 
         override fun inspectObject(localId: Long) = Unit
         override fun deselectObject(localId: Long) = Unit
         override fun updateObjectShape(localId: Long, params: PrimParams) = Unit
-        override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) = Unit
+        override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
+            if (position != null) recordedPositions[localId] = position
+        }
         override fun renameObject(localId: Long, name: String, description: String) = Unit
         override fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean) = Unit
         override fun updateObjectClickAction(localId: Long, clickAction: Int) = Unit

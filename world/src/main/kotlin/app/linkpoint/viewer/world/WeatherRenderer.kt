@@ -44,6 +44,12 @@ internal class WeatherRenderer(
     internal val isGpuInitialized: Boolean
         get() = entity != 0 && vb != null && ib != null && matInstance != null
 
+    val activeDrawCalls: Int
+        get() = if (inScene && appliedDropCount > 0) 1 else 0
+
+    val activeTriangleCount: Int
+        get() = if (inScene && appliedDropCount > 0) appliedDropCount * 2 else 0
+
     /**
      * Updates the precipitation buffer capacity for [tier] and destroys any resident GPU buffers
      * so the next active precipitation frame lazily rebuilds at the new tier's ceiling.
