@@ -881,6 +881,8 @@ interface VideoSwapChainHandle {
         frameTimeNanos: Long,
         resolution: VideoResolution,
         customProjectionMatrix: DoubleArray? = null,
+        onPrepareVideoAspect: ((videoAspect: Double) -> Unit)? = null,
+        onRestoreDisplayAspect: (() -> Unit)? = null,
     ): Boolean {
         val sc = filamentSwapChain ?: return false
         val activeRenderer = renderer ?: return false
@@ -888,6 +890,7 @@ interface VideoSwapChainHandle {
         val activeCamera = camera ?: return false
         val videoAspect = resolution.width.toDouble() / resolution.height.coerceAtLeast(1).toDouble()
         var rendered = false
+        var preparedVideoAspect = false
         try {
             activeView.viewport = Viewport(0, 0, resolution.width, resolution.height)
             if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
@@ -897,6 +900,10 @@ interface VideoSwapChainHandle {
                     targetAspect = videoAspect,
                 )
                 activeCamera.setCustomProjection(videoProj, near.toDouble(), far.toDouble())
+                onPrepareVideoAspect?.let { prepare ->
+                    prepare(videoAspect)
+                    preparedVideoAspect = true
+                }
             } else {
                 activeCamera.setProjection(
                     fovDegrees.toDouble(),
@@ -926,6 +933,9 @@ interface VideoSwapChainHandle {
                     far.toDouble(),
                     Camera.Fov.VERTICAL,
                 )
+            }
+            if (preparedVideoAspect) {
+                onRestoreDisplayAspect?.invoke()
             }
         }
         return rendered
@@ -2168,6 +2178,8 @@ class ViewportVideoRecorder constructor(
         far: Float,
         frameTimeNanos: Long,
         customProjectionMatrix: DoubleArray? = null,
+        onPrepareVideoAspect: ((videoAspect: Double) -> Unit)? = null,
+        onRestoreDisplayAspect: (() -> Unit)? = null,
     ): Boolean {
         val curState = stateMachine.state
         if (curState == VideoRecordingState.ERROR) {
@@ -2202,6 +2214,8 @@ class ViewportVideoRecorder constructor(
             frameTimeNanos = frameTimeNanos,
             resolution = activeResolution,
             customProjectionMatrix = customProjectionMatrix,
+            onPrepareVideoAspect = onPrepareVideoAspect,
+            onRestoreDisplayAspect = onRestoreDisplayAspect,
         )
         if (rendered) {
             framePacer.recordEncodedFrame(frameTimeNanos)

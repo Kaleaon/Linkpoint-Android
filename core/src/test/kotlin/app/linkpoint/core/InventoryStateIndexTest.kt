@@ -630,4 +630,195 @@ class InventoryStateIndexTest {
         assertEquals(0, purged.trashDescendantCount())
         assertEquals(6, populatedTrash.trashDescendantCount())
     }
+
+    @Test
+    fun `incremental folder index carries structural maps on metadata-only and loaded-only updates and tracks deltas accurately`() {
+        val rootId = UUID(0, 1)
+        val libRootId = UUID(0, 2)
+        val trashId = UUID(0, 14)
+        val lostAndFoundId = UUID(0, 16)
+        val favoritesId = UUID(0, 23)
+        val folderAId = UUID(0, 100)
+        val folderBId = UUID(0, 101)
+        val libChildId = UUID(0, 200)
+        val addedPersonalId = UUID(0, 102)
+        val addedLibId = UUID(0, 201)
+
+        val initialFolders = linkedMapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+            trashId to InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1),
+            lostAndFoundId to InventoryFolder(lostAndFoundId, rootId, "Lost And Found", typeDefault = 16, version = 1),
+            favoritesId to InventoryFolder(favoritesId, rootId, "Favorites", typeDefault = 23, version = 1),
+            folderAId to InventoryFolder(folderAId, rootId, "Zeta", typeDefault = -1, version = 1),
+            folderBId to InventoryFolder(folderBId, rootId, "Alpha", typeDefault = -1, version = 1),
+            libRootId to InventoryFolder(libRootId, null, "Library", typeDefault = 8, version = 1),
+            libChildId to InventoryFolder(libChildId, libRootId, "Library Gestures", typeDefault = -1, version = 1),
+        )
+        val initial = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = initialFolders,
+            loaded = setOf(rootId),
+        )
+
+        // Warm folder index.
+        val idx0 = initial.folderIndex
+        assertEquals(5, initial.unloadedFolderCount)
+        assertEquals(2, initial.unloadedLibraryFolderCount)
+        assertEquals(trashId, initial.firstUnloadedPersonalFolderId())
+        assertEquals(libRootId, initial.firstUnloadedLibraryFolderId())
+        assertEquals(6, initial.personalFolderCount())
+        assertTrue(initial.isLibraryFolder(libRootId))
+        assertTrue(initial.isLibraryFolder(libChildId))
+        assertFalse(initial.isLibraryFolder(folderAId))
+
+        // 1. Metadata-only update (version/descendents) + loading trashId reuses all structural sub-indexes.
+        val metaUpdatedFolders = LinkedHashMap(initial.folders).apply {
+            this[folderAId] = this[folderAId]!!.copy(version = 2, descendents = 3)
+        }
+        val afterMeta = initial.copyWithFolderItemsDelta(
+            folders = metaUpdatedFolders,
+            loaded = initial.loaded + trashId,
+            removedTreeFolderIds = emptySet(),
+            updatedTreeFolderIds = listOf(folderAId),
+            addedLoadedIds = listOf(trashId),
+        )
+        val idxMeta = afterMeta.folderIndexIfInitialized()
+        assertNotNull(idxMeta)
+        assertTrue(idxMeta!!.childIdsByParent === idx0.childIdsByParent)
+        assertTrue(idxMeta.librarySubtreeIds === idx0.librarySubtreeIds)
+        assertTrue(idxMeta.personalFolderIdsByTypeDefault === idx0.personalFolderIdsByTypeDefault)
+        assertTrue(idxMeta.trashSubtreeIds === idx0.trashSubtreeIds)
+        assertEquals(4, afterMeta.unloadedFolderCount)
+        assertEquals(lostAndFoundId, afterMeta.firstUnloadedPersonalFolderId())
+        assertEquals(2, afterMeta.children(rootId).first { it.id == folderAId }.version)
+
+        // 2. Adding a personal folder updates only affected parent bucket; preserves library/system/trash sub-indexes.
+        val addedPersonal = InventoryFolder(addedPersonalId, rootId, "Beta", typeDefault = -1, version = 1)
+        val afterAdd = afterMeta.copyWithFolderItemsDelta(
+            folders = LinkedHashMap(afterMeta.folders).apply { this[addedPersonalId] = addedPersonal },
+            loaded = afterMeta.loaded,
+            removedTreeFolderIds = emptySet(),
+            updatedTreeFolderIds = listOf(addedPersonalId),
+            addedLoadedIds = emptyList(),
+        )
+        val idxAdd = afterAdd.folderIndexIfInitialized()!!
+        assertTrue(idxAdd.librarySubtreeIds === idxMeta.librarySubtreeIds)
+        assertTrue(idxAdd.personalFolderIdsByTypeDefault === idxMeta.personalFolderIdsByTypeDefault)
+        assertTrue(idxAdd.trashSubtreeIds === idxMeta.trashSubtreeIds)
+        assertEquals(
+            listOf("Alpha", "Beta", "Favorites", "Lost And Found", "Trash", "Zeta"),
+            afterAdd.children(rootId).map { it.name },
+        )
+        assertEquals(7, afterAdd.personalFolderCount())
+        assertEquals(5, afterAdd.unloadedFolderCount)
+
+        // 3. Adding a Library folder + loading libRootId updates library subtree and unloaded library metadata.
+        val addedLib = InventoryFolder(addedLibId, libRootId, "Library Clothing", typeDefault = -1, version = 1)
+        val afterLibAdd = afterAdd.copyWithFolderItemsDelta(
+            folders = LinkedHashMap(afterAdd.folders).apply { this[addedLibId] = addedLib },
+            loaded = afterAdd.loaded + libRootId,
+            removedTreeFolderIds = emptySet(),
+            updatedTreeFolderIds = listOf(addedLibId),
+            addedLoadedIds = listOf(libRootId),
+        )
+        assertTrue(afterLibAdd.isLibraryFolder(addedLibId))
+        assertEquals(2, afterLibAdd.unloadedLibraryFolderCount)
+        assertEquals(libChildId, afterLibAdd.firstUnloadedLibraryFolderId())
+        assertEquals(7, afterLibAdd.personalFolderCount())
+
+        // 4. Reparenting folderBId into Trash updates Trash subtree and parent children.
+        val reparentedB = afterLibAdd.folders[folderBId]!!.copy(parentId = trashId)
+        val afterReparent = afterLibAdd.copyWithFolderItemsDelta(
+            folders = LinkedHashMap(afterLibAdd.folders).apply { this[folderBId] = reparentedB },
+            loaded = afterLibAdd.loaded,
+            removedTreeFolderIds = emptySet(),
+            updatedTreeFolderIds = listOf(folderBId),
+            addedLoadedIds = emptyList(),
+        )
+        assertTrue(afterReparent.isFolderInTrash(folderBId))
+        assertEquals(listOf(reparentedB), afterReparent.children(trashId))
+        assertFalse(afterReparent.children(rootId).any { it.id == folderBId })
+
+        // 5. Removing reparented folderBId removes it from Trash subtree and decrements counts.
+        val afterRemove = afterReparent.copyWithFolderItemsDelta(
+            folders = LinkedHashMap(afterReparent.folders).apply { val _ = remove(folderBId) },
+            loaded = afterReparent.loaded - folderBId,
+            removedTreeFolderIds = setOf(folderBId),
+            updatedTreeFolderIds = emptyList(),
+            addedLoadedIds = emptyList(),
+        )
+        assertFalse(afterRemove.isFolderInTrash(folderBId))
+        assertEquals(6, afterRemove.personalFolderCount())
+        assertEquals(4, afterRemove.unloadedFolderCount)
+
+        // 6. Direct copy() fallback matches incremental index and preserves data class equality/hashCode.
+        val freshCopy = afterRemove.copy()
+        assertEquals(afterRemove, freshCopy)
+        assertEquals(afterRemove.hashCode(), freshCopy.hashCode())
+        assertEquals(freshCopy.children(rootId), afterRemove.children(rootId))
+        assertEquals(freshCopy.unloadedFolderCount, afterRemove.unloadedFolderCount)
+        assertEquals(freshCopy.unloadedLibraryFolderCount, afterRemove.unloadedLibraryFolderCount)
+        assertEquals(freshCopy.firstUnloadedPersonalFolderId(), afterRemove.firstUnloadedPersonalFolderId())
+        assertEquals(freshCopy.firstUnloadedLibraryFolderId(), afterRemove.firstUnloadedLibraryFolderId())
+        assertEquals(freshCopy.trashFolderId(), afterRemove.trashFolderId())
+        assertEquals(freshCopy.lostAndFoundFolderId(), afterRemove.lostAndFoundFolderId())
+        assertEquals(freshCopy.favoritesFolderId(), afterRemove.favoritesFolderId())
+    }
+
+    @Test
+    fun `item lookup index stays lazy until accessed then carries forward and applies incremental deltas`() {
+        val rootId = UUID(0, 1)
+        val folderA = UUID(0, 2)
+        val folderB = UUID(0, 3)
+        val item1 = InventoryItem(UUID(1, 1), folderA, "Shirt", 5, 18, "", UUID(2, 1))
+        val item2 = InventoryItem(UUID(1, 2), folderB, "Pants", 5, 18, "", UUID(2, 2))
+        val item2Renamed = item2.copy(name = "Renamed Pants")
+        val item3 = InventoryItem(UUID(1, 3), folderB, "Hat", 6, 6, "", UUID(2, 3))
+
+        val initial = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderA to InventoryFolder(folderA, rootId, "Folder A", -1, 1),
+                folderB to InventoryFolder(folderB, rootId, "Folder B", -1, 1),
+            ),
+            items = mapOf(folderA to listOf(item1)),
+            loaded = setOf(rootId, folderA),
+        )
+
+        // Uninitialized itemIndex stays lazy across delta copies.
+        val lazyNext = initial.copyWithFolderItemsDelta(
+            items = initial.items + (folderB to listOf(item2)),
+            loaded = initial.loaded + folderB,
+            updatedFolders = mapOf(folderB to listOf(item2)),
+        )
+        assertFalse(lazyNext.isItemByIdInitialized())
+
+        // Once initialized, findItem carries forward when items is unchanged and updates incrementally on deltas.
+        assertEquals(item2, lazyNext.findItem(item2.id))
+        assertTrue(lazyNext.isItemByIdInitialized())
+        val baseIndex = lazyNext.itemIndexIfInitialized()
+        assertNotNull(baseIndex)
+
+        val unchangedItemsNext = lazyNext.copyWithFolderItemsDelta(
+            loaded = lazyNext.loaded,
+        )
+        assertTrue(unchangedItemsNext.itemIndexIfInitialized() === baseIndex)
+
+        val deltaNext = lazyNext.copyWithFolderItemsDelta(
+            items = mapOf(folderB to listOf(item2Renamed, item3)),
+            removedFolderIds = listOf(folderA),
+            updatedFolders = mapOf(folderB to listOf(item2Renamed, item3)),
+        )
+        assertTrue(deltaNext.isItemByIdInitialized())
+        assertNull(deltaNext.findItem(item1.id))
+        assertEquals(item2Renamed, deltaNext.findItem(item2.id))
+        assertEquals(item3, deltaNext.findItem(item3.id))
+
+        // Original snapshot remains immutable.
+        assertEquals(item1, lazyNext.findItem(item1.id))
+        assertEquals(item2, lazyNext.findItem(item2.id))
+        assertNull(lazyNext.findItem(item3.id))
+    }
 }
