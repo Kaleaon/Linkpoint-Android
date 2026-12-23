@@ -23,7 +23,8 @@ class ParcelObjectsAndLandingUiTest {
 
     @Test
     fun parcelAdminScreenWiresObjectsTabAutoReturnAndSelectiveOwnerReturn() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
+        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt")
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         assertTrue("Must define ParcelAdminTab.OBJECTS", src.contains("OBJECTS(\"Objects\", labelRes = R.string.enum_parcel_admin_tab_objects)"))
         assertTrue("Must wire objects sub-view to ParcelAdminTab.OBJECTS", src.contains("\"objects\" -> ParcelAdminTab.OBJECTS"))
@@ -35,7 +36,7 @@ class ParcelObjectsAndLandingUiTest {
         )
         assertTrue("Must request parcel object owners on Objects tab", src.contains("requestParcelObjectOwners()"))
         assertTrue("Must collect parcelObjectOwners", src.contains("parcelObjectOwners.collectAsStateWithLifecycle()"))
-        assertTrue("Must define modular ParcelObjectsSection", src.contains("private fun ParcelObjectsSection("))
+        assertTrue("Must define modular ParcelObjectsSection", src.contains("internal fun ParcelObjectsSection("))
         assertTrue("Must provide auto-return input and apply button", src.contains("parcel_auto_return_input") && src.contains("parcel_auto_return_apply"))
         assertTrue("Must call setParcelAutoReturn", src.contains("host.session.setParcelAutoReturn("))
         assertTrue("Must use ThemedCheckboxRow for per-owner selection", src.contains("ThemedCheckboxRow("))
