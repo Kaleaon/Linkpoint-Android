@@ -52,9 +52,9 @@ internal fun HudMacroStripOverlay(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.82f),
+        containerColor = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha),
         shape = look.chipShape,
-        borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+        borderColor = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha),
         modifier = modifier
             .widthIn(max = 380.dp)
             .testTag("world_hud_macro_strip"),
