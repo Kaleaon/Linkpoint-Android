@@ -1,27 +1,51 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCheckbox
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -35,7 +59,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Winamp Classic layout pack
- * across compact portrait phone, compact landscape, and wide-rail tablet breakpoints.
+ * across compact portrait phone, compact landscape, wide-rail tablet breakpoints,
+ * light-palette orthogonality, native LED/fader controls, beveled overlays, and the
+ * `WINAMP_DECK` login header.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35 and native graphics
@@ -59,6 +85,7 @@ class WinampVisualSnapshotTest {
 
     private val winampPack by lazy { LayoutPacks.WINAMP }
     private val winampPalette by lazy { Palettes.byKey("winamp_classic") }
+    private val lightPalette by lazy { Palettes.ALL.first { it.light } }
 
     private fun advanceDeterministicFrames(
         frameCount: Int = 4,
@@ -79,15 +106,29 @@ class WinampVisualSnapshotTest {
     }
 
     @Composable
+    private fun WinampDeterministicFixture(
+        content: @Composable () -> Unit,
+    ) {
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density = baseDensity.density, fontScale = 1.0f),
+            LocalDecorativeMotionAllowed provides false,
+        ) {
+            content()
+        }
+    }
+
+    @Composable
     private fun WinampShellFixture(
         app: TestLinkpointApp,
         isWide: Boolean,
+        palette: PaletteDef = winampPalette,
         selectedDestination: NavDestination = NavDestination.WORLD,
         title: String = "World",
         subtitle: String = "Ahern (128, 128)",
         content: @Composable () -> Unit,
     ) {
-        LinkpointTheme(palette = winampPalette, layout = winampPack) {
+        LinkpointTheme(palette = palette, layout = winampPack) {
             val layout = LocalLinkpointLayout.current
             val look = LocalLinkpointLook.current
             WinampClassicShell(
@@ -235,6 +276,255 @@ class WinampVisualSnapshotTest {
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampShellLight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WinampDeterministicFixture {
+                WinampShellFixture(
+                    app = app,
+                    isWide = false,
+                    palette = lightPalette,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedToolPanel(
+                            title = "Now Playing",
+                            subtitle = "Light Palette Orthogonality",
+                            onClose = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Station: SomaFM Groove Salad",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Bitrate: 128 kbps · Stereo · 44.1 kHz",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampControlGallery() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val subViews = listOf(
+            SubViewEntry(id = "eq", label = "EQ"),
+            SubViewEntry(id = "deck", label = "Deck"),
+            SubViewEntry(id = "list", label = "Playlist"),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WinampDeterministicFixture {
+                WinampShellFixture(
+                    app = app,
+                    isWide = false,
+                    title = "Deck Controls",
+                    subtitle = "LED · Fader · Bevel",
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedSegmentedSubViewBar(
+                            entries = subViews,
+                            selectedId = "eq",
+                            onSelect = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ThemedToolPanel(
+                            title = "Audio Controls",
+                            subtitle = "WINAMP_LED & WINAMP_FADER",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedTextField(
+                                    value = "SomaFM Groove Salad",
+                                    onValueChange = {},
+                                    label = { Text("Stream URL") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedChip(
+                                        onClick = {},
+                                        label = { Text("EQ On") },
+                                        selected = true,
+                                    )
+                                    ThemedChip(
+                                        onClick = {},
+                                        label = { Text("Shuffle") },
+                                        selected = false,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ThemedSwitch(checked = true, onCheckedChange = {})
+                                    ThemedSwitch(checked = false, onCheckedChange = {})
+                                    ThemedCheckbox(checked = true, onCheckedChange = {})
+                                    ThemedCheckbox(checked = false, onCheckedChange = {})
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .selectableGroup(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    ThemedRadioRow(
+                                        title = "Stereo 44.1 kHz",
+                                        selected = true,
+                                        onClick = {},
+                                    )
+                                    ThemedRadioRow(
+                                        title = "Mono 22.0 kHz",
+                                        selected = false,
+                                        onClick = {},
+                                    )
+                                }
+                                SkinSlider(
+                                    value = 0.65f,
+                                    onValueChange = {},
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampDialogOverlay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WinampDeterministicFixture {
+                WinampShellFixture(app = app, isWide = false) {
+                    ThemedDialog(
+                        title = "Equalizer Preset",
+                        subtitle = "Winamp Bevel Modal",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                            ) {
+                                Text("Apply")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Apply the Classic Rock 8-band curve to the active parcel audio stream?",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        advanceDeterministicFrames(settleTimeMs = 300L)
+        composeRule.onNode(isDialog()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampSnackbarOverlay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WinampDeterministicFixture {
+                WinampShellFixture(app = app, isWide = false) {
+                    val snack = remember { SnackbarHostState() }
+                    LaunchedEffect(Unit) {
+                        val _ = snack.showSnackbar(
+                            message = "Saved preset to Winamp deck",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Indefinite,
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(8.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Preset Manager",
+                                subtitle = "Overlay Snackbar Check",
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Active preset: Classic Rock (+2.0 dB)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        LinkpointSnackbarHost(
+                            hostState = snack,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(settleTimeMs = 500L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampLoginDeck() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(winampPack.key)
+        app.host.setPalette(winampPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WinampDeterministicFixture {
+                LinkpointTheme(palette = winampPalette, layout = winampPack) {
+                    LoginScreen(host = app.host)
                 }
             }
         }

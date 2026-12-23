@@ -1235,36 +1235,31 @@ class ResponsiveLayoutsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
-        val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
 
         assertTrue(
             "Expected secondary pane to be omitted when collapsed",
             composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
         )
+        assertTrue(
+            "Expected posture_hinge_spacer to be omitted when collapsed",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
         val _ = composeRule
             .onNodeWithTag("non_world_side_pane_toggle")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertContentDescriptionEquals(app.getString(R.string.shell_side_pane_show))
-        assertEquals(290f, primaryBounds.height.value, 2f)
-        assertEquals(20f, spacerBounds.height.value, 2f)
+        assertEquals(600f - 48f, primaryBounds.height.value, 2f)
         assertTrue(
-            "Expected primary bottom (${primaryBounds.bottom.value}) <= spacer top (${spacerBounds.top.value})",
-            primaryBounds.bottom.value <= spacerBounds.top.value + 1f,
-        )
-        assertTrue(
-            "Expected toggle top (${toggleBounds.top.value}) >= spacer bottom (${spacerBounds.bottom.value})",
-            toggleBounds.top.value >= spacerBounds.bottom.value - 1f,
+            "Expected primary bottom (${primaryBounds.bottom.value}) to meet toggle top (${toggleBounds.top.value})",
+            kotlin.math.abs(primaryBounds.bottom.value - toggleBounds.top.value) <= 2f,
         )
         assertTrue(
             "Expected horizontal toggle bar width (${toggleBounds.width.value}) >= 598dp",
             toggleBounds.width.value >= 598f,
         )
-        assertTrue(
-            "Expected toggle bottom (${toggleBounds.bottom.value}) <= 600dp viewport",
-            toggleBounds.bottom.value <= 601.5f,
-        )
+        assertEquals(600f, toggleBounds.bottom.value, 2f)
     }
 
     @Test
@@ -1310,6 +1305,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
         )
+        assertTrue(
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
 
         // Tap to expand
@@ -1338,13 +1336,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
         )
+        assertTrue(
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
         val collapsedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
-        val collapsedSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
-        assertTrue(collapsedPrimary.bottom.value <= collapsedSpacer.top.value + 1f)
-        assertTrue(collapsedToggle.top.value >= collapsedSpacer.bottom.value - 1f)
-        assertTrue(collapsedToggle.bottom.value <= 601.5f)
+        assertEquals(600f - 48f, collapsedPrimary.height.value, 2f)
+        assertTrue(kotlin.math.abs(collapsedPrimary.bottom.value - collapsedToggle.top.value) <= 2f)
+        assertEquals(600f, collapsedToggle.bottom.value, 2f)
     }
 
     @Test

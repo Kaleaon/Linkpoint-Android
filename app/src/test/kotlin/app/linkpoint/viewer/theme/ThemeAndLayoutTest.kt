@@ -2000,7 +2000,19 @@ class ThemeAndLayoutTest {
         assertTrue(def.sweep.showElbowBar)
 
         for (pack in LayoutPacks.ALL) {
-            assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+            if (pack.key == LayoutPacks.LCARS.key) {
+                assertEquals(
+                    "LCARS layout must set windowChrome.headerStyle to LCARS_ELBOW",
+                    DesktopHeaderStyle.LCARS_ELBOW,
+                    pack.desktopAdaptation.windowChrome.headerStyle,
+                )
+                assertEquals(28.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                assertEquals(DesktopCornerStyle.PILL, pack.desktopAdaptation.windowChrome.cornerStyle)
+                assertEquals(22.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+            } else {
+                assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+            }
         }
 
         val distinctPaletteConfigs = mutableSetOf<DesktopAdaptation>()
