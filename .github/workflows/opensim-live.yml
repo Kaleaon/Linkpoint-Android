@@ -388,6 +388,7 @@ jobs:
           fi
           python3 tools/opensim/live.py \
             --profile "${{ matrix.profile }}" \
+            --samples 3 \
             --report-dir build/opensim-workload-reports \
             "${BUDGET_FLAGS[@]}"
 
@@ -405,10 +406,10 @@ jobs:
           set -euo pipefail
           python3 tools/ci/report_benchmarks.py \
             --title "OpenSim Workload Benchmark (${{ matrix.profile }})" \
-            --results-dir "build/opensim-workload-reports/${{ matrix.profile }}.json" \
+            --results-dir "build/opensim-workload-reports" \
             --baseline tools/ci/opensim_workload_baseline.json \
             --suite "${{ matrix.profile }}" \
-            --min-samples 1 \
+            --min-samples 3 \
             --fail-on-new
 
       - name: Upload workload benchmark JSON report

@@ -35,7 +35,8 @@
       "direction": "lower_is_better",
       "sampleCount": 5,
       "median": 16.75,
-      "p95": 18.444
+      "p95": 18.444,
+      "allowUncappedNoiseFloor": true
     },
     "crowded-avatars::loginDurationMs": {
       "suite": "crowded-avatars",
@@ -119,7 +120,8 @@
       "direction": "lower_is_better",
       "sampleCount": 5,
       "median": 3.83,
-      "p95": 3.938
+      "p95": 3.938,
+      "allowUncappedNoiseFloor": true
     },
     "dense-pbr::loginDurationMs": {
       "suite": "dense-pbr",
@@ -202,7 +204,8 @@
       "direction": "lower_is_better",
       "sampleCount": 5,
       "median": 3.59,
-      "p95": 3.878
+      "p95": 3.878,
+      "allowUncappedNoiseFloor": true
     },
     "sparse-baseline::loginDurationMs": {
       "suite": "sparse-baseline",
@@ -286,7 +289,8 @@
       "direction": "lower_is_better",
       "sampleCount": 5,
       "median": 4.03,
-      "p95": 4.112
+      "p95": 4.112,
+      "allowUncappedNoiseFloor": true
     },
     "teleport-churn::loginDurationMs": {
       "suite": "teleport-churn",

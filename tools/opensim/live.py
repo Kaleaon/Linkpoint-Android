@@ -891,11 +891,22 @@ def prefetch_big_oar(cache=None):
     """Alias for prepare_big_oar() retained for --prefetch-big-oar callers."""
     return prepare_big_oar(cache=cache)
 
+def _positive_int(value):
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(f"invalid positive integer: {value!r}") from exc
+    if parsed < 1:
+        raise argparse.ArgumentTypeError(f"value must be >= 1 (got {parsed})")
+    return parsed
+
+
 def build_arg_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tests", action="append", help="Gradle --tests pattern to run; may be repeated (default: stable OpenSim live suites)")
     ap.add_argument("--profile", choices=CANONICAL_WORKLOAD_PROFILES, help="run a deterministic self-contained OAR reference workload profile benchmark")
     ap.add_argument("--all-profiles", action="store_true", help="run all four canonical OAR reference workload profiles sequentially")
+    ap.add_argument("--samples", type=_positive_int, default=1, help="number of benchmark samples to run per workload profile against one OpenSim boot (default: 1)")
     ap.add_argument("--seed", type=int, default=DEFAULT_WORKLOAD_SEED, help=f"deterministic seed for workload OAR generation (default: {DEFAULT_WORKLOAD_SEED})")
     ap.add_argument("--report-dir", default=None, help="directory for JSON workload benchmark reports (default: <work>/reports)")
     ap.add_argument("--strict-budgets", action="store_true", help="enforce strict LiveLatencyBudgets (sets OPENSIM_BUDGET_MODE=strict for :core:liveTest)")
@@ -939,6 +950,11 @@ def apply_budget_env(env, strict_budgets=False, source_env=None):
 
 
 def run_workload_profile(profile_name, args, work_dir=None):
+    samples = getattr(args, "samples", 1)
+    if samples is None:
+        samples = 1
+    if isinstance(samples, bool) or not isinstance(samples, int) or samples < 1:
+        sys.exit(f"--samples must be an integer >= 1 (got {samples!r})")
     spec = resolve_profile_spec(profile_name, udp_port=args.udp_port, neighbour_udp=args.neighbour_udp_port)
     extra_ports = [r["udp_port"] for r in spec["regions"][2:]]
     validate_ports(args.login_port, args.udp_port, args.neighbour_udp_port, extra_udp_ports=extra_ports)
@@ -947,7 +963,14 @@ def run_workload_profile(profile_name, args, work_dir=None):
     os.makedirs(target_work, exist_ok=True)
     report_dir = os.path.abspath(args.report_dir) if args.report_dir else os.path.join(WORK, "reports")
     os.makedirs(report_dir, exist_ok=True)
-    report_path = os.path.join(report_dir, f"{profile_name}.json")
+    if samples > 1:
+        sample_paths = [
+            os.path.join(report_dir, f"{profile_name}-sample-{idx}.json")
+            for idx in range(1, samples + 1)
+        ]
+    else:
+        sample_paths = [os.path.join(report_dir, f"{profile_name}.json")]
+    report_path = sample_paths[0]
 
     region_oars = []
     for r in spec["regions"]:
@@ -996,12 +1019,32 @@ def run_workload_profile(profile_name, args, work_dir=None):
         if args.no_tests:
             rc = 0
         else:
-            rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=env)
+            rc = 0
+            for idx, sample_report_path in enumerate(sample_paths, start=1):
+                sample_env = dict(env, OPENSIM_WORKLOAD_REPORT=sample_report_path)
+                if samples > 1:
+                    log(f"running workload profile {profile_name} sample {idx}/{samples} -> {sample_report_path}")
+                sample_rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=sample_env)
+                if sample_rc != 0:
+                    rc = sample_rc
+                    break
     finally:
         if args.keep or args.no_tests:
             log(f"leaving OpenSim running ({profile_name}): login http://127.0.0.1:{args.login_port}/  user '{primary_user}' / '{primary_pass}'  log {sim.logfile}")
         else:
             sim.stop()
+
+    if samples > 1:
+        reports_data = []
+        for sample_report_path in sample_paths:
+            if os.path.isfile(sample_report_path):
+                with open(sample_report_path, encoding="utf-8") as fh:
+                    sample_data = json.load(fh)
+                reports_data.append(sample_data)
+                log(f"workload report ({profile_name}) -> {sample_report_path}")
+                print(json.dumps(sample_data, indent=2), flush=True)
+        log(f"PROFILE {profile_name}:", "PASS" if rc == 0 else "FAIL")
+        return rc, sample_paths, reports_data
 
     report_data = None
     if os.path.isfile(report_path):

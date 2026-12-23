@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,7 +40,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * End-to-end live benchmark runner for the four deterministic self-contained OAR reference workload profiles:
@@ -249,41 +252,101 @@ class OpenSimWorkloadBenchmarkTest {
         return msg.contains("404")
     }
 
+    private data class WorkloadMetrics(
+        val accountsConnected: Int,
+        val loginDurationMs: Long,
+        val streamSettleDurationMs: Long,
+        val sceneObjectsTotal: Int,
+        val avatarObjectsCount: Int,
+        val nonAvatarObjectsCount: Int,
+        val rootObjectsCount: Int,
+        val childObjectsCount: Int,
+        val animeshObjectsCount: Int,
+        val pbrMaterialObjectsCount: Int,
+        val primGeometryBuildMs: Long,
+        val primTriangles: Long,
+        val geoFailures: List<String>,
+        val texturesRequested: Int,
+        val texturesDecoded: Int,
+        val texturesFailed: Int,
+        val texture404Count: Int,
+        val textureDecodeTotalMs: Long,
+        val meshesRequested: Int,
+        val meshesDecoded: Int,
+        val meshesFailed: Int,
+        val mesh404Count: Int,
+        val meshDecodeTotalMs: Long,
+        val meshTriangles: Long,
+        val riggedMeshesDecoded: Int,
+        val multiLodVerifiedCount: Int,
+        val sculptsRequested: Int,
+        val sculptsDecoded: Int,
+        val sculptsFailed: Int,
+        val sculpt404Count: Int,
+        val sculptDecodeTotalMs: Long,
+        val materialsRequested: Int,
+        val materialsDecoded: Int,
+        val materialsFailed: Int,
+        val material404Count: Int,
+        val teleportCyclesCompleted: Int,
+        val teleportCount: Int,
+        val teleportTotalDurationMs: Long,
+        val teleportAvgDurationMs: Long,
+        val teleportTextureFetches: Int,
+        val teleportDistinctTexturesSeen: Int,
+        val teleportCacheEvictions: Int,
+        val bomWearablesBakedCount: Int,
+        val bomBakeDurationMs: Long,
+        val totalAsset404Count: Int,
+    )
+
     private suspend fun settledHeapUsedMb(): Double {
-        val rt = Runtime.getRuntime()
-        var best = Double.MAX_VALUE
-        repeat(3) {
+        val memoryBean = ManagementFactory.getMemoryMXBean()
+        var previous = Double.NaN
+        var latest = 0.0
+        repeat(5) {
             System.gc()
             delay(50)
-            val used = (rt.totalMemory() - rt.freeMemory()).toDouble() / (1024.0 * 1024.0)
-            if (used < best) best = used
+            latest = memoryBean.heapMemoryUsage.used.toDouble() / (1024.0 * 1024.0)
+            if (!previous.isNaN() && abs(latest - previous) <= 0.25) {
+                return latest
+            }
+            previous = latest
         }
-        return best
+        return latest
     }
 
     private fun round2(v: Double): Double = kotlin.math.round(v * 100.0) / 100.0
 
-    @Test
-    fun runWorkloadProfileBenchmark() = runBlocking {
-        val url = System.getenv("OPENSIM_LOGIN_URL")
-        val profile = System.getenv("OPENSIM_WORKLOAD_PROFILE")?.trim().orEmpty()
-        assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        assumeTrue("OPENSIM_WORKLOAD_PROFILE not set", profile.isNotEmpty())
-
-        val seed = System.getenv("OPENSIM_WORKLOAD_SEED")?.toLongOrNull() ?: 1337L
-        val regions = parseRegions()
-        val accounts = parseAccounts()
-        val startRegion = regions.first()
-        val heapBefore = settledHeapUsedMb()
-        val recorder = LiveLatencyRecorder(suite = "OpenSimWorkloadBenchmarkTest", testName = profile)
-
-        val accountsToConnect =
-            if (profile == "crowded-avatars") {
-                accounts
-            } else {
-                accounts.take(1)
+    private suspend fun teardownSessions(
+        connected: MutableList<ConnectedAccount>,
+        recorder: LiveLatencyRecorder,
+    ) {
+        if (connected.isEmpty()) return
+        connected.firstOrNull()?.let { recorder.recordCircuit(it.session.currentCircuit) }
+        var cancellation: CancellationException? = null
+        for (account in connected.asReversed()) {
+            try {
+                account.session.logout()
+            } catch (e: CancellationException) {
+                if (cancellation == null) cancellation = e
+            } catch (_: Throwable) {
+                // Best-effort logout during teardown.
             }
+            account.scope.cancel()
+        }
+        connected.clear()
+        cancellation?.let { throw it }
+    }
 
+    private suspend fun executeWorkloadSession(
+        url: String,
+        profile: String,
+        regions: List<String>,
+        accountsToConnect: List<AccountCredential>,
+        startRegion: String,
+        recorder: LiveLatencyRecorder,
+    ): WorkloadMetrics {
         val connected = ArrayList<ConnectedAccount>()
         val geoFailures = ArrayList<String>()
 
@@ -293,7 +356,7 @@ class OpenSimWorkloadBenchmarkTest {
                 val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-                val loginResult = loginPatiently(http, url!!, account, startRegion)
+                val loginResult = loginPatiently(http, url, account, startRegion)
                 session.connect(loginResult)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 val _ = eventually(what = "region handshake for ${account.name}") {
@@ -644,8 +707,97 @@ class OpenSimWorkloadBenchmarkTest {
             }
             recorder.recordCircuit(s.currentCircuit)
 
-            val heapAfter = settledHeapUsedMb()
             val total404 = tex404 + mesh404 + sculpt404 + mat404 + teleportTex404
+
+            return WorkloadMetrics(
+                accountsConnected = connected.size,
+                loginDurationMs = loginDurationMs,
+                streamSettleDurationMs = streamSettleMs,
+                sceneObjectsTotal = allObjects.size,
+                avatarObjectsCount = avatars.size,
+                nonAvatarObjectsCount = nonAvatars.size,
+                rootObjectsCount = nonAvatars.count { it.parentId == 0L },
+                childObjectsCount = nonAvatars.count { it.parentId != 0L },
+                animeshObjectsCount = animeshObjects.size,
+                pbrMaterialObjectsCount = pbrObjects.size,
+                primGeometryBuildMs = primGeometryBuildMs,
+                primTriangles = primTriangles,
+                geoFailures = geoFailures.toList(),
+                texturesRequested = texIds.size,
+                texturesDecoded = texDecoded,
+                texturesFailed = texFailed + teleportTexFailed,
+                texture404Count = tex404 + teleportTex404,
+                textureDecodeTotalMs = texDecodeMs,
+                meshesRequested = meshIds.size,
+                meshesDecoded = meshDecoded,
+                meshesFailed = meshFailed,
+                mesh404Count = mesh404,
+                meshDecodeTotalMs = meshDecodeMs,
+                meshTriangles = meshTriangles,
+                riggedMeshesDecoded = riggedMeshesDecoded,
+                multiLodVerifiedCount = multiLodVerifiedCount,
+                sculptsRequested = sculptIds.size,
+                sculptsDecoded = sculptDecoded,
+                sculptsFailed = sculptFailed,
+                sculpt404Count = sculpt404,
+                sculptDecodeTotalMs = sculptDecodeMs,
+                materialsRequested = materialIds.size,
+                materialsDecoded = matDecoded,
+                materialsFailed = matFailed,
+                material404Count = mat404,
+                teleportCyclesCompleted = teleportCyclesCompleted,
+                teleportCount = teleportCount,
+                teleportTotalDurationMs = teleportTotalDurationMs,
+                teleportAvgDurationMs = if (teleportCount > 0) teleportTotalDurationMs / teleportCount else 0L,
+                teleportTextureFetches = teleportTextureFetches,
+                teleportDistinctTexturesSeen = teleportDistinctTextures.size,
+                teleportCacheEvictions = teleportCacheEvictions,
+                bomWearablesBakedCount = bomWearablesBakedCount,
+                bomBakeDurationMs = bomBakeDurationMs,
+                totalAsset404Count = total404,
+            )
+        } finally {
+            teardownSessions(connected, recorder)
+        }
+    }
+
+    @Test
+    fun runWorkloadProfileBenchmark() = runBlocking {
+        val url = System.getenv("OPENSIM_LOGIN_URL")
+        val profile = System.getenv("OPENSIM_WORKLOAD_PROFILE")?.trim().orEmpty()
+        assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
+        assumeTrue("OPENSIM_WORKLOAD_PROFILE not set", profile.isNotEmpty())
+
+        val seed = System.getenv("OPENSIM_WORKLOAD_SEED")?.toLongOrNull() ?: 1337L
+        val regions = parseRegions()
+        val accounts = parseAccounts()
+        val startRegion = regions.first()
+        val heapBefore = settledHeapUsedMb()
+        val recorder = LiveLatencyRecorder(suite = "OpenSimWorkloadBenchmarkTest", testName = profile)
+
+        val accountsToConnect =
+            if (profile == "crowded-avatars") {
+                accounts
+            } else {
+                accounts.take(1)
+            }
+
+        try {
+            val metrics =
+                executeWorkloadSession(
+                    url = url!!,
+                    profile = profile,
+                    regions = regions,
+                    accountsToConnect = accountsToConnect,
+                    startRegion = startRegion,
+                    recorder = recorder,
+                )
+
+            // Capture post-teardown retained heap after sessions have logged out,
+            // coroutine scopes have been cancelled, and executeWorkloadSession's
+            // stack frame (holding connected, allObjects, textures, meshes, sculpts,
+            // and materials) has been popped.
+            val heapAfter = settledHeapUsedMb()
 
             val report =
                 WorkloadBenchmarkReport(
@@ -653,51 +805,51 @@ class OpenSimWorkloadBenchmarkTest {
                     seed = seed,
                     regions = regions,
                     accountsProvisioned = accounts.size,
-                    accountsConnected = connected.size,
-                    loginDurationMs = loginDurationMs,
-                    streamSettleDurationMs = streamSettleMs,
-                    sceneObjectsTotal = allObjects.size,
-                    avatarObjectsCount = avatars.size,
-                    nonAvatarObjectsCount = nonAvatars.size,
-                    rootObjectsCount = nonAvatars.count { it.parentId == 0L },
-                    childObjectsCount = nonAvatars.count { it.parentId != 0L },
-                    animeshObjectsCount = animeshObjects.size,
-                    pbrMaterialObjectsCount = pbrObjects.size,
-                    primGeometryBuildMs = primGeometryBuildMs,
-                    primTriangles = primTriangles,
-                    primGeometryFailures = geoFailures.size,
-                    texturesRequested = texIds.size,
-                    texturesDecoded = texDecoded,
-                    texturesFailed = texFailed + teleportTexFailed,
-                    texture404Count = tex404 + teleportTex404,
-                    textureDecodeTotalMs = texDecodeMs,
-                    meshesRequested = meshIds.size,
-                    meshesDecoded = meshDecoded,
-                    meshesFailed = meshFailed,
-                    mesh404Count = mesh404,
-                    meshDecodeTotalMs = meshDecodeMs,
-                    meshTriangles = meshTriangles,
-                    riggedMeshesDecoded = riggedMeshesDecoded,
-                    multiLodVerifiedCount = multiLodVerifiedCount,
-                    sculptsRequested = sculptIds.size,
-                    sculptsDecoded = sculptDecoded,
-                    sculptsFailed = sculptFailed,
-                    sculpt404Count = sculpt404,
-                    sculptDecodeTotalMs = sculptDecodeMs,
-                    materialsRequested = materialIds.size,
-                    materialsDecoded = matDecoded,
-                    materialsFailed = matFailed,
-                    material404Count = mat404,
-                    teleportCyclesCompleted = teleportCyclesCompleted,
-                    teleportCount = teleportCount,
-                    teleportTotalDurationMs = teleportTotalDurationMs,
-                    teleportAvgDurationMs = if (teleportCount > 0) teleportTotalDurationMs / teleportCount else 0L,
-                    teleportTextureFetches = teleportTextureFetches,
-                    teleportDistinctTexturesSeen = teleportDistinctTextures.size,
-                    teleportCacheEvictions = teleportCacheEvictions,
-                    bomWearablesBakedCount = bomWearablesBakedCount,
-                    bomBakeDurationMs = bomBakeDurationMs,
-                    totalAsset404Count = total404,
+                    accountsConnected = metrics.accountsConnected,
+                    loginDurationMs = metrics.loginDurationMs,
+                    streamSettleDurationMs = metrics.streamSettleDurationMs,
+                    sceneObjectsTotal = metrics.sceneObjectsTotal,
+                    avatarObjectsCount = metrics.avatarObjectsCount,
+                    nonAvatarObjectsCount = metrics.nonAvatarObjectsCount,
+                    rootObjectsCount = metrics.rootObjectsCount,
+                    childObjectsCount = metrics.childObjectsCount,
+                    animeshObjectsCount = metrics.animeshObjectsCount,
+                    pbrMaterialObjectsCount = metrics.pbrMaterialObjectsCount,
+                    primGeometryBuildMs = metrics.primGeometryBuildMs,
+                    primTriangles = metrics.primTriangles,
+                    primGeometryFailures = metrics.geoFailures.size,
+                    texturesRequested = metrics.texturesRequested,
+                    texturesDecoded = metrics.texturesDecoded,
+                    texturesFailed = metrics.texturesFailed,
+                    texture404Count = metrics.texture404Count,
+                    textureDecodeTotalMs = metrics.textureDecodeTotalMs,
+                    meshesRequested = metrics.meshesRequested,
+                    meshesDecoded = metrics.meshesDecoded,
+                    meshesFailed = metrics.meshesFailed,
+                    mesh404Count = metrics.mesh404Count,
+                    meshDecodeTotalMs = metrics.meshDecodeTotalMs,
+                    meshTriangles = metrics.meshTriangles,
+                    riggedMeshesDecoded = metrics.riggedMeshesDecoded,
+                    multiLodVerifiedCount = metrics.multiLodVerifiedCount,
+                    sculptsRequested = metrics.sculptsRequested,
+                    sculptsDecoded = metrics.sculptsDecoded,
+                    sculptsFailed = metrics.sculptsFailed,
+                    sculpt404Count = metrics.sculpt404Count,
+                    sculptDecodeTotalMs = metrics.sculptDecodeTotalMs,
+                    materialsRequested = metrics.materialsRequested,
+                    materialsDecoded = metrics.materialsDecoded,
+                    materialsFailed = metrics.materialsFailed,
+                    material404Count = metrics.material404Count,
+                    teleportCyclesCompleted = metrics.teleportCyclesCompleted,
+                    teleportCount = metrics.teleportCount,
+                    teleportTotalDurationMs = metrics.teleportTotalDurationMs,
+                    teleportAvgDurationMs = metrics.teleportAvgDurationMs,
+                    teleportTextureFetches = metrics.teleportTextureFetches,
+                    teleportDistinctTexturesSeen = metrics.teleportDistinctTexturesSeen,
+                    teleportCacheEvictions = metrics.teleportCacheEvictions,
+                    bomWearablesBakedCount = metrics.bomWearablesBakedCount,
+                    bomBakeDurationMs = metrics.bomBakeDurationMs,
+                    totalAsset404Count = metrics.totalAsset404Count,
                     heapUsedBeforeMb = round2(heapBefore),
                     heapUsedAfterMb = round2(heapAfter),
                     heapDeltaMb = round2(heapAfter - heapBefore),
@@ -725,7 +877,7 @@ class OpenSimWorkloadBenchmarkTest {
             // Universal functional correctness assertions across all four canonical profiles.
             // Performance regression gating is delegated to tools/ci/report_benchmarks.py against
             // tools/ci/opensim_workload_baseline.json rather than duplicated hardcoded ceilings here.
-            assertTrue("Prim geometry failures: ${geoFailures.take(5)}", geoFailures.isEmpty())
+            assertTrue("Prim geometry failures: ${metrics.geoFailures.take(5)}", metrics.geoFailures.isEmpty())
             assertEquals("Expected zero HTTP 404 asset responses", 0, report.totalAsset404Count)
             assertEquals("Expected zero texture decode failures", 0, report.texturesFailed)
             assertEquals("Expected zero mesh decode failures", 0, report.meshesFailed)
@@ -773,11 +925,6 @@ class OpenSimWorkloadBenchmarkTest {
                 }
             }
         } finally {
-            connected.firstOrNull()?.let { recorder.recordCircuit(it.session.currentCircuit) }
-            for (account in connected.asReversed()) {
-                val _ = runCatching { account.session.logout() }
-                account.scope.cancel()
-            }
             val _ = recorder.writeReportIfNeeded()
         }
         val _ = recorder.finishAndEnforce()
