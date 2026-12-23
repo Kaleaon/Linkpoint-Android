@@ -390,6 +390,8 @@
     <string name="land_watchdog_field_box_name">임대 박스 이름</string>
     <string name="land_watchdog_field_cycle_days">주기 (일)</string>
     <string name="land_watchdog_field_expiry">만료 (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">만료 날짜</string>
+    <string name="land_watchdog_field_expiry_time">만료 시간</string>
     <string name="land_watchdog_field_parcel_name">구획 이름</string>
     <string name="land_watchdog_field_slurl">임대 박스 SLURL</string>
     <string name="land_watchdog_group_fallback">그룹 토지</string>

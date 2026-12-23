@@ -391,6 +391,8 @@
     <string name="land_watchdog_field_box_name">Name der Mietbox</string>
     <string name="land_watchdog_field_cycle_days">Zyklus (T)</string>
     <string name="land_watchdog_field_expiry">Ablauf (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Ablaufdatum</string>
+    <string name="land_watchdog_field_expiry_time">Ablaufzeit</string>
     <string name="land_watchdog_field_parcel_name">Parzellenname</string>
     <string name="land_watchdog_field_slurl">Mietbox-SLURL</string>
     <string name="land_watchdog_group_fallback">Gruppenland</string>

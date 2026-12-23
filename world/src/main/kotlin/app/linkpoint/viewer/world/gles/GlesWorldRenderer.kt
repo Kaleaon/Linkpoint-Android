@@ -2100,12 +2100,17 @@ class GlesWorldRenderer(
         nowNanos: Long,
     ) {
         val regionHandle = session.region.value?.handle ?: 0L
+        var regionChanged = false
         if (regionHandle != lastRegionHandle) {
             val previousRegion = lastRegionHandle
             lastRegionHandle = regionHandle
             if (previousRegion != 0L) {
+                regionChanged = true
                 freezeFrameEnabled = false
-                evictInactiveCachesOnRegionChange()
+                envPasses?.resetTerrainForRegionChange()
+                enclosingLocalProbeObj = null
+                localProbeAmbiance.reset()
+                forceSync = true
             }
         }
         val frozen = freezeFrameEnabled
@@ -2459,6 +2464,9 @@ class GlesWorldRenderer(
                 frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
                 syncLights(activePose.eye)
                 syncWaterPrims(nowNanos / 1_000_000L)
+                if (regionChanged) {
+                    evictInactiveCachesOnRegionChange()
+                }
             } else {
                 if (!frozen) {
                     if (motionBatch.localIds.isNotEmpty()) {
@@ -7686,9 +7694,7 @@ class GlesWorldRenderer(
         riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         pickingSupport.clearSculptFaceCache()
-        envPasses?.resetTerrainForRegionChange()
-        enclosingLocalProbeObj = null
-        localProbeAmbiance.reset()
+        textures?.evictInactiveOnRegionChange()
     }
 
     private fun collectActiveMeshBuffers(): Set<GlesMeshBuffer> {

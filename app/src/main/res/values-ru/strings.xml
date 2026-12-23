@@ -854,9 +854,6 @@
     <string name="inbound_share_login_ready_text_choose">Текст готов к выбору получателя после входа.</string>
     <string name="inbound_share_login_ready_texture_mode">Студия загрузки текстур откроется после входа.</string>
     <string name="inbound_share_preview_quoted">«%1$s»</string>
-    <string name="inbound_share_queue_progress">Фото %1$d из %2$d (готово: %3$d)</string>
-    <string name="inbound_share_queue_skip">Пропустить</string>
-    <string name="inbound_share_queue_uploaded_cd">Загружено</string>
     <string name="inbound_share_recent_conversations">Недавние беседы</string>
     <string name="inbound_share_sheet_close_cd">Закрыть панель отправки</string>
     <string name="inbound_share_sheet_title">Поделиться в Linkpoint</string>

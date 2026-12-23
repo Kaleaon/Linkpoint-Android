@@ -24,6 +24,16 @@
         <item quantity="other">%1$d temporário</item>
     </plurals>
     <string name="blacklist_type_all">Todos os tipos.</string>
+    <string name="calendar_duration_custom_label">Personalizado (min)</string>
+    <string name="calendar_duration_label">Duração</string>
+    <string name="calendar_duration_minutes_chip">%1$d min</string>
+    <string name="calendar_picker_confirm">Confirmar</string>
+    <string name="calendar_share_ics_short">Compartilhar .ics</string>
+    <string name="calendar_start_date_label">Data de início</string>
+    <string name="calendar_start_time_label">Hora de início</string>
+    <string name="calendar_tab_events">Eventos</string>
+    <string name="calendar_tab_land_watchdog">Monitor de terras</string>
+    <string name="calendar_tab_land_watchdog_short">Monitor</string>
     <string name="custom_grid_nearby_heading">Grids próximos</string>
     <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
     <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
@@ -144,7 +154,8 @@
     <string name="event_action_reminder_set">Lembrete ativo</string>
     <string name="event_action_save_to_calendar">Salvar na agenda</string>
     <string name="event_error_share_failed">Não foi possível compartilhar o evento do calendário neste dispositivo.</string>
-    <string name="event_planner_manual_form_title">Criar evento manual</string>
+    <string name="event_planner_new_event_action">Novo evento</string>
+    <string name="event_planner_new_event_title">Novo evento</string>
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Nenhum lembrete agendado ainda. Salve um lembrete na busca do grid ou em um aviso de grupo.</string>
     <string name="event_planner_upcoming_title">Próximos eventos</string>
@@ -1429,11 +1440,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_contact_deleted_undo">Contato apagado \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">Controle: L-Stick Mover · R-Stick Câmera · Pular %1$s · Voar %2$s</string>
     <string name="shell_more_copy">Entendido.</string>
-    <string name="shell_more_create_and_share_ics">Criar e compartilhar.</string>
     <string name="shell_more_developer_settings_3d_hud_log">Configurações do desenvolvedor (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Filtrar residentes, objetos e sons bloqueados</string>
     <string name="shell_more_invite_code">Código de convite: %1$s</string>
-    <string name="shell_more_length_in_minutes">Comprimento em minutos.</string>
     <string name="shell_more_links">Links</string>
     <string name="shell_more_mute_all_channels_off">Todos os canais silenciados estão desativados. Esta entrada fica efetivamente sem silenciamento até você reativar um canal ou desbloqueá-la.</string>
     <string name="shell_more_mute_flag_particles">Partículas</string>
@@ -1444,10 +1453,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_note">Nota.</string>
     <string name="shell_more_remove">Remova</string>
     <string name="shell_more_return_to_tab">Volte para %1$s.</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Comece (local, por exemplo, 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">O endereço de compartilhamento aparece depois que o servidor começa.</string>
     <string name="shell_more_title">Título</string>
-    <string name="shell_more_turn_an_event_you_read">Transforme um evento que você lê em um aviso de grupo em um arquivo de calendário para qualquer aplicativo de calendário.</string>
     <string name="shell_more_unblock">Destranque.</string>
     <string name="shell_more_username_id_or_address">Nome de usuário, identidade ou endereço</string>
     <string name="shell_more_visual_game_controller_key_mapping">Controlador de jogo visual e mapeamento de chaves (defaults deSL)</string>

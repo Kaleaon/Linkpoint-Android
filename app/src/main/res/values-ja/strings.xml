@@ -788,9 +788,6 @@
     <string name="inbound_share_login_ready_text_choose">サインイン後に共有テキストの送信先を選択できます。</string>
     <string name="inbound_share_login_ready_texture_mode">ログイン後にテクスチャアップロードスタジオが開きます。</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_progress">写真 %1$d / %2$d（%3$d件処理済み）</string>
-    <string name="inbound_share_queue_skip">スキップ</string>
-    <string name="inbound_share_queue_uploaded_cd">アップロード済み</string>
     <string name="inbound_share_recent_conversations">最近の会話</string>
     <string name="inbound_share_sheet_close_cd">共有シートを閉じる</string>
     <string name="inbound_share_sheet_title">Linkpointへ共有</string>
