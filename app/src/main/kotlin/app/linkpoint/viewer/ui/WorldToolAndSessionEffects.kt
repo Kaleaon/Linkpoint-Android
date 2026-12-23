@@ -144,15 +144,6 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             renderer.setGizmoCallbacks(null)
         }
     }
-    LaunchedEffect(worldSubView) {
-        when (worldSubView) {
-            "gfx" -> activeTool = ActiveWorldTool.QUICK_PREFS
-
-            "cam" -> if (activeTool == ActiveWorldTool.QUICK_PREFS) {
-                activeTool = ActiveWorldTool.NONE
-            }
-        }
-    }
     LaunchedEffect(activeTool) {
         if (previousActiveTool == ActiveWorldTool.PLACES && activeTool != ActiveWorldTool.PLACES) {
             host.closePlacesDrawer()
@@ -162,11 +153,6 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         }
         previousActiveTool = activeTool
         host.reportWorldTool(activeTool.name)
-        if (activeTool == ActiveWorldTool.NONE &&
-            host.subViews.activeSubView(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD) == "gfx"
-        ) {
-            host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD, "cam")
-        }
     }
     LaunchedEffect(isSplitCockpitDocked) {
         if (isSplitCockpitDocked && activeTool == ActiveWorldTool.VOICE_MIXER) {

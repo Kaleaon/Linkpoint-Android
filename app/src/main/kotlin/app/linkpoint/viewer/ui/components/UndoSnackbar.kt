@@ -305,7 +305,7 @@ internal fun resolveLinkpointSnackbarStyle(
         containerColor,
         ColorContrast.WCAG_AA_TEXT,
     )
-    val baseBorder = look.panelBorder ?: look.cardBorder
+    val baseBorder = look.panelBorder ?: look.cardBorder ?: look.viewportOverlayBorder
     val border = baseBorder?.let { stroke ->
         val rawColor = (stroke.brush as? SolidColor)?.value ?: colorScheme.outlineVariant
         val safeColor = ColorContrast.ensureMinContrast(
