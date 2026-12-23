@@ -315,6 +315,8 @@ internal fun DesktopInlineChatInput(
     height: Dp,
     modifier: Modifier = Modifier,
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    frameModifier: Modifier? = null,
+    submitFrameModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val inputInteractionSource = remember { MutableInteractionSource() }
@@ -328,7 +330,7 @@ internal fun DesktopInlineChatInput(
             .height(height)
             .clip(shape)
             .background(cs.surface)
-            .border(1.dp, cs.outlineVariant, shape)
+            .then(frameModifier ?: Modifier.border(1.dp, cs.outlineVariant, shape))
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         verticalAlignment = Alignment.CenterVertically,
@@ -384,6 +386,7 @@ internal fun DesktopInlineChatInput(
                 .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
                 .fillMaxHeight()
                 .background(cs.primary)
+                .then(submitFrameModifier)
                 .semantics {
                     contentDescription = sayButtonDescription
                 }
@@ -425,6 +428,7 @@ internal fun DesktopTaskbarWindowPill(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    frameModifier: Modifier? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
@@ -456,7 +460,7 @@ internal fun DesktopTaskbarWindowPill(
             .height(height)
             .clip(shape)
             .background(pillContainerColor)
-            .border(pillBorderWidth, pillBorderColor, shape)
+            .then(frameModifier ?: Modifier.border(pillBorderWidth, pillBorderColor, shape))
             .semantics {
                 selected = isFocused
                 stateDescription = windowStateLabel
@@ -523,6 +527,7 @@ internal fun DesktopTaskbarToggleButton(
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp),
     activeIndicatorTestTag: String? = null,
+    frameModifier: Modifier? = null,
     content: @Composable RowScope.(contentColor: Color) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -538,7 +543,7 @@ internal fun DesktopTaskbarToggleButton(
             .height(height)
             .clip(shape)
             .background(containerColor)
-            .border(borderWidth, borderColor, shape)
+            .then(frameModifier ?: Modifier.border(borderWidth, borderColor, shape))
             .semantics {
                 contentDescription = accessibleLabel
             }

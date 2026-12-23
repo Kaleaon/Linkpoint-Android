@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -50,19 +52,22 @@ internal class FilamentLegacyBumpCache(
             procedural[masked] = uploaded
             return uploaded
         }
-        val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked)
-        if (usage != null && diffuseTextureId != null) {
-            val gpuTex = gpuTextures.get(
-                id = diffuseTextureId,
-                highPriority = false,
-                targetMaxDimension = LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM,
-                colorSpace = TextureColorSpace.LINEAR,
-                allowCompactRgb565 = false,
-                usage = usage,
-            )
-            if (gpuTex == null) {
+        val gpuTex = resolveLuminanceBump(
+            bumpiness = masked,
+            diffuseTextureId = diffuseTextureId,
+            getResident = { id, usage ->
+                gpuTextures.get(
+                    id = id,
+                    highPriority = false,
+                    targetMaxDimension = LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM,
+                    colorSpace = TextureColorSpace.LINEAR,
+                    allowCompactRgb565 = false,
+                    usage = usage,
+                )
+            },
+            enqueue = { id, usage ->
                 gpuTextures.enqueuePriority(
-                    id = diffuseTextureId,
+                    id = id,
                     priorityTier = priorityTier,
                     distanceSq = distanceSq,
                     targetMaxDimension = LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM,
@@ -71,14 +76,12 @@ internal class FilamentLegacyBumpCache(
                     allowCompactRgb565 = false,
                     usage = usage,
                 )
-                return null
-            }
-            return Entry(
-                texture = gpuTex.texture,
-                isRg8 = gpuTex.pixelFormat == TexturePixelFormat.RG8,
-            )
-        }
-        return null
+            },
+        ) ?: return null
+        return Entry(
+            texture = gpuTex.texture,
+            isRg8 = gpuTex.pixelFormat == TexturePixelFormat.RG8,
+        )
     }
 
     /** Destroys all procedural bump textures immediately (renderer teardown). */
@@ -127,6 +130,30 @@ internal class FilamentLegacyBumpCache(
             } catch (_: Throwable) {
                 // Ignore teardown errors when destroying textures directly.
             }
+        }
+    }
+
+    companion object {
+        internal fun isDisallowedLuminanceBumpDiffuseId(diffuseTextureId: UUID): Boolean = AvatarTextureSlots.isBomSentinel(diffuseTextureId) ||
+            AvatarTextureSlots.isInvisibleTexture(diffuseTextureId)
+
+        internal inline fun <T> resolveLuminanceBump(
+            bumpiness: Int,
+            diffuseTextureId: UUID?,
+            getResident: (UUID, TextureUsage) -> T?,
+            enqueue: (UUID, TextureUsage) -> Unit,
+        ): T? {
+            val masked = LegacySurfaceMaterial.normalizedBumpiness(bumpiness)
+            val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked) ?: return null
+            if (diffuseTextureId == null || isDisallowedLuminanceBumpDiffuseId(diffuseTextureId)) {
+                return null
+            }
+            val existing = getResident(diffuseTextureId, usage)
+            if (existing == null) {
+                enqueue(diffuseTextureId, usage)
+                return null
+            }
+            return existing
         }
     }
 }

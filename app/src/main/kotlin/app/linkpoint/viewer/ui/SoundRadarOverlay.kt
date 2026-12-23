@@ -218,8 +218,6 @@ internal fun SoundRadarOverlay(
     hudBottomClearance: Dp,
     modifier: Modifier = Modifier,
     extraHudPadH: Dp = 0.dp,
-    extraHudPadTop: Dp = 0.dp,
-    extraHudPadBottom: Dp = 0.dp,
     trailingDrawerClearance: Dp = 0.dp,
 ) {
     if (!visible) return
@@ -229,8 +227,6 @@ internal fun SoundRadarOverlay(
         hudTopClearance = hudTopClearance,
         hudBottomClearance = hudBottomClearance,
         extraHudPadH = extraHudPadH,
-        extraHudPadTop = extraHudPadTop,
-        extraHudPadBottom = extraHudPadBottom,
         trailingDrawerClearance = trailingDrawerClearance,
         modifier = modifier,
     )
@@ -243,8 +239,6 @@ internal fun SoundRadarOverlayContent(
     hudBottomClearance: Dp,
     modifier: Modifier = Modifier,
     extraHudPadH: Dp = 0.dp,
-    extraHudPadTop: Dp = 0.dp,
-    extraHudPadBottom: Dp = 0.dp,
     trailingDrawerClearance: Dp = 0.dp,
 ) {
     val lp = LocalLinkpoint.current
@@ -257,9 +251,9 @@ internal fun SoundRadarOverlayContent(
             .fillMaxSize()
             .padding(
                 start = 8.dp + extraHudPadH,
-                end = 8.dp + extraHudPadH + trailingDrawerClearance,
-                top = hudTopClearance + extraHudPadTop,
-                bottom = hudBottomClearance + extraHudPadBottom,
+                end = maxOf(8.dp + extraHudPadH, trailingDrawerClearance),
+                top = hudTopClearance,
+                bottom = hudBottomClearance,
             )
             .testTag(SOUND_RADAR_OVERLAY_TEST_TAG),
     ) {

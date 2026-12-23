@@ -944,6 +944,7 @@ class Prefs(
         const val KEY_HUD_SHOW_MOVEMENT_PAD = "hud_show_movement_pad"
         const val KEY_HUD_SHOW_ACTION_CLUSTER = "hud_show_action_cluster"
         const val KEY_HUD_SHOW_BOTTOM_CHAT_BAR = "hud_show_bottom_chat_bar"
+        const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
@@ -2652,6 +2653,11 @@ class Prefs(
     var hudShowBottomChatBar: Boolean
         get() = sp.getBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, HudClusterVisibilitySettings.DEFAULT_SHOW_BOTTOM_CHAT_BAR)
         set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, v) }
+
+    /** Persisted visibility for the floating desktop Camera Controls HUD on WorldScreen (defaults to visible). */
+    var hudShowDesktopCameraHud: Boolean
+        get() = sp.getBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, true)
+        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, v) }
 
     /** Unified persisted visibility snapshot across all six 2D World HUD clusters. */
     var hudClusterVisibilitySettings: HudClusterVisibilitySettings

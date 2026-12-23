@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -48,7 +49,11 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
@@ -57,6 +62,7 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.bevel3DFrame
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
@@ -102,14 +108,22 @@ internal fun DesktopMenuBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(DESKTOP_MENU_BAR_HEIGHT)
+            .then(
+                if (isBevel) {
+                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("desktop_menu_bar"),
         color = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier
@@ -192,10 +206,26 @@ internal fun DesktopMenuButtonsRow(
                 modifier = Modifier.fillMaxHeight(),
                 contentAlignment = Alignment.Center,
             ) {
+                val look = LocalLinkpointLook.current
+                val layout = LocalLinkpointLayout.current
+                val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
+                val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
+                val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
+                val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
                 DesktopMenuBarTrigger(
                     label = menuId.label,
                     expanded = isOpen,
                     emphasized = isOpen || isFocusedHeader,
+                    shape = controlShape,
+                    frameModifier = if (isBevel && isOpen) {
+                        Modifier.bevel3DFrame(
+                            sunken = true,
+                            doubleBevel = false,
+                            cornerRadius = bevelRadius,
+                        )
+                    } else {
+                        Modifier
+                    },
                     focusRequester = headerFocusRequesters[index],
                     onFocused = {
                         if (navState.focusedMenuIndex != index) {
@@ -291,7 +321,7 @@ internal fun DesktopMenuButtonsRow(
 }
 
 @Composable
-private fun DesktopMenuTelemetryStrip(
+internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -401,17 +431,28 @@ internal fun DesktopTaskbar(
         }
     }
 
+    val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isSharpBevel = isBevel && state.look.cornerProfile == CornerProfile.SHARP
+    val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
             .height(DESKTOP_CHROME_TASKBAR_HEIGHT)
+            .then(
+                if (isBevel) {
+                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("desktop_taskbar"),
         color = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
     ) {
-        val controlShape = LocalLinkpointShapes.current.extraSmall
+        val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -432,6 +473,24 @@ internal fun DesktopTaskbar(
                 maxWidth = DESKTOP_CHAT_INPUT_MAX_WIDTH,
                 height = DESKTOP_CHAT_INPUT_HEIGHT,
                 shape = controlShape,
+                frameModifier = if (isBevel) {
+                    Modifier.bevel3DFrame(
+                        sunken = true,
+                        doubleBevel = false,
+                        cornerRadius = bevelCornerRadius,
+                    )
+                } else {
+                    null
+                },
+                submitFrameModifier = if (isBevel) {
+                    Modifier.bevel3DFrame(
+                        sunken = false,
+                        doubleBevel = false,
+                        cornerRadius = bevelCornerRadius,
+                    )
+                } else {
+                    Modifier
+                },
             )
 
             // 2. Open & minimized floater window pills
@@ -459,6 +518,15 @@ internal fun DesktopTaskbar(
                         isMinimized = floater.isMinimized,
                         onClick = { desktop.onFloaterPillClick(floater.id) },
                         shape = controlShape,
+                        frameModifier = if (isBevel) {
+                            Modifier.bevel3DFrame(
+                                sunken = floater.isFocused,
+                                doubleBevel = false,
+                                cornerRadius = bevelCornerRadius,
+                            )
+                        } else {
+                            null
+                        },
                         modifier = Modifier.testTag("desktop_floater_pill_${floater.id}_$stateKey"),
                     )
                 }
@@ -473,6 +541,15 @@ internal fun DesktopTaskbar(
                 shape = controlShape,
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
+                frameModifier = if (isBevel) {
+                    Modifier.bevel3DFrame(
+                        sunken = desktop.camHudActive,
+                        doubleBevel = false,
+                        cornerRadius = bevelCornerRadius,
+                    )
+                } else {
+                    null
+                },
                 modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
             ) { contentColor ->
                 Icon(
@@ -508,6 +585,15 @@ internal fun DesktopTaskbar(
                         onClick = { desktop.onDockButtonClick(btn.id) },
                         shape = controlShape,
                         activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
+                        frameModifier = if (isBevel) {
+                            Modifier.bevel3DFrame(
+                                sunken = btn.active,
+                                doubleBevel = false,
+                                cornerRadius = bevelCornerRadius,
+                            )
+                        } else {
+                            null
+                        },
                         modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
                     ) { contentColor ->
                         Text(
