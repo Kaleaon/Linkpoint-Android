@@ -12397,18 +12397,42 @@ class ViewerHost(
         return queryVersionedChannelCanBypassDnd(channel.versionedChannelId(revision))
     }
 
-    /** Returns whether the active incoming voice call OS channel currently bypasses Do Not Disturb. */
+    /** Returns whether the active incoming voice call OS channel (standard or VIP) currently bypasses Do Not Disturb. */
     fun activeIncomingVoiceCallChannelCanBypassDnd(): Boolean {
         val revision = incomingVoiceCallChannelRevision.value
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision))
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision)) ||
+            queryVersionedChannelCanBypassDnd(
+                VoiceCallNotifications.incomingCallChannelId(revision, isVipCaller = true),
+            )
     }
 
-    /** Returns whether the active missed voice call OS channel currently bypasses Do Not Disturb. */
+    /** Returns whether the active VIP incoming voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeVipIncomingVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = incomingVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(
+            VoiceCallNotifications.incomingCallChannelId(revision, isVipCaller = true),
+        )
+    }
+
+    /** Returns whether the active missed voice call OS channel (standard or VIP) currently bypasses Do Not Disturb. */
     fun activeMissedVoiceCallChannelCanBypassDnd(): Boolean {
         val revision = missedVoiceCallChannelRevision.value
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision))
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision)) ||
+            queryVersionedChannelCanBypassDnd(
+                VoiceCallNotifications.missedCallChannelId(revision, isVipCaller = true),
+            )
+    }
+
+    /** Returns whether the active VIP missed voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeVipMissedVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = missedVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(
+            VoiceCallNotifications.missedCallChannelId(revision, isVipCaller = true),
+        )
     }
 
     /** Returns whether the active app updates OS channel currently bypasses Do Not Disturb. */
@@ -12422,7 +12446,11 @@ class ViewerHost(
     fun activeChannelKeyCanBypassDnd(channelKey: String): Boolean = when (channelKey) {
         Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> activeIncomingVoiceCallChannelCanBypassDnd()
 
+        Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> activeVipIncomingVoiceCallChannelCanBypassDnd()
+
         Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> activeMissedVoiceCallChannelCanBypassDnd()
+
+        Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> activeVipMissedVoiceCallChannelCanBypassDnd()
 
         Prefs.APP_UPDATES_TONE_CHANNEL_ID -> activeAppUpdatesChannelCanBypassDnd()
 
@@ -12433,6 +12461,22 @@ class ViewerHost(
                 ?: false
     }
 
+    private fun activeSpecificChannelKeyCanBypassDnd(channelKey: String): Boolean = when (channelKey) {
+        Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> {
+            val revision = incomingVoiceCallChannelRevision.value
+                .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+            queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision))
+        }
+
+        Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> {
+            val revision = missedVoiceCallChannelRevision.value
+                .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+            queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision))
+        }
+
+        else -> activeChannelKeyCanBypassDnd(channelKey)
+    }
+
     /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
     fun refreshDndOverrideLostChannels() {
         val persisted = prefs.dndOverrideLostChannelIds()
@@ -12441,7 +12485,7 @@ class ViewerHost(
             return
         }
         val remaining = persisted.filterNotTo(LinkedHashSet()) { channelKey ->
-            activeChannelKeyCanBypassDnd(channelKey)
+            activeSpecificChannelKeyCanBypassDnd(channelKey)
         }
         if (remaining != persisted) {
             prefs.setDndOverrideLostChannelIds(remaining)
