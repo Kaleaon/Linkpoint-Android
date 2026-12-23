@@ -34,7 +34,6 @@ import app.linkpoint.viewer.UriExperienceInspectorState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -108,7 +107,7 @@ internal fun UriAgentActionConfirmSheet(
                 stringResource(R.string.uri_agent_confirm_current_location, currentLocationLabel)
 
             else ->
-                prompt.agentId.toString().take(8)
+                stringResource(R.string.uri_label_resident_profile)
         }
 
     val bodyText =
@@ -337,7 +336,13 @@ internal fun UriObjectImInfoSheet(
             if (info.ownerId != null) {
                 val resolvedOwnerLabel =
                     ownerName?.takeIf { it.isNotBlank() }
-                        ?: info.ownerId.toString().take(8)
+                        ?: stringResource(
+                            if (info.groupOwned) {
+                                R.string.uri_label_group_suffix
+                            } else {
+                                R.string.uri_agent_confirm_resident_fallback
+                            },
+                        )
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     shape = look.cardShape,
@@ -463,43 +468,25 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
 
     when (current) {
         is UriExperienceInspectorState.Loading -> {
-            ThemedBottomSheet(
-                onDismissRequest = host::dismissExperienceInspector,
+            UriInspectorLoadingSheet(
                 title = stringResource(R.string.uri_label_experience_profile),
-                subtitle = current.experienceId.toString(),
-                archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                modifier = Modifier.testTag("uri_experience_inspector_sheet"),
-            ) {
-                val loadingText = stringResource(R.string.uri_experience_inspector_loading)
-                Text(loadingText, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                SkeletonDetail(contentDescription = loadingText, modifier = Modifier.fillMaxWidth())
-            }
+                loadingMessage = stringResource(R.string.uri_experience_inspector_loading),
+                onDismiss = host::dismissExperienceInspector,
+                sheetTestTag = "uri_experience_inspector_sheet",
+            )
         }
 
         is UriExperienceInspectorState.Error -> {
-            ThemedBottomSheet(
-                onDismissRequest = host::dismissExperienceInspector,
+            UriInspectorErrorSheet(
                 title = stringResource(R.string.uri_label_experience_profile),
-                subtitle = current.experienceId.toString(),
-                accentColor = cs.error,
-                archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                modifier = Modifier.testTag("uri_experience_inspector_sheet"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = current.message.ifBlank { stringResource(R.string.uri_experience_inspector_unavailable) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                    )
-                    ThemedButton(
-                        onClick = host::dismissExperienceInspector,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.uri_dialog_close), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+                message = current.message,
+                fallbackMessage = stringResource(R.string.uri_experience_inspector_unavailable),
+                onRetry = { host.openExperienceInspector(current.experienceId) },
+                onDismiss = host::dismissExperienceInspector,
+                sheetTestTag = "uri_experience_inspector_sheet",
+                retryTestTag = "uri_experience_inspector_retry",
+                closeTestTag = "uri_experience_inspector_close",
+            )
         }
 
         is UriExperienceInspectorState.Loaded -> {
@@ -559,43 +546,25 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
 
     when (current) {
         is UriClassifiedInspectorState.Loading -> {
-            ThemedBottomSheet(
-                onDismissRequest = host::dismissClassifiedInspector,
+            UriInspectorLoadingSheet(
                 title = stringResource(R.string.uri_label_classified_info),
-                subtitle = current.classifiedId.toString(),
-                archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                modifier = Modifier.testTag("uri_classified_inspector_sheet"),
-            ) {
-                val loadingText = stringResource(R.string.uri_classified_inspector_loading)
-                Text(loadingText, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                SkeletonDetail(contentDescription = loadingText, modifier = Modifier.fillMaxWidth())
-            }
+                loadingMessage = stringResource(R.string.uri_classified_inspector_loading),
+                onDismiss = host::dismissClassifiedInspector,
+                sheetTestTag = "uri_classified_inspector_sheet",
+            )
         }
 
         is UriClassifiedInspectorState.Error -> {
-            ThemedBottomSheet(
-                onDismissRequest = host::dismissClassifiedInspector,
+            UriInspectorErrorSheet(
                 title = stringResource(R.string.uri_label_classified_info),
-                subtitle = current.classifiedId.toString(),
-                accentColor = cs.error,
-                archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                modifier = Modifier.testTag("uri_classified_inspector_sheet"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = current.message.ifBlank { stringResource(R.string.uri_classified_inspector_unavailable) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                    )
-                    ThemedButton(
-                        onClick = host::dismissClassifiedInspector,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.uri_dialog_close), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+                message = current.message,
+                fallbackMessage = stringResource(R.string.uri_classified_inspector_unavailable),
+                onRetry = { host.openClassifiedInspector(current.classifiedId) },
+                onDismiss = host::dismissClassifiedInspector,
+                sheetTestTag = "uri_classified_inspector_sheet",
+                retryTestTag = "uri_classified_inspector_retry",
+                closeTestTag = "uri_classified_inspector_close",
+            )
         }
 
         is UriClassifiedInspectorState.Loaded -> {
@@ -661,43 +630,25 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
 
     when (current) {
         is UriEventInspectorState.Loading -> {
-            ThemedBottomSheet(
-                onDismissRequest = host::dismissEventInspector,
+            UriInspectorLoadingSheet(
                 title = stringResource(R.string.uri_label_event_info),
-                subtitle = "#${current.eventId}",
-                archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                modifier = Modifier.testTag("uri_event_inspector_sheet"),
-            ) {
-                val loadingText = stringResource(R.string.uri_event_inspector_loading)
-                Text(loadingText, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                SkeletonDetail(contentDescription = loadingText, modifier = Modifier.fillMaxWidth())
-            }
+                loadingMessage = stringResource(R.string.uri_event_inspector_loading),
+                onDismiss = host::dismissEventInspector,
+                sheetTestTag = "uri_event_inspector_sheet",
+            )
         }
 
         is UriEventInspectorState.Error -> {
-            ThemedBottomSheet(
-                onDismissRequest = host::dismissEventInspector,
+            UriInspectorErrorSheet(
                 title = stringResource(R.string.uri_label_event_info),
-                subtitle = "#${current.eventId}",
-                accentColor = cs.error,
-                archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                modifier = Modifier.testTag("uri_event_inspector_sheet"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = current.message.ifBlank { stringResource(R.string.uri_event_inspector_unavailable) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                    )
-                    ThemedButton(
-                        onClick = host::dismissEventInspector,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.uri_dialog_close), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+                message = current.message,
+                fallbackMessage = stringResource(R.string.uri_event_inspector_unavailable),
+                onRetry = { host.openEventInspector(current.eventId) },
+                onDismiss = host::dismissEventInspector,
+                sheetTestTag = "uri_event_inspector_sheet",
+                retryTestTag = "uri_event_inspector_retry",
+                closeTestTag = "uri_event_inspector_close",
+            )
         }
 
         is UriEventInspectorState.Loaded -> {

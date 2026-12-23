@@ -93,6 +93,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -111,6 +112,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -350,6 +352,7 @@ internal fun PipBoyInventoryCommandBar(
                                 onToggleSearch = onToggleSearch,
                                 onToggleSort = onToggleSort,
                                 onToggleFilters = onToggleFilters,
+                                bringIntoViewOnFocus = true,
                             )
                         }
                         PipBoyFolderActionsOverflowMenu(
@@ -683,27 +686,34 @@ private fun PipBoyCommandActionButtons(
     onToggleSearch: () -> Unit,
     onToggleSort: () -> Unit,
     onToggleFilters: () -> Unit,
+    bringIntoViewOnFocus: Boolean = false,
 ) {
     PipBoyCommandButton(
         label = findLabel,
         active = findActive,
         enabled = enabled,
         onClick = onToggleSearch,
-        modifier = Modifier.testTag("inventory_pipboy_find_toggle"),
+        modifier = Modifier
+            .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
+            .testTag("inventory_pipboy_find_toggle"),
     )
     PipBoyCommandButton(
         label = sortLabel,
         active = sortActive,
         enabled = enabled,
         onClick = onToggleSort,
-        modifier = Modifier.testTag("inventory_sort_toggle"),
+        modifier = Modifier
+            .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
+            .testTag("inventory_sort_toggle"),
     )
     PipBoyCommandButton(
         label = filterLabel,
         active = filterActive,
         enabled = enabled,
         onClick = onToggleFilters,
-        modifier = Modifier.testTag("inventory_pipboy_filter_toggle"),
+        modifier = Modifier
+            .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
+            .testTag("inventory_pipboy_filter_toggle"),
     )
 }
 
@@ -895,7 +905,12 @@ private fun PipBoyCommandButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .audioClickable(
+                enabled = enabled,
+                role = Role.Button,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
             .padding(vertical = 4.dp)
             .background(bg)
             .border(border)
@@ -981,7 +996,11 @@ internal fun PipBoyInventoryInspectorPane(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .background(cs.surfaceContainerLow)
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .audioClickable(
+                        role = Role.Button,
+                        hapticEffect = HapticEffect.CHIP_TAP,
+                        onClick = onToggleExpanded,
+                    )
                     .semantics(mergeDescendants = true) {
                         contentDescription = "$toggleCd: $headerTitle"
                     }
@@ -1087,7 +1106,7 @@ internal fun PipBoyInventoryInspectorPane(
                         } else {
                             null
                         }
-                        typeValue = InventoryActionLogic.assetTypeLabel(inv, item)
+                        typeValue = InventoryActionLogic.assetTypeLabel(inv, item, ctx)
                         stateValue = when {
                             wornEntry != null -> stringResource(
                                 R.string.inventory_pipboy_state_worn,
@@ -1475,6 +1494,7 @@ private fun PipBoyInspectorActionButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .linkpointBringIntoViewOnFocus()
             .then(
                 if (stateDescription != null) {
                     Modifier.semantics { this.stateDescription = stateDescription }
@@ -1482,7 +1502,12 @@ private fun PipBoyInspectorActionButton(
                     Modifier
                 },
             )
-            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .audioClickable(
+                enabled = enabled,
+                role = Role.Button,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
             .padding(vertical = 4.dp)
             .background(bg)
             .border(BorderStroke(look.panelBorder?.width ?: 1.dp, cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f)))
@@ -1554,10 +1579,12 @@ internal fun PipBoyInventoryThumbTabs(
                     border = BorderStroke(ruleWidth, if (selected) cs.primary else cs.primary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                        .linkpointBringIntoViewOnFocus()
                         .audioSelectable(
                             selected = selected,
                             role = Role.Tab,
                             sound = UiInteractionSound.TAB_SWITCH,
+                            hapticEffect = HapticEffect.SELECTION_TICK,
                             onClick = { onSelect(entry.id) },
                         )
                         .testTag("inventory_tab_${entry.id}"),
@@ -1877,7 +1904,7 @@ internal fun PipBoyInventoryTerminalBody(
             } else if (filterState.tab != InventoryTab.ALL) {
                 host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                 onPathChange(inv.navigationPathTo(folder.id))
-                onFilterQueryChange("")
+                clearSearchAndFilters()
             } else if (visible.isGlobalSearch) {
                 onPathChange(inv.navigationPathTo(folder.id))
                 clearSearchAndFilters()

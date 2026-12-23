@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
@@ -31,6 +32,8 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
+import app.linkpoint.viewer.world.gles.resolveGlesClearColor
+import app.linkpoint.viewer.world.gles.resolveGlesOffscreenReflectionCaptureColorSpace
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
@@ -1253,6 +1256,144 @@ class GlesLocalProbeAndPlanarMirrorTest {
     }
 
     // -------------------------------------------------------------------------
+    // Offscreen Reflection Capture Color-Space Policy (HDR & SDR Fallback)
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun offscreenReflectionCapturePolicyUsesLinearSpaceInBothSdrFallbackAndHdrModes() {
+        val sdrFallbackCapture = resolveGlesOffscreenReflectionCaptureColorSpace(sceneLinearOutput = false)
+        assertTrue(sdrFallbackCapture.wantHdrColorTarget)
+        assertFalse(sdrFallbackCapture.directToneMap)
+        assertTrue(sdrFallbackCapture.linearOutput)
+        assertEquals(0f, sdrFallbackCapture.toneMapEnabled, 0f)
+
+        val hdrSceneCapture = resolveGlesOffscreenReflectionCaptureColorSpace(sceneLinearOutput = true)
+        assertEquals(hdrSceneCapture, sdrFallbackCapture)
+    }
+
+    @Test
+    fun offscreenReflectionCaptureClearColorDecodesSrgbSkyToLinearInSdrFallbackMode() {
+        val capturePolicy = resolveGlesOffscreenReflectionCaptureColorSpace(sceneLinearOutput = false)
+        val srgbSky = floatArrayOf(0.5f, 0.5f, 0.5f)
+
+        val sdrSceneClear = resolveGlesClearColor(StudioBackdropMode.WORLD, srgbSky, linearOutput = false)
+        val linearCaptureClear = resolveGlesClearColor(
+            StudioBackdropMode.WORLD,
+            srgbSky,
+            linearOutput = capturePolicy.linearOutput,
+        )
+
+        assertEquals(0.5f, sdrSceneClear[0], 1e-5f)
+        // sRGB 0.5 decodes to ~0.214041 in linear light, preventing double gamma encoding.
+        assertTrue(
+            "Linear capture clear color (${linearCaptureClear[0]}) must be darker than sRGB 0.5",
+            linearCaptureClear[0] in 0.20f..0.23f,
+        )
+        assertEquals(linearCaptureClear[0], linearCaptureClear[1], 1e-5f)
+        assertEquals(linearCaptureClear[0], linearCaptureClear[2], 1e-5f)
+    }
+
+    @Test
+    fun probeAndMirrorPassesPreserveHdrTargetsAcrossMainSceneHdrToSdrToggles() {
+        val gl = FakeGlHarness()
+        val probePass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val mirrorPass = gl.createMirrorPass(isEs3 = true)
+        val probe = testProbe(isDynamic = false)
+        val mirror = testMirror(localId = 77L)
+        val hdrPolicy = resolveGlesOffscreenReflectionCaptureColorSpace(sceneLinearOutput = true)
+        val sdrPolicy = resolveGlesOffscreenReflectionCaptureColorSpace(sceneLinearOutput = false)
+
+        var readyTex = 0
+        repeat(6) {
+            readyTex = probePass.stepAndRender(
+                probeLocalId = 42L,
+                probeCenter = Vec3(0f, 0f, 2f),
+                probe = probe,
+                structuralVersion = 1L,
+                cameraNear = 0.25f,
+                cameraFar = 256f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+                wantHdrColorTarget = hdrPolicy.wantHdrColorTarget,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1080,
+                restoreHeight = 1920,
+            ) { _, _, _ -> }
+        }
+        assertTrue(readyTex != 0)
+        assertTrue(probePass.isHdrColorTargetActive)
+
+        val texturesDeletedBeforeToggle = gl.deletedTextures.size
+        val cachedAfterSdrToggle = probePass.stepAndRender(
+            probeLocalId = 42L,
+            probeCenter = Vec3(0f, 0f, 2f),
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.25f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = sdrPolicy.wantHdrColorTarget,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 1920,
+        ) { _, _, _ -> }
+        assertEquals("Probe cubemap cache must not invalidate on HDR -> SDR toggle", readyTex, cachedAfterSdrToggle)
+        assertTrue(probePass.isHdrColorTargetActive)
+        assertEquals(texturesDeletedBeforeToggle, gl.deletedTextures.size)
+
+        assertTrue(
+            mirrorPass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                wantHdrColorTarget = hdrPolicy.wantHdrColorTarget,
+                restoreFbo = 0,
+            ),
+        )
+        mirrorPass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 1920,
+        )
+        assertTrue(mirrorPass.isHdrColorTargetActive)
+        val mirrorTexBeforeToggle = mirrorPass.reflectionTextureId
+        assertTrue(mirrorTexBeforeToggle != 0)
+        val mirrorDeletesBeforeToggle = gl.deletedTextures.size
+        assertTrue(
+            mirrorPass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                wantHdrColorTarget = sdrPolicy.wantHdrColorTarget,
+                restoreFbo = 0,
+            ),
+        )
+        mirrorPass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 1920,
+        )
+        assertEquals(
+            "Mirror target must not reallocate on HDR -> SDR toggle",
+            mirrorTexBeforeToggle,
+            mirrorPass.reflectionTextureId,
+        )
+        assertTrue(mirrorPass.isHdrColorTargetActive)
+        assertEquals(mirrorDeletesBeforeToggle, gl.deletedTextures.size)
+    }
+
+    // -------------------------------------------------------------------------
     // Regression tests: Off-screen reflection culling, linear capture & legacy mirrors
     // -------------------------------------------------------------------------
 
@@ -1554,14 +1695,118 @@ class GlesLocalProbeAndPlanarMirrorTest {
     @Test
     fun reflectionCaptureAlwaysUsesLinearOutputEvenUnderRgba8DirectToneMapFallback() {
         val rgba8FallbackMode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = true)
+        assertTrue(rgba8FallbackMode.wantHdrColorTarget)
         assertEquals(0f, rgba8FallbackMode.toneMapEnabled, 0f)
         assertFalse(rgba8FallbackMode.directToneMap)
         assertTrue(rgba8FallbackMode.linearOutput)
 
         val hdrMainMode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = false)
+        assertTrue(hdrMainMode.wantHdrColorTarget)
         assertEquals(0f, hdrMainMode.toneMapEnabled, 0f)
         assertFalse(hdrMainMode.directToneMap)
         assertTrue(hdrMainMode.linearOutput)
+    }
+
+    @Test
+    fun hdrAndSdrMainPassToggleDoesNotForceLocalProbeOrPlanarMirrorTargetReallocation() {
+        val gl = FakeGlHarness()
+        val probePass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val mirrorPass = gl.createMirrorPass(isEs3 = true, gpuMipmapsSupported = true)
+        val probe = testProbe()
+        val center = Vec3(128f, 128f, 25f)
+        val mirror = testMirror()
+
+        // Frame 1: HDR main pass (directToneMap = false)
+        val hdrPolicy = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = false)
+        val _ = probePass.stepAndRender(
+            probeLocalId = 901L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = hdrPolicy.wantHdrColorTarget,
+            restoreFbo = 7,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        ) { _, _, _ -> }
+        assertTrue(
+            mirrorPass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                wantHdrColorTarget = hdrPolicy.wantHdrColorTarget,
+                restoreFbo = 7,
+            ),
+        )
+        mirrorPass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 7,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        )
+        assertTrue("Local probe must use HDR target", probePass.isHdrColorTargetActive)
+        assertTrue("Planar mirror must use HDR target", mirrorPass.isHdrColorTargetActive)
+        assertTrue(
+            "Both reflection targets must allocate GL_R11F_G11F_B10F",
+            gl.texInternalFormats.isNotEmpty() &&
+                gl.texInternalFormats.values.all { it == GLES30.GL_R11F_G11F_B10F },
+        )
+        val deletedFbosBeforeToggle = gl.deletedFbos.size
+        val deletedTexturesBeforeToggle = gl.deletedTextures.size
+        val deletedRenderbuffersBeforeToggle = gl.deletedRenderbuffers.size
+
+        // Frame 2: Toggle to SDR main pass (directToneMap = true) -> policy keeps wantHdrColorTarget = true
+        val sdrPolicy = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = true)
+        val _ = probePass.stepAndRender(
+            probeLocalId = 901L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = sdrPolicy.wantHdrColorTarget,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        ) { _, _, _ -> }
+        assertTrue(
+            mirrorPass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                wantHdrColorTarget = sdrPolicy.wantHdrColorTarget,
+                restoreFbo = 0,
+            ),
+        )
+        mirrorPass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        )
+
+        assertEquals("HDR->SDR toggle must not reallocate FBOs", deletedFbosBeforeToggle, gl.deletedFbos.size)
+        assertEquals("HDR->SDR toggle must not reallocate textures", deletedTexturesBeforeToggle, gl.deletedTextures.size)
+        assertEquals(
+            "HDR->SDR toggle must not reallocate renderbuffers",
+            deletedRenderbuffersBeforeToggle,
+            gl.deletedRenderbuffers.size,
+        )
+        assertTrue("Local probe must keep HDR target after SDR toggle", probePass.isHdrColorTargetActive)
+        assertTrue("Planar mirror must keep HDR target after SDR toggle", mirrorPass.isHdrColorTargetActive)
     }
 
     @Test

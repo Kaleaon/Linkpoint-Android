@@ -1064,6 +1064,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:testNativeTexcomp",
             ":app:testNativeJ2k",
             ":app:testNativeVorbis",
+            ":viewer-contracts:testDebugUnitTest",
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
@@ -1118,7 +1119,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(lib_gradle_steps), 1)
         lib_lint_run = str(lib_gradle_steps[0].get("run") or "")
-        for task in (":world:lintDebug", ":viewer-data:lintDebug", ":media-audio:lintDebug"):
+        for task in (":viewer-contracts:lintDebug", ":world:lintDebug", ":viewer-data:lintDebug", ":media-audio:lintDebug"):
             self.assertIn(task, lib_lint_run)
         self.assertNotIn(":app:lintDebug", lib_lint_run)
         self.assertIn("--dependency-verification=strict", lib_lint_run)
@@ -1135,6 +1136,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(lib_upload_steps[0].get("if"), "failure() || cancelled()")
         self.assertEqual(lib_upload_steps[0]["with"]["name"], "lib-lint-debug-reports-${{ github.run_attempt }}")
         for expected_path in (
+            "viewer-contracts/build/reports/lint-results-*.*",
             "world/build/reports/lint-results-*.*",
             "viewer-data/build/reports/lint-results-*.*",
             "media-audio/build/reports/lint-results-*.*",
@@ -2406,6 +2408,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", runs)
         self.assertIn("--dependency-verification=strict", runs)
         self.assertIn('if [ "${RULE_COUNT}" -lt 10 ]; then', runs)
+        self.assertIn("*generateBaselineProfile*baseline-prof.txt", runs)
+        self.assertIn("*generateStartupProfile*startup-prof.txt", runs)
+        self.assertIn("STARTUP_WILDCARD_COUNT", runs)
         self.assertIn("startup-prof.txt", runs)
         self.assertIn("GITHUB_STEP_SUMMARY", runs)
 
@@ -2495,7 +2500,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(dispatch_inputs["soft_threshold_pct"]["default"], "35")
         self.assertEqual(dispatch_inputs["hard_threshold_pct"]["default"], "50")
         self.assertEqual(dispatch_inputs["p95_hard_threshold_pct"]["default"], "75")
-        self.assertEqual(dispatch_inputs["min_samples"]["default"], "15")
+        self.assertEqual(dispatch_inputs["min_samples"]["default"], "30")
         self.assertEqual(dispatch_inputs["opensim_samples"]["default"], "5")
 
         jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
@@ -2594,6 +2599,65 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     any(removed_lint_path in gap for gap in gaps),
                     f"Expected parity check to flag missing {removed_lint_path}, got {gaps}",
                 )
+
+    def test_all_workflows_enforce_read_only_setup_gradle_except_canonical_writer(self) -> None:
+        workflows_dir = REPO_ROOT / ".github" / "workflows"
+        workflow_paths = sorted(
+            list(workflows_dir.glob("*.yml")) + list(workflows_dir.glob("*.yaml"))
+        )
+        self.assertTrue(workflow_paths, f"Expected workflow files in {workflows_dir}")
+
+        canonical_writers = {
+            ("reusable-verify.yml", job_id) for job_id in CANONICAL_SETUP_GRADLE_WRITERS
+        }
+        seen_canonical_writers: set[tuple[str, str]] = set()
+        setup_gradle_count = 0
+
+        for wf_path in workflow_paths:
+            wf = _load_workflow(wf_path)
+            jobs = wf.get("jobs") or {}
+            if not isinstance(jobs, dict):
+                continue
+            for job_id, job in jobs.items():
+                if not isinstance(job, dict):
+                    continue
+                steps = job.get("steps") or []
+                if not isinstance(steps, list):
+                    continue
+                for step_idx, step in enumerate(steps):
+                    if not isinstance(step, dict):
+                        continue
+                    uses = str(step.get("uses") or "")
+                    if not uses.startswith("gradle/actions/setup-gradle@"):
+                        continue
+                    setup_gradle_count += 1
+                    cache_ro = (step.get("with") or {}).get("cache-read-only")
+                    location = f"{wf_path.name}:{job_id}[step {step_idx}]"
+                    with self.subTest(location=location):
+                        if (wf_path.name, job_id) in canonical_writers:
+                            seen_canonical_writers.add((wf_path.name, job_id))
+                            self.assertEqual(
+                                cache_ro,
+                                "${{ github.event_name == 'pull_request' }}",
+                                f"{location}: canonical setup-gradle writer must only allow non-PR cache writes",
+                            )
+                        else:
+                            self.assertIs(
+                                cache_ro,
+                                True,
+                                f"{location}: non-canonical setup-gradle step must set cache-read-only: true",
+                            )
+
+        self.assertGreater(
+            setup_gradle_count,
+            0,
+            "Expected at least one gradle/actions/setup-gradle step across workflows",
+        )
+        self.assertEqual(
+            seen_canonical_writers,
+            canonical_writers,
+            "Canonical setup-gradle writer(s) not found in expected workflow(s)",
+        )
 
 
     def test_config_cache_restore_steps_have_reachable_non_pr_writers_and_publish_signing_has_none(self) -> None:
