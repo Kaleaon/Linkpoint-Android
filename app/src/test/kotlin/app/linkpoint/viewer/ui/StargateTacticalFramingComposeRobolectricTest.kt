@@ -64,8 +64,8 @@ import kotlin.math.PI
 /**
  * Behavioral Robolectric Compose UI and WCAG 2.2 AA contrast tests for Stargate Command
  * tactical framing across `ThemedHudSurface`/`ThemedToolPanel` and all 6 overlay, drawer,
- * chat bar, cockpit, and split-host surfaces under both `stargate_atlantis` and `stargate_sg1`
- * palettes.
+ * chat bar, cockpit, and split-host surfaces under `stargate_atlantis`, `stargate_sg1`,
+ * and `stargate_destiny` palettes.
  */
 @RunWith(RobolectricTestRunner::class)
 class StargateTacticalFramingComposeRobolectricTest {
@@ -77,6 +77,7 @@ class StargateTacticalFramingComposeRobolectricTest {
         listOf(
             Palettes.byKey("stargate_atlantis"),
             Palettes.byKey("stargate_sg1"),
+            Palettes.byKey("stargate_destiny"),
         )
     }
 

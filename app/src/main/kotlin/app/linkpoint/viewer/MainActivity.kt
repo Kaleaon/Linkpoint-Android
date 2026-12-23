@@ -873,8 +873,8 @@ class MainActivity :
         resolvedFilamentApi?.let { api ->
             host.setFilamentGraphicsApi(api)
         }
-        if (shouldEnablePbrForBenchmarkWorkload(workloadExtra)) {
-            host.setPbrMaterialsEnabled(true)
+        resolveBenchmarkWorkloadPbrEnabled(workloadExtra)?.let { enabled ->
+            host.setPbrMaterialsEnabled(enabled)
         }
         val resolvedTab = explicitTab ?: if (workloadExtra != null) "WORLD" else null
         if (resolvedTab != null) {
@@ -918,13 +918,17 @@ class MainActivity :
     }
 }
 
-internal fun shouldEnablePbrForBenchmarkWorkload(workloadExtra: String?): Boolean {
+internal fun resolveBenchmarkWorkloadPbrEnabled(workloadExtra: String?): Boolean? {
     val normalized = workloadExtra
         ?.trim()
         ?.lowercase()
         ?.replace('_', '-')
-        ?: return false
-    return normalized == "dense-pbr" || normalized == "teleport-churn"
+        ?: return null
+    return when (normalized) {
+        "dense-pbr", "crowded-avatars", "teleport-churn" -> true
+        "sparse-baseline", "local" -> false
+        else -> null
+    }
 }
 
 internal fun resolveApplicationLabel(
