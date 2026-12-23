@@ -24,7 +24,7 @@
     <string name="avatar_render_settings_always_show_friends_title">Always show Friends normally</string>
     <string name="avatar_render_settings_clear_all">Clear All</string>
     <string name="avatar_render_settings_clear_all_confirm">Clear All</string>
-    <string name="avatar_render_settings_clear_all_message">Remove all %1$d saved per-resident render overrides for this grid?</string>
+    <string name="avatar_render_settings_clear_all_message" tools:ignore="PluralsCandidate">Remove all %1$d saved per-resident render overrides for this grid?</string>
     <string name="avatar_render_settings_clear_all_title">Clear all avatar render overrides?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Try a different name, UUID, or filter.</string>
     <string name="avatar_render_settings_empty_filtered_title">No matching residents</string>
@@ -33,13 +33,13 @@
     <string name="avatar_render_settings_filter_all">All (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Always Render (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%1$d of %2$d overrides used</string>
+    <string name="avatar_render_settings_footer_count" tools:ignore="PluralsCandidate">%1$d of %2$d overrides used</string>
     <string name="avatar_render_settings_friend_label">Friend</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Friend · %1$s</string>
     <string name="avatar_render_settings_open_button">Avatar Render Settings</string>
     <string name="avatar_render_settings_open_button_with_count">Avatar Render Settings (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Search resident name or UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Updated %1$d days ago</string>
+    <string name="avatar_render_settings_updated_days_ago" tools:ignore="PluralsCandidate">Updated %1$d days ago</string>
     <string name="avatar_render_settings_updated_last_week">Updated last week</string>
     <string name="avatar_render_settings_updated_on">Updated %1$s</string>
     <string name="avatar_render_settings_updated_today">Updated today</string>
@@ -643,6 +643,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notecard Drafts</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline Outbox Queue</string>

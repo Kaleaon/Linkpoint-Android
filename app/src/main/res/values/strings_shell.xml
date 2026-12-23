@@ -32,6 +32,10 @@
     <string name="calendar_tab_land_watchdog">Land Watchdog</string>
     <string name="calendar_tab_land_watchdog_short">Watchdog</string>
     <string name="custom_grid_nearby_heading">Nearby Grids</string>
+    <string name="custom_grid_allow_cleartext_title">Allow cleartext http:// for this grid</string>
+    <string name="custom_grid_allow_cleartext_detail">OpenSim grids commonly serve login and capability URLs over plain http://. Enable only for a grid you trust; Second Life always stays HTTPS.</string>
+    <string name="custom_grid_allow_insecure_tls_title">Allow unverified TLS for this grid</string>
+    <string name="custom_grid_allow_insecure_tls_detail">For self-signed https:// OpenSim servers: skip certificate and hostname verification for this grid only.</string>
     <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
     <string name="custom_grid_nearby_scanning">Searching your Wi-Fi network…</string>
     <string name="desktop_floater_close_cd">Close %1$s</string>
@@ -1218,7 +1222,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_floater_notices">Notices</string>
     <string name="shell_desktop_floater_objects">Objects</string>
     <string name="shell_desktop_floater_offline_grid">Offline Grid</string>
-    <string name="shell_desktop_floater_open">Open</string>
     <string name="shell_desktop_floater_outfits">Outfits</string>
     <string name="shell_desktop_floater_parcel">Parcel</string>
     <string name="shell_desktop_floater_profile">Profile</string>
@@ -1244,11 +1247,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_edit_profile">My Profile</string>
     <string name="shell_desktop_menu_item_edit_redo">Redo</string>
     <string name="shell_desktop_menu_item_edit_undo">Undo</string>
-    <string name="shell_desktop_menu_item_file_appearance">Theme Studio...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Theme Studio…</string>
     <string name="shell_desktop_menu_item_file_logout">Log Out</string>
-    <string name="shell_desktop_menu_item_file_preferences">Preferences...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Preferences…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Take Snapshot</string>
-    <string name="shell_desktop_menu_item_file_upload">Upload Asset...</string>
+    <string name="shell_desktop_menu_item_file_upload">Upload Asset…</string>
     <string name="shell_desktop_menu_item_help_about">About Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Avatar Health</string>
     <string name="shell_desktop_menu_item_help_cache">Cache &amp; Storage</string>
@@ -1528,7 +1531,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_qr_group_signin_hint">Sign in to open the scanned group invite.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
     <string name="shell_login_qr_pass_signin_hint">Sign in to open the scanned resident pass.</string>
-    <string name="shell_login_qr_pay_signin_hint">Sign in to review the scanned L$ %1$d payment request.</string>
+    <string name="shell_login_qr_pay_signin_hint" tools:ignore="PluralsCandidate">Sign in to review the scanned L$ %1$d payment request.</string>
     <string name="shell_login_qr_routine_hint">Sign in first to run routine trigger tags.</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>

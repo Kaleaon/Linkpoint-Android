@@ -810,6 +810,7 @@
     <string name="hop_itinerary_new_tour">Новый маршрут</string>
     <string name="hop_itinerary_no_stops_hint">Добавляйте остановки из Избранного, Закладок, Истории, ввода SLURL или напоминаний Календаря.</string>
     <string name="hop_itinerary_progress_summary">Посещено: %1$d/%2$d · Отложено: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Маршрут %1$s поставлен в очередь до следующего входа (остановок: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Переименовать маршрут</string>
     <string name="hop_itinerary_share_sheet_title">Поделиться %1$s</string>
     <string name="hop_itinerary_share_summary_preview">Предпросмотр остановок</string>
@@ -915,6 +916,7 @@
     <string name="inventory_bulk_past_deleted">Удалено навсегда</string>
     <string name="inventory_bulk_past_detached">Снято</string>
     <string name="inventory_bulk_past_moved">Перемещено</string>
+    <string name="inventory_bulk_past_permissions">Обновлено</string>
     <string name="inventory_bulk_past_restored">Восстановлено</string>
     <string name="inventory_bulk_past_shared">Отправлено</string>
     <string name="inventory_bulk_past_trashed">Перемещено в Корзину</string>
@@ -927,6 +929,68 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">Удалить навсегда</string>
     <string name="inventory_bulk_permanent_delete_title">Удалить навсегда?</string>
+    <string name="inventory_bulk_permissions">Права</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="one">Применить к %1$d предмету</item>
+        <item quantity="few">Применить к %1$d предметам</item>
+        <item quantity="many">Применить к %1$d предметам</item>
+        <item quantity="other">Применить к %1$d предмету</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">Нет подходящих предметов</string>
+    <string name="inventory_bulk_permissions_asset_all">Все</string>
+    <string name="inventory_bulk_permissions_asset_animations">Анимации</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">Части тела</string>
+    <string name="inventory_bulk_permissions_asset_clothing">Одежда</string>
+    <string name="inventory_bulk_permissions_asset_gestures">Жесты</string>
+    <string name="inventory_bulk_permissions_asset_materials">Материалы</string>
+    <string name="inventory_bulk_permissions_asset_notecards">Заметки</string>
+    <string name="inventory_bulk_permissions_asset_objects">Объекты</string>
+    <string name="inventory_bulk_permissions_asset_scripts">Скрипты</string>
+    <string name="inventory_bulk_permissions_asset_settings">Настройки</string>
+    <string name="inventory_bulk_permissions_asset_sounds">Звуки</string>
+    <string name="inventory_bulk_permissions_asset_textures">Текстуры</string>
+    <string name="inventory_bulk_permissions_asset_types">Типы ресурсов</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="one">Отменено после обновления %1$d из %2$d предмета</item>
+        <item quantity="few">Отменено после обновления %1$d из %2$d предметов</item>
+        <item quantity="many">Отменено после обновления %1$d из %2$d предметов</item>
+        <item quantity="other">Отменено после обновления %1$d из %2$d предметов</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">Отменено до обновления предметов</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">Копирование или передача должны оставаться включены</string>
+    <string name="inventory_bulk_permissions_everyone_copy">Копирование для всех</string>
+    <string name="inventory_bulk_permissions_failed">Не удалось обновить права. Попробуйте снова.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папки</item>
+        <item quantity="many">%1$d папок</item>
+        <item quantity="other">%1$d папки</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">Группа и все</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="one">Найден %1$d предмет</item>
+        <item quantity="few">Найдено %1$d предмета</item>
+        <item quantity="many">Найдено %1$d предметов</item>
+        <item quantity="other">Найдено %1$d предмета</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="one">%1$d подходящий предмет</item>
+        <item quantity="few">%1$d подходящих предмета</item>
+        <item quantity="many">%1$d подходящих предметов</item>
+        <item quantity="other">%1$d подходящего предмета</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">Загрузка подпапок…</string>
+    <string name="inventory_bulk_permissions_next_owner">Следующий владелец</string>
+    <string name="inventory_bulk_permissions_progress">Обновление прав (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="one">%1$d только для чтения пропущен</item>
+        <item quantity="few">%1$d только для чтения пропущены</item>
+        <item quantity="many">%1$d только для чтения пропущено</item>
+        <item quantity="other">%1$d только для чтения пропущено</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">Поделиться с группой</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">Не удалось загрузить подпапки для проверки прав.</string>
+    <string name="inventory_bulk_permissions_title">Массовые права</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">Системные папки нельзя перемещать или удалять.</string>
     <string name="inventory_bulk_restore">Восстановить</string>
@@ -946,6 +1010,7 @@
     <string name="inventory_bulk_verb_deleting">Перемещение в Корзину</string>
     <string name="inventory_bulk_verb_detaching">Снятие</string>
     <string name="inventory_bulk_verb_moving">Перемещение</string>
+    <string name="inventory_bulk_verb_permissions">Обновление прав</string>
     <string name="inventory_bulk_verb_purging">Безвозвратное удаление</string>
     <string name="inventory_bulk_verb_restoring">Восстановление</string>
     <string name="inventory_bulk_verb_sharing">Отправка</string>
@@ -1056,7 +1121,7 @@
     <string name="inventory_marketplace_error_missing_capability">Функция Direct Delivery недоступна в этом регионе.</string>
     <string name="inventory_marketplace_error_missing_stock_folder">У этого товара нет папки запасов для синхронизации.</string>
     <string name="inventory_marketplace_error_stock_folder_fetch_failed">Не удалось загрузить папку запасов товара. Повторите попытку.</string>
-    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace не поддерживается в этой сети.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Прямая доставка Marketplace не поддерживается в этой сети.</string>
     <string name="inventory_marketplace_fallback_listing_title">Объявление #%1$d</string>
     <string name="inventory_marketplace_filter_active">Активные</string>
     <string name="inventory_marketplace_filter_all">Все</string>

@@ -1093,6 +1093,8 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFailedErrorCard.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/RadarPresenceComponents.kt",

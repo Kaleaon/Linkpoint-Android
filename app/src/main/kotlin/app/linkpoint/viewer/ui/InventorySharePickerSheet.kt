@@ -30,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -339,12 +338,12 @@ internal fun InventorySharePickerSheet(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val inv by session.inventory.collectAsState()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
-    val sessionState by session.state.collectAsState()
+    val inv by session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions, target.recipientId) {
         !rlvaEnabled || session.rlva.canShare(target.recipientId)
     }
@@ -411,9 +410,9 @@ internal fun GroupNoticeAttachmentPickerSheet(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val inv by session.inventory.collectAsState()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
-    val sessionState by session.state.collectAsState()
+    val inv by session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()

@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +70,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.WorldSession
@@ -306,16 +306,16 @@ fun PlanetScreen(
     var rendererErrorDetail by remember(session) { mutableStateOf<String?>(null) }
     var activeRenderer by remember { mutableStateOf<PlanetRenderSurface?>(null) }
 
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
-    val lodFactor by host.lodFactor.collectAsState()
-    val dynamicResolutionEnabled by host.dynamicResolutionEnabled.collectAsState()
-    val antiAliasingMode by host.antiAliasingMode.collectAsState()
-    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
-    val vsyncMode by host.vsyncMode.collectAsState()
-    val frameRateCap by host.frameRateCap.collectAsState()
-    val renderEngineBackend by host.renderEngineBackend.collectAsState()
-    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
+    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
+    val dynamicResolutionEnabled by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
+    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val vsyncMode by host.vsyncMode.collectAsStateWithLifecycle()
+    val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
+    val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
     var probedCapability by remember(session, renderEngineBackend, filamentGraphicsApi, retryNonce) {
         mutableStateOf(
             if (host.renderBackendProbeJob?.isCompleted != false) {

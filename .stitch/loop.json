@@ -72,7 +72,15 @@
     {
       "id": "security_and_tpv",
       "title": "Security & TPV Compliance Loop",
-      "targetMetric": "Android Keystore AES-GCM secret storage, credential/IP redaction, and verified HTTPS/SLurl validation",
+      "targetMetric": "Android Keystore AES-GCM secret storage, credential/IP redaction, and SLurl validation. Capability URLs are opaque and used verbatim: http caps are normal (Agni ViewerAsset CDN and OpenSim caps are http by design) - never drop or rewrite a cap for its scheme",
+      "guardrails": [
+        "Capability URLs are opaque, used verbatim, scheme included; never rewrite/upgrade/downgrade scheme or host (only append /?<type>_id=<uuid> to ViewerAsset).",
+        "Never drop http caps for being http: ViewerAsset on Agni is an http Akamai CDN by design and OpenSim caps are http by default; mixed http+https in one session is normal.",
+        "Cleartext/TLS strictness is per-grid policy (Second Life strict, custom/OpenSim opt-in), never a global hardening or https-everywhere rule for server-issued caps.",
+        "Any security change touching caps, transport, redirects, TLS verification, or asset cache/negative-caching must be checked against ~/workspace/goals/linkpoint-viewer-new-version-continual-development/hidden_files/https-pipeline-research.md and the full pipeline map beside it before landing; if it would drop/rewrite a cap or persistently negative-cache, stop and flag for Joe.",
+        "Redirects preserve Range/Accept; re-send a POST cap body only on 307/308.",
+        "No persistent negative caching of asset failures; evict cached bytes on decode failure and retry from the network."
+      ],
       "sources": [
         "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
         "core/src/main/kotlin/app/linkpoint/core/diagnostics/BugReportModels.kt"

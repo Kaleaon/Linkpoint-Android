@@ -750,6 +750,7 @@
     <string name="hop_itinerary_new_tour">새 투어</string>
     <string name="hop_itinerary_no_stops_hint">즐겨찾기, 랜드마크, 기록, SLURL 입력 또는 캘린더 알림에서 경유지를 추가하세요.</string>
     <string name="hop_itinerary_progress_summary">방문: %1$d/%2$d · 보류: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">투어 %1$s이(가) 다음 로그인을 위해 대기열에 추가됨 (경유지: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">홉 투어 이름 변경</string>
     <string name="hop_itinerary_share_sheet_title">%1$s 공유</string>
     <string name="hop_itinerary_share_summary_preview">경유지 미리보기</string>
@@ -843,6 +844,7 @@
     <string name="inventory_bulk_past_deleted">영구 삭제됨</string>
     <string name="inventory_bulk_past_detached">(주)디지</string>
     <string name="inventory_bulk_past_moved">이동됨</string>
+    <string name="inventory_bulk_past_permissions">업데이트됨</string>
     <string name="inventory_bulk_past_restored">복원됨</string>
     <string name="inventory_bulk_past_shared">으로:</string>
     <string name="inventory_bulk_past_trashed">Trash로 이동</string>
@@ -852,6 +854,50 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">영구 삭제</string>
     <string name="inventory_bulk_permanent_delete_title">영구 삭제하시겠습니까?</string>
+    <string name="inventory_bulk_permissions">권한</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="other">항목 %1$d개에 적용</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">일치하는 항목 없음</string>
+    <string name="inventory_bulk_permissions_asset_all">전체</string>
+    <string name="inventory_bulk_permissions_asset_animations">애니메이션</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">신체 부위</string>
+    <string name="inventory_bulk_permissions_asset_clothing">의상</string>
+    <string name="inventory_bulk_permissions_asset_gestures">제스처</string>
+    <string name="inventory_bulk_permissions_asset_materials">재질</string>
+    <string name="inventory_bulk_permissions_asset_notecards">노트카드</string>
+    <string name="inventory_bulk_permissions_asset_objects">오브젝트</string>
+    <string name="inventory_bulk_permissions_asset_scripts">스크립트</string>
+    <string name="inventory_bulk_permissions_asset_settings">설정</string>
+    <string name="inventory_bulk_permissions_asset_sounds">사운드</string>
+    <string name="inventory_bulk_permissions_asset_textures">텍스처</string>
+    <string name="inventory_bulk_permissions_asset_types">에셋 유형</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="other">%2$d개 중 %1$d개 항목 업데이트 후 취소됨</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">항목을 업데이트하기 전에 취소되었습니다</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">복사 또는 양도 중 하나는 활성화되어야 합니다</string>
+    <string name="inventory_bulk_permissions_everyone_copy">모두 복사 허용</string>
+    <string name="inventory_bulk_permissions_failed">권한을 업데이트할 수 없습니다. 다시 시도해 주세요.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="other">폴더 %1$d개</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">그룹 및 전체</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="other">항목 %1$d개 발견됨</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="other">일치하는 항목 %1$d개</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">하위 폴더 불러오는 중…</string>
+    <string name="inventory_bulk_permissions_next_owner">다음 소유자</string>
+    <string name="inventory_bulk_permissions_progress">권한 업데이트 중 (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="other">읽기 전용 %1$d개 건너뜀</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">그룹과 공유</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">권한을 확인할 하위 폴더를 불러올 수 없습니다.</string>
+    <string name="inventory_bulk_permissions_title">일괄 권한 설정</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">시스템 폴더는 이동하거나 삭제할 수 없습니다.</string>
     <string name="inventory_bulk_restore">복원</string>
@@ -865,6 +911,7 @@
     <string name="inventory_bulk_verb_deleting">Trash로 이동</string>
     <string name="inventory_bulk_verb_detaching">분리 중</string>
     <string name="inventory_bulk_verb_moving">이동 중</string>
+    <string name="inventory_bulk_verb_permissions">권한 업데이트 중</string>
     <string name="inventory_bulk_verb_purging">영구 삭제 중</string>
     <string name="inventory_bulk_verb_restoring">복원 중</string>
     <string name="inventory_bulk_verb_sharing">공유하기</string>
@@ -951,7 +998,7 @@
     <string name="inventory_marketplace_error_missing_capability">이 지역에서는 Direct Delivery를 사용할 수 없습니다.</string>
     <string name="inventory_marketplace_error_missing_stock_folder">이 등록 항목에는 동기화할 재고 폴더가 없습니다.</string>
     <string name="inventory_marketplace_error_stock_folder_fetch_failed">등록 항목의 재고 폴더를 가져올 수 없습니다. 다시 시도해 주세요.</string>
-    <string name="inventory_marketplace_error_unsupported_grid">이 그리드에서는 Direct Delivery Marketplace를 지원하지 않습니다.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">이 그리드에서는 마켓플레이스 직접 배송을 지원하지 않습니다.</string>
     <string name="inventory_marketplace_fallback_listing_title">항목 #%1$d</string>
     <string name="inventory_marketplace_filter_active">활성</string>
     <string name="inventory_marketplace_filter_all">전체</string>
