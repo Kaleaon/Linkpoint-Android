@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +53,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -816,7 +813,7 @@ private fun TeleportSlurlResolverCard(
                         .testTag("teleport_keypad_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Dialpad,
+                        imageVector = LinkpointIcons.Nav.TilesGrid,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -943,7 +940,7 @@ internal fun TeleportLandmarkCard(
                         .testTag("teleport_landmark_pin_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        imageVector = LinkpointIcons.Action.Pin,
                         contentDescription = stringResource(
                             if (isPinned) {
                                 R.string.teleport_screen_unpin_landmark_cd

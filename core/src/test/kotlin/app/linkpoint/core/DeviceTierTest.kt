@@ -895,4 +895,21 @@ class DeviceTierTest {
         assertTrue(constrained.pfsReadLimits.maxPrims < standard.pfsReadLimits.maxPrims)
         assertTrue(standard.pfsReadLimits.maxPrims < highEnd.pfsReadLimits.maxPrims)
     }
+
+    @Test
+    fun `bulk upload spool byte and queue item caps scale by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES, constrained.bulkUploadMaxSpoolBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES, standard.bulkUploadMaxSpoolBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES, highEnd.bulkUploadMaxSpoolBytes)
+        assertTrue(constrained.bulkUploadMaxSpoolBytes < standard.bulkUploadMaxSpoolBytes)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS, constrained.bulkUploadMaxQueueItems)
+        assertEquals(DeviceTierDefaults.DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS, standard.bulkUploadMaxQueueItems)
+        assertEquals(DeviceTierDefaults.DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS, highEnd.bulkUploadMaxQueueItems)
+        assertTrue(constrained.bulkUploadMaxQueueItems in 2 until standard.bulkUploadMaxQueueItems)
+    }
 }

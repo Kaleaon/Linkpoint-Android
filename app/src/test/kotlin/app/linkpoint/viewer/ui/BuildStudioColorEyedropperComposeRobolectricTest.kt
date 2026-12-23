@@ -1,21 +1,38 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -27,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -34,6 +52,11 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private class FakeLifecycleOwner : LifecycleOwner {
+        val registry = LifecycleRegistry(this)
+        override val lifecycle: Lifecycle get() = registry
+    }
 
     @After
     fun tearDown() {
@@ -290,6 +313,173 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
 
         assertTrue(permissionRequested)
         assertTrue(viewportFallbackClicked)
+    }
+
+    @Test
+    fun cameraEyedropperPermanentDenialShowsOpenSettingsCtaAndPreservesViewportFallback() {
+        var openSettingsClicked = false
+        var viewportFallbackClicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CameraColorEyedropperDialog(
+                    hasCameraHardware = true,
+                    cameraPermissionGranted = false,
+                    cameraPermissionDenied = true,
+                    onRequestCameraPermission = { error("Should invoke Open Settings instead of runtime prompt") },
+                    onColorSelected = {},
+                    onDismiss = {},
+                    onFallbackToViewport = { viewportFallbackClicked = true },
+                    isCameraPermissionPermanentlyDenied = true,
+                    onOpenAppSettings = { openSettingsClicked = true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_eyedropper_grant_permission_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_open_settings_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_viewport_btn")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertTrue(openSettingsClicked)
+        assertTrue(viewportFallbackClicked)
+    }
+
+    @Test
+    fun buildStudioColorSamplerPermanentDenialOpensSettingsAndRefreshesOnResume() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        var sampler: BuildStudioColorSamplerState? = null
+        val noOpBinder: CameraColorSessionBinder = { _, _, _, _, _, _, _, _, _ -> {} }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    sampler = rememberBuildStudioColorSamplerState(
+                        onCaptureViewportBitmap = null,
+                        onStatus = { _, _ -> },
+                        cameraSessionBinder = noOpBinder,
+                        host = host,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            sampler!!.onRequestCameraSample(ColorSamplingTarget.DISPLAY_SRGB) {}
+        }
+        composeRule.waitForIdle()
+
+        // Recovery dialog appears with color eyedropper copy.
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_color_eyedropper_title))
+            .assertIsDisplayed()
+
+        // Dismissing recovery dialog exposes the Open Settings CTA inside the fallback card.
+        val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_open_settings_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val started = shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals(Uri.fromParts("package", app.packageName, null), started.data)
+
+        // Granting CAMERA in Android Settings and returning refreshes state on ON_RESUME.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_viewfinder").assertIsDisplayed()
+    }
+
+    @Test
+    fun buildStudioColorSamplerStandaloneWithoutHostRecoversAfterDenialOnResume() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        var launchCount = 0
+        val fakeRegistryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    launchCount++
+                    dispatchResult(requestCode, false)
+                }
+            }
+        }
+        var sampler: BuildStudioColorSamplerState? = null
+        val noOpBinder: CameraColorSessionBinder = { _, _, _, _, _, _, _, _, _ -> {} }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    sampler = rememberBuildStudioColorSamplerState(
+                        onCaptureViewportBitmap = null,
+                        onStatus = { _, _ -> },
+                        cameraSessionBinder = noOpBinder,
+                        host = null,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            sampler!!.onRequestCameraSample(ColorSamplingTarget.DISPLAY_SRGB) {}
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, launchCount)
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val started = shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_viewfinder").assertIsDisplayed()
     }
 
     private fun <T> assertNotNullAndReturn(value: T?): T {
