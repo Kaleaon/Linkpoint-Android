@@ -6,7 +6,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -117,7 +115,7 @@ fun SearchableTeleportHistoryDropdown(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         if (showTrigger) {
             val chevronRotation by animateFloatAsState(
@@ -131,10 +129,7 @@ fun SearchableTeleportHistoryDropdown(
                 shape = look.cardShape,
                 color = if (isExpanded) expandedColors.container else cs.surfaceContainerHigh.copy(alpha = 0.78f),
                 contentColor = if (isExpanded) expandedColors.content else cs.onSurface,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.65f),
-                ),
+                border = LocalLinkpointLook.current.borderStroke(color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.65f)),
                 modifier = run {
                     val triggerCd = if (isExpanded) {
                         stringResource(R.string.world_teleport_history_collapse_cd)
@@ -160,7 +155,7 @@ fun SearchableTeleportHistoryDropdown(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Nav.History,
@@ -215,7 +210,7 @@ fun SearchableTeleportHistoryDropdown(
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainerLow,
                 contentColor = cs.onSurface,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(panelTag),
@@ -224,12 +219,12 @@ fun SearchableTeleportHistoryDropdown(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         ThemedTextField(
                             value = searchQuery,
@@ -312,7 +307,7 @@ fun SearchableTeleportHistoryDropdown(
                                     .fillMaxWidth()
                                     .padding(vertical = 12.dp, horizontal = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Place,
@@ -339,7 +334,7 @@ fun SearchableTeleportHistoryDropdown(
                                     .fillMaxWidth()
                                     .padding(vertical = 10.dp, horizontal = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Status.NoResults,
@@ -388,7 +383,7 @@ fun SearchableTeleportHistoryDropdown(
                                             .padding(horizontal = 8.dp, vertical = 8.dp)
                                             .testTag("${itemTagPrefix}_$idx"),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Place,
