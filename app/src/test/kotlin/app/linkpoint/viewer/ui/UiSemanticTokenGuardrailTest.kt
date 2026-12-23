@@ -274,7 +274,6 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacyNonDensitySpacedFiles = setOf(
         "AdaptiveSplitCockpit.kt",
-        "AddCustomGridDialog.kt",
         "AssetUploadPreviewCards.kt",
         "AvatarHealthSheet.kt",
         "BackupRestoreResetSection.kt",
@@ -375,7 +374,6 @@ class UiSemanticTokenGuardrailTest {
     private val legacyLiteralSpacedByAllowlist = mapOf(
         "ActiveOutfitHeroCard.kt" to 3,
         "AdaptiveSplitCockpit.kt" to 2,
-        "AddCustomGridDialog.kt" to 4,
         "AppearanceEditorSupport.kt" to 1,
         "AppearanceEditorTab.kt" to 1,
         "AppearancePicker.kt" to 27,

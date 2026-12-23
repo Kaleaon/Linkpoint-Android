@@ -5,12 +5,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.R
@@ -307,5 +315,188 @@ class CustomGridManagementComposeTest {
             ),
             capturedSounds,
         )
+    }
+
+    @Test
+    fun loginScreenShowsEditAndDeleteButtonsOnlyForCustomGridsWithMinimumTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val customGrid = Grid(
+            key = "custom-wolf-grid",
+            label = "Wolf Territories",
+            loginUrl = "https://grid.wolfterritories.example:8002/",
+            splashUrl = "https://wolfterritories.example/welcome",
+            helpUrl = "https://wolfterritories.example/support",
+            allowCleartextCaps = true,
+            allowInsecureTls = false,
+        )
+        val _ = host.prefs.addCustomGrid(customGrid)
+        host.customGrids.value = host.prefs.loadCustomGrids()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                LoginScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_edit_grid_${customGrid.key}")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("login_delete_grid_${customGrid.key}")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Preset grids must remain immutable with no edit or delete controls.
+        composeRule.onNodeWithTag("login_edit_grid_${Grid.AGNI.key}").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_delete_grid_${Grid.AGNI.key}").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_edit_grid_${Grid.ADITI.key}").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_delete_grid_${Grid.ADITI.key}").assertDoesNotExist()
+
+        // Tapping edit opens the Edit Custom Grid dialog pre-populated with saved values.
+        val _ = composeRule.onNodeWithTag("login_edit_grid_${customGrid.key}").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.custom_grid_edit_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("custom_grid_uri_input")
+            .assertTextContains(customGrid.loginUrl)
+        val _ = composeRule.onNodeWithTag("custom_grid_label_input")
+            .assertTextContains(customGrid.label)
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch").assertIsOn()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_insecure_tls_switch").assertIsOff()
+        composeRule.onNodeWithTag("custom_grid_scan_qr_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("custom_grid_nearby_section").assertDoesNotExist()
+    }
+
+    @Test
+    fun editCustomGridDialogRefreshesMetadataPreviewAndShowsInlineErrorsAndCacheNotice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var dialogOpen by mutableStateOf(true)
+        var refreshShouldFail = false
+        val savedGrid = Grid(
+            key = "custom-edit-preview",
+            label = "Wolf Territories",
+            loginUrl = "https://grid.wolfterritories.example:8002/",
+            splashUrl = "https://wolfterritories.example/welcome-v1",
+            destinationsUrl = "https://wolfterritories.example/destinations-v1",
+            registerUrl = "https://wolfterritories.example/register-v1",
+            passwordUrl = "https://wolfterritories.example/password-v1",
+            helpUrl = "https://wolfterritories.example/help-v1",
+            allowCleartextCaps = false,
+            allowInsecureTls = true,
+        )
+        var savedCalls = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                if (dialogOpen) {
+                    AddCustomGridDialog(
+                        editingGrid = savedGrid,
+                        onDismiss = { dialogOpen = false },
+                        onAddGrid = { _, _ -> },
+                        onSaveEditedGrid = { _, _, _, _, _ ->
+                            savedCalls += 1
+                            dialogOpen = false
+                        },
+                        onRefreshGridInfo = { key, rawUri, nickname, cleartext, insecureTls ->
+                            if (refreshShouldFail) {
+                                throw IllegalStateException("Could not reach /get_grid_info")
+                            }
+                            savedGrid.copy(
+                                key = key,
+                                label = nickname.ifBlank { savedGrid.label },
+                                loginUrl = rawUri,
+                                splashUrl = "https://wolfterritories.example/welcome-v2",
+                                destinationsUrl = "https://wolfterritories.example/destinations-v2",
+                                registerUrl = "https://wolfterritories.example/register-v2",
+                                passwordUrl = "https://wolfterritories.example/password-v2",
+                                helpUrl = "https://wolfterritories.example/help-v2",
+                                allowCleartextCaps = cleartext,
+                                allowInsecureTls = insecureTls,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initial metadata preview and intact note are displayed.
+        val _ = composeRule.onNodeWithTag("custom_grid_info_splash")
+            .performScrollTo()
+            .assertTextContains("https://wolfterritories.example/welcome-v1")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_help")
+            .performScrollTo()
+            .assertTextContains("https://wolfterritories.example/help-v1")
+        val _ = composeRule.onNodeWithTag("custom_grid_accounts_intact_note")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Tapping Refresh Grid Info updates resolved metadata in place without closing the dialog.
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Dialog should remain open after refresh", dialogOpen)
+        val _ = composeRule.onNodeWithTag("custom_grid_info_splash")
+            .performScrollTo()
+            .assertTextContains("https://wolfterritories.example/welcome-v2")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_destinations")
+            .performScrollTo()
+            .assertTextContains("https://wolfterritories.example/destinations-v2")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_register")
+            .performScrollTo()
+            .assertTextContains("https://wolfterritories.example/register-v2")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_password")
+            .performScrollTo()
+            .assertTextContains("https://wolfterritories.example/password-v2")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_help")
+            .performScrollTo()
+            .assertTextContains("https://wolfterritories.example/help-v2")
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_status")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Unreachable /get_grid_info shows an inline error without closing the dialog.
+        refreshShouldFail = true
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_button")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue("Dialog should remain open on refresh error", dialogOpen)
+        val _ = composeRule.onNodeWithTag("custom_grid_error", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Cleartext http:// URI without allowCleartextCaps shows inline error and does not save.
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performScrollTo()
+            .performTextReplacement("http://grid.wolfterritories.example:9000/")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_cache_namespace_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.custom_grid_cache_namespace_notice))
+        val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Dialog should remain open on cleartext validation error", dialogOpen)
+        assertEquals(0, savedCalls)
+        val _ = composeRule.onNodeWithTag("custom_grid_error", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Enabling allowCleartextCaps allows saving the edited grid.
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, savedCalls)
+        assertFalse("Dialog should close after successful save", dialogOpen)
     }
 }

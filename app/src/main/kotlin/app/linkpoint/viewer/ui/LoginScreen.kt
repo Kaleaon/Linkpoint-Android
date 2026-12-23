@@ -110,6 +110,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -289,6 +290,7 @@ fun LoginScreen(host: ViewerHost) {
     // accepted before login may assert agree_to_tos. Acceptance is per grid and persisted.
     var tosAccepted by rememberSaveable { mutableStateOf(prefs.tosAccepted(gridKey)) }
     var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
+    var editingCustomGrid by remember { mutableStateOf<Grid?>(null) }
     var pendingRemoveAccount by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var pendingDeleteGrid by remember { mutableStateOf<Grid?>(null) }
     var scannedCustomGridUri by rememberSaveable { mutableStateOf("") }
@@ -335,6 +337,7 @@ fun LoginScreen(host: ViewerHost) {
         if (working) {
             pendingRemoveAccount = null
             pendingDeleteGrid = null
+            editingCustomGrid = null
         }
     }
     val requestSavedCredentialManagerLogin: (Boolean) -> Unit = { isAutoPrompt ->
@@ -614,6 +617,7 @@ fun LoginScreen(host: ViewerHost) {
         },
         onRequestRemoveAccount = { account, accGridLabel -> pendingRemoveAccount = account to accGridLabel },
         onSelectGrid = selectGridKey,
+        onEditCustomGrid = { editKey -> editingCustomGrid = customGrids.firstOrNull { it.key.equals(editKey, ignoreCase = true) } },
         onDeleteCustomGrid = { deletedKey -> pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) } },
         onRequestAddCustomGrid = { showAddGridDialog = true },
         onNameChange = { name = it },
@@ -767,6 +771,29 @@ fun LoginScreen(host: ViewerHost) {
             showAddGridDialog = false
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
+        },
+        editingCustomGrid = editingCustomGrid,
+        onDismissEditGrid = { editingCustomGrid = null },
+        onUpdateCustomGrid = { existingKey, rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
+            val _ = host.updateCustomGrid(
+                existingKey = existingKey,
+                rawUri = rawUri,
+                customLabel = nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
+            editingCustomGrid = null
+        },
+        onRefreshCustomGrid = { existingKey, rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
+            val refreshed = host.refreshCustomGrid(
+                existingKey = existingKey,
+                rawUri = rawUri,
+                customLabel = nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
+            editingCustomGrid = refreshed
+            refreshed
         },
         pendingRemoveAccount = pendingRemoveAccount,
         onConfirmRemoveAccount = { profile ->
@@ -1783,6 +1810,7 @@ private fun ColumnScope.LoginGridSelectorField(
     customGrids: List<Grid>,
     working: Boolean,
     onSelectGrid: (String) -> Unit,
+    onEditCustomGrid: (String) -> Unit,
     onDeleteCustomGrid: (String) -> Unit,
     onRequestAddCustomGrid: () -> Unit,
 ) {
@@ -1847,6 +1875,18 @@ private fun ColumnScope.LoginGridSelectorField(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("login_custom_grid_${g.key}"),
                     )
+                    ThemedIconButton(
+                        onClick = { onEditCustomGrid(g.key) },
+                        enabled = !working,
+                        modifier = Modifier.size(48.dp).testTag("login_edit_grid_${g.key}"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Edit,
+                            contentDescription = stringResource(R.string.shell_login_edit_grid_cd, g.label),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     ThemedIconButton(
                         onClick = { onDeleteCustomGrid(g.key) },
                         enabled = !working,
@@ -3757,6 +3797,7 @@ private class LoginFormCallbacks(
     val onSelectCustomProfile: () -> Unit,
     val onRequestRemoveAccount: (SavedAccountProfile, String) -> Unit,
     val onSelectGrid: (String) -> Unit,
+    val onEditCustomGrid: (String) -> Unit,
     val onDeleteCustomGrid: (String) -> Unit,
     val onRequestAddCustomGrid: () -> Unit,
     val onNameChange: (String) -> Unit,
@@ -3881,6 +3922,7 @@ private fun LoginFormCard(
                 customGrids = state.customGrids,
                 working = state.working,
                 onSelectGrid = callbacks.onSelectGrid,
+                onEditCustomGrid = callbacks.onEditCustomGrid,
                 onDeleteCustomGrid = callbacks.onDeleteCustomGrid,
                 onRequestAddCustomGrid = callbacks.onRequestAddCustomGrid,
             )
