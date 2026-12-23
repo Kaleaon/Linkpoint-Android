@@ -18,7 +18,7 @@ internal enum class DesktopMenuId(
     FILE(R.string.shell_desktop_menu_file, "file"),
     EDIT(R.string.shell_desktop_menu_edit, "edit"),
     VIEW(R.string.shell_desktop_menu_view, "view"),
-    WORLD(R.string.tab_world, "world"),
+    WORLD(R.string.shell_desktop_menu_world, "world"),
     BUILD(R.string.shell_desktop_menu_build, "build"),
     HELP(R.string.shell_desktop_menu_help, "help"),
 }
@@ -209,23 +209,23 @@ internal fun buildDesktopMenuItems(
     floaters: List<DesktopFloaterEntry>,
 ): List<DesktopMenuItemSpec> = when (menuId) {
     DesktopMenuId.FILE -> listOf(
-        desktopMenuItem(id = "file_upload", labelRes = R.string.shell_desktop_menu_item_upload_asset, action = DesktopMenuAction.UploadAsset),
-        desktopMenuItem(id = "file_snapshot", labelRes = R.string.shell_desktop_menu_item_take_snapshot, action = DesktopMenuAction.TakeSnapshot),
+        desktopMenuItem(id = "file_upload", labelRes = R.string.shell_desktop_menu_item_file_upload, action = DesktopMenuAction.UploadAsset),
+        desktopMenuItem(id = "file_snapshot", labelRes = R.string.shell_desktop_menu_item_file_snapshot, action = DesktopMenuAction.TakeSnapshot),
         DesktopMenuItemSpec(id = "file_sep_1", isSeparator = true),
-        desktopMenuItem(id = "file_preferences", labelRes = R.string.shell_desktop_menu_item_preferences, action = DesktopMenuAction.OpenPreferences),
-        desktopMenuItem(id = "file_appearance", labelRes = R.string.shell_desktop_menu_item_theme_studio, action = DesktopMenuAction.OpenAppearance),
+        desktopMenuItem(id = "file_preferences", labelRes = R.string.shell_desktop_menu_item_file_preferences, action = DesktopMenuAction.OpenPreferences),
+        desktopMenuItem(id = "file_appearance", labelRes = R.string.shell_desktop_menu_item_file_appearance, action = DesktopMenuAction.OpenAppearance),
         DesktopMenuItemSpec(id = "file_sep_2", isSeparator = true),
-        desktopMenuItem(id = "file_logout", labelRes = R.string.shell_root_log_out, action = DesktopMenuAction.Logout),
+        desktopMenuItem(id = "file_logout", labelRes = R.string.shell_desktop_menu_item_file_logout, action = DesktopMenuAction.Logout),
     )
 
     DesktopMenuId.EDIT -> listOf(
-        desktopMenuItem(id = "edit_undo", labelRes = R.string.shell_undo_action, action = DesktopMenuAction.Undo),
-        desktopMenuItem(id = "edit_redo", labelRes = R.string.shell_redo_action, action = DesktopMenuAction.Redo),
+        desktopMenuItem(id = "edit_undo", labelRes = R.string.shell_desktop_menu_item_edit_undo, action = DesktopMenuAction.Undo),
+        desktopMenuItem(id = "edit_redo", labelRes = R.string.shell_desktop_menu_item_edit_redo, action = DesktopMenuAction.Redo),
         DesktopMenuItemSpec(id = "edit_sep_1", isSeparator = true),
-        desktopMenuItem(id = "edit_profile", labelRes = R.string.shell_desktop_menu_item_my_profile, action = DesktopMenuAction.OpenMyProfile),
-        desktopMenuItem(id = "edit_outfits", labelRes = R.string.shell_desktop_menu_item_outfits_appearance, action = DesktopMenuAction.OpenOutfits),
-        desktopMenuItem(id = "edit_ao", labelRes = R.string.shell_desktop_menu_item_animation_override, action = DesktopMenuAction.OpenAo),
-        desktopMenuItem(id = "edit_gestures", labelRes = R.string.more_gestures_label, action = DesktopMenuAction.OpenGestures),
+        desktopMenuItem(id = "edit_profile", labelRes = R.string.shell_desktop_menu_item_edit_profile, action = DesktopMenuAction.OpenMyProfile),
+        desktopMenuItem(id = "edit_outfits", labelRes = R.string.shell_desktop_menu_item_edit_outfits, action = DesktopMenuAction.OpenOutfits),
+        desktopMenuItem(id = "edit_ao", labelRes = R.string.shell_desktop_menu_item_edit_ao, action = DesktopMenuAction.OpenAo),
+        desktopMenuItem(id = "edit_gestures", labelRes = R.string.shell_desktop_menu_item_edit_gestures, action = DesktopMenuAction.OpenGestures),
     )
 
     DesktopMenuId.VIEW -> floaters.map { floater ->
@@ -239,37 +239,37 @@ internal fun buildDesktopMenuItems(
     }
 
     DesktopMenuId.WORLD -> listOf(
-        desktopMenuItem(id = "world_teleport_home", labelRes = R.string.shell_desktop_menu_item_teleport_home, action = DesktopMenuAction.TeleportHome),
+        desktopMenuItem(id = "world_teleport_home", labelRes = R.string.shell_desktop_menu_item_world_teleport_home, action = DesktopMenuAction.TeleportHome),
         desktopMenuItem(id = "world_map", labelRes = R.string.shell_desktop_menu_item_world_map, action = DesktopMenuAction.ToggleWorldMap),
-        desktopMenuItem(id = "world_minimap", labelRes = R.string.shell_desktop_menu_item_mini_map, action = DesktopMenuAction.ToggleMiniMap),
-        desktopMenuItem(id = "world_places", labelRes = R.string.shell_desktop_menu_item_places_landmarks, action = DesktopMenuAction.OpenPlaces),
+        desktopMenuItem(id = "world_minimap", labelRes = R.string.shell_desktop_menu_item_world_minimap, action = DesktopMenuAction.ToggleMiniMap),
+        desktopMenuItem(id = "world_places", labelRes = R.string.shell_desktop_menu_item_world_places, action = DesktopMenuAction.OpenPlaces),
         DesktopMenuItemSpec(id = "world_sep_1", isSeparator = true),
-        desktopMenuItem(id = "world_fly", labelRes = R.string.shell_desktop_menu_item_fly_toggle, action = DesktopMenuAction.ToggleFly),
-        desktopMenuItem(id = "world_sit", labelRes = R.string.shell_desktop_menu_item_sit_toggle, action = DesktopMenuAction.ToggleSit),
+        desktopMenuItem(id = "world_fly", labelRes = R.string.shell_desktop_menu_item_world_fly, action = DesktopMenuAction.ToggleFly),
+        desktopMenuItem(id = "world_sit", labelRes = R.string.shell_desktop_menu_item_world_sit, action = DesktopMenuAction.ToggleSit),
         DesktopMenuItemSpec(id = "world_sep_2", isSeparator = true),
-        desktopMenuItem(id = "world_environment", labelRes = R.string.shell_desktop_menu_item_environment_eep, action = DesktopMenuAction.OpenEnvironment),
-        desktopMenuItem(id = "world_parcel", labelRes = R.string.shell_desktop_menu_item_about_land_parcel, action = DesktopMenuAction.OpenParcel),
+        desktopMenuItem(id = "world_environment", labelRes = R.string.shell_desktop_menu_item_world_environment, action = DesktopMenuAction.OpenEnvironment),
+        desktopMenuItem(id = "world_parcel", labelRes = R.string.shell_desktop_menu_item_world_parcel, action = DesktopMenuAction.OpenParcel),
     )
 
     DesktopMenuId.BUILD -> listOf(
         desktopMenuItem(id = "build_tools", labelRes = R.string.shell_desktop_menu_item_build_tools, action = DesktopMenuAction.ToggleBuildTools),
         DesktopMenuItemSpec(id = "build_sep_1", isSeparator = true),
-        desktopMenuItem(id = "build_focus", labelRes = R.string.shell_desktop_menu_item_build_focus_select, action = DesktopMenuAction.BuildModeFocus),
+        desktopMenuItem(id = "build_focus", labelRes = R.string.shell_desktop_menu_item_build_focus, action = DesktopMenuAction.BuildModeFocus),
         desktopMenuItem(id = "build_move", labelRes = R.string.shell_desktop_menu_item_build_move, action = DesktopMenuAction.BuildModeMove),
         desktopMenuItem(id = "build_rotate", labelRes = R.string.shell_desktop_menu_item_build_rotate, action = DesktopMenuAction.BuildModeRotate),
         desktopMenuItem(id = "build_stretch", labelRes = R.string.shell_desktop_menu_item_build_stretch, action = DesktopMenuAction.BuildModeStretch),
         DesktopMenuItemSpec(id = "build_sep_2", isSeparator = true),
-        desktopMenuItem(id = "build_script_debug", labelRes = R.string.shell_desktop_menu_item_script_debug, action = DesktopMenuAction.OpenScriptDebug),
-        desktopMenuItem(id = "build_area_search", labelRes = R.string.shell_desktop_panel_area_search, action = DesktopMenuAction.OpenAreaSearch),
+        desktopMenuItem(id = "build_script_debug", labelRes = R.string.shell_desktop_menu_item_build_script_debug, action = DesktopMenuAction.OpenScriptDebug),
+        desktopMenuItem(id = "build_area_search", labelRes = R.string.shell_desktop_menu_item_build_area_search, action = DesktopMenuAction.OpenAreaSearch),
     )
 
     DesktopMenuId.HELP -> listOf(
-        desktopMenuItem(id = "help_shortcuts", labelRes = R.string.shell_desktop_menu_item_keyboard_shortcuts, action = DesktopMenuAction.ShowKeyboardShortcuts),
-        desktopMenuItem(id = "help_diagnostics", labelRes = R.string.shell_desktop_menu_item_diagnostics_stats, action = DesktopMenuAction.OpenDiagnostics),
-        desktopMenuItem(id = "help_avatar_health", labelRes = R.string.shell_desktop_menu_item_avatar_health, action = DesktopMenuAction.OpenAvatarHealth),
-        desktopMenuItem(id = "help_cache", labelRes = R.string.shell_desktop_menu_item_cache_storage, action = DesktopMenuAction.OpenCache),
+        desktopMenuItem(id = "help_shortcuts", labelRes = R.string.shell_desktop_menu_item_help_shortcuts, action = DesktopMenuAction.ShowKeyboardShortcuts),
+        desktopMenuItem(id = "help_diagnostics", labelRes = R.string.shell_desktop_menu_item_help_diagnostics, action = DesktopMenuAction.OpenDiagnostics),
+        desktopMenuItem(id = "help_avatar_health", labelRes = R.string.shell_desktop_menu_item_help_avatar_health, action = DesktopMenuAction.OpenAvatarHealth),
+        desktopMenuItem(id = "help_cache", labelRes = R.string.shell_desktop_menu_item_help_cache, action = DesktopMenuAction.OpenCache),
         DesktopMenuItemSpec(id = "help_sep_1", isSeparator = true),
-        desktopMenuItem(id = "help_about", labelRes = R.string.shell_desktop_menu_item_about_linkpoint, action = DesktopMenuAction.OpenAbout),
+        desktopMenuItem(id = "help_about", labelRes = R.string.shell_desktop_menu_item_help_about, action = DesktopMenuAction.OpenAbout),
     )
 }
 

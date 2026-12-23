@@ -18,7 +18,7 @@ class DesktopChromeModelTest {
                 R.string.shell_desktop_menu_file,
                 R.string.shell_desktop_menu_edit,
                 R.string.shell_desktop_menu_view,
-                R.string.tab_world,
+                R.string.shell_desktop_menu_world,
                 R.string.shell_desktop_menu_build,
                 R.string.shell_desktop_menu_help,
             ),
@@ -31,6 +31,62 @@ class DesktopChromeModelTest {
         val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
         assertEquals(20, viewItems.size)
         assertTrue(viewItems.all { it.action is DesktopMenuAction.ToggleFloater })
+    }
+
+    @Test
+    fun staticMenuItemsCarryLocalizedLabelResources() {
+        val floaters = defaultDesktopFloaters()
+        val staticItems = listOf(
+            DesktopMenuId.FILE,
+            DesktopMenuId.EDIT,
+            DesktopMenuId.WORLD,
+            DesktopMenuId.BUILD,
+            DesktopMenuId.HELP,
+        ).flatMap { buildDesktopMenuItems(it, floaters) }
+        assertEquals(
+            mapOf(
+                "file_upload" to R.string.shell_desktop_menu_item_file_upload,
+                "file_snapshot" to R.string.shell_desktop_menu_item_file_snapshot,
+                "file_preferences" to R.string.shell_desktop_menu_item_file_preferences,
+                "file_appearance" to R.string.shell_desktop_menu_item_file_appearance,
+                "file_logout" to R.string.shell_desktop_menu_item_file_logout,
+                "edit_undo" to R.string.shell_desktop_menu_item_edit_undo,
+                "edit_redo" to R.string.shell_desktop_menu_item_edit_redo,
+                "edit_profile" to R.string.shell_desktop_menu_item_edit_profile,
+                "edit_outfits" to R.string.shell_desktop_menu_item_edit_outfits,
+                "edit_ao" to R.string.shell_desktop_menu_item_edit_ao,
+                "edit_gestures" to R.string.shell_desktop_menu_item_edit_gestures,
+                "world_teleport_home" to R.string.shell_desktop_menu_item_world_teleport_home,
+                "world_map" to R.string.shell_desktop_menu_item_world_map,
+                "world_minimap" to R.string.shell_desktop_menu_item_world_minimap,
+                "world_places" to R.string.shell_desktop_menu_item_world_places,
+                "world_fly" to R.string.shell_desktop_menu_item_world_fly,
+                "world_sit" to R.string.shell_desktop_menu_item_world_sit,
+                "world_environment" to R.string.shell_desktop_menu_item_world_environment,
+                "world_parcel" to R.string.shell_desktop_menu_item_world_parcel,
+                "build_tools" to R.string.shell_desktop_menu_item_build_tools,
+                "build_focus" to R.string.shell_desktop_menu_item_build_focus,
+                "build_move" to R.string.shell_desktop_menu_item_build_move,
+                "build_rotate" to R.string.shell_desktop_menu_item_build_rotate,
+                "build_stretch" to R.string.shell_desktop_menu_item_build_stretch,
+                "build_script_debug" to R.string.shell_desktop_menu_item_build_script_debug,
+                "build_area_search" to R.string.shell_desktop_menu_item_build_area_search,
+                "help_shortcuts" to R.string.shell_desktop_menu_item_help_shortcuts,
+                "help_diagnostics" to R.string.shell_desktop_menu_item_help_diagnostics,
+                "help_avatar_health" to R.string.shell_desktop_menu_item_help_avatar_health,
+                "help_cache" to R.string.shell_desktop_menu_item_help_cache,
+                "help_about" to R.string.shell_desktop_menu_item_help_about,
+            ),
+            staticItems.filter { !it.isSeparator }.associate { it.id to it.labelRes },
+        )
+        assertTrue(
+            staticItems.filter { it.isSeparator }.all { it.labelRes == null },
+        )
+        val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
+        assertEquals(
+            floaters.map { it.titleRes },
+            viewItems.map { it.labelRes },
+        )
     }
 
     @Test
@@ -267,11 +323,11 @@ class DesktopChromeModelTest {
         val sitStandChord = DesktopShortcutCatalog.SIT_OR_STAND_CHORD
         assertNull(DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND, sitStandChord))
         assertEquals(
-            R.string.shell_desktop_menu_item_sit_toggle,
+            R.string.shell_desktop_menu_item_world_sit,
             DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND, sitStandChord)?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_menu_item_take_snapshot,
+            R.string.shell_desktop_menu_item_file_snapshot,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_S, shift = true, ctrl = true),
