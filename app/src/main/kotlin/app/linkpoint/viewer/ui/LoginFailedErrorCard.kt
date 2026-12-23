@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +14,7 @@ import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -62,7 +61,7 @@ internal fun LoginFailedErrorCard(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Warning,
+                    imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
                     tint = errorColors.content,
                     modifier = Modifier
