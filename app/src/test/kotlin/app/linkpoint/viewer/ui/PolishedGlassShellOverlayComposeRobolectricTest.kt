@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,16 +24,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -74,6 +85,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         viewportWidthDp: Dp = 411.dp,
         selected: NavDestination = NavDestination.WORLD,
         snack: SnackbarHostState = remember { SnackbarHostState() },
+        subscreenHeader: ShellSubscreenHeader? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Resident · 128,128",
@@ -92,6 +104,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
+        subscreenHeader = subscreenHeader,
     )
 
     private fun dispatchInsets(
@@ -396,5 +409,217 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         )
         assertEquals(fallbackBorder, glassOffBorder)
         assertEquals(1.dp, glassOffBorder?.width)
+    }
+
+    @Test
+    fun polishedGlassShellLiftsMoreSubscreenHeaderAboveSubViewBarAndPopsRouteStack() {
+        val host = testHost()
+        var restoredDestination: NavDestination? = null
+        var returnDest by mutableStateOf<NavDestination?>(NavDestination.WORLD)
+
+        composeRule.setContent {
+            var liftedHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(
+                    LocalMoreSubscreenHeaderHost provides { header -> liftedHeader = header },
+                ) {
+                    Box(Modifier.size(width = 411.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                selected = NavDestination.MORE,
+                                subscreenHeader = liftedHeader,
+                            ),
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                val activeMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
+                                val subViewKey = resolveSubViewKey(
+                                    destination = NavDestination.MORE,
+                                    activeMoreSubscreen = activeMore,
+                                    activeWorldToolName = null,
+                                )
+                                Box(Modifier.fillMaxWidth().testTag("test_subview_host_slot")) {
+                                    SubViewBarHost(
+                                        host = host,
+                                        screenKey = subViewKey,
+                                    )
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    MoreScreen(
+                                        host = host,
+                                        returnDestination = returnDest,
+                                        onReturnToDestination = { restoredDestination = it },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate directly into Settings from More with returnDestination = WORLD.
+        composeRule.runOnUiThread {
+            val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+        }
+        composeRule.waitForIdle()
+
+        // Only one back button exists, inside the shell top bar above SubViewBarHost, with >= 48dp touch target.
+        composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+        val backNode = composeRule.onNodeWithTag("more_back_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val returnChipNode = composeRule.onNodeWithTag("more_return_tab_chip")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val subViewNode = composeRule.onNodeWithTag("test_subview_host_slot").assertIsDisplayed()
+
+        val backBounds = backNode.getUnclippedBoundsInRoot()
+        val returnChipBounds = returnChipNode.getUnclippedBoundsInRoot()
+        val subViewBounds = subViewNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Lifted more_back_button bottom (${backBounds.bottom}) must sit above SubViewBarHost top (${subViewBounds.top})",
+            backBounds.bottom <= subViewBounds.top + 1.dp,
+        )
+        assertTrue(
+            "Lifted more_return_tab_chip bottom (${returnChipBounds.bottom}) must sit above SubViewBarHost top (${subViewBounds.top})",
+            returnChipBounds.bottom <= subViewBounds.top + 1.dp,
+        )
+        val titleBounds = composeRule.onNodeWithText("Settings & appearance")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Lifted subscreen title bottom (${titleBounds.bottom}) must sit above SubViewBarHost top (${subViewBounds.top})",
+            titleBounds.bottom <= subViewBounds.top + 1.dp,
+        )
+
+        // Tapping return chip pops MoreRouteStack and restores returnDestination.
+        val _ = returnChipNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, restoredDestination)
+        composeRule.onNodeWithTag("more_back_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_menu_list").assertIsDisplayed()
+
+        // Re-open Settings without a returnDestination and verify more_back_button returns to More hub.
+        composeRule.runOnUiThread {
+            returnDest = null
+            val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+        composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_back_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_menu_list").assertIsDisplayed()
+    }
+
+    @Test
+    fun polishedGlassShellCompactHeightLiftsMoreHeaderIntoShellHeaderRow() {
+        val host = testHost()
+
+        composeRule.setContent {
+            var liftedHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(
+                    LocalMoreSubscreenHeaderHost provides { header -> liftedHeader = header },
+                ) {
+                    Box(Modifier.size(width = 411.dp, height = 420.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isCompactHeight = true,
+                                selected = NavDestination.MORE,
+                                subscreenHeader = liftedHeader,
+                            ),
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().testTag("compact_subview_slot")) {
+                                    SubViewBarHost(
+                                        host = host,
+                                        screenKey = ScreenSubViewRegistry.SCREEN_SETTINGS,
+                                    )
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    MoreScreen(
+                                        host = host,
+                                        returnDestination = NavDestination.WORLD,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.runOnUiThread {
+            val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+        val backBounds = composeRule.onNodeWithTag("more_back_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val subViewBounds = composeRule.onNodeWithTag("compact_subview_slot").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact-height ShellHeaderRow more_back_button (${backBounds.bottom}) must sit above SubViewBarHost (${subViewBounds.top})",
+            backBounds.bottom <= subViewBounds.top + 1.dp,
+        )
+        val _ = composeRule.onNodeWithTag("more_return_tab_chip")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun moreHubSectionPaddingAndSpacingScaleBetweenComfortableAndCompactDensityPacks() {
+        val host = testHost()
+        val compactPack = LayoutPacks.ALL.first { it.densityProfile == app.linkpoint.viewer.theme.DensityProfile.COMPACT }
+        var activePack by mutableStateOf(polishedPack)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                Box(Modifier.size(width = 411.dp, height = 800.dp)) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val comfortableCard = composeRule.onNodeWithTag("more_section_card_world_and_assets").getUnclippedBoundsInRoot()
+        val comfortableGrid = composeRule.onNodeWithTag("more_section_grid_world_and_assets").getUnclippedBoundsInRoot()
+        val comfortablePadding = comfortableGrid.left - comfortableCard.left
+        assertEquals(
+            "Polished Glass section card padding must adopt COMFORTABLE cardPadding (16.dp)",
+            16f,
+            comfortablePadding.value,
+            1.0f,
+        )
+
+        composeRule.runOnUiThread {
+            activePack = compactPack
+        }
+        composeRule.waitForIdle()
+
+        val compactCard = composeRule.onNodeWithTag("more_section_card_world_and_assets").getUnclippedBoundsInRoot()
+        val compactGrid = composeRule.onNodeWithTag("more_section_grid_world_and_assets").getUnclippedBoundsInRoot()
+        val compactPadding = compactGrid.left - compactCard.left
+        assertEquals(
+            "Compact pack section card padding must adopt COMPACT cardPadding (8.dp)",
+            8f,
+            compactPadding.value,
+            1.0f,
+        )
+        assertTrue(
+            "COMFORTABLE section card padding ($comfortablePadding) must exceed COMPACT ($compactPadding)",
+            comfortablePadding > compactPadding,
+        )
     }
 }
