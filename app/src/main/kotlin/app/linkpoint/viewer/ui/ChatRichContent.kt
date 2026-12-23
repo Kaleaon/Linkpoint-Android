@@ -84,6 +84,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -377,12 +378,9 @@ internal fun LandmarkCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -485,12 +483,9 @@ internal fun LureCard(
             .fillMaxWidth()
             .testTag("chat_lure_card_${lure.id}"),
         accentBarColor = cs.secondary,
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -1529,7 +1524,7 @@ internal fun ConferenceParticipantPickerSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             if (!infoNote.isNullOrBlank()) {
                 ThemedSurface(
@@ -1582,7 +1577,7 @@ internal fun ConferenceParticipantPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("conference_picker_selected_chips"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     items(selectedEntries, key = { it.key }) { (selectedId, selectedName) ->
                         ThemedChip(
@@ -1592,7 +1587,7 @@ internal fun ConferenceParticipantPickerSheet(
                             label = {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Text(
                                         text = selectedName,
@@ -1654,7 +1649,7 @@ internal fun ConferenceParticipantPickerSheet(
                                     Box(
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .clip(CircleShape)
+                                            .clip(LocalLinkpointLook.current.chipShape)
                                             .background(cs.surfaceContainerHighest),
                                         contentAlignment = Alignment.Center,
                                     ) {
