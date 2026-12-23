@@ -1935,6 +1935,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Download unvollständig: %1$d von %2$d Byte erhalten</item>
         <item quantity="other">Download unvollständig: %1$d von %2$d Bytes erhalten</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Nicht genügend freier Speicherplatz (benötigt %1$s, %2$s verfügbar)</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$s herunterladen…</string>
     <string name="shell_update_downloading_progress">%1$d%% von Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download Update</string>
