@@ -6364,6 +6364,7 @@
     <string name="settings_tactile_haptic_feedback">Resposta tátil háptica</string>
     <string name="settings_tactile_haptics_disabled_summary">Desativada — sem vibração para a tela 3D ou controles de configurações</string>
     <string name="settings_tactile_haptics_enabled_summary">Ativada — resposta tátil precisa ao tocar em objetos 3D, HUD, controles de movimento e opções (segue os ajustes hápticos do sistema)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">Art Déco</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">Brilho de vidro molhado, fulgor de aurora e dock luminoso Vista/7</string>
@@ -7515,6 +7516,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_block_resident">Residente Block.</string>
     <string name="social_chat_copy_message">Entendido.</string>
     <string name="social_chat_decline">Declínio</string>
+    <string name="social_chat_group_moderation_capability_unavailable">A moderação de grupo não está disponível nesta região.</string>
+    <string name="social_chat_group_moderation_invalid_target">Grupo ou participante inválido.</string>
+    <string name="social_chat_group_moderation_not_connected">Não conectado à grade.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Você não pode silenciar a si mesmo no grupo.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">O simulador rejeitou a atualização de silenciamento do grupo.</string>
     <string name="social_chat_group_roster">Grupo Roster</string>
     <string name="social_chat_group_roster_block_personally">Bloquear pessoalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Bloquear %1$s pessoalmente</string>

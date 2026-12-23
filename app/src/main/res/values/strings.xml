@@ -6244,6 +6244,7 @@
     <string name="settings_tactile_haptic_feedback">Tactile Haptic Feedback</string>
     <string name="settings_tactile_haptics_disabled_summary">Disabled — no vibration feedback for 3D viewport or settings controls</string>
     <string name="settings_tactile_haptics_enabled_summary">Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">Art Deco</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">Glossy wet-glass sheen, aurora glow &amp; Vista/7 luminous dock</string>
@@ -7367,6 +7368,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_block_resident">Block Resident</string>
     <string name="social_chat_copy_message">Copy Message</string>
     <string name="social_chat_decline">Decline</string>
+    <string name="social_chat_group_moderation_capability_unavailable">Group moderation is unavailable on this region.</string>
+    <string name="social_chat_group_moderation_invalid_target">Invalid group or participant.</string>
+    <string name="social_chat_group_moderation_not_connected">Not connected to the grid.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">You cannot group-mute yourself.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">The simulator rejected the group mute update.</string>
     <string name="social_chat_group_roster">Group Roster</string>
     <string name="social_chat_group_roster_block_personally">Block Personally</string>
     <string name="social_chat_group_roster_block_personally_cd">Block %1$s personally</string>

@@ -6889,6 +6889,7 @@
     <string name="settings_tactile_haptic_feedback">الاستجابة اللمسية الحسية</string>
     <string name="settings_tactile_haptics_disabled_summary">معطّل — لا يوجد اهتزاز للعرض ثلاثي الأبعاد أو عناصر الإعدادات</string>
     <string name="settings_tactile_haptics_enabled_summary">مفعّل — استجابة لمسية واضحة لاختيار الأجسام ثلاثية الأبعاد وHUD والحركة ومفاتيح الإعدادات (يتبع إعدادات النظام)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">آرت ديكو</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">لمعان زجاجي رطب ووهج الشفق القطبي وشريط Vista/7 المضيء</string>
@@ -8172,6 +8173,11 @@
     <string name="social_chat_block_resident">حظر المقيم</string>
     <string name="social_chat_copy_message">رسالة إلكترونية</string>
     <string name="social_chat_decline">رفض</string>
+    <string name="social_chat_group_moderation_capability_unavailable">إدارة المجموعة غير متوفرة في هذه المنطقة.</string>
+    <string name="social_chat_group_moderation_invalid_target">المجموعة أو المشارك غير صالح.</string>
+    <string name="social_chat_group_moderation_not_connected">غير متصل بالشبكة.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">لا يمكنك كتم صوت نفسك في المجموعة.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">رفض المحاكي تحديث كتم صوت المجموعة.</string>
     <string name="social_chat_group_roster">المجموعة</string>
     <string name="social_chat_group_roster_block_personally">حظر شخصي</string>
     <string name="social_chat_group_roster_block_personally_cd">حظر %1$s شخصياً</string>

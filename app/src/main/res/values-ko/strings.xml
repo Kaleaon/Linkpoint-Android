@@ -6014,6 +6014,7 @@
     <string name="settings_tactile_haptic_feedback">촉각 햅틱 피드백</string>
     <string name="settings_tactile_haptics_disabled_summary">비활성화 — 3D 뷰포트나 설정 조작 시 진동 피드백 없음</string>
     <string name="settings_tactile_haptics_enabled_summary">활성화 — 3D 선택, HUD 탭, 이동 조작 및 설정 토글에 또렷한 촉각 피드백 제공 (시스템 햅틱 설정 따름)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">아르데코</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">윤기 있는 젖은 유리 광택, 오로라 빛망울 및 Vista/7 발광 독</string>
@@ -7077,6 +7078,11 @@
     <string name="social_chat_block_resident">블록 주거</string>
     <string name="social_chat_copy_message">본문 바로가기</string>
     <string name="social_chat_decline">팟캐스트</string>
+    <string name="social_chat_group_moderation_capability_unavailable">이 리전에서는 그룹 관리 기능을 사용할 수 없습니다.</string>
+    <string name="social_chat_group_moderation_invalid_target">잘못된 그룹 또는 참가자입니다.</string>
+    <string name="social_chat_group_moderation_not_connected">그리드에 연결되어 있지 않습니다.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">그룹에서 자신을 음소거할 수 없습니다.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">시뮬레이터가 그룹 음소거 업데이트를 거부했습니다.</string>
     <string name="social_chat_group_roster">그룹 로스터</string>
     <string name="social_chat_group_roster_block_personally">개인 차단</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$s 개인 차단</string>

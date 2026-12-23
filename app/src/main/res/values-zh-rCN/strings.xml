@@ -6014,6 +6014,7 @@
     <string name="settings_tactile_haptic_feedback">触觉振动反馈</string>
     <string name="settings_tactile_haptics_disabled_summary">已关闭 — 3D 视口和设置控件不提供振动反馈</string>
     <string name="settings_tactile_haptics_enabled_summary">已开启 — 为 3D 点选、HUD 点击、移动控制与设置开关提供清晰触觉反馈（遵循系统触感设置）</string>
+    <string name="settings_theme_combo_art_deco_gold_label">装饰艺术</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">润泽湿润玻璃光泽、极光微光与 Vista/7 发光程序坞</string>
@@ -7077,6 +7078,11 @@
     <string name="social_chat_block_resident">区块居民</string>
     <string name="social_chat_copy_message">复制信件</string>
     <string name="social_chat_decline">递减</string>
+    <string name="social_chat_group_moderation_capability_unavailable">当前区域不支持群组管理。</string>
+    <string name="social_chat_group_moderation_invalid_target">群组或成员无效。</string>
+    <string name="social_chat_group_moderation_not_connected">未连接到网格。</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">无法在群组中将自己静音。</string>
+    <string name="social_chat_group_moderation_simulator_rejected">模拟器拒绝了群组静音更新。</string>
     <string name="social_chat_group_roster">组 类 名册</string>
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
     <string name="social_chat_group_roster_block_personally_cd">个人屏蔽 %1$s</string>
