@@ -91,15 +91,6 @@ enum class DensityProfile(val label: String, @param:StringRes val labelRes: Int)
 }
 
 /**
- * Motion curve profile from linkpoint-design `android-canonical-tokens.schema.v4.json`.
- */
-enum class MotionProfile(val label: String, @param:StringRes val labelRes: Int) {
-    REDUCED("Reduced", labelRes = R.string.enum_motion_profile_reduced),
-    STANDARD("Standard", labelRes = R.string.enum_motion_profile_standard),
-    EXPRESSIVE("Expressive", labelRes = R.string.enum_motion_profile_expressive),
-}
-
-/**
  * Explicit four-corner navigation indicator radius contract from linkpoint-design schema v4
  * (`navIndicatorRadiusDp`), preserving asymmetric indicators such as LCARS (`0, 999, 999, 0`).
  */

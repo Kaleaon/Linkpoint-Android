@@ -70,6 +70,7 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "world/build.gradle.kts",
     "viewer-data/build.gradle.kts",
     "media-audio/build.gradle.kts",
+    "viewer-host/build.gradle.kts",
     "app/build.gradle.kts",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
@@ -92,6 +93,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "world/src/benchmarkTest/",
     "viewer-data/src/test/",
     "media-audio/src/test/",
+    "viewer-host/src/test/",
     "wear/src/test/",
     "wear/src/androidTest/",
     "macrobenchmark/",
@@ -302,7 +304,7 @@ def directory_bucket(rel_path: str) -> str:
     if len(parts) == 1:
         return "<root>"
     if (
-        parts[0] in {"app", "core", "media-audio", "viewer-data", "wear", "world"}
+        parts[0] in {"app", "core", "media-audio", "viewer-data", "viewer-host", "wear", "world"}
         and len(parts) >= 3
         and parts[1] == "src"
     ):

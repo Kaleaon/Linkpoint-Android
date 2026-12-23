@@ -406,6 +406,7 @@ jobs:
           :world:testDebugUnitTest
           :viewer-data:testDebugUnitTest
           :media-audio:testDebugUnitTest
+          :viewer-host:testDebugUnitTest
           :app:verifyRoborazziDebug
           :app:compileDebugAndroidTestKotlin
           :app:checkDebugAarMetadata
@@ -425,6 +426,7 @@ jobs:
             --results-dir world/build/test-results/testDebugUnitTest \
             --results-dir viewer-data/build/test-results/testDebugUnitTest \
             --results-dir media-audio/build/test-results/testDebugUnitTest \
+            --results-dir viewer-host/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload library JUnit XML reports
@@ -439,6 +441,8 @@ jobs:
             viewer-data/build/reports/tests/testDebugUnitTest/**
             media-audio/build/test-results/testDebugUnitTest/**/*.xml
             media-audio/build/reports/tests/testDebugUnitTest/**
+            viewer-host/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-host/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Upload Roborazzi visual diff reports
@@ -636,6 +640,7 @@ jobs:
           :world:lintDebug
           :viewer-data:lintDebug
           :media-audio:lintDebug
+          :viewer-host:lintDebug
           --dependency-verification=strict
           --continue
           --build-cache
@@ -651,6 +656,7 @@ jobs:
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
+            viewer-host/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
   app-lint-debug:
@@ -775,6 +781,7 @@ jobs:
           :world:lintRelease
           :viewer-data:lintRelease
           :media-audio:lintRelease
+          :viewer-host:lintRelease
           :app:lintRelease
           --dependency-verification=strict
           --continue
@@ -792,6 +799,7 @@ jobs:
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
+            viewer-host/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Check local Gradle configuration cache (app-lint-release)

@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.view.KeyEvent
-import android.view.View
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +11,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -30,199 +27,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
-/**
- * Single soft-key slot binding (label + callback) displayed in [SoftKeyBar].
- *
- * Set [legendOnly] to `true` for non-dispatchable hardware cues (such as the center D-pad
- * "Select" legend) so they render at full WCAG AA foreground contrast without intercepting
- * soft-key events.
- */
-@Immutable
-data class SoftKeyAction(
-    val label: String,
-    val enabled: Boolean = true,
-    val legendOnly: Boolean = false,
-    val onInvoke: () -> Unit = {},
-)
-
-/**
- * Soft-key bar configuration pushed onto [SoftKeyHost] by a screen, sheet, or modal dialog.
- *
- * The top-most entry in [SoftKeyHost] owns hardware [KeyEvent.KEYCODE_SOFT_LEFT],
- * [KeyEvent.KEYCODE_SOFT_RIGHT], and [KeyEvent.KEYCODE_MENU] dispatch and drives [SoftKeyBar].
- */
-@Immutable
-data class SoftKeyEntry(
-    val id: String,
-    val left: SoftKeyAction? = null,
-    val center: SoftKeyAction? = null,
-    val right: SoftKeyAction? = null,
-)
-
-/**
- * LIFO registry coordinating context-aware soft-key hints and hardware soft-key dispatch
- * across primary screens, sheets, and modal dialogs.
- */
-class SoftKeyHost(
-    private val isInterceptBlocked: () -> Boolean = { false },
-) {
-    private val lock = Any()
-    private val stack = ArrayDeque<SoftKeyEntry>()
-    private val _activeEntry = MutableStateFlow<SoftKeyEntry?>(null)
-
-    /** Currently active (top-of-stack) soft-key entry, or `null` when the stack is empty. */
-    val activeEntry: StateFlow<SoftKeyEntry?> = _activeEntry.asStateFlow()
-
-    /** Number of registered entries currently on the LIFO stack. */
-    val depth: Int
-        get() = synchronized(lock) { stack.size }
-
-    /**
-     * Pushes [entry] onto the top of the LIFO stack, or updates it in place if an entry with
-     * the same [SoftKeyEntry.id] is already present so recompositions keep stack ordering intact.
-     */
-    fun pushOrUpdate(entry: SoftKeyEntry) {
-        synchronized(lock) {
-            val existingIndex = stack.indexOfFirst { it.id == entry.id }
-            if (existingIndex >= 0) {
-                stack[existingIndex] = entry
-            } else {
-                stack.addLast(entry)
-            }
-            _activeEntry.value = stack.lastOrNull()
-        }
-    }
-
-    /** Removes the entry with [id] from the stack and restores the previous top entry. */
-    fun pop(id: String) {
-        synchronized(lock) {
-            val existingIndex = stack.indexOfFirst { it.id == id }
-            if (existingIndex >= 0) {
-                stack.removeAt(existingIndex)
-                _activeEntry.value = stack.lastOrNull()
-            }
-        }
-    }
-
-    /** Clears all registered entries. */
-    fun clear() {
-        synchronized(lock) {
-            stack.clear()
-            _activeEntry.value = null
-        }
-    }
-
-    /**
-     * Dispatches a hardware soft-key event (`KEYCODE_SOFT_LEFT`, `KEYCODE_SOFT_RIGHT`,
-     * or `KEYCODE_MENU`) to the active top-of-stack entry.
-     *
-     * Returns `true` when a matching enabled action exists and handled/consumed the event.
-     */
-    fun dispatchKeyEvent(
-        keyCode: Int,
-        action: Int,
-        repeatCount: Int = 0,
-    ): Boolean {
-        if (!isSoftKeyCode(keyCode)) return false
-        if (isInterceptBlocked()) return false
-        val targetAction = synchronized(lock) {
-            val top = stack.lastOrNull() ?: return false
-            when (keyCode) {
-                KeyEvent.KEYCODE_SOFT_LEFT,
-                KeyEvent.KEYCODE_MENU,
-                -> top.left
-
-                KeyEvent.KEYCODE_SOFT_RIGHT -> top.right
-
-                else -> null
-            }
-        } ?: return false
-        if (!targetAction.enabled || targetAction.legendOnly) return false
-        return when (action) {
-            KeyEvent.ACTION_DOWN -> {
-                if (repeatCount == 0) {
-                    targetAction.onInvoke()
-                }
-                true
-            }
-
-            KeyEvent.ACTION_UP -> true
-
-            else -> false
-        }
-    }
-
-    /** Convenience overload for Compose `onPreviewKeyEvent` handlers inside Dialog/Sheet windows. */
-    fun dispatchComposeKeyEvent(event: ComposeKeyEvent): Boolean {
-        val native = event.nativeKeyEvent
-        return dispatchKeyEvent(
-            keyCode = native.keyCode,
-            action = native.action,
-            repeatCount = native.repeatCount,
-        )
-    }
+/** Convenience overload for Compose `onPreviewKeyEvent` handlers inside Dialog/Sheet windows. */
+fun SoftKeyHost.dispatchComposeKeyEvent(event: ComposeKeyEvent): Boolean {
+    val native = event.nativeKeyEvent
+    return dispatchKeyEvent(
+        keyCode = native.keyCode,
+        action = native.action,
+        repeatCount = native.repeatCount,
+    )
 }
 
 /** CompositionLocal exposing the app-wide [SoftKeyHost] LIFO registry. */
 val LocalSoftKeyRegistry = staticCompositionLocalOf<SoftKeyHost?> { null }
 
-/** Returns true when [keyCode] is one of the hardware soft-key / menu codes handled by [SoftKeyHost]. */
-internal fun isSoftKeyCode(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_SOFT_LEFT ||
-    keyCode == KeyEvent.KEYCODE_SOFT_RIGHT ||
-    keyCode == KeyEvent.KEYCODE_MENU
-
-/**
- * Pure guard ensuring soft-key interception never steals events from active text fields,
- * IME composition, or key-rebind capture in [WorldInputController].
- */
-internal fun shouldInterceptSoftKeyEvent(
-    keyCode: Int,
-    textInputFocused: Boolean,
-    rebindCaptureActive: Boolean,
-    isTextEditorFocused: Boolean,
-): Boolean {
-    if (!isSoftKeyCode(keyCode)) return false
-    if (textInputFocused || rebindCaptureActive || isTextEditorFocused) return false
-    return true
-}
-
-/**
- * Activity-level soft-key dispatch helper invoked from `MainActivity`'s `Window.Callback`.
- */
-internal fun dispatchSoftKeyIfEligible(
-    event: KeyEvent,
-    softKeyHost: SoftKeyHost,
-    worldInput: WorldInputController,
-    currentFocus: View?,
-): Boolean {
-    val eligible = shouldInterceptSoftKeyEvent(
-        keyCode = event.keyCode,
-        textInputFocused = worldInput.textInputFocused,
-        rebindCaptureActive = worldInput.captureListener != null,
-        isTextEditorFocused = currentFocus?.onCheckIsTextEditor() == true,
-    )
-    if (!eligible) return false
-    return softKeyHost.dispatchKeyEvent(
-        keyCode = event.keyCode,
-        action = event.action,
-        repeatCount = event.repeatCount,
-    )
-}
-
-/**
- * Registers a LIFO [SoftKeyEntry] with [LocalSoftKeyRegistry] while this composable is active
- * and [enabled] is true, automatically popping and restoring the previous entry on dispose.
- */
 @Composable
 fun RegisterSoftKeys(
     left: SoftKeyAction? = null,

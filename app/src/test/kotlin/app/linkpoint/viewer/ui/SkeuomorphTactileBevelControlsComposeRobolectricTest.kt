@@ -114,6 +114,7 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
             val lighting = resolveSkeuomorphRecessedLighting(
                 isLight = extra.isLight,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 scrim = cs.scrim,
                 specularHighlight = extra.specularHighlight,
             )

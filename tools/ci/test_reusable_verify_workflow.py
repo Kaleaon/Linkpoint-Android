@@ -860,6 +860,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
+            ":viewer-host:testDebugUnitTest",
             ":app:verifyRoborazziDebug",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
@@ -911,7 +912,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(lib_gradle_steps), 1)
         lib_lint_run = str(lib_gradle_steps[0].get("run") or "")
-        for task in (":world:lintDebug", ":viewer-data:lintDebug", ":media-audio:lintDebug"):
+        for task in (":world:lintDebug", ":viewer-data:lintDebug", ":media-audio:lintDebug", ":viewer-host:lintDebug"):
             self.assertIn(task, lib_lint_run)
         self.assertNotIn(":app:lintDebug", lib_lint_run)
         self.assertIn("--dependency-verification=strict", lib_lint_run)
@@ -931,6 +932,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "world/build/reports/lint-results-*.*",
             "viewer-data/build/reports/lint-results-*.*",
             "media-audio/build/reports/lint-results-*.*",
+            "viewer-host/build/reports/lint-results-*.*",
         ):
             self.assertIn(expected_path, lib_upload_steps[0]["with"]["path"])
 

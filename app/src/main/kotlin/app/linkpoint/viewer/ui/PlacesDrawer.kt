@@ -177,14 +177,6 @@ import java.time.ZoneId
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
-enum class PlacesTab {
-    FAVORITES,
-    LANDMARKS,
-    HISTORY,
-    DESTINATIONS,
-    ITINERARIES,
-}
-
 internal data class QuickTeleportTarget(
     val region: String,
     val x: Float,

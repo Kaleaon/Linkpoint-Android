@@ -374,7 +374,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
         ).readText()
         val serviceSrc = File(
             repoRoot(),
-            "app/src/main/kotlin/app/linkpoint/viewer/ViewerService.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerService.kt",
         ).readText()
 
         val acceptFn = notifSrc.substringAfter("fun acceptIncomingCallPendingIntent(")
@@ -924,7 +924,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
 
         val viewerHostSrc = File(
             repoRoot(),
-            "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
         ).readText()
         val bgBranch = viewerHostSrc.substringAfter("IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {")
             .substringBefore("IncomingCallAlertMode.NONE -> {")

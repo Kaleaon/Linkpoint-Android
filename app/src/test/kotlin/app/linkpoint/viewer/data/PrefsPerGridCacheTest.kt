@@ -894,7 +894,8 @@ class PrefsPerGridCacheTest {
     fun viewerHostWiresCanonicalAccountScopeSessionCacheClearsAndChatLogGridPurge() {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
+            File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
+            File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
         )
         val viewerHostSrc = candidates.first { it.isFile }.readText()
         assertTrue(viewerHostSrc.contains("prefs.canonicalAccountScope("))

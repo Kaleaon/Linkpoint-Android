@@ -297,7 +297,7 @@ internal fun TryOnFloatingBar(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = state.lastNotice,
+                        text = state.lastNotice.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
                         color = errorNoticeColors?.content ?: cs.onSurfaceVariant,
                         maxLines = 2,
@@ -398,7 +398,7 @@ internal fun TryOnDiffBottomSheet(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = state.lastNotice,
+                                text = state.lastNotice.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 modifier = Modifier.weight(1f),

@@ -663,11 +663,7 @@ class AssetUploadLogicTest {
 
     @Test
     fun studioAndPhototoolsUploadsRouteThroughAssetUploadFeeModal() {
-        fun resolveAppFile(relativePath: String): File {
-            val direct = File(relativePath)
-            if (direct.exists()) return direct
-            return File("app/$relativePath")
-        }
+        fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
         val meshDialogSrc = listOf("MeshUploadDialog.kt", "AssetUploadLogic.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue("MeshUploadDialog must request dynamic mesh upload quote", meshDialogSrc.contains("requestMeshUploadQuote("))
