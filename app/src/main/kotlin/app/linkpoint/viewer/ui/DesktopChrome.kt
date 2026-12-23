@@ -835,13 +835,13 @@ internal fun DesktopTaskbar(
 
     DesktopTaskbarFrame(
         isAquaPorcelain = isAquaPorcelain,
-        outerDockModifier = outerDockModifier,
-        surfaceModifier = taskbarSurfaceModifier,
         dockShape = dockShape,
         containerColor = taskbarContainerColor,
         contentColor = aeroColors?.headerTitleColor ?: cs.onSurface,
         border = barBorder,
         shadowElevation = taskbarShadowElevation,
+        modifier = outerDockModifier,
+        surfaceModifier = taskbarSurfaceModifier,
     ) {
         BoxWithConstraints(
             modifier = innerContentModifier,
@@ -1131,17 +1131,17 @@ internal fun DesktopTaskbar(
 @Composable
 private fun DesktopTaskbarFrame(
     isAquaPorcelain: Boolean,
-    outerDockModifier: Modifier,
-    surfaceModifier: Modifier,
     dockShape: Shape,
     containerColor: Color,
     contentColor: Color,
     border: BorderStroke?,
     shadowElevation: Dp,
+    modifier: Modifier = Modifier,
+    surfaceModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     if (isAquaPorcelain) {
-        Box(modifier = outerDockModifier) {
+        Box(modifier = modifier) {
             ThemedSurface(
                 modifier = surfaceModifier,
                 shape = dockShape,
@@ -1157,7 +1157,7 @@ private fun DesktopTaskbarFrame(
         }
     } else {
         ThemedSurface(
-            modifier = outerDockModifier.then(surfaceModifier),
+            modifier = modifier.then(surfaceModifier),
             shape = dockShape,
             containerColor = containerColor,
             contentColor = contentColor,
