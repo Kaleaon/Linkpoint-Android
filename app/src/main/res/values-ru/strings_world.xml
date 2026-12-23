@@ -2654,6 +2654,7 @@
     <string name="world_hud_panel_title">Надетые HUD</string>
     <string name="world_hud_quick_chip">Быстро</string>
     <string name="world_hud_quick_prefs_restore_cd">Открыть быстрые настройки и видимость HUD</string>
+    <string name="world_hud_reattach_loading">Проверка инвентаря…</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
     <string name="world_hud_restore_chip">Показать HUD</string>

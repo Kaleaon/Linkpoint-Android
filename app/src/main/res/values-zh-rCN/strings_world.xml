@@ -2366,6 +2366,7 @@
     <string name="world_hud_panel_title">已佩戴的 HUD</string>
     <string name="world_hud_quick_chip">快捷</string>
     <string name="world_hud_quick_prefs_restore_cd">打开快捷偏好与 HUD 可见性设置</string>
+    <string name="world_hud_reattach_loading">正在检查物品栏…</string>
     <string name="world_hud_reattach_unavailable">无法重新佩戴（不在物品栏中）</string>
     <string name="world_hud_recenter_xr_chip">重置 XR 中心</string>
     <string name="world_hud_restore_chip">显示 HUD</string>

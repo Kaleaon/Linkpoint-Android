@@ -2551,6 +2551,7 @@
     <string name="world_hud_panel_title">HUDs puestos</string>
     <string name="world_hud_quick_chip">Rápido</string>
     <string name="world_hud_quick_prefs_restore_cd">Abrir ajustes rápidos y visibilidad del HUD</string>
+    <string name="world_hud_reattach_loading">Comprobando inventario…</string>
     <string name="world_hud_reattach_unavailable">No se puede volver a adjuntar (no está en el inventario)</string>
     <string name="world_hud_recenter_xr_chip">Recentrar XR</string>
     <string name="world_hud_restore_chip">Mostrar HUD</string>
