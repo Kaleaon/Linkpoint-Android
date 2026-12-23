@@ -3773,10 +3773,15 @@ private fun PolishedGlassShell(
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                 ),
                 baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
-                baseItemHeight = 74.dp,
+                baseItemHeight = 64.dp,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val isCompressed = fitMetrics.compressionPass > 0
+                val useHorizontalRow = state.isCompactHeight || fitMetrics.itemHeight < 48.dp
+                val itemVerticalPadding = when {
+                    useHorizontalRow -> 2.dp
+                    fitMetrics.itemHeight < 54.dp -> 4.dp
+                    else -> 8.dp
+                }
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
@@ -3799,9 +3804,9 @@ private fun PolishedGlassShell(
                             onClick = { state.onSelectDestination(dest) },
                         )
                         .shellChatDropTarget(state, dest, navShape)
-                        .padding(vertical = if (isCompressed) 2.dp else 8.dp, horizontal = 4.dp)
+                        .padding(vertical = itemVerticalPadding, horizontal = 4.dp)
                         .testTag("nav_tab_${dest.testTagKey}")
-                    if (isCompressed) {
+                    if (useHorizontalRow) {
                         Row(
                             modifier = itemModifier,
                             verticalAlignment = Alignment.CenterVertically,
