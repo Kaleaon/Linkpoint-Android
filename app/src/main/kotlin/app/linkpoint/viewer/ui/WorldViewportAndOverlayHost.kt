@@ -281,6 +281,82 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 // the soft keyboard. Pass 0.dp to avoid double-subtracting the IME inset.
                 val unconsumedHudImeBottomInsetDp = 0.dp
 
+                val showArPassthroughHud = cameraPassthroughState.active &&
+                    !zenMode &&
+                    !anyBottomSheetExpanded &&
+                    !showSnapshotPreview &&
+                    !hud2dEditLayoutMode &&
+                    !hudEditLayoutMode
+                val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlvaCanShowHud,
+                    cameraMode = camMode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+                val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+                val activeTopBanner = if (showArPassthroughHud) {
+                    null
+                } else {
+                    resolveActiveTopBanner(
+                        effectiveCanShowHuds = effectiveCanShowHuds,
+                        activeQuotaAlert = activeQuotaAlert,
+                    )
+                }
+                LaunchedEffect(activeTopBanner) {
+                    if (activeTopBanner == null) {
+                        topBannerHeightPx = 0
+                    }
+                }
+                val minimapClearance = computeMinimapAndBannerClearance(
+                    viewportWidthDp = maxWidth,
+                    viewportMaxHeightDp = viewportMaxHeight,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
+                    isCompactPhone = isCompactPhone,
+                    bannerActive = activeTopBanner != null,
+                    camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End,
+                    measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
+                    measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
+                    isNarrowActionStack = isNarrowActionStack,
+                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                    movementPadRevealed = movementPadRevealed,
+                    joystickDiameterDp = joystickDiameter,
+                    zenMode = zenMode,
+                    imeVisible = imeVisible,
+                    minimapScale = hudOverlayLayout.minimapScale,
+                    extraHorizontalInsetDp = extraHudPadH,
+                    minimapVisible = miniMapState.visible,
+                    minimapPanned = miniMapState.isPanned,
+                    anyBottomSheetExpanded = anyBottomSheetExpanded,
+                    trailingDrawerClearance = trailingDrawerClearance,
+                )
+                val perfLagStartPad = 8.dp + extraHudPadH
+                val perfLagBelowTopEnd = !effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(
+                    showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                    viewportWidthDp = maxWidth,
+                    topStartEndPadding = topStartEndPadding,
+                    startPadding = perfLagStartPad,
+                )
+                val perfLagTopOffsetDp = if (effectiveOneHandedMode.isActive) {
+                    8.dp + extraHudPadTop
+                } else {
+                    computePerfLagTopOffsetDp(
+                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                        measuredTopEndHeightDp = with(density) { topEndHudHeightPx.toDp() },
+                        viewportWidthDp = maxWidth,
+                        topStartEndPadding = topStartEndPadding,
+                        startPadding = perfLagStartPad,
+                        extraHudPadTop = extraHudPadTop,
+                    )
+                }
+                val perfLagEndPaddingDp = if (perfLagBelowTopEnd || effectiveOneHandedMode.isActive) {
+                    maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
+                } else {
+                    topStartEndPadding
+                }
+
                 val resolved2dClusterPlacements = solveActive2dClusterPlacements(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -292,6 +368,15 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     trailingDrawerClearance = trailingDrawerClearance,
                     effectiveOneHandedMode = effectiveOneHandedMode,
                     imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
+                    activeTopBanner = activeTopBanner,
+                    topBannerLayout = minimapClearance.topBannerLayout,
+                    perfLagTopOffsetDp = perfLagTopOffsetDp,
+                    perfLagEndPaddingDp = perfLagEndPaddingDp,
+                    minimapTopClearanceDp = minimapClearance.minimapTopClearance,
+                    hudBottomClearanceDp = hudBottomClearance,
+                    extraHudPadH = extraHudPadH,
+                    extraHudPadTop = extraHudPadTop,
+                    extraHudPadBottom = extraHudPadBottom,
                 )
 
                 val metrics = WorldHudLayoutMetrics(
@@ -332,6 +417,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
                     imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
+                    minimapClearance = minimapClearance,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
                     effectiveOneHandedMode = effectiveOneHandedMode,
                 )
@@ -355,12 +441,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
-                val showArPassthroughHud = cameraPassthroughState.active &&
-                    !zenMode &&
-                    !anyBottomSheetExpanded &&
-                    !showSnapshotPreview &&
-                    !hud2dEditLayoutMode &&
-                    !hudEditLayoutMode
                 if (showArPassthroughHud) {
                     val videoState = renderer.videoRecordingState.collectAsStateWithLifecycle().value
                     WorldCameraPassthroughOverlay(
@@ -380,16 +460,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         onShutterClick = ::triggerArPassthroughShutter,
                     )
                 } else {
-                    val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
-                        rlvaCanShowHud = rlvaCanShowHud,
-                        cameraMode = camMode,
-                        showHudsInMouselook = showHudsInMouselook,
-                    )
-                    val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
-                    val activeTopBanner = resolveActiveTopBanner(
-                        effectiveCanShowHuds = effectiveCanShowHuds,
-                        activeQuotaAlert = activeQuotaAlert,
-                    )
                     WorldHudTopOverlay(
                         boxScope = this,
                         metrics = metrics,

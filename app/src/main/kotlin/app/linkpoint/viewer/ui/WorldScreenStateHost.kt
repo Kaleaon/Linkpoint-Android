@@ -180,6 +180,7 @@ internal data class WorldHudLayoutMetrics(
     val anyBottomSheetExpanded: Boolean,
     val protectedTopEndBounds: HudRect,
     val imeBottomInsetDp: Dp,
+    val minimapClearance: WorldMinimapAndBannerClearance,
     val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
     val effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
 ) {
@@ -407,8 +408,8 @@ internal class WorldScreenState(
     val hud2dClusterSizesDp = mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
 
     fun reportHud2dClusterSize(clusterId: Hud2dClusterId, widthDp: Float, heightDp: Float) {
-        val clampedW = widthDp.coerceAtLeast(48f)
-        val clampedH = heightDp.coerceAtLeast(48f)
+        val clampedW = widthDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val clampedH = heightDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         val previous = hud2dClusterSizesDp[clusterId]
         if (
             previous == null ||
@@ -2193,27 +2194,38 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     trailingDrawerClearance: Dp,
     effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     imeBottomInsetDp: Dp = 0.dp,
+    activeTopBanner: TopCenterBannerKind? = null,
+    topBannerLayout: TopBannerSlotLayout? = null,
+    perfLagTopOffsetDp: Dp = 8.dp,
+    perfLagEndPaddingDp: Dp = topStartEndPadding,
+    minimapTopClearanceDp: Dp = HUD_MIN_TOP_BAR_HEIGHT,
+    hudBottomClearanceDp: Dp = HUD_MIN_BOTTOM_BAR_HEIGHT,
+    extraHudPadH: Dp = 0.dp,
+    extraHudPadTop: Dp = 0.dp,
+    extraHudPadBottom: Dp = 0.dp,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()
     }
-    val safeArea = if (!hud2dEditLayoutMode) {
-        WorldHudSlotLayout.compute2dSafeArea(
-            viewportWidthDp = viewportWidthDp.value,
-            viewportHeightDp = viewportHeightDp.value,
-            layoutSettings = hudOverlayLayout,
-            trailingDrawerClearanceDp = trailingDrawerClearance.value,
-            imeBottomInsetDp = imeBottomInsetDp.value,
-        )
-    } else {
-        null
-    }
+    val hasRenderedTelemetry = hudVisibility.showPerformanceOverlays &&
+        (perfMonitorEnabled || showRenderStats || showLagMeter)
     val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
-    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size)
+    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + 1)
+    if (activeTopBanner != null && !effectiveOneHandedMode.isActive && topBannerLayout != null) {
+        fixedObstacles.add(
+            WorldHudSlotLayout.computeTopBannerBounds(
+                viewportWidthDp = viewportWidthDp.value,
+                viewportHeightDp = viewportHeightDp.value,
+                hudTopClearanceDp = hudTopClearance.value,
+                topBannerLayout = topBannerLayout,
+                measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+            ),
+        )
+    }
     for (clusterId in Hud2dClusterId.entries) {
         val isClusterActive = when (clusterId) {
             Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
-            Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+            Hud2dClusterId.PERF_LAG -> hasRenderedTelemetry || hud2dEditLayoutMode
             Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
             Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
             Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
@@ -2221,10 +2233,10 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         }
         if (!isClusterActive) continue
         val measured = hud2dClusterSizesDp[clusterId]
-        val widthDp = measured?.first ?: 48f
-        val heightDp = measured?.second ?: 48f
         val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
         if (usesGrid) {
+            val widthDp = (measured?.first ?: 48f).coerceAtLeast(48f)
+            val heightDp = (measured?.second ?: 48f).coerceAtLeast(48f)
             activeSpecs.add(
                 WorldHudSlotLayout.Hud2dClusterLayoutSpec(
                     clusterId = clusterId,
@@ -2233,17 +2245,29 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
                     customPosition = hudOverlayLayout.clusterPositions[clusterId],
                 ),
             )
-        } else if (safeArea != null) {
+        } else {
+            if (clusterId == Hud2dClusterId.PERF_LAG && measured != null && (measured.first <= 0f || measured.second <= 0f)) {
+                continue
+            }
+            val widthDp = measured?.first?.takeIf { it > 0f } ?: 48f
+            val heightDp = measured?.second?.takeIf { it > 0f } ?: 48f
             fixedObstacles.add(
-                WorldHudSlotLayout.resolveClusterBounds(
-                    position = WorldHudSlotLayout.defaultClusterPosition(
-                        clusterId = clusterId,
-                        thumbstickPlacement = thumbstickPlacement,
-                    ),
+                WorldHudSlotLayout.computeDefaultClusterBounds(
+                    clusterId = clusterId,
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
                     clusterWidthDp = widthDp,
                     clusterHeightDp = heightDp,
-                    safeArea = safeArea,
-                    protectedTopEndBounds = protectedTopEndBounds,
+                    thumbstickPlacement = thumbstickPlacement,
+                    topStartEndPaddingDp = topStartEndPadding.value,
+                    perfLagTopOffsetDp = perfLagTopOffsetDp.value,
+                    perfLagEndPaddingDp = perfLagEndPaddingDp.value,
+                    minimapTopClearanceDp = minimapTopClearanceDp.value,
+                    hudBottomClearanceDp = hudBottomClearanceDp.value,
+                    extraHudPadHDp = extraHudPadH.value,
+                    extraHudPadTopDp = extraHudPadTop.value,
+                    extraHudPadBottomDp = extraHudPadBottom.value,
+                    trailingDrawerClearanceDp = trailingDrawerClearance.value,
                 ),
             )
         }

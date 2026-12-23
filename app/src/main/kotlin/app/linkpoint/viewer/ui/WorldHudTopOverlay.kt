@@ -52,7 +52,6 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -847,36 +846,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
 
             // Slot 3 banner slot & land watchdog lease prompt
             val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
-            LaunchedEffect(activeTopBanner) {
-                if (activeTopBanner == null) {
-                    topBannerHeightPx = 0
-                }
-            }
-            val minimapClearance = computeMinimapAndBannerClearance(
-                viewportWidthDp = maxWidth,
-                viewportMaxHeightDp = viewportMaxHeight,
-                hudTopClearance = hudTopClearance,
-                hudBottomClearance = hudBottomClearance,
-                measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
-                isCompactPhone = isCompactPhone,
-                bannerActive = activeTopBanner != null,
-                camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End,
-                measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
-                measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
-                isNarrowActionStack = isNarrowActionStack,
-                useDpad = movementControlStyle == MovementControlStyle.DPAD,
-                autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
-                movementPadRevealed = movementPadRevealed,
-                joystickDiameterDp = joystickDiameter,
-                zenMode = zenMode,
-                imeVisible = imeVisible,
-                minimapScale = minimapScale,
-                extraHorizontalInsetDp = extraHudPadH,
-                minimapVisible = miniMapState.visible,
-                minimapPanned = miniMapState.isPanned,
-                anyBottomSheetExpanded = anyBottomSheetExpanded,
-                trailingDrawerClearance = trailingDrawerClearance,
-            )
             val minimapTopClearance = minimapClearance.minimapTopClearance
             val minimapBudget = minimapClearance.minimapBudget
             val topBannerLayout = minimapClearance.topBannerLayout
