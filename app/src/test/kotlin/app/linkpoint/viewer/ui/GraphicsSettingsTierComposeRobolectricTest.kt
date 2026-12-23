@@ -36,6 +36,8 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,6 +53,16 @@ class GraphicsSettingsTierComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val createdHosts = mutableListOf<ViewerHost>()
+
+    @After
+    fun tearDown() {
+        for (host in createdHosts) {
+            host.close()
+        }
+        createdHosts.clear()
+    }
+
     private fun createHostForTier(
         prefsName: String,
         tier: DeviceTier,
@@ -60,6 +72,10 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
         val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.forTier(tier)))
+        val _ = createdHosts.add(host)
+        runBlocking<Unit> {
+            host.renderBackendProbeJob?.join()
+        }
         host._deviceHardwareProfile.value = DeviceHardwareProfile(isLowRamDevice = isLowRamDevice)
         return host
     }
