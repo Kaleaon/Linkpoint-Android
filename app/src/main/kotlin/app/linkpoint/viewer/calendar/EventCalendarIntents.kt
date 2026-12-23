@@ -406,16 +406,18 @@ object EventCalendarIntents {
                             ?: "Parcel: $parcel",
                     )
                 }
-                if (!lease.ownerName.isNullOrBlank()) {
-                    val landlord = lease.ownerName.trim()
+                val ownerName = lease.ownerName
+                if (!ownerName.isNullOrBlank()) {
+                    val landlord = ownerName.trim()
                     add(
                         localized?.getString(R.string.event_calendar_rent_meta_landlord, landlord)
                             ?: "Landlord: $landlord",
                     )
                 }
-                if (lease.amountLinden != null && lease.amountLinden > 0) {
+                val amountLinden = lease.amountLinden
+                if (amountLinden != null && amountLinden > 0) {
                     val formattedRent = LocaleFormatters.formatLinden(
-                        amount = lease.amountLinden,
+                        amount = amountLinden,
                         template = "L$%s",
                         locale = locale,
                     )

@@ -549,7 +549,7 @@ class MultiLayerBomWearablesTest {
         val deleteCalls = CopyOnWriteArrayList<String>()
         val ssaVersions = CopyOnWriteArrayList<Int>()
         val httpSignal = TestSignal()
-        var currentCofVersion = 5
+        val currentCofVersion = AtomicInteger(5)
 
         LayerFakeSim().use { sim ->
             val http = object : Http {
@@ -591,11 +591,11 @@ class MultiLayerBomWearablesTest {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val desc = parsed?.get("desc")?.toString().orEmpty()
                         val _ = patchCalls.add(itemId to desc)
-                        currentCofVersion += 1
+                        val nextCofVersion = currentCofVersion.incrementAndGet()
                         val respBody = Llsd.toXml(
                             mapOf(
                                 "item_id" to itemId,
-                                "_categories_versions" to mapOf(cofId.toString() to currentCofVersion),
+                                "_categories_versions" to mapOf(cofId.toString() to nextCofVersion),
                             ),
                         ).toByteArray(Charsets.UTF_8)
                         httpSignal.signal()
@@ -605,9 +605,9 @@ class MultiLayerBomWearablesTest {
                     method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         val itemId = url.substringAfterLast('/')
                         val _ = deleteCalls.add(itemId)
-                        currentCofVersion += 1
+                        val nextCofVersion = currentCofVersion.incrementAndGet()
                         val respBody = Llsd.toXml(
-                            mapOf("_categories_versions" to mapOf(cofId.toString() to currentCofVersion)),
+                            mapOf("_categories_versions" to mapOf(cofId.toString() to nextCofVersion)),
                         ).toByteArray(Charsets.UTF_8)
                         httpSignal.signal()
                         HttpResponse(200, respBody)
@@ -640,7 +640,7 @@ class MultiLayerBomWearablesTest {
                     seedCapability = "https://sim.test/seed",
                     inventorySkeleton = listOf(
                         InventoryFolder(rootId, null, "My Inventory", 8, 1),
-                        InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, currentCofVersion),
+                        InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, currentCofVersion.get()),
                         InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
                     ),
                 )
@@ -1700,7 +1700,7 @@ class MultiLayerBomWearablesTest {
             val patchCalls = CopyOnWriteArrayList<Pair<String, String>>()
             val ssaVersions = CopyOnWriteArrayList<Int>()
             val httpSignal = TestSignal()
-            var currentCofVersion = 3
+            val currentCofVersion = AtomicInteger(3)
             val serverCofLinks = linkedMapOf(
                 tat1LinkId to mutableMapOf<String, Any>(
                     "item_id" to tat1LinkId,
@@ -1783,14 +1783,14 @@ class MultiLayerBomWearablesTest {
                             }
                             mapOf("item_id" to newLinkId)
                         }
-                        currentCofVersion += 1
+                        val nextCofVersion = currentCofVersion.incrementAndGet()
                         httpSignal.signal()
                         HttpResponse(
                             200,
                             Llsd.toXml(
                                 mapOf(
                                     "_embedded" to mapOf("links" to created),
-                                    "_categories_versions" to mapOf(cofId.toString() to currentCofVersion),
+                                    "_categories_versions" to mapOf(cofId.toString() to nextCofVersion),
                                 ),
                             ).toByteArray(Charsets.UTF_8),
                         )
@@ -1804,14 +1804,14 @@ class MultiLayerBomWearablesTest {
                         synchronized(serverCofLinks) {
                             serverCofLinks[UUID.fromString(itemId)]?.set("desc", desc)
                         }
-                        currentCofVersion += 1
+                        val nextCofVersion = currentCofVersion.incrementAndGet()
                         httpSignal.signal()
                         HttpResponse(
                             200,
                             Llsd.toXml(
                                 mapOf(
                                     "item_id" to itemId,
-                                    "_categories_versions" to mapOf(cofId.toString() to currentCofVersion),
+                                    "_categories_versions" to mapOf(cofId.toString() to nextCofVersion),
                                 ),
                             ).toByteArray(Charsets.UTF_8),
                         )
@@ -1828,7 +1828,7 @@ class MultiLayerBomWearablesTest {
                                     "folders" to listOf(
                                         mapOf(
                                             "folder_id" to cofId,
-                                            "version" to currentCofVersion,
+                                            "version" to currentCofVersion.get(),
                                             "descendents" to snapshot.size,
                                             "categories" to emptyList<Any>(),
                                             "items" to snapshot,
@@ -1866,7 +1866,7 @@ class MultiLayerBomWearablesTest {
                     seedCapability = "https://sim.test/seed",
                     inventorySkeleton = listOf(
                         InventoryFolder(rootId, null, "My Inventory", 8, 1),
-                        InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, currentCofVersion),
+                        InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, currentCofVersion.get()),
                         InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
                     ),
                 )

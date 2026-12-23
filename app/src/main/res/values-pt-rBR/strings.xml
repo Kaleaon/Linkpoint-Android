@@ -418,7 +418,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Orbitar câmera para cima</string>
     <string name="desktop_camera_hud_reset_cd">Redefinir câmera para a visualização padrão</string>
     <string name="desktop_camera_hud_title">Controles da câmera</string>
-    <string name="desktop_floater_resize_handle_cd">Redimensionar janela flutuante</string>
     <string name="desktop_taskbar_cam_hud">CÂMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Alternar HUD flutuante de controles da câmera</string>
     <string name="diagnostics_active_agents_label">Agentes ativos</string>
@@ -1647,8 +1646,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · Limite térmico</string>
     <string name="phototools_camera_rail_clear">Limpar</string>
     <string name="phototools_camera_rail_delete">Excluir trilho de câmera</string>
+    <string name="phototools_camera_rail_direction_ccw">Anti-horário</string>
+    <string name="phototools_camera_rail_direction_cw">Horário</string>
     <string name="phototools_camera_rail_duration">Duração do trilho</string>
     <string name="phototools_camera_rail_hint">Selecione 2–8 predefinições salvas para um movimento suave</string>
+    <string name="phototools_camera_rail_preset_arc_180">Arco 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Aproximação Dolly</string>
+    <string name="phototools_camera_rail_preset_orbit_360">Órbita 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Elevação vertical</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Predefinições rápidas</string>
     <string name="phototools_camera_rail_preview">Pré-visualizar</string>
     <string name="phototools_camera_rail_record">Gravar trilho</string>
     <string name="phototools_camera_rail_save">Salvar trilho</string>

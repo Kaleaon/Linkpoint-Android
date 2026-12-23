@@ -288,6 +288,143 @@ enum class CameraRailEasing(val label: String) {
     }
 }
 
+/** Playback direction for procedural [CameraRailPreset] sweeps. */
+enum class CameraRailDirection(
+    val label: String,
+    val shortKey: String,
+    val sign: Float,
+) {
+    CLOCKWISE("CW", "cw", -1f),
+    COUNTER_CLOCKWISE("CCW", "ccw", 1f),
+}
+
+/**
+ * One-tap procedural camera motion presets that generate 5 to 8 [CameraBookmark] keyframes
+ * relative to the active avatar or focus target for execution through [CameraRailPlayer].
+ */
+enum class CameraRailPreset(
+    val label: String,
+    val keyframeCount: Int,
+) {
+    ORBIT_360("360° Orbit", keyframeCount = 8),
+    ARC_180("180° Arc", keyframeCount = 6),
+    PEDESTAL_RISE("Pedestal Rise", keyframeCount = 5),
+    DOLLY_PUSH_IN("Dolly Push-In", keyframeCount = 5),
+    ;
+
+    fun defaultRailName(durationSeconds: Float): String {
+        val roundedSec = durationSeconds
+            .takeIf { it.isFinite() }
+            ?.coerceIn(CameraRail.MIN_DURATION_SECONDS, CameraRail.MAX_DURATION_SECONDS)
+            ?.toInt()
+            ?: CameraRail.DEFAULT_DURATION_SECONDS.toInt()
+        return "$label (${roundedSec}s)"
+    }
+
+    /**
+     * Build a [CameraRail] with [keyframeCount] (5..8) keyframes anchored on the provided camera
+     * pose. When [focusTarget] is non-null, keyframes orbit/track that world point; otherwise
+     * they orbit the active avatar in [CameraMode.FOCUS] (which [CameraRig.applyRailPose]
+     * automatically clamps to [CameraMode.ORBIT] if RLVa `@camunlock=n` is active).
+     */
+    fun buildRail(
+        startYaw: Float = 0f,
+        basePitch: Float = CameraRig.DEFAULT_PITCH,
+        baseDistance: Float = CameraRig.DEFAULT_DISTANCE,
+        fovDegrees: Float = 60f,
+        rollDegrees: Float = 0f,
+        focusTarget: Vec3? = null,
+        maxDistance: Float = CameraRig.MAX_DISTANCE,
+        direction: CameraRailDirection = CameraRailDirection.CLOCKWISE,
+        durationSeconds: Float = CameraRail.DEFAULT_DURATION_SECONDS,
+        easing: CameraRailEasing = CameraRailEasing.EASE_IN_OUT,
+        recordOnPlay: Boolean = false,
+        id: String = UUID.randomUUID().toString(),
+        name: String = defaultRailName(durationSeconds),
+    ): CameraRail {
+        val safeStartYaw = if (startYaw.isFinite()) CameraRig.wrapAngle(startYaw) else 0f
+        val safePitch = if (basePitch.isFinite()) basePitch.coerceIn(-0.45f, 1.42f) else CameraRig.DEFAULT_PITCH
+        val safeMaxDist = if (maxDistance.isFinite()) {
+            maxDistance.coerceAtLeast(CameraRig.MIN_DISTANCE)
+        } else {
+            CameraRig.MAX_DISTANCE
+        }
+        val safeDistance = if (baseDistance.isFinite()) {
+            baseDistance.coerceIn(CameraRig.MIN_DISTANCE, safeMaxDist)
+        } else {
+            CameraRig.DEFAULT_DISTANCE.coerceIn(CameraRig.MIN_DISTANCE, safeMaxDist)
+        }
+        val safeFov = if (fovDegrees.isFinite()) {
+            fovDegrees.coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES)
+        } else {
+            60f
+        }
+        val safeRoll = if (rollDegrees.isFinite()) {
+            rollDegrees.coerceIn(CameraRig.MIN_ROLL_DEGREES, CameraRig.MAX_ROLL_DEGREES)
+        } else {
+            0f
+        }
+        val safeDuration = if (durationSeconds.isFinite()) {
+            durationSeconds.coerceIn(CameraRail.MIN_DURATION_SECONDS, CameraRail.MAX_DURATION_SECONDS)
+        } else {
+            CameraRail.DEFAULT_DURATION_SECONDS
+        }
+        val count = keyframeCount.coerceIn(5, CameraRail.MAX_KEYFRAMES)
+        val segments = (count - 1).toFloat()
+        val keyframes = List(count) { index ->
+            val t = index.toFloat() / segments
+            val (kfYaw, kfPitch, kfDist) = when (this) {
+                ORBIT_360 -> {
+                    val yaw = CameraRig.wrapAngle(safeStartYaw + direction.sign * (2.0 * PI).toFloat() * t)
+                    Triple(yaw, safePitch, safeDistance)
+                }
+
+                ARC_180 -> {
+                    val yaw = CameraRig.wrapAngle(safeStartYaw + direction.sign * PI.toFloat() * t)
+                    Triple(yaw, safePitch, safeDistance)
+                }
+
+                PEDESTAL_RISE -> {
+                    val lowPitch = (safePitch - 0.35f).coerceIn(-0.40f, 1.35f)
+                    val highPitch = (lowPitch + 0.85f).coerceIn(lowPitch + 0.15f, 1.38f)
+                    val pitch = lowPitch + (highPitch - lowPitch) * t
+                    val yaw = CameraRig.wrapAngle(safeStartYaw + direction.sign * 0.18f * t)
+                    Triple(yaw, pitch, safeDistance)
+                }
+
+                DOLLY_PUSH_IN -> {
+                    val startDist = (safeDistance * 1.45f).coerceIn(CameraRig.MIN_DISTANCE + 0.4f, safeMaxDist)
+                    val endDist = (safeDistance * 0.55f).coerceIn(CameraRig.MIN_DISTANCE, (startDist - 0.25f).coerceAtLeast(CameraRig.MIN_DISTANCE))
+                    val dist = startDist + (endDist - startDist) * t
+                    val pitch = (safePitch + 0.08f * (1f - t)).coerceIn(-0.45f, 1.42f)
+                    val yaw = CameraRig.wrapAngle(safeStartYaw + direction.sign * 0.12f * t)
+                    Triple(yaw, pitch, dist)
+                }
+            }
+            CameraBookmark(
+                id = "${this.name.lowercase()}_kf_${index + 1}",
+                name = "$label #${index + 1}",
+                yaw = kfYaw,
+                pitch = kfPitch,
+                distance = kfDist,
+                fovDegrees = safeFov,
+                mode = CameraMode.FOCUS,
+                focusTarget = focusTarget,
+                freeOffset = Vec3.ZERO,
+                rollDegrees = safeRoll,
+            )
+        }
+        return CameraRail(
+            id = id,
+            name = name,
+            keyframes = keyframes,
+            durationSeconds = safeDuration,
+            easing = easing,
+            recordOnPlay = recordOnPlay,
+        )
+    }
+}
+
 /**
  * Multi-keyframe cinematic camera rail chaining 2 to 8 [CameraBookmark] poses with configurable
  * duration, easing curve, and optional record-on-play flag.
@@ -865,6 +1002,35 @@ class CameraRig {
     /** True when a [CameraRail] is currently playing back on this rig. */
     val isRailPlaying: Boolean
         get() = railPlayer.isPlaying
+
+    /**
+     * Build a procedural [CameraRail] anchored on this rig's current pose and active focus target.
+     * The returned rail can be executed via [startCameraRail] so all frames honor active RLVa
+     * distance, unlock, and mouselook restrictions.
+     */
+    fun buildProceduralRail(
+        preset: CameraRailPreset,
+        direction: CameraRailDirection = CameraRailDirection.CLOCKWISE,
+        durationSeconds: Float = CameraRail.DEFAULT_DURATION_SECONDS,
+        easing: CameraRailEasing = CameraRailEasing.EASE_IN_OUT,
+        recordOnPlay: Boolean = false,
+        id: String = UUID.randomUUID().toString(),
+        name: String = preset.defaultRailName(durationSeconds),
+    ): CameraRail = preset.buildRail(
+        startYaw = yaw,
+        basePitch = pitch,
+        baseDistance = distance,
+        fovDegrees = fovDegrees,
+        rollDegrees = rollDegrees,
+        focusTarget = if (_mode == CameraMode.FOCUS) focusTarget?.fallbackPosition else null,
+        maxDistance = baseMaxDistance(),
+        direction = direction,
+        durationSeconds = durationSeconds,
+        easing = easing,
+        recordOnPlay = recordOnPlay,
+        id = id,
+        name = name,
+    )
 
     /** Start playing a multi-keyframe [CameraRail] on this rig. */
     fun startCameraRail(
