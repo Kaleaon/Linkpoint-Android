@@ -23,26 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
@@ -102,6 +90,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -1735,7 +1724,7 @@ private fun AreaSearchQueryField(
         onValueChange = onQueryChange,
         label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
         placeholder = { Text(stringResource(R.string.world_area_search_search_name_hover_text_owner)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
         trailingIcon = {
             if (queryText.isNotEmpty()) {
                 ThemedIconButton(
@@ -2330,7 +2319,7 @@ private fun AreaSearchBulkActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_bulk_return"),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_confirm_return_action))
                 }
@@ -2344,7 +2333,7 @@ private fun AreaSearchBulkActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_bulk_delete"),
                 ) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_confirm_delete_action))
                 }
@@ -2358,7 +2347,7 @@ private fun AreaSearchBulkActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_bulk_take"),
                 ) {
-                    Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Inventory.Object, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_action_take_chip))
                 }
@@ -2392,7 +2381,7 @@ private fun AreaSearchBulkActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_bulk_edit"),
                 ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_build_studio_edit))
                 }
@@ -2406,7 +2395,7 @@ private fun AreaSearchBulkActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_bulk_blacklist"),
                 ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_area_search_bulk_action_blacklist))
                 }
@@ -2420,7 +2409,7 @@ private fun AreaSearchBulkActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_bulk_mute"),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.VolumeOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.VolumeMuted, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.group_mute_chip_label))
                 }
@@ -2644,7 +2633,7 @@ private fun AreaSearchInlineInspectContent(
                     .testTag("area_search_inspect_back"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = LinkpointIcons.Nav.Back,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -2884,10 +2873,10 @@ private fun AreaSearchResultRow(
     val groupTagLabel = item.groupName?.let { stringResource(R.string.world_area_search_tag_group, it) }
     val creatorTagLabel = item.creatorName?.let { stringResource(R.string.social_info_by_sender, it) }
     val leadingIcon = when {
-        item.isAvatar -> Icons.Filled.Person
+        item.isAvatar -> LinkpointIcons.Avatar.ResidentRound
         item.isLight -> Icons.Filled.Lightbulb
-        item.isScripted -> Icons.Filled.Code
-        item.isAttachment -> Icons.Filled.Inventory2
+        item.isScripted -> LinkpointIcons.Inventory.LslScript
+        item.isAttachment -> LinkpointIcons.Inventory.Object
         else -> Icons.Filled.ViewInAr
     }
     val leadingIconTint = when {
@@ -3024,7 +3013,7 @@ private fun AreaSearchResultRow(
                         if (item.isScripted) {
                             ThemedStatusBadge(
                                 label = scriptedTagLabel,
-                                icon = Icons.Filled.Code,
+                                icon = LinkpointIcons.Inventory.LslScript,
                                 tone = StatusBadgeTone.PRIMARY,
                                 modifier = Modifier.testTag("area_search_scripted_badge_${item.localId}"),
                             )
@@ -3090,7 +3079,7 @@ private fun AreaSearchResultRow(
                 if (hasOverflowActions) {
                     Box {
                         ThemedEntityIconButton(
-                            icon = Icons.Filled.MoreVert,
+                            icon = LinkpointIcons.Action.MoreVertical,
                             actionLabel = moreLabel,
                             entityName = item.name,
                             tint = cs.onSurfaceVariant,
@@ -3106,7 +3095,7 @@ private fun AreaSearchResultRow(
                                     text = { Text(profileLabel) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.Person,
+                                            imageVector = LinkpointIcons.Avatar.Profile,
                                             contentDescription = null,
                                         )
                                     },
@@ -3182,7 +3171,7 @@ private fun AreaSearchResultRow(
                 if (inspectAction != null) {
                     ThemedHudChip(
                         label = inspectLabel,
-                        icon = Icons.Filled.Search,
+                        icon = LinkpointIcons.Action.Search,
                         accent = cs.primary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(inspectLabel, item.name),
                         onClick = inspectAction,
@@ -3193,7 +3182,7 @@ private fun AreaSearchResultRow(
                 }
                 ThemedHudChip(
                     label = trackLabel,
-                    icon = Icons.Filled.Explore,
+                    icon = LinkpointIcons.World.Compass,
                     active = isBeaconActive,
                     checked = isBeaconActive,
                     accent = cs.primary,
@@ -3243,7 +3232,7 @@ private fun AreaSearchResultRow(
                 if (onTake != null && !item.isAvatar) {
                     ThemedHudChip(
                         label = takeLabel,
-                        icon = Icons.Filled.Inventory2,
+                        icon = LinkpointIcons.Inventory.Object,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(takeLabel, item.name),
                         onClick = onTake,
                         modifier = Modifier
@@ -3254,7 +3243,7 @@ private fun AreaSearchResultRow(
                 if (onDerez != null && !item.isAvatar) {
                     ThemedHudChip(
                         label = derezLabel,
-                        icon = Icons.Filled.Delete,
+                        icon = LinkpointIcons.Action.Trash,
                         accent = cs.error,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(derezLabel, item.name),
                         onClick = onDerez,
