@@ -1139,6 +1139,9 @@
     <string name="inventory_multi_select_done">출구 선택 형태</string>
     <string name="inventory_multi_select_select_all">모든 제품</string>
     <string name="inventory_multi_select_toggle">제품 선택</string>
+    <string name="inventory_nav_back_cd">뒤로</string>
+    <string name="inventory_nav_forward_cd">앞으로</string>
+    <string name="inventory_nav_target_missing">이전 폴더를 더 이상 사용할 수 없습니다.</string>
     <string name="inventory_open_folder_action">폴더 열기</string>
     <string name="inventory_open_item_action">항목 열기</string>
     <string name="inventory_picker_root_my_inventory">내 인벤토리</string>
@@ -1191,6 +1194,8 @@
     <string name="inventory_protected_folders_unprotect_cd">%1$s 보호 해제</string>
     <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
     <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
+    <string name="inventory_redo_applied">%1$s 다시 실행됨</string>
+    <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
     <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_marketplace">Marketplace 등록 항목</string>
@@ -1269,6 +1274,14 @@
     <string name="inventory_tab_recent">최근</string>
     <string name="inventory_tab_worn">착용 중</string>
     <string name="inventory_takeoff_failed">%1$s을(를) 벗을 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="inventory_undo_action_move">이동</string>
+    <string name="inventory_undo_action_rename">이름 변경</string>
+    <string name="inventory_undo_action_trash">휴지통으로 이동</string>
+    <string name="inventory_undo_applied">%1$s 실행 취소됨</string>
+    <string name="inventory_undo_moved">%1$s 이동됨</string>
+    <string name="inventory_undo_renamed">%1$s(으)로 이름 변경됨</string>
+    <string name="inventory_undo_target_missing">실행 취소할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
+    <string name="inventory_undo_trashed">%1$s을(를) 휴지통으로 이동함</string>
     <string name="inventory_unprotect_folder">폴더 보호 해제</string>
     <string name="link_manager_action_clean_up">정리</string>
     <string name="link_manager_affected_folders">영향을 받는 의상 및 폴더 (%1$d)</string>
@@ -1622,8 +1635,10 @@
     <string name="outfits_collapse_contents_cd">의상 구성 숨기기</string>
     <string name="outfits_detach_all">모두 분리</string>
     <string name="outfits_detach_all_confirm_body">착용 중인 모든 신체 부착물을 한 번에 분리합니다. HUD와 RLVa로 잠긴 부착물은 유지됩니다.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">착용 중인 모든 신체 부착물과 HUD를 한 번에 분리합니다. RLVa로 잠긴 부착물은 유지됩니다.</string>
     <string name="outfits_detach_all_confirm_title">모든 부착물을 분리하시겠습니까?</string>
     <string name="outfits_detach_all_fallback_success">부착물을 분리했습니다</string>
+    <string name="outfits_detach_all_include_huds_label">착용 중인 HUD도 분리</string>
     <string name="outfits_diagnostics_collapse_cd">외형 진단 접기</string>
     <string name="outfits_diagnostics_expand_cd">외형 진단 펼치기</string>
     <string name="outfits_diagnostics_section_subtitle">BoM 텍스처 리베이크 및 아바타 상태 도구</string>
