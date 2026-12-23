@@ -2112,6 +2112,28 @@ class ThemeAndLayoutTest {
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
                 }
 
+                LayoutPacks.PRESS.key -> {
+                    val pressDa = pack.desktopAdaptation
+                    assertEquals(
+                        "PRESS layout must set windowChrome.headerStyle to EDITORIAL",
+                        DesktopHeaderStyle.EDITORIAL,
+                        pressDa.windowChrome.headerStyle,
+                    )
+                    assertEquals(26.dp, pressDa.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.QUIET, pressDa.windowChrome.cornerStyle)
+                    assertEquals(3.dp, pressDa.windowChrome.panelRadius)
+                    assertEquals(2.dp, pressDa.windowChrome.controlRadius)
+                    assertEquals(1.dp, pressDa.windowChrome.borderWidth)
+                    assertEquals(DesktopTextTransform.NONE, pressDa.menuBar.textTransform)
+                    assertEquals(0.08f, pressDa.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(3.dp, pressDa.menuBar.dropdownRadius)
+                    assertEquals(2.dp, pressDa.taskbar.buttonRadius)
+                    assertEquals(2.dp, pressDa.taskbar.quickChatBorderRadius)
+                    assertEquals(3.dp, pressDa.cameraHud.panelRadius)
+                    assertEquals(2.dp, pressDa.cameraHud.buttonRadius)
+                    assertFalse("PRESS layout must disable LCARS sweep elbow bar", pressDa.sweep.showElbowBar)
+                }
+
                 else -> {
                     assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
                 }
