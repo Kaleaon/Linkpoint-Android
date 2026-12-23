@@ -426,6 +426,7 @@ fun TextureFetcher.evictTextures(ids: Collection<UUID>): Int {
     }
     if (sanitized.isEmpty()) return 0
 
+    val expectedDirGen = diskCache?.dirGeneration()
     val jobsToCancel = ArrayList<Deferred<*>>()
     val diskKeysToRemove = HashSet<String>(sanitized.size * 4)
     val profile = activeCompressionProfile
@@ -482,7 +483,7 @@ fun TextureFetcher.evictTextures(ids: Collection<UUID>): Int {
         if (!job.isCompleted) job.cancel()
     }
     if (diskKeysToRemove.isNotEmpty()) {
-        val _ = diskCache?.removeKeys(diskKeysToRemove)
+        val _ = diskCache?.removeKeys(diskKeysToRemove, expectedDirGeneration = expectedDirGen)
     }
     return sanitized.size
 }

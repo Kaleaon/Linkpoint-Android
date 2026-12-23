@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.SimWideDeletesFlags
+import app.linkpoint.core.model.TelehubState
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
@@ -92,4 +94,51 @@ internal suspend fun ViewerSession.updateEstateInfoInternal(
         )
     }
     return true
+}
+
+internal fun ViewerSession.handleTelehubInfoInternal(m: Incoming.TelehubInfo) {
+    _telehubState.value = TelehubState(
+        objectId = m.objectId,
+        objectName = m.objectName,
+        position = m.position,
+        rotation = m.rotation,
+        spawnPoints = m.spawnPoints.take(TelehubState.MAX_SPAWNPOINTS),
+        loaded = true,
+    )
+}
+
+internal fun ViewerSession.requestTelehubInfoInternal() {
+    sendEstateOwnerMessage(
+        method = "telehub",
+        params = listOf("info ui"),
+    )
+}
+
+internal fun ViewerSession.connectTelehubInternal(objectId: UUID) {
+    sendEstateOwnerMessage(
+        method = "telehub",
+        params = listOf("connect", objectId.toString()),
+    )
+}
+
+internal fun ViewerSession.disconnectTelehubInternal() {
+    sendEstateOwnerMessage(
+        method = "telehub",
+        params = listOf("delete"),
+    )
+}
+
+internal fun ViewerSession.addTelehubSpawnPointInternal(objectId: UUID) {
+    sendEstateOwnerMessage(
+        method = "telehub",
+        params = listOf("spawnpoint add", objectId.toString()),
+    )
+}
+
+internal fun ViewerSession.removeTelehubSpawnPointInternal(index: Int) {
+    require(index >= 0) { "Spawnpoint index must be non-negative: $index" }
+    sendEstateOwnerMessage(
+        method = "telehub",
+        params = listOf("spawnpoint remove", index.toString()),
+    )
 }

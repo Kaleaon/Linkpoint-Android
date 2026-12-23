@@ -98,7 +98,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.OFF,
         ssrEnabled = false,
         maxFilamentLocalLights = 6,
-        maxGlesLocalLights = 2,
+        maxGlesLocalLights = 4,
         maxParticles = 256,
         maxWeatherDrops = 256,
         anisotropyLevel = 0f,
@@ -136,7 +136,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.LOW,
         ssrEnabled = false,
         maxFilamentLocalLights = 10,
-        maxGlesLocalLights = 4,
+        maxGlesLocalLights = 8,
         maxParticles = 512,
         maxWeatherDrops = 384,
         anisotropyLevel = 2f,
@@ -173,7 +173,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.MEDIUM,
         ssrEnabled = false,
         maxFilamentLocalLights = 16,
-        maxGlesLocalLights = 6,
+        maxGlesLocalLights = 12,
         maxParticles = 1024,
         maxWeatherDrops = 640,
         anisotropyLevel = 4f,
@@ -206,7 +206,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.MEDIUM,
         ssrEnabled = false,
         maxFilamentLocalLights = 20,
-        maxGlesLocalLights = 7,
+        maxGlesLocalLights = 16,
         maxParticles = 1280,
         maxWeatherDrops = 768,
         anisotropyLevel = 4f,
@@ -239,7 +239,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
         maxFilamentLocalLights = 24,
-        maxGlesLocalLights = 8,
+        maxGlesLocalLights = 24,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
@@ -273,7 +273,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
         maxFilamentLocalLights = 24,
-        maxGlesLocalLights = 8,
+        maxGlesLocalLights = 24,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
@@ -307,7 +307,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
         maxFilamentLocalLights = 24,
-        maxGlesLocalLights = 8,
+        maxGlesLocalLights = 24,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
@@ -1050,9 +1050,11 @@ object WorldRenderOptimization {
      * [userMaxAvatarComplexity], the governor's [avatarComplexityScale], and active [deviceTier],
      * without mutating persisted preferences.
      *
-     * - Values `<= 0` represent unlimited (`0`) and are preserved unchanged.
-     * - Under [DeviceTier.CONSTRAINED], the base ceiling is capped at
-     *   [DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity] (`35,000`).
+     * - On [DeviceTier.STANDARD] and [DeviceTier.HIGH_END], values `<= 0` represent unlimited (`0`)
+     *   and are preserved unchanged.
+     * - Under [DeviceTier.CONSTRAINED], values `<= 0` and values above
+     *   [DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity] (`35,000`) are clamped to `35,000`
+     *   before governor scaling so constrained devices cannot disable the base ARC cap.
      * - Any positive scaled ceiling is floored at [AvatarComplexity.MIN_COMPLEXITY_LIMIT] (`15,000`).
      */
     fun resolveEffectiveMaxAvatarComplexity(
@@ -1060,15 +1062,19 @@ object WorldRenderOptimization {
         avatarComplexityScale: Float,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Int {
-        if (userMaxAvatarComplexity <= 0) return 0
-        val clampedUser = userMaxAvatarComplexity.coerceIn(
-            AvatarComplexity.MIN_COMPLEXITY_LIMIT,
-            AvatarComplexity.MAX_COMPLEXITY_LIMIT,
-        )
-        val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
-            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity)
+        if (userMaxAvatarComplexity <= 0 && deviceTier != DeviceTier.CONSTRAINED) return 0
+        val tierCapped = if (userMaxAvatarComplexity <= 0) {
+            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity
         } else {
-            clampedUser
+            val clampedUser = userMaxAvatarComplexity.coerceIn(
+                AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+                AvatarComplexity.MAX_COMPLEXITY_LIMIT,
+            )
+            if (deviceTier == DeviceTier.CONSTRAINED) {
+                minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity)
+            } else {
+                clampedUser
+            }
         }
         val safeScale = if (avatarComplexityScale.isNaN()) {
             1.0f

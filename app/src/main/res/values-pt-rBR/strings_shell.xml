@@ -298,6 +298,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Desconectado</string>
     <string name="mcp_bridge_relay_status_off">Desativado</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Reconectando (%1$s)… · nova tentativa em %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · aguardando rede</string>
     <string name="mcp_bridge_relay_token_matches_bearer">O token de registro do relé deve ser separado do token Bearer local do MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">O token de registro do relé deve ter pelo menos 16 caracteres.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host link-local ou de metadados de nuvem bloqueado.</string>
@@ -465,6 +466,8 @@
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
     <string name="offline_build_studio_alpha">Alfa</string>
+    <string name="offline_build_studio_blank_texture">Em branco</string>
+    <string name="offline_build_studio_clear_texture">Limpar</string>
     <string name="offline_build_studio_create_prim">Criar prim</string>
     <string name="offline_build_studio_delete">Excluir</string>
     <string name="offline_build_studio_empty_scene">Ainda não há prims na cena local. Toque em Criar prim para começar.</string>
@@ -476,6 +479,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Selecionar tudo</string>
     <string name="offline_build_studio_subtitle">Espaço local de prims · Sem conta ou rede</string>
+    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estúdio de construção offline</string>
     <string name="offline_build_studio_viewport_cd">Visualizador 3D do Estúdio de Construção Offline</string>
     <string name="offline_build_studio_viewport_fallback_body">A prévia 3D está pausada ou indisponível neste dispositivo. Os controles numéricos de Objeto, Textura e Alinhamento permanecem totalmente ativos.</string>
@@ -1412,6 +1416,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
         <item quantity="other">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">O arquivo excede o limite de %1$s entradas deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_entry_size">Uma entrada do arquivo excede o limite de tamanho de arquivo de %1$s deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_prims">O arquivo excede o limite de %1$s prims deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_total_size">O arquivo excede o limite de tamanho descompactado de %1$s deste dispositivo.</string>
     <string name="shell_dest_oar_open_failed">Não foi possível abrir o arquivo OAR de destino</string>
     <string name="shell_dest_password_reset_failed">Falha ao redefinir senha: %1$s</string>
     <string name="shell_dest_password_updated">Senha atualizada para %1$s.</string>
@@ -1797,6 +1805,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, intensidade do sinal %3$d de %4$d</string>
     <string name="shell_pipboy_telemetry_show">Mostrar telemetria</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponível</string>
+    <string name="shell_rail_scroll_down">Rolar a barra de navegação para baixo</string>
+    <string name="shell_rail_scroll_up">Rolar a barra de navegação para cima</string>
     <string name="shell_reconnecting_action_unavailable">Por favor, aguarde até que se conecte.</string>
     <string name="shell_reconnecting_simulator_notice">Ações simuladoras pausam até se conectarem.</string>
     <string name="shell_redo_action">Refazer</string>
@@ -1991,6 +2001,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Download incompleto: recebidos %1$d de %2$d bytes</item>
         <item quantity="other">Download incompleto: recebidos %1$d de %2$d bytes</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Espaço livre insuficiente (necessário %1$s, %2$s disponíveis)</string>
     <string name="shell_update_downloading_indeterminate">Baixando Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Baixando atualização</string>

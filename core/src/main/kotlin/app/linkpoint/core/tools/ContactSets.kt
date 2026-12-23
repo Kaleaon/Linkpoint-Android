@@ -224,14 +224,19 @@ object ContactSets {
         return state.aliases[key]?.takeIf { it.isNotBlank() }
     }
 
+    fun presenceNotificationOverride(
+        state: ContactSetState,
+        residentId: UUID?,
+    ): Boolean? {
+        val matching = setsFor(state, residentId)
+        if (matching.isEmpty()) return null
+        return matching.any { it.notifyPresence }
+    }
+
     fun shouldNotifyPresence(
         state: ContactSetState,
         residentId: UUID?,
-    ): Boolean {
-        val matching = setsFor(state, residentId)
-        if (matching.isEmpty()) return true
-        return matching.any { it.notifyPresence }
-    }
+    ): Boolean = presenceNotificationOverride(state, residentId) ?: true
 
     fun resolve(
         state: ContactSetState,
