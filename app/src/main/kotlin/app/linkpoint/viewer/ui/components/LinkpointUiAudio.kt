@@ -321,6 +321,47 @@ fun Modifier.audioToggleable(
 }
 
 /**
+ * Audio-aware [toggleable] modifier overload accepting explicit [interactionSource] and
+ * [indication] (for controls with custom ripples or focus rings such as desktop menu items
+ * and taskbar toggles).
+ */
+@Composable
+fun Modifier.audioToggleable(
+    value: Boolean,
+    interactionSource: MutableInteractionSource?,
+    indication: Indication?,
+    enabled: Boolean = true,
+    role: Role? = null,
+    onClickLabel: String? = null,
+    sound: ((Boolean) -> UiInteractionSound?)? = null,
+    onValueChange: (Boolean) -> Unit,
+): Modifier {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val base = if (onClickLabel != null) {
+        this.semantics {
+            onClick(label = onClickLabel, action = null)
+        }
+    } else {
+        this
+    }
+    return base.toggleable(
+        value = value,
+        interactionSource = interactionSource,
+        indication = indication,
+        enabled = enabled,
+        role = role,
+        onValueChange = { nextValue ->
+            if (sound != null) {
+                sound(nextValue)?.let(performUiAudio)
+            } else {
+                LinkpointUiAudio.performToggle(performUiAudio, nextValue)
+            }
+            onValueChange(nextValue)
+        },
+    )
+}
+
+/**
  * Audio-aware [selectable] modifier that reads [LocalUiAudioFeedback] and dispatches [sound]
  * (defaulting to [UiInteractionSound.SELECTION_TICK]) before invoking [onClick] when [enabled] is
  * `true`. When [suppressWhenSelected] is `true` (the default), tapping an already selected item

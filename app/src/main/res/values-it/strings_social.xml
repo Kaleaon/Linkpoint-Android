@@ -264,6 +264,11 @@
         <item quantity="other">Spostare %1$d elementi demo nel cestino? Outfit attuale, libreria e cartelle di sistema vengono ignorati. Nulla viene eliminato definitivamente.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Sposta nel cestino</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d elemento indossato o cartella contenente un elemento indossato verrà ignorato.</item>
+        <item quantity="many">%1$d elementi indossati o cartelle contenenti elementi indossati verranno ignorati.</item>
+        <item quantity="other">%1$d elementi indossati o cartelle contenenti elementi indossati verranno ignorati.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Spostare le demo nel cestino?</string>
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
@@ -668,6 +673,10 @@
     <string name="social_chat_logs_chip">Registri</string>
     <string name="social_chat_logs_loading">Caricamento dei registri chat…</string>
     <string name="social_chat_lure_from">Da %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s e %2$d altra persona stanno scrivendo…</item>
+        <item quantity="other">%1$s e altre %2$d persone stanno scrivendo…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Menziona %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Menziona %1$s, a %2$d metro di distanza</item>
@@ -698,6 +707,7 @@
     <string name="social_chat_send_im">Invia IM</string>
     <string name="social_chat_show_original">Mostra originale</string>
     <string name="social_chat_show_translation">Mostra traduzione</string>
+    <string name="social_chat_someone_is_typing">Qualcuno sta scrivendo…</string>
     <string name="social_chat_switch_range_action">Passa alla portata %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Tocca per aprire la conversazione</string>
     <string name="social_chat_teleport_offer">Offerta di teletrasporto</string>
@@ -713,6 +723,7 @@
     <string name="social_chat_translation_error_translation_failed">Traduzione non riuscita</string>
     <string name="social_chat_translation_pack_required">Pacchetto lingua richiesto</string>
     <string name="social_chat_translation_retry">Riprova</string>
+    <string name="social_chat_two_typing">%1$s e %2$s stanno scrivendo…</string>
     <string name="social_chat_unblock_resident">Sblocca residente</string>
     <string name="social_conference_cancel">Annulla</string>
     <string name="social_conference_select">Conferenza</string>

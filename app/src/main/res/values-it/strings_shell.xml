@@ -750,6 +750,8 @@
     <string name="privacy_shield_topbar_turn_off_action">Disattiva Scudo privacy</string>
     <string name="qr_action_close">Chiudi pannello QR</string>
     <string name="qr_action_scan">Scansiona QR</string>
+    <string name="qr_action_scan_pass">Scansiona pass</string>
+    <string name="qr_action_share_pass">Condividi pass</string>
     <string name="qr_action_show">Mostra QR</string>
     <string name="qr_action_write_nfc">Scrivi su tag NFC</string>
     <string name="qr_code_content_description">Codice QR per %1$s</string>
@@ -778,6 +780,19 @@
     <string name="qr_nfc_waiting_body">Avvicina un tag NFC scrivibile al retro del dispositivo.</string>
     <string name="qr_nfc_waiting_title">Pronto per scrivere il tag NFC</string>
     <string name="qr_nfc_write_success">Scritto sul tag NFC.</string>
+    <string name="qr_pass_copy_link">Copia link</string>
+    <string name="qr_pass_mode_request_linden">Richiedi L$</string>
+    <string name="qr_pass_mode_resident">Pass residente</string>
+    <string name="qr_pass_summary_amount">Importo</string>
+    <string name="qr_pass_summary_group">Gruppo</string>
+    <string name="qr_pass_summary_link">Link di invito</string>
+    <string name="qr_pass_summary_memo">Nota</string>
+    <string name="qr_pass_summary_resident">Residente</string>
+    <string name="qr_pass_summary_slurl">SLurl profilo</string>
+    <string name="qr_pay_amount_custom">Altro</string>
+    <string name="qr_pay_custom_amount_label">Importo personalizzato in L$</string>
+    <string name="qr_pay_guardrail_notice">I pagamenti scansionati aprono la revisione e la conferma biometrica.</string>
+    <string name="qr_pay_memo_placeholder">Aggiungi una nota…</string>
     <string name="qr_places_share_current_cd">Mostra codice QR per la posizione attuale</string>
     <string name="qr_scan_confirm_apply">Compila dettagli</string>
     <string name="qr_scan_confirm_local_region_body">Verifica l\'URL di accesso LAN e il codice invito a 8 cifre prima di inserirli. Connettiti solo su reti Wi-Fi attendibili.</string>
@@ -786,8 +801,10 @@
     <string name="qr_scan_error_non_lan">Codice QR regione locale rifiutato: sono consentiti solo indirizzi Wi-Fi/LAN privati.</string>
     <string name="qr_scan_error_unrecognized">Nessuno SLurl o codice di abbinamento Linkpoint supportato trovato in questo codice QR.</string>
     <string name="qr_screen_capture_blocked">Acquisizione schermo bloccata mentre i segreti sono visibili</string>
+    <string name="qr_sheet_title_group_pass">Condividi pass gruppo</string>
     <string name="qr_sheet_title_local_region">Condividi regione locale</string>
     <string name="qr_sheet_title_mcp">Abbina client MCP</string>
+    <string name="qr_sheet_title_resident_pass">Condividi pass residente</string>
     <string name="qr_sheet_title_slurl">Condividi destinazione</string>
     <string name="qr_summary_destination">Destinazione</string>
     <string name="qr_summary_endpoint">Endpoint</string>
@@ -1517,7 +1534,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_optional">Password (facoltativa)</string>
     <string name="shell_login_password_saved_disclosure">Le password salvate e gli hash MFA sono crittografati a riposo in Android Keystore e inviati solo alla grid selezionata.</string>
     <string name="shell_login_qr_destination_set">Destinazione impostata: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Accedi per aprire l\'invito di gruppo scansionato.</string>
     <string name="shell_login_qr_mcp_hint">I codici QR MCP vengono scansionati dal tuo client IA esterno.</string>
+    <string name="shell_login_qr_pass_signin_hint">Accedi per aprire il pass residente scansionato.</string>
+    <string name="shell_login_qr_pay_signin_hint">Accedi per verificare la richiesta di pagamento scansionata di L$ %1$d.</string>
     <string name="shell_login_qr_routine_hint">Accedi prima per eseguire i tag di attivazione delle routine.</string>
     <string name="shell_login_read_the_terms_of_service">Leggi i Termini di servizio di %1$s</string>
     <string name="shell_login_region_region_x_y_z">Regione, Regione/x/y/z o SLurl</string>
@@ -1687,6 +1707,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d non letti</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Link web</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, potenza del segnale %3$d su %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">Non disponibile</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
     <string name="shell_redo_action">Ripeti</string>
@@ -1978,6 +2001,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_experience_permission_announcement">Richiesta di autorizzazione esperienza per %1$s, proprietario %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Consentire questa esperienza permette ai suoi script di animare il tuo avatar, allegare oggetti temporanei, controllare la fotocamera e teletrasportarti senza chiedere di nuovo.</string>
     <string name="tab_chat">Chat</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amici</string>
     <string name="tab_inventory">Inventario</string>
     <string name="tab_inventory_rail">Inv</string>
@@ -1989,6 +2013,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Abbigliamento</string>
     <string name="tab_parcel">Lotto</string>
     <string name="tab_people">Persone</string>
+    <string name="tab_people_compact">Gente</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transazioni</string>
     <string name="tab_world">Mondo</string>

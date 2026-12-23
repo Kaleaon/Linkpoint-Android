@@ -1301,16 +1301,30 @@ object InventoryActionLogic {
 
     /**
      * Partitioned plan for bulk-moving demo items and folders to Trash, strictly excluding
-     * Current Outfit, Library, protected system folders, and already-trashed entries.
+     * actively worn items, folders containing worn items, Current Outfit, Library,
+     * protected system folders, and already-trashed entries.
      */
     data class DemoTrashPlan(
         val folderIds: List<UUID>,
         val itemIds: List<UUID>,
         val skippedCount: Int = 0,
+        val skippedWornCount: Int = 0,
     ) {
         val totalTrashableCount: Int get() = folderIds.size + itemIds.size
         val isEmpty: Boolean get() = totalTrashableCount == 0
     }
+
+    /**
+     * Returns true when the bulk "Trash demos" action chip should be shown for [filterState].
+     * Always hidden on [InventoryTab.LIBRARY] (read-only) and [InventoryTab.WORN] (every entry is actively worn).
+     */
+    fun shouldShowBulkDemoTrashAction(
+        filterState: InventoryFilterState,
+        isConnected: Boolean,
+    ): Boolean = filterState.demosOnly &&
+        filterState.tab != InventoryTab.LIBRARY &&
+        filterState.tab != InventoryTab.WORN &&
+        isConnected
 
     private val DEMO_MARKER_REGEX = Regex("""(?i)(?:^|[^a-z])(?:demo|try[\s_-]+me)(?:[^a-z]|$)""")
 
@@ -1400,13 +1414,15 @@ object InventoryActionLogic {
     }
 
     /**
-     * Builds a safe bulk Move to Trash plan from [targets], strictly skipping items and folders
-     * in Current Outfit, Library, protected system folders, or already inside Trash, and
-     * omitting items/subfolders already covered by a trashable ancestor folder in the same batch.
+     * Builds a safe bulk Move to Trash plan from [targets], strictly skipping actively worn items,
+     * folders containing actively worn descendants, items and folders in Current Outfit, Library,
+     * protected system folders, or already inside Trash, and omitting items/subfolders already
+     * covered by a trashable ancestor folder in the same batch.
      */
     fun planBulkDemoTrash(
         state: InventoryState,
         targets: List<InventoryTarget>,
+        activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
     ): DemoTrashPlan {
         if (targets.isEmpty() || state.trashFolderId() == null) {
             return DemoTrashPlan(folderIds = emptyList(), itemIds = emptyList(), skippedCount = targets.size)
@@ -1414,34 +1430,41 @@ object InventoryActionLogic {
         val trashableFolderIds = LinkedHashSet<UUID>()
         val candidateItems = ArrayList<InventoryItem>()
         var skipped = 0
+        var skippedWorn = 0
 
         for (target in targets) {
             when (target) {
                 is InventoryTarget.Folder -> {
                     val folder = target.folder
-                    val canTrash = !folder.isProtectedDefault &&
+                    val baseTrashable = !folder.isProtectedDefault &&
                         !state.isProtectedFolder(folder.id) &&
                         !state.isLibraryFolder(folder.id) &&
                         !state.isCurrentOutfitFolder(folder.id) &&
                         !isProtectedForBulkDelete(state, folder) &&
                         capabilitiesFor(state, target).canMoveToTrash
-                    if (canTrash) {
-                        val _ = trashableFolderIds.add(folder.id)
-                    } else {
+                    if (!baseTrashable) {
                         skipped++
+                    } else if (state.hasWornDescendant(folder.id, activeWornItemIds)) {
+                        skipped++
+                        skippedWorn++
+                    } else {
+                        val _ = trashableFolderIds.add(folder.id)
                     }
                 }
 
                 is InventoryTarget.Item -> {
                     val item = target.item
-                    val canTrash = !state.isLibraryItem(item) &&
+                    val baseTrashable = !state.isLibraryItem(item) &&
                         !state.isItemInCurrentOutfit(item) &&
                         !state.isItemInTrash(item) &&
                         capabilitiesFor(state, target).canMoveToTrash
-                    if (canTrash) {
-                        candidateItems.add(item)
-                    } else {
+                    if (!baseTrashable) {
                         skipped++
+                    } else if (item.id in activeWornItemIds) {
+                        skipped++
+                        skippedWorn++
+                    } else {
+                        val _ = candidateItems.add(item)
                     }
                 }
             }
@@ -1470,6 +1493,7 @@ object InventoryActionLogic {
             folderIds = finalFolderIds,
             itemIds = finalItemIds.toList(),
             skippedCount = skipped,
+            skippedWornCount = skippedWorn,
         )
     }
 
