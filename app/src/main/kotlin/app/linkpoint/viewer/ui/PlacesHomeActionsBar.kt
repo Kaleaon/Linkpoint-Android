@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -76,7 +73,7 @@ internal fun PlacesHomeActionsBar(
                         .testTag("places_home_current_location"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Place,
+                        imageVector = LinkpointIcons.World.LandmarkPin,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp),
@@ -100,7 +97,7 @@ internal fun PlacesHomeActionsBar(
                     .testTag("places_teleport_home_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Home,
+                    imageVector = LinkpointIcons.Nav.Home,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -121,7 +118,7 @@ internal fun PlacesHomeActionsBar(
                     .testTag("places_set_home_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.PushPin,
+                    imageVector = LinkpointIcons.Action.Pin,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
