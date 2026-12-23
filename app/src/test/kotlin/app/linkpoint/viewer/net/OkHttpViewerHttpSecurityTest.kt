@@ -40,6 +40,7 @@ class OkHttpViewerHttpSecurityTest {
         val baseCleartextPermitted: Boolean?,
         val domainsByCleartext: Map<Boolean, Set<String>>,
         val deniedDomainIncludeSubdomains: Map<String, Boolean>,
+        val permittedDomainIncludeSubdomains: Map<String, Boolean>,
     )
 
     private fun resolveRepoFile(relativePath: String): File {
@@ -60,6 +61,7 @@ class OkHttpViewerHttpSecurityTest {
         }
         val domainsByCleartext = mutableMapOf<Boolean, MutableSet<String>>()
         val deniedDomainIncludeSubdomains = linkedMapOf<String, Boolean>()
+        val permittedDomainIncludeSubdomains = linkedMapOf<String, Boolean>()
         val domainConfigs = doc.getElementsByTagName("domain-config")
         for (i in 0 until domainConfigs.length) {
             val cfg = domainConfigs.item(i) as Element
@@ -69,14 +71,22 @@ class OkHttpViewerHttpSecurityTest {
             for (j in 0 until domains.length) {
                 val domainEl = domains.item(j) as Element
                 val domainName = domainEl.textContent.trim()
+                val includeSubdomains =
+                    domainEl.getAttribute("includeSubdomains").toBooleanStrictOrNull() ?: false
                 bucket += domainName
-                if (!permitted) {
-                    deniedDomainIncludeSubdomains[domainName] =
-                        domainEl.getAttribute("includeSubdomains").toBooleanStrictOrNull() ?: false
+                if (permitted) {
+                    permittedDomainIncludeSubdomains[domainName] = includeSubdomains
+                } else {
+                    deniedDomainIncludeSubdomains[domainName] = includeSubdomains
                 }
             }
         }
-        return ParsedNetworkSecurityConfig(baseCleartext, domainsByCleartext, deniedDomainIncludeSubdomains)
+        return ParsedNetworkSecurityConfig(
+            baseCleartext,
+            domainsByCleartext,
+            deniedDomainIncludeSubdomains,
+            permittedDomainIncludeSubdomains,
+        )
     }
 
     @Test
@@ -276,6 +286,16 @@ class OkHttpViewerHttpSecurityTest {
         for (domain in expectedDeniedDomains) {
             assertTrue("Expected $domain in main network_security_config.xml deny list", domain in mainDeniedDomains)
         }
+        val mainPermittedDomains = mainNsc.domainsByCleartext[true].orEmpty()
+        assertTrue(
+            "Expected asset-cdn.glb.agni.lindenlab.com in main network_security_config.xml permit list",
+            "asset-cdn.glb.agni.lindenlab.com" in mainPermittedDomains,
+        )
+        assertEquals(
+            "Expected includeSubdomains=\"true\" for asset-cdn.glb.agni.lindenlab.com in main network_security_config.xml",
+            true,
+            mainNsc.permittedDomainIncludeSubdomains["asset-cdn.glb.agni.lindenlab.com"],
+        )
 
         val debugNsc = parseNetworkSecurityConfig("app/src/debug/res/xml/network_security_config.xml")
         assertEquals(true, debugNsc.baseCleartextPermitted)
@@ -284,6 +304,15 @@ class OkHttpViewerHttpSecurityTest {
             assertTrue("Expected $domain in debug network_security_config.xml deny list", domain in debugDeniedDomains)
         }
         val debugPermittedDomains = debugNsc.domainsByCleartext[true].orEmpty()
+        assertTrue(
+            "Expected asset-cdn.glb.agni.lindenlab.com in debug network_security_config.xml permit list",
+            "asset-cdn.glb.agni.lindenlab.com" in debugPermittedDomains,
+        )
+        assertEquals(
+            "Expected includeSubdomains=\"true\" for asset-cdn.glb.agni.lindenlab.com in debug network_security_config.xml",
+            true,
+            debugNsc.permittedDomainIncludeSubdomains["asset-cdn.glb.agni.lindenlab.com"],
+        )
         assertTrue("127.0.0.1" in debugPermittedDomains)
         assertTrue("localhost" in debugPermittedDomains)
         assertTrue("10.0.2.2" in debugPermittedDomains)
@@ -463,12 +492,10 @@ class OkHttpViewerHttpSecurityTest {
 
     @Test
     fun networkSecurityConfigsDenyCleartextForAllTrustedGridDomains() {
-        val configPaths = listOf(
-            "app/src/main/res/xml/network_security_config.xml",
-            "app/src/debug/res/xml/network_security_config.xml",
-        )
-        for (path in configPaths) {
-            val parsed = parseNetworkSecurityConfig(path)
+        val mainConfigPath = "app/src/main/res/xml/network_security_config.xml"
+        val debugConfigPath = "app/src/debug/res/xml/network_security_config.xml"
+        val parsedByPath = listOf(mainConfigPath, debugConfigPath).associateWith { parseNetworkSecurityConfig(it) }
+        for ((path, parsed) in parsedByPath) {
             val deniedDomains = parsed.domainsByCleartext[false].orEmpty()
             for (domain in TrustedGridDomains.DOMAINS) {
                 assertTrue(
@@ -482,6 +509,24 @@ class OkHttpViewerHttpSecurityTest {
                 )
             }
         }
+
+        val mainNsc = parsedByPath.getValue(mainConfigPath)
+        val debugNsc = parsedByPath.getValue(debugConfigPath)
+        val debugOnlyLoopbackPermits = mapOf(
+            "127.0.0.1" to false,
+            "localhost" to false,
+            "10.0.2.2" to false,
+        )
+        assertEquals(
+            "$debugConfigPath permitted domains must match $mainConfigPath plus loopback hosts",
+            mainNsc.domainsByCleartext[true].orEmpty() + debugOnlyLoopbackPermits.keys,
+            debugNsc.domainsByCleartext[true].orEmpty(),
+        )
+        assertEquals(
+            "$debugConfigPath permitted domain includeSubdomains must match $mainConfigPath plus loopback hosts",
+            mainNsc.permittedDomainIncludeSubdomains + debugOnlyLoopbackPermits,
+            debugNsc.permittedDomainIncludeSubdomains,
+        )
     }
 
     @Test
