@@ -1971,21 +1971,26 @@ class LocalGridServer(
         val radius = LocalSimPhysics.AVATAR_RADIUS
         val clearance = 0.05f
         val blocking = colliders.firstOrNull { c ->
-            (clampedX + radius) > c.minX &&
-                (clampedX - radius) < c.maxX &&
-                (clampedY + radius) > c.minY &&
-                (clampedY - radius) < c.maxY &&
-                (clampedZ + halfH) > c.minZ &&
-                (clampedZ - halfH) < c.maxZ
+            c.intersectsAvatar(clampedX, clampedY, clampedZ, halfH)
         }
         if (blocking != null) {
-            val candidates = listOf(
-                floatArrayOf((blocking.minX - radius - clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedY, clampedZ),
-                floatArrayOf((blocking.maxX + radius + clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedY, clampedZ),
-                floatArrayOf(clampedX, (blocking.minY - radius - clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedZ),
-                floatArrayOf(clampedX, (blocking.maxY + radius + clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedZ),
-                floatArrayOf(clampedX, clampedY, (blocking.maxZ + halfH).coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)),
-            )
+            val blockingTop = blocking.topSurfaceOverFootprint(clampedX, clampedY, radius) ?: blocking.maxZ
+            val candidates = buildList {
+                blocking.horizontalPushOut(clampedX, clampedY, clampedZ, halfH)?.let { mtv ->
+                    add(
+                        floatArrayOf(
+                            (clampedX + mtv.pushX + mtv.normalX * clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX),
+                            (clampedY + mtv.pushY + mtv.normalY * clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX),
+                            clampedZ,
+                        ),
+                    )
+                }
+                add(floatArrayOf((blocking.minX - radius - clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedY, clampedZ))
+                add(floatArrayOf((blocking.maxX + radius + clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedY, clampedZ))
+                add(floatArrayOf(clampedX, (blocking.minY - radius - clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedZ))
+                add(floatArrayOf(clampedX, (blocking.maxY + radius + clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedZ))
+                add(floatArrayOf(clampedX, clampedY, (blockingTop + halfH).coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)))
+            }
             val best = candidates
                 .filter { !LocalSimPhysics.intersectsAnyCollider(it[0], it[1], it[2], halfH, colliders) }
                 .minByOrNull { c ->
@@ -1998,14 +2003,7 @@ class LocalGridServer(
         }
 
         // Fallback for clustered colliders: rise above the highest horizontally overlapping collider.
-        var highestTop = TERRAIN_HEIGHT
-        for (c in colliders) {
-            if ((clampedX + radius) > c.minX && (clampedX - radius) < c.maxX &&
-                (clampedY + radius) > c.minY && (clampedY - radius) < c.maxY
-            ) {
-                highestTop = maxOf(highestTop, c.maxZ)
-            }
-        }
+        val highestTop = LocalSimPhysics.highestTopSurfaceHeight(clampedX, clampedY, TERRAIN_HEIGHT, colliders)
         val raisedZ = (highestTop + halfH).coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)
         if (!LocalSimPhysics.intersectsAnyCollider(clampedX, clampedY, raisedZ, halfH, colliders)) {
             return floatArrayOf(clampedX, clampedY, raisedZ)
@@ -2025,17 +2023,14 @@ class LocalGridServer(
         val x = landing[0]
         val y = landing[1]
         val z = landing[2]
-        var supportHeight = TERRAIN_HEIGHT
-        val feetZ = z - LocalSimPhysics.STANDING_HALF_HEIGHT
-        for (c in colliders) {
-            val overlapsHorizontal = (x + LocalSimPhysics.AVATAR_RADIUS) > c.minX &&
-                (x - LocalSimPhysics.AVATAR_RADIUS) < c.maxX &&
-                (y + LocalSimPhysics.AVATAR_RADIUS) > c.minY &&
-                (y - LocalSimPhysics.AVATAR_RADIUS) < c.maxY
-            if (overlapsHorizontal && feetZ >= c.maxZ - 0.05f) {
-                supportHeight = maxOf(supportHeight, c.maxZ)
-            }
-        }
+        val supportHeight = LocalSimPhysics.computeSupportHeight(
+            x = x,
+            y = y,
+            currentZ = z,
+            currentHalfH = LocalSimPhysics.STANDING_HALF_HEIGHT,
+            terrainHeight = TERRAIN_HEIGHT,
+            colliders = colliders,
+        )
         val grounded = z <= supportHeight + LocalSimPhysics.STANDING_HALF_HEIGHT + 0.01f
         val lookHorizSq = lookAt[0] * lookAt[0] + lookAt[1] * lookAt[1]
         val parsedYaw = if (lookHorizSq > 1e-6f) Messages.wrapAngle(atan2(lookAt[1], lookAt[0])) else null

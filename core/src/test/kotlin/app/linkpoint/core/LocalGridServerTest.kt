@@ -61,6 +61,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 class LocalGridServerTest {
@@ -4843,6 +4844,333 @@ class LocalGridServerTest {
             assertEquals(1f, cos(atan2(forward.y, forward.x)) * forward.x + sin(atan2(forward.y, forward.x)) * forward.y, 1e-3f)
             assertEquals(0f, forward.z, 1e-3f)
             assertEquals(1f, up.z, 1e-3f)
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rotated90DegreeWallBlocksAlongRotatedAxisAndOpensUnrotatedAxis() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val wall = LocalSimPhysics.PrimCollider(
+            localId = 501L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 1.5f,
+            sx = 6f,
+            sy = 0.5f,
+            sz = 3f,
+            rotation = Quat.aroundZ((PI / 2.0).toFloat()),
+        )
+        // Rotated 90 deg around Z: world X span is 0.5, world Y span is 6.0.
+        assertEquals(129.75f, wall.minX, 1e-4f)
+        assertEquals(130.25f, wall.maxX, 1e-4f)
+        assertEquals(125.0f, wall.minY, 1e-4f)
+        assertEquals(131.0f, wall.maxY, 1e-4f)
+
+        val colliders = listOf(wall)
+        // Walking East at y = 130 (2m off center, inside rotated Y extent) must stop at wall.minX.
+        var blocked = LocalSimPhysics.AvatarPhysicsState(
+            x = 128.5f,
+            y = 130f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        repeat(30) {
+            blocked = LocalSimPhysics.step(blocked, walkEast, colliders, terrain)
+            assertFalse(
+                "Avatar must not penetrate 90-degree rotated wall",
+                LocalSimPhysics.intersectsAnyCollider(blocked.x, blocked.y, blocked.z, blocked.halfHeight, colliders),
+            )
+        }
+        assertEquals(wall.minX - LocalSimPhysics.AVATAR_RADIUS, blocked.x, 0.01f)
+
+        // Walking North at x = 132 (2m off center, outside rotated X extent) must pass freely.
+        var open = LocalSimPhysics.AvatarPhysicsState(
+            x = 132f,
+            y = 126f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = (PI / 2.0).toFloat(),
+        )
+        repeat(30) {
+            open = LocalSimPhysics.step(open, walkEast, colliders, terrain)
+        }
+        assertTrue("Avatar should walk past open unrotated X extent (y=${open.y})", open.y > 130f)
+    }
+
+    @Test
+    fun diagonal45DegreeWallSlidesSmoothlyAndLeavesAabbCornersPassable() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val diagWall = LocalSimPhysics.PrimCollider(
+            localId = 502L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 1.5f,
+            sx = 8f,
+            sy = 0.5f,
+            sz = 3f,
+            rotation = Quat.aroundZ((PI / 4.0).toFloat()),
+        )
+        val colliders = listOf(diagWall)
+
+        // Empty corner of the rotated AABB (north-west of the 45-degree wall) must NOT intersect.
+        assertFalse(
+            "Empty rotated AABB corner should not intersect the diagonal OBB",
+            LocalSimPhysics.intersectsAnyCollider(
+                x = 128f,
+                y = 130f,
+                z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+                halfHeight = LocalSimPhysics.STANDING_HALF_HEIGHT,
+                colliders = colliders,
+            ),
+        )
+
+        // Walk East (+X) into the 45-degree wall: avatar must slide along the diagonal (+X, +Y).
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = 128.5f,
+            y = 128f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        repeat(40) {
+            state = LocalSimPhysics.step(state, walkEast, colliders, terrain)
+            assertFalse(
+                "Avatar must not clip into 45-degree diagonal wall",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+        assertTrue("Avatar should slide north (+Y) along 45-degree wall (y=${state.y})", state.y > 129.0f)
+        assertTrue("Avatar should advance east (+X) while sliding along 45-degree wall (x=${state.x})", state.x > 129.5f)
+    }
+
+    @Test
+    fun tiltedWalkableRampElevatesAvatarWhileSteepSlopeBlocksHorizontally() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Pitch -20 deg around Y so local +X rises in +Z.
+        val rampAngle = (-20.0 * PI / 180.0).toFloat()
+        val rampRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), rampAngle)
+        // Center at x = 132, length 6m along local X, thickness 0.2m along local Z.
+        // At entry (local x = -3), top surface sits near terrain height.
+        val rampCenterZ = terrain + 3f * sin(abs(rampAngle)) - 0.1f * cos(abs(rampAngle))
+        val ramp = LocalSimPhysics.PrimCollider(
+            localId = 503L,
+            x = 132f,
+            y = 128f,
+            z = rampCenterZ,
+            sx = 6f,
+            sy = 3f,
+            sz = 0.2f,
+            rotation = rampRot,
+        )
+        val rampColliders = listOf(ramp)
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = 128.5f,
+            y = 128f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        val startZ = state.z
+        repeat(35) { stepIdx ->
+            state = LocalSimPhysics.step(state, walkEast, rampColliders, terrain)
+            assertFalse(
+                "Avatar walking up ramp must not clip into ramp OBB at step=$stepIdx pos=(${state.x},${state.y},${state.z}) grounded=${state.grounded}",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, rampColliders),
+            )
+        }
+        assertTrue("Avatar should climb along the ramp (x=${state.x})", state.x > 133.5f)
+        assertTrue("Avatar Z should rise significantly on ramp (startZ=$startZ, endZ=${state.z})", state.z > startZ + 1.0f)
+        assertTrue("Avatar should remain grounded on walkable ramp", state.grounded)
+
+        // Steeply tilted prim (pitched -65 deg around Y) must NOT act as a walkable floor and must block horizontally.
+        val steepAngle = (-65.0 * PI / 180.0).toFloat()
+        val steepWall = LocalSimPhysics.PrimCollider(
+            localId = 504L,
+            x = 131f,
+            y = 128f,
+            z = terrain + 1.5f,
+            sx = 4f,
+            sy = 3f,
+            sz = 0.3f,
+            rotation = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), steepAngle),
+        )
+        val steepColliders = listOf(steepWall)
+        val support = LocalSimPhysics.computeSupportHeight(
+            x = 130.5f,
+            y = 128f,
+            currentZ = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            currentHalfH = LocalSimPhysics.STANDING_HALF_HEIGHT,
+            terrainHeight = terrain,
+            colliders = steepColliders,
+        )
+        assertEquals("Steeply tilted prim must not act as walkable floor", terrain, support, 1e-4f)
+
+        var blocked = LocalSimPhysics.AvatarPhysicsState(
+            x = 128.5f,
+            y = 128f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+        )
+        repeat(30) {
+            blocked = LocalSimPhysics.step(blocked, walkEast, steepColliders, terrain)
+        }
+        assertTrue("Avatar should be blocked by steep wall (x=${blocked.x})", blocked.x < 130.5f)
+        assertEquals("Avatar should remain at terrain height against steep wall", startZ, blocked.z, 0.05f)
+    }
+
+    @Test
+    fun sitOnRotatedPrimUsesRotatedTopSurfaceAndHandlesNonUnitOrZeroQuaternions() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Tall box pitched 90 deg around Y so local X (4m) becomes vertical world Z (top = z + 2f, not z + 0.5f).
+        val pitchedSeat = LocalSimPhysics.PrimCollider(
+            localId = 505L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 2f,
+            sx = 4f,
+            sy = 1f,
+            sz = 1f,
+            rotation = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 2.0).toFloat()),
+        )
+        val avatar = LocalSimPhysics.AvatarPhysicsState(
+            x = 128f,
+            y = 128f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+        )
+        val seated = LocalSimPhysics.sitOnPrim(avatar, pitchedSeat)
+        assertEquals(
+            "Seated supportHeight should use rotated top surface height",
+            terrain + 4f,
+            seated.supportHeight,
+            1e-3f,
+        )
+
+        // Zero-length quaternion must fall back safely to IDENTITY.
+        val zeroQuatPrim = LocalSimPhysics.PrimCollider(
+            localId = 506L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 1f,
+            sx = 4f,
+            sy = 2f,
+            sz = 2f,
+            rotation = Quat(0f, 0f, 0f, 0f),
+        )
+        assertEquals(Quat.IDENTITY, zeroQuatPrim.normalizedRotation)
+        assertEquals(128f, zeroQuatPrim.minX, 1e-4f)
+        assertEquals(132f, zeroQuatPrim.maxX, 1e-4f)
+
+        // Non-unit quaternion (unnormalized 90 deg Z yaw) must normalize cleanly.
+        val nonUnitYaw = LocalSimPhysics.PrimCollider(
+            localId = 507L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 1f,
+            sx = 4f,
+            sy = 1f,
+            sz = 2f,
+            rotation = Quat(0f, 0f, 2f, 2f),
+        )
+        assertEquals(129.5f, nonUnitYaw.minX, 1e-4f)
+        assertEquals(130.5f, nonUnitYaw.maxX, 1e-4f)
+        assertEquals(126.0f, nonUnitYaw.minY, 1e-4f)
+        assertEquals(130.0f, nonUnitYaw.maxY, 1e-4f)
+    }
+
+    @Test
+    fun rotatedLinksetChildColliderResolvesTeleportLandingWithoutIntersection() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-rotated-linkset-tp").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val terrain = LocalGridServer.TERRAIN_HEIGHT
+            // Root rotated 90 deg around Z; child wall sits at local (+3, 0, 0) -> world (130, 131)
+            // with child local rotation 45 deg around Z -> world rotation 135 deg around Z.
+            val rootRot = Quat.aroundZ((PI / 2.0).toFloat())
+            val childRot = Quat.aroundZ((PI / 4.0).toFloat())
+            val rootPrim = LocalScenePrim(
+                localId = 90L,
+                name = "Linkset Root",
+                x = 130f,
+                y = 128f,
+                z = terrain + 1.5f,
+                sx = 1f,
+                sy = 1f,
+                sz = 3f,
+                fullId = UUID(0x9999, 90L),
+                rotation = rootRot,
+            )
+            val childPrim = LocalScenePrim(
+                localId = 91L,
+                name = "Rotated Child Wall",
+                x = 3f,
+                y = 0f,
+                z = 0f,
+                sx = 6f,
+                sy = 0.5f,
+                sz = 3f,
+                fullId = UUID(0x9999, 91L),
+                parentId = 90L,
+                rotation = childRot,
+            )
+            server.replaceSceneObjects(listOf(rootPrim, childPrim))
+
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "linkset-obb-tp"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            // Teleport directly into the rotated child wall center at world (130, 131, terrain + 1).
+            val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
+            val childWorldRot = (rootRot * childRot).normalized()
+            val expectedChildCollider = LocalSimPhysics.PrimCollider(
+                localId = childPrim.localId,
+                x = childWorldPos.x,
+                y = childWorldPos.y,
+                z = childWorldPos.z,
+                sx = childPrim.sx,
+                sy = childPrim.sy,
+                sz = childPrim.sz,
+                rotation = childWorldRot,
+            )
+
+            session.teleport(
+                LocalGridServer.REGION_NAME,
+                childWorldPos.x,
+                childWorldPos.y,
+                terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            )
+            val landed = session.scene.awaitSceneValue(what = "avatar landed clear of rotated child wall") { scene ->
+                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
+                if (hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) > 0.5f) {
+                    me.position
+                } else {
+                    null
+                }
+            }
+            assertFalse(
+                "Teleport landing must not intersect the rotated linkset child OBB",
+                LocalSimPhysics.intersectsAnyCollider(
+                    landed.x,
+                    landed.y,
+                    landed.z,
+                    LocalSimPhysics.STANDING_HALF_HEIGHT,
+                    listOf(expectedChildCollider),
+                ),
+            )
+            val distFromRequested = hypot(landed.x - childWorldPos.x, landed.y - childWorldPos.y)
+            assertTrue(
+                "Horizontal OBB push-out should land close to the thin rotated wall (dist=$distFromRequested)",
+                distFromRequested < 1.5f,
+            )
         } finally {
             val _ = runCatching { session.logout() }
             scope.cancel()
