@@ -21,16 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
@@ -56,6 +48,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -111,9 +104,9 @@ internal fun InventoryQuickRecentsHost(
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
     InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
 
-    InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
+    InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
-    InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
+    InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
     InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
 
@@ -121,13 +114,13 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_CLOTHING,
     InventoryActionLogic.ASSET_BODY_PART,
-    -> Icons.Filled.Checkroom
+    -> LinkpointIcons.Avatar.Outfit
 
     InventoryActionLogic.ASSET_OBJECT,
     InventoryActionLogic.ASSET_MESH,
-    -> Icons.Filled.Inventory2
+    -> LinkpointIcons.Inventory.Object
 
-    InventoryActionLogic.ASSET_LINK_FOLDER -> Icons.Filled.Folder
+    InventoryActionLogic.ASSET_LINK_FOLDER -> LinkpointIcons.Inventory.Folder
 
     InventoryActionLogic.ASSET_SETTINGS -> Icons.Filled.WbSunny
 
@@ -135,8 +128,8 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 }
 
 internal fun inventoryItemFallbackIcon(effectiveType: Int): ImageVector = when (effectiveType) {
-    InventoryActionLogic.ASSET_SCRIPT -> Icons.Filled.Code
-    else -> inventoryItemLeadingIcon(effectiveType) ?: Icons.Filled.Inventory2
+    InventoryActionLogic.ASSET_SCRIPT -> LinkpointIcons.Inventory.LslScript
+    else -> inventoryItemLeadingIcon(effectiveType) ?: LinkpointIcons.Inventory.Object
 }
 
 @Composable
@@ -328,7 +321,7 @@ internal fun FolderGridCard(
                 host = host,
                 textureId = folder.thumbnailId,
                 contentDescription = folder.name,
-                fallbackIcon = Icons.Filled.Folder,
+                fallbackIcon = LinkpointIcons.Inventory.Folder,
                 modifier = Modifier.fillMaxSize(),
             )
             if (isMultiSelectMode) {
@@ -365,7 +358,7 @@ internal fun FolderGridCard(
             }
             if (isUserProtected) {
                 Icon(
-                    imageVector = Icons.Filled.Lock,
+                    imageVector = LinkpointIcons.System.Locked,
                     contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -375,7 +368,7 @@ internal fun FolderGridCard(
             }
             if (!isMultiSelectMode) {
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
+                    icon = LinkpointIcons.Action.MoreVertical,
                     actionLabel = stringResource(R.string.social_info_folder_actions),
                     entityName = folder.name,
                     enabled = !busy,
@@ -541,7 +534,7 @@ internal fun ItemGridCard(
             }
             if (!isMultiSelectMode) {
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
+                    icon = LinkpointIcons.Action.MoreVertical,
                     actionLabel = stringResource(R.string.social_info_item_actions),
                     entityName = item.name,
                     enabled = !busy,

@@ -94,6 +94,7 @@ class Circuit @JvmOverloads constructor(
     private val packetsReceivedCount = AtomicLong(0L)
     private val packetsResentCount = AtomicLong(0L)
     private val packetsLostCount = AtomicLong(0L)
+    private val packetsWithLossCount = AtomicLong(0L)
     private val bytesSentCount = AtomicLong(0L)
     private val bytesReceivedCount = AtomicLong(0L)
 
@@ -106,6 +107,7 @@ class Circuit @JvmOverloads constructor(
     private val bucketPacketsSent = LongArray(TELEMETRY_WINDOW_BUCKETS)
     private val bucketPacketsResent = LongArray(TELEMETRY_WINDOW_BUCKETS)
     private val bucketPacketsLost = LongArray(TELEMETRY_WINDOW_BUCKETS)
+    private val bucketPacketsWithLoss = LongArray(TELEMETRY_WINDOW_BUCKETS)
 
     /** Total reliable packets resent due to missing acknowledgements. */
     val packetsResent: Long get() = packetsResentCount.get()
@@ -122,13 +124,17 @@ class Circuit @JvmOverloads constructor(
     /** Total UDP packets transmitted on this circuit. */
     val packetsSent: Long get() = packetsSentCount.get()
 
-    /** Estimated packet loss ratio in `[0f, 1f]` computed from resent and dropped reliable packets. */
+    /**
+     * Estimated packet loss ratio in `[0f, 1f]` measuring the fraction of unique sent packets
+     * that experienced retransmission or terminal expiry (counted at most once per packet so
+     * multi-retry packets and expired packets are never double-counted).
+     */
     val packetLossRatio: Float
         get() {
             val sent = packetsSentCount.get()
             if (sent <= 0L) return 0f
-            val dropped = packetsResentCount.get() + packetsLostCount.get()
-            return (dropped.toFloat() / sent.toFloat()).coerceIn(0f, 1f)
+            val affected = packetsWithLossCount.get()
+            return (affected.toFloat() / sent.toFloat()).coerceIn(0f, 1f)
         }
 
     private fun recordWindowSample(
@@ -138,6 +144,7 @@ class Circuit @JvmOverloads constructor(
         sent: Long = 0L,
         resent: Long = 0L,
         lost: Long = 0L,
+        withLoss: Long = 0L,
     ) {
         val sec = Math.floorDiv(nowMs, TELEMETRY_BUCKET_MS)
         val idx = Math.floorMod(sec, TELEMETRY_WINDOW_BUCKETS)
@@ -152,12 +159,14 @@ class Circuit @JvmOverloads constructor(
                 bucketPacketsSent[idx] = 0L
                 bucketPacketsResent[idx] = 0L
                 bucketPacketsLost[idx] = 0L
+                bucketPacketsWithLoss[idx] = 0L
             }
             if (bytesIn > 0L) bucketBytesIn[idx] += bytesIn
             if (bytesOut > 0L) bucketBytesOut[idx] += bytesOut
             if (sent > 0L) bucketPacketsSent[idx] += sent
             if (resent > 0L) bucketPacketsResent[idx] += resent
             if (lost > 0L) bucketPacketsLost[idx] += lost
+            if (withLoss > 0L) bucketPacketsWithLoss[idx] += withLoss
         }
     }
 
@@ -172,6 +181,7 @@ class Circuit @JvmOverloads constructor(
         var winSent = 0L
         var winResent = 0L
         var winLost = 0L
+        var winWithLoss = 0L
         val windowDurationSec: Float
         synchronized(telemetryLock) {
             for (i in 0 until TELEMETRY_WINDOW_BUCKETS) {
@@ -184,6 +194,7 @@ class Circuit @JvmOverloads constructor(
                         winSent += bucketPacketsSent[i]
                         winResent += bucketPacketsResent[i]
                         winLost += bucketPacketsLost[i]
+                        winWithLoss += bucketPacketsWithLoss[i]
                     }
                 }
             }
@@ -207,7 +218,7 @@ class Circuit @JvmOverloads constructor(
             0f
         }
         val windowLoss = if (winSent > 0L) {
-            ((winResent + winLost).toFloat() / winSent.toFloat()).coerceIn(0f, 1f)
+            (winWithLoss.toFloat() / winSent.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
         }
@@ -219,8 +230,9 @@ class Circuit @JvmOverloads constructor(
         val sentTotal = packetsSentCount.get()
         val resentTotal = packetsResentCount.get()
         val lostTotal = packetsLostCount.get()
+        val withLossTotal = packetsWithLossCount.get()
         val lifetimeLoss = if (sentTotal > 0L) {
-            ((resentTotal + lostTotal).toFloat() / sentTotal.toFloat()).coerceIn(0f, 1f)
+            (withLossTotal.toFloat() / sentTotal.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
         }
@@ -853,14 +865,22 @@ class Circuit @JvmOverloads constructor(
             if (p.tries >= maxResends) {
                 pending.remove(seq)
                 val _ = packetsLostCount.incrementAndGet()
-                recordWindowSample(now, lost = 1L)
+                val firstLossForPacket = if (p.tries == 0) 1L else 0L
+                if (firstLossForPacket > 0L) {
+                    val _ = packetsWithLossCount.incrementAndGet()
+                }
+                recordWindowSample(now, lost = 1L, withLoss = firstLossForPacket)
                 _lost.tryEmit(p.id)
                 continue
             }
+            val firstLossForPacket = if (p.tries == 0) 1L else 0L
             p.tries++
             p.sentAt = now
             val _ = packetsResentCount.incrementAndGet()
-            recordWindowSample(now, resent = 1L)
+            if (firstLossForPacket > 0L) {
+                val _ = packetsWithLossCount.incrementAndGet()
+            }
+            recordWindowSample(now, resent = 1L, withLoss = firstLossForPacket)
             val resentBytes = p.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
             p.bytes = resentBytes
             transmit(resentBytes)

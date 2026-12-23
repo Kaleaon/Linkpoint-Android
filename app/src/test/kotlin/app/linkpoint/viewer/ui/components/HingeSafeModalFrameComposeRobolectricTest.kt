@@ -652,6 +652,7 @@ class HingeSafeModalFrameComposeRobolectricTest {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     ThemedModalDialog(
                         onDismissRequest = {},
+                        paneTitle = "Hinge safe modal",
                         properties = DialogProperties(
                             usePlatformDefaultWidth = false,
                             decorFitsSystemWindows = false,
@@ -766,6 +767,7 @@ class HingeSafeModalFrameComposeRobolectricTest {
                     } else {
                         ThemedModalDialog(
                             onDismissRequest = {},
+                            paneTitle = "Auto-replace",
                             properties = DialogProperties(
                                 usePlatformDefaultWidth = false,
                                 decorFitsSystemWindows = false,

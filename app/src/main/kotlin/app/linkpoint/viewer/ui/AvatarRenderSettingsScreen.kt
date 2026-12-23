@@ -542,7 +542,8 @@ private fun AvatarRenderSegmentButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = textColor,
-        borderColor = borderColor,
+        border = LocalLinkpointLook.current.borderStroke(borderColor, LocalLinkpointLook.current.controlBorderWidth),
+        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)

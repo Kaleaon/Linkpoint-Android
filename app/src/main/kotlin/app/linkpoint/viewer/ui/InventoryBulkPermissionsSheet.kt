@@ -44,7 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -413,15 +413,12 @@ internal fun InventoryBulkPermissionsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (total > 0) {
-                            ThemedLinearTrack(
-                                progress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                            ThemedLinearProgressIndicator(
+                                progress = { (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            LinkpointLoadingState(
-                                layout = LinkpointLoadingLayout.Inline,
-                                size = 16.dp,
-                            )
+                            ThemedLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
