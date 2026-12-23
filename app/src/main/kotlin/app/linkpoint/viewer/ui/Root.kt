@@ -1547,12 +1547,10 @@ internal fun Main(
                 }
             }
             if (!isInPictureInPictureMode) {
-                val applyShellTopOverlayInset = !zenMode &&
-                    (layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD)
                 TopOverlayStack(
                     host = host,
                     privacyShield = privacyShield,
-                    topChromeInsetDp = if (applyShellTopOverlayInset) shellTopOverlayInsetDp else 0.dp,
+                    topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -3163,20 +3161,35 @@ internal fun ShellHeaderRow(
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
 ) {
     val compactHeight = state.isCompactHeight
+    val density = LocalDensity.current
+    val effectiveFontScale = density.fontScale.coerceAtLeast(1f)
+    val scaledTitleLineHeightDp = with(density) {
+        val lineHeight = titleStyle.lineHeight
+        when {
+            lineHeight.isSp -> lineHeight.toDp()
+            titleStyle.fontSize.isSp -> titleStyle.fontSize.toDp() * 1.25f
+            else -> 0.dp
+        }
+    }
+    val compactMinHeight = (SHELL_COMPACT_HEADER_MIN_HEIGHT * effectiveFontScale)
+        .coerceAtLeast(scaledTitleLineHeightDp)
+    val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
+        .coerceAtLeast(compactMinHeight)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(
                 if (compactHeight) {
-                    Modifier.heightIn(
-                        min = SHELL_COMPACT_HEADER_MIN_HEIGHT,
-                        max = SHELL_COMPACT_HEADER_MAX_HEIGHT,
+                    modifier.heightIn(
+                        min = compactMinHeight,
+                        max = compactMaxHeight,
                     )
                 } else {
-                    Modifier.heightIn(min = minHeight)
+                    Modifier
+                        .heightIn(min = minHeight)
+                        .then(modifier)
                 },
-            )
-            .then(modifier),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingContent?.invoke()
@@ -3711,19 +3724,12 @@ private fun TerminalWireframeShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier =
-                    Modifier
-                        .background(cs.surface)
-                        .then(
-                            if (compactPolicy.collapseHeaderToSingleLine) {
-                                Modifier.heightIn(
-                                    min = SHELL_COMPACT_HEADER_MIN_HEIGHT,
-                                    max = SHELL_COMPACT_HEADER_MAX_HEIGHT,
-                                )
-                            } else {
-                                Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp)
-                            },
-                        ),
+                    modifier = Modifier.background(cs.surface),
+                    contentModifier = if (compactPolicy.collapseHeaderToSingleLine) {
+                        Modifier
+                    } else {
+                        Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp)
+                    },
                 ) {
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
