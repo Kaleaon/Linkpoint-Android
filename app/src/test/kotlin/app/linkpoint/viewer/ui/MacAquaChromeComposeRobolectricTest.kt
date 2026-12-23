@@ -134,9 +134,20 @@ class MacAquaChromeComposeRobolectricTest {
             composeRule.onNodeWithTag("shell_mac_aqua_rail").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true).assertExists()
 
+            assertActiveDotDisplayed(NavDestination.CHAT, context = "compact dock initial (glass=$effectsEnabled)")
+            composeRule.onNodeWithTag(
+                "mac_aqua_active_dot_${NavDestination.FRIENDS.testTagKey}",
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
+
             val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").performClick()
             composeRule.waitForIdle()
             assertEquals("Compact dock click (glass=$effectsEnabled)", NavDestination.FRIENDS, selected)
+            assertActiveDotDisplayed(NavDestination.FRIENDS, context = "compact dock after click (glass=$effectsEnabled)")
+            composeRule.onNodeWithTag(
+                "mac_aqua_active_dot_${NavDestination.CHAT.testTagKey}",
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
 
             composeRule.runOnUiThread {
                 isWide = true
@@ -145,11 +156,78 @@ class MacAquaChromeComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("shell_mac_aqua_rail").assertExists()
             composeRule.onNodeWithTag("shell_mac_aqua_dock").assertDoesNotExist()
+            assertActiveDotDisplayed(NavDestination.FRIENDS, context = "compressed wide rail initial (glass=$effectsEnabled)")
+            composeRule.onNodeWithTag(
+                "mac_aqua_active_dot_${NavDestination.WORLD.testTagKey}",
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
 
             val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
             composeRule.waitForIdle()
             assertEquals("Wide rail click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
+            assertActiveDotDisplayed(NavDestination.WORLD, context = "compressed wide rail after click (glass=$effectsEnabled)")
+            composeRule.onNodeWithTag(
+                "mac_aqua_active_dot_${NavDestination.FRIENDS.testTagKey}",
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun macAquaShellRendersActiveDotInUncompressedTallWideRail() {
+        val palette = aquaPinstripePalette()
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                Box(Modifier.size(width = 840.dp, height = 1100.dp)) {
+                    MacAquaShell(
+                        state = makeShellState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Aqua tall rail body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_mac_aqua_rail").assertExists()
+        assertActiveDotDisplayed(NavDestination.CHAT, context = "uncompressed tall wide rail initial")
+        composeRule.onNodeWithTag(
+            "mac_aqua_active_dot_${NavDestination.WORLD.testTagKey}",
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Uncompressed tall wide rail click", NavDestination.WORLD, selected)
+        assertActiveDotDisplayed(NavDestination.WORLD, context = "uncompressed tall wide rail after click")
+        composeRule.onNodeWithTag(
+            "mac_aqua_active_dot_${NavDestination.CHAT.testTagKey}",
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+    }
+
+    private fun assertActiveDotDisplayed(destination: NavDestination, context: String) {
+        val dotNode = composeRule.onNodeWithTag(
+            "mac_aqua_active_dot_${destination.testTagKey}",
+            useUnmergedTree = true,
+        )
+        val _ = dotNode.assertExists().assertIsDisplayed()
+        val dotBounds = dotNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected positive active dot width in $context, got ${dotBounds.width}",
+            dotBounds.width > 0.dp,
+        )
+        assertTrue(
+            "Expected positive active dot height in $context, got ${dotBounds.height}",
+            dotBounds.height > 0.dp,
+        )
     }
 
     private fun collectModifierNames(root: SemanticsNode): List<String> {
