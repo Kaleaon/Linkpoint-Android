@@ -924,16 +924,18 @@ internal fun GraphicsSettingsPanel(
                     valueFormatter = { "${it.roundToInt()} ARC" },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
+                val friendsSummary = if (maxArc > 0) {
+                    val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
+                    stringResource(
+                        R.string.avatar_render_settings_always_show_friends_summary,
+                        arcLabel,
+                    )
+                } else {
+                    stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
+                }
                 ThemedSwitchRow(
                     title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
-                    summary = if (maxArc > 0) {
-                        stringResource(
-                            R.string.avatar_render_settings_always_show_friends_summary,
-                            "${(maxArc / 1_000f).roundToInt()}k",
-                        )
-                    } else {
-                        stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
-                    },
+                    summary = friendsSummary,
                     checked = alwaysShowFriends,
                     onCheckedChange = host::setAlwaysShowFriends,
                     modifier = Modifier.testTag("settings_always_show_friends_toggle"),

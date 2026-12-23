@@ -307,12 +307,12 @@
     <string name="inventory_landmark_slurl_copied_label">SLurl copiada</string>
     <string name="inventory_landmark_unpin_from_favorites">Remover dos Favoritos</string>
     <string name="inventory_landmark_unpinned_notice">\"%1$s\" removido dos Favoritos.</string>
-    <string name="inventory_pipboy_action_add">ADD</string>
+    <string name="inventory_pipboy_action_add">ADICIONAR</string>
     <string name="inventory_pipboy_action_attach">ANEXAR</string>
     <string name="inventory_pipboy_action_more">MAIS</string>
     <string name="inventory_pipboy_action_open">ABRIR</string>
     <string name="inventory_pipboy_action_remove">REMOVER</string>
-    <string name="inventory_pipboy_action_teleport">TELEPORT</string>
+    <string name="inventory_pipboy_action_teleport">TELEPORTAR</string>
     <string name="inventory_pipboy_action_wear">VESTIR</string>
     <string name="inventory_pipboy_cmd_filter">FILTRO</string>
     <string name="inventory_pipboy_cmd_filter_active">FILTRO(%1$d)</string>
@@ -322,17 +322,17 @@
     <string name="inventory_pipboy_inspector_collapse_cd">Recolher inspetor de telemetria do item</string>
     <string name="inventory_pipboy_inspector_empty">SELECIONE UM ITEM OU PASTA PARA VER TELEMETRIA</string>
     <string name="inventory_pipboy_inspector_expand_cd">Expandir inspetor de telemetria do item</string>
-    <string name="inventory_pipboy_inspector_field_desc">DESC</string>
+    <string name="inventory_pipboy_inspector_field_desc">DESCR.</string>
     <string name="inventory_pipboy_inspector_field_layer">ESTADO</string>
     <string name="inventory_pipboy_inspector_field_path">CAMINHO</string>
-    <string name="inventory_pipboy_inspector_field_perms">PERMS</string>
+    <string name="inventory_pipboy_inspector_field_perms">PERMISSÕES</string>
     <string name="inventory_pipboy_inspector_field_type">TIPO</string>
     <string name="inventory_pipboy_inspector_heading">TELEMETRIA</string>
     <string name="inventory_pipboy_inspector_no_target">SEM ALVO</string>
     <string name="inventory_pipboy_state_attached">ANEXADO</string>
     <string name="inventory_pipboy_state_attached_point">ANEXADO (%1$s)</string>
     <string name="inventory_pipboy_state_folder">PASTA</string>
-    <string name="inventory_pipboy_state_link">LINK</string>
+    <string name="inventory_pipboy_state_link">VÍNCULO</string>
     <string name="inventory_pipboy_state_stored">GUARDADO</string>
     <string name="inventory_pipboy_state_unequipped">%1$s (NÃO EQUIPADO)</string>
     <string name="inventory_pipboy_state_worn">VESTIDO (%1$s)</string>
@@ -471,6 +471,9 @@
     <string name="radar_action_freeze">Congelar</string>
     <string name="radar_action_moderation">Moderação</string>
     <string name="radar_action_mute_owner">Silenciar dono</string>
+    <string name="radar_always_render_toggle_enable">Sempre renderizar</string>
+    <string name="radar_always_render_toggle_enable_cd">Sempre renderizar %1$s em detalhes completos</string>
+    <string name="radar_always_render_toggle_restore_cd">Restaurar renderização automática para %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -696,6 +699,7 @@
     <string name="social_chat_lure_from">De %1$s</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s e mais %2$d pessoa estão digitando…</item>
+        <item quantity="many">%1$s e mais %2$d pessoas estão digitando…</item>
         <item quantity="other">%1$s e mais %2$d pessoas estão digitando…</item>
     </plurals>
     <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>

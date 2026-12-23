@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.annotation.SuppressLint
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.InboundShareStager
 import java.io.File
@@ -50,7 +51,12 @@ internal object BulkUploadSpooler {
     /**
      * Writes [payloadBytes] for [itemId] into [spoolDir], enforcing [minFreeSpaceBytes] and
      * cumulative [maxSpoolBytes]. Deletes partial files on I/O failure.
+     *
+     * Production callers pass [InboundShareStager.allocatableSpaceBytes] (which uses
+     * `StorageManager.getAllocatableBytes` on Android); `{ spoolDir.usableSpace }` is only
+     * the pure-JVM test fallback.
      */
+    @SuppressLint("UsableSpace")
     fun writePayload(
         spoolDir: File,
         itemId: Int,

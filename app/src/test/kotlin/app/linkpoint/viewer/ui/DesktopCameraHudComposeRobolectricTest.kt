@@ -68,7 +68,7 @@ class DesktopCameraHudComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudControlsUpdateCameraRigAndToggleViaTaskbar() {
         val rig = CameraRig()
         rig.resetToDefault(0f)
@@ -146,7 +146,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudRendersAcrossShadowPoliciesAndLayoutPacks() {
         val packs = listOf(
             LayoutPacks.WIN95,
@@ -299,7 +299,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudOmitsFlatBorderUnderBevelAndTaskbarToggleRendersCleanSingleBevel() {
         val palette = Palettes.byKey("retro_os")
         val win95Cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
@@ -390,7 +390,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun brutalistDesktopCameraHudUsesMonospaceZeroTrackingUppercaseHeader() {
         var currentPack by mutableStateOf(LayoutPacks.BRUTALIST)
         var closeClicks = 0

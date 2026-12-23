@@ -425,6 +425,9 @@
     <string name="radar_action_freeze">フリーズ</string>
     <string name="radar_action_moderation">モデレーション</string>
     <string name="radar_action_mute_owner">所有者をミュート</string>
+    <string name="radar_always_render_toggle_enable">常時描画</string>
+    <string name="radar_always_render_toggle_enable_cd">%1$s を常に詳細表示する</string>
+    <string name="radar_always_render_toggle_restore_cd">%1$s の自動描画に戻す</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">

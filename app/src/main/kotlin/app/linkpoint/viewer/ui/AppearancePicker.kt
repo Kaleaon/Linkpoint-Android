@@ -159,14 +159,14 @@ fun AppearanceBottomSheet(
     host: ViewerHost,
     onDismiss: () -> Unit,
 ) {
-    val paletteKey by host.palette.collectAsState()
-    val savedCustomTheme by host.customTheme.collectAsState()
-    val activeLayout by host.activeLayoutPack.collectAsState()
+    val paletteKey by host.palette.collectAsStateWithLifecycle()
+    val savedCustomTheme by host.customTheme.collectAsStateWithLifecycle()
+    val activeLayout by host.activeLayoutPack.collectAsStateWithLifecycle()
     val layoutKey = activeLayout.key
-    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
-    val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
-    val uiEffects by host.uiEffectsState.collectAsState()
-    val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
+    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
+    val glassEffectsEnabled by host.glassEffectsEnabled.collectAsStateWithLifecycle()
+    val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
+    val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }

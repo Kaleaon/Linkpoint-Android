@@ -312,7 +312,7 @@
     <string name="inventory_pipboy_action_more">ALTRO</string>
     <string name="inventory_pipboy_action_open">APRI</string>
     <string name="inventory_pipboy_action_remove">RIMUOVI</string>
-    <string name="inventory_pipboy_action_teleport">TELEPORT</string>
+    <string name="inventory_pipboy_action_teleport">TELETRASPORTO</string>
     <string name="inventory_pipboy_action_wear">INDOSSA</string>
     <string name="inventory_pipboy_cmd_filter">FILTRO</string>
     <string name="inventory_pipboy_cmd_filter_active">FILTRO(%1$d)</string>
@@ -322,7 +322,7 @@
     <string name="inventory_pipboy_inspector_collapse_cd">Comprimi ispettore telemetria oggetto</string>
     <string name="inventory_pipboy_inspector_empty">SELEZIONA UN OGGETTO O CARTELLA PER LA TELEMETRIA</string>
     <string name="inventory_pipboy_inspector_expand_cd">Espandi ispettore telemetria oggetto</string>
-    <string name="inventory_pipboy_inspector_field_desc">DESC</string>
+    <string name="inventory_pipboy_inspector_field_desc">DESCR.</string>
     <string name="inventory_pipboy_inspector_field_layer">STATO</string>
     <string name="inventory_pipboy_inspector_field_path">PERCORSO</string>
     <string name="inventory_pipboy_inspector_field_perms">PERMESSI</string>
@@ -332,7 +332,7 @@
     <string name="inventory_pipboy_state_attached">COLLEGATO</string>
     <string name="inventory_pipboy_state_attached_point">COLLEGATO (%1$s)</string>
     <string name="inventory_pipboy_state_folder">CARTELLA</string>
-    <string name="inventory_pipboy_state_link">LINK</string>
+    <string name="inventory_pipboy_state_link">COLLEGAMENTO</string>
     <string name="inventory_pipboy_state_stored">ARCHIVIATO</string>
     <string name="inventory_pipboy_state_unequipped">%1$s (NON INDOSSATO)</string>
     <string name="inventory_pipboy_state_worn">INDOSSATO (%1$s)</string>
@@ -471,6 +471,9 @@
     <string name="radar_action_freeze">Blocca</string>
     <string name="radar_action_moderation">Moderazione</string>
     <string name="radar_action_mute_owner">Silenzia proprietario</string>
+    <string name="radar_always_render_toggle_enable">Renderizza sempre</string>
+    <string name="radar_always_render_toggle_enable_cd">Renderizza sempre %1$s con tutti i dettagli</string>
+    <string name="radar_always_render_toggle_restore_cd">Ripristina il rendering automatico per %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -696,6 +699,7 @@
     <string name="social_chat_lure_from">Da %1$s</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s e %2$d altra persona stanno scrivendo…</item>
+        <item quantity="many">%1$s e altre %2$d persone stanno scrivendo…</item>
         <item quantity="other">%1$s e altre %2$d persone stanno scrivendo…</item>
     </plurals>
     <string name="social_chat_mention_chip_cd">Menziona %1$s</string>
