@@ -987,7 +987,8 @@ object SharedSceneCuller {
  */
 object LocalLightBudgeter {
     const val DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS = 24
-    const val DEFAULT_GLES_MAX_LOCAL_LIGHTS = 8
+    const val DEFAULT_GLES_MAX_LOCAL_LIGHTS = 24
+    const val DEFAULT_GLES_ES2_MAX_LOCAL_LIGHTS = 8
     private const val INSERTION_SORT_THRESHOLD = 16
 
     /**
