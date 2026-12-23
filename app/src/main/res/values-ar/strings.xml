@@ -2098,7 +2098,10 @@
     <string name="enum_v_sync_mode_strict_summary">يقفل كل إطار على مزامنة الشاشة العمودية مع هامش إضافي لمنع التمزق والتقطّع الدقيق</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
+    <string name="enum_video_resolution_portrait_4_5">4:5 عمودي</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
+    <string name="enum_video_resolution_square_1_1">مربع 1:1</string>
+    <string name="enum_video_resolution_vertical_9_16">9:16 ريل</string>
     <string name="enum_wearable_category_body_part">جزء جسم</string>
     <string name="enum_wearable_category_bom_composite">Bakes on Mesh</string>
     <string name="enum_wearable_category_clothing">الملابس</string>
@@ -4500,8 +4503,16 @@
     <string name="phototools_camera_rail_clear">مسح</string>
     <string name="phototools_camera_rail_default_name">مسار %1$d (%2$d ث)</string>
     <string name="phototools_camera_rail_delete">حذف مسار الكاميرا</string>
+    <string name="phototools_camera_rail_direction_ccw">عكس عقارب الساعة</string>
+    <string name="phototools_camera_rail_direction_cw">مع عقارب الساعة</string>
     <string name="phototools_camera_rail_duration">مدة المسار</string>
     <string name="phototools_camera_rail_hint">اختر 2–8 إعدادات محفوظة لبناء حركة كاميرا سلسة</string>
+    <string name="phototools_camera_rail_preset_arc_180">قوس 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">تقريب دوللي</string>
+    <string name="phototools_camera_rail_preset_orbit_360">دوران 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">رفع عمودي</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">حركات سريعة مسبقة</string>
     <string name="phototools_camera_rail_preview">معاينة</string>
     <string name="phototools_camera_rail_record">تسجيل المسار</string>
     <string name="phototools_camera_rail_save">حفظ المسار</string>

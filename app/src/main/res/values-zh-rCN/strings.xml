@@ -1883,7 +1883,10 @@
     <string name="enum_v_sync_mode_strict_summary">将每一帧锁定到屏幕垂直同步并保留额外 GPU 余量，防止画面撕裂与微卡顿</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
+    <string name="enum_video_resolution_portrait_4_5">4:5 竖屏</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
+    <string name="enum_video_resolution_square_1_1">1:1 正方形</string>
+    <string name="enum_video_resolution_vertical_9_16">9:16 竖屏短视频</string>
     <string name="enum_wearable_category_body_part">身体部位</string>
     <string name="enum_wearable_category_bom_composite">Bakes on Mesh</string>
     <string name="enum_wearable_category_clothing">服装</string>
@@ -3910,8 +3913,16 @@
     <string name="phototools_camera_rail_clear">清空</string>
     <string name="phototools_camera_rail_default_name">轨道 %1$d（%2$d秒）</string>
     <string name="phototools_camera_rail_delete">删除相机轨道</string>
+    <string name="phototools_camera_rail_direction_ccw">逆时针</string>
+    <string name="phototools_camera_rail_direction_cw">顺时针</string>
     <string name="phototools_camera_rail_duration">轨道时长</string>
     <string name="phototools_camera_rail_hint">选择 2–8 个已保存预设以创建平滑相机运镜</string>
+    <string name="phototools_camera_rail_preset_arc_180">180° 弧线</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">推镜拉近</string>
+    <string name="phototools_camera_rail_preset_orbit_360">360° 环绕</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">垂直升镜</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">快速运镜预设</string>
     <string name="phototools_camera_rail_preview">预览</string>
     <string name="phototools_camera_rail_record">录制轨道</string>
     <string name="phototools_camera_rail_save">保存轨道</string>

@@ -1883,7 +1883,10 @@
     <string name="enum_v_sync_mode_strict_summary">全フレームを画面のV-Syncに固定し、GPUに余裕を持たせてティアリングや微細なカクつきを防ぎます</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
+    <string name="enum_video_resolution_portrait_4_5">4:5 縦長</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
+    <string name="enum_video_resolution_square_1_1">1:1 正方形</string>
+    <string name="enum_video_resolution_vertical_9_16">9:16 リール</string>
     <string name="enum_wearable_category_body_part">ボディパーツ</string>
     <string name="enum_wearable_category_bom_composite">Bakes on Mesh</string>
     <string name="enum_wearable_category_clothing">衣類の服</string>
@@ -3910,8 +3913,16 @@
     <string name="phototools_camera_rail_clear">クリア</string>
     <string name="phototools_camera_rail_default_name">レール %1$d（%2$d秒）</string>
     <string name="phototools_camera_rail_delete">カメラレールを削除</string>
+    <string name="phototools_camera_rail_direction_ccw">反時計回り</string>
+    <string name="phototools_camera_rail_direction_cw">時計回り</string>
     <string name="phototools_camera_rail_duration">レール再生時間</string>
     <string name="phototools_camera_rail_hint">保存済みプリセットを2〜8個選んで滑らかなカメラ移動を作成</string>
+    <string name="phototools_camera_rail_preset_arc_180">180° アーク</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">ドリーイン</string>
+    <string name="phototools_camera_rail_preset_orbit_360">360° オービット</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">ペデスタル上昇</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">クイックモーションプリセット</string>
     <string name="phototools_camera_rail_preview">プレビュー</string>
     <string name="phototools_camera_rail_record">レール録画</string>
     <string name="phototools_camera_rail_save">レール保存</string>

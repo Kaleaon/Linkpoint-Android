@@ -1883,7 +1883,10 @@
     <string name="enum_v_sync_mode_strict_summary">모든 프레임을 디스플레이 V-Sync에 고정하고 GPU 여유를 확보해 화면 찢어짐과 미세 끊김을 방지합니다</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
+    <string name="enum_video_resolution_portrait_4_5">4:5 세로</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
+    <string name="enum_video_resolution_square_1_1">1:1 정사각형</string>
+    <string name="enum_video_resolution_vertical_9_16">9:16 릴스</string>
     <string name="enum_wearable_category_body_part">신체 부위</string>
     <string name="enum_wearable_category_bom_composite">Bakes on Mesh</string>
     <string name="enum_wearable_category_clothing">의상</string>
@@ -3910,8 +3913,16 @@
     <string name="phototools_camera_rail_clear">지우기</string>
     <string name="phototools_camera_rail_default_name">레일 %1$d(%2$d초)</string>
     <string name="phototools_camera_rail_delete">카메라 레일 삭제</string>
+    <string name="phototools_camera_rail_direction_ccw">반시계</string>
+    <string name="phototools_camera_rail_direction_cw">시계</string>
     <string name="phototools_camera_rail_duration">레일 재생 시간</string>
     <string name="phototools_camera_rail_hint">저장된 프리셋 2~8개를 선택해 부드러운 카메라 이동 구성</string>
+    <string name="phototools_camera_rail_preset_arc_180">180° 아크</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">돌리 푸시인</string>
+    <string name="phototools_camera_rail_preset_orbit_360">360° 오르빗</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">수직 상승</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">빠른 모션 프리셋</string>
     <string name="phototools_camera_rail_preview">미리보기</string>
     <string name="phototools_camera_rail_record">레일 녹화</string>
     <string name="phototools_camera_rail_save">레일 저장</string>

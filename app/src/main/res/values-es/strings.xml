@@ -1969,7 +1969,10 @@
     <string name="enum_v_sync_mode_strict_summary">Bloquea cada fotograma al V-Sync de la pantalla con margen extra de GPU para evitar desgarro y microtirones</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
+    <string name="enum_video_resolution_portrait_4_5">4:5 Retrato</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
+    <string name="enum_video_resolution_square_1_1">Cuadrado 1:1</string>
+    <string name="enum_video_resolution_vertical_9_16">9:16 Reel</string>
     <string name="enum_wearable_category_body_part">Parte del cuerpo</string>
     <string name="enum_wearable_category_bom_composite">Bakes on Mesh</string>
     <string name="enum_wearable_category_clothing">Confección</string>
@@ -4146,8 +4149,16 @@
     <string name="phototools_camera_rail_clear">Limpiar</string>
     <string name="phototools_camera_rail_default_name">Riel %1$d (%2$ds)</string>
     <string name="phototools_camera_rail_delete">Eliminar riel de cámara</string>
+    <string name="phototools_camera_rail_direction_ccw">Antihorario</string>
+    <string name="phototools_camera_rail_direction_cw">Horario</string>
     <string name="phototools_camera_rail_duration">Duración del riel</string>
     <string name="phototools_camera_rail_hint">Selecciona 2–8 preajustes guardados para un recorrido suave</string>
+    <string name="phototools_camera_rail_preset_arc_180">Arco 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Acercamiento Dolly</string>
+    <string name="phototools_camera_rail_preset_orbit_360">Órbita 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Elevación vertical</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Preajustes de movimiento</string>
     <string name="phototools_camera_rail_preview">Vista previa</string>
     <string name="phototools_camera_rail_record">Grabar riel</string>
     <string name="phototools_camera_rail_save">Guardar riel</string>

@@ -1969,7 +1969,10 @@
     <string name="enum_v_sync_mode_strict_summary">Trava cada quadro no V-Sync da tela com folga extra de GPU para evitar tearing e microengasgos</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
+    <string name="enum_video_resolution_portrait_4_5">4:5 Retrato</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
+    <string name="enum_video_resolution_square_1_1">Quadrado 1:1</string>
+    <string name="enum_video_resolution_vertical_9_16">9:16 Reel</string>
     <string name="enum_wearable_category_body_part">Parte do corpo</string>
     <string name="enum_wearable_category_bom_composite">Bakes on Mesh</string>
     <string name="enum_wearable_category_clothing">Roupas</string>
@@ -4146,8 +4149,16 @@
     <string name="phototools_camera_rail_clear">Limpar</string>
     <string name="phototools_camera_rail_default_name">Trilho %1$d (%2$ds)</string>
     <string name="phototools_camera_rail_delete">Excluir trilho de câmera</string>
+    <string name="phototools_camera_rail_direction_ccw">Anti-horário</string>
+    <string name="phototools_camera_rail_direction_cw">Horário</string>
     <string name="phototools_camera_rail_duration">Duração do trilho</string>
     <string name="phototools_camera_rail_hint">Selecione 2–8 predefinições salvas para um movimento suave</string>
+    <string name="phototools_camera_rail_preset_arc_180">Arco 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Aproximação Dolly</string>
+    <string name="phototools_camera_rail_preset_orbit_360">Órbita 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Elevação vertical</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Predefinições rápidas</string>
     <string name="phototools_camera_rail_preview">Pré-visualizar</string>
     <string name="phototools_camera_rail_record">Gravar trilho</string>
     <string name="phototools_camera_rail_save">Salvar trilho</string>
