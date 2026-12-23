@@ -1072,6 +1072,7 @@
     <string name="inventory_bulk_verb_sharing">Partage</string>
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>
+    <string name="inventory_clear_filters">Effacer les filtres</string>
     <string name="inventory_clipboard_bar_item">Presse-papiers : %1$s</string>
     <string name="inventory_clipboard_clear">Effacer</string>
     <string name="inventory_clipboard_clear_cd">Effacer le presse-papiers d\'inventaire</string>

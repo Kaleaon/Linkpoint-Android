@@ -58,7 +58,6 @@ internal fun InventorySearchAndStatusSection(
     filterState: InventoryFilterState,
     clearActiveSelection: () -> Unit,
     clearSearchAndFilters: () -> Unit,
-    current: UUID,
     visible: InventoryVisibleEntries,
     tabContext: InventoryTabFolderContext,
     items: List<InventoryItem>,
@@ -66,7 +65,7 @@ internal fun InventorySearchAndStatusSection(
     onPasteClipboard: (InventoryFolder) -> Unit,
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
-    triggerManualRefresh: (UUID) -> Unit,
+    onRetryInventoryLoad: () -> Unit,
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
     wornAttachmentIds: Set<UUID> = emptySet(),
@@ -357,27 +356,22 @@ internal fun InventorySearchAndStatusSection(
                 ThemedButton(onClick = { outfitNotice = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.social_info_dismiss)) }
             }
         }
-        error?.let { errText ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Text(
-                    text = errText,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                if (canRetryInventoryLoad) {
-                    ThemedButton(
-                        onClick = {
-                            val failedFolderId = lastFailedRefreshFolderId
-                            if (failedFolderId != null && failedFolderId != current) {
-                                triggerManualRefresh(failedFolderId)
-                            } else {
-                                inventoryLoadAttempt++
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) { Text(stringResource(R.string.action_retry)) }
+        if (visible.folders.isNotEmpty() || items.isNotEmpty() || loading) {
+            error?.let { errText ->
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(
+                        text = errText,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    if (canRetryInventoryLoad) {
+                        ThemedButton(
+                            onClick = onRetryInventoryLoad,
+                            modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) { Text(stringResource(R.string.action_retry)) }
+                    }
                 }
             }
         }
@@ -387,7 +381,7 @@ internal fun InventorySearchAndStatusSection(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .testTag("inventory_bulk_error_banner"),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -459,14 +453,14 @@ internal fun InventoryTrashStatusBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .linkpointPoliteStatus(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Trash,
