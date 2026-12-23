@@ -333,6 +333,25 @@
     <string name="notif_channel_event_reminders_name">Event-Erinnerungen</string>
     <string name="notif_channel_mcp_approvals_desc">Wichtige Benachrichtigungen zum Genehmigen, Ablehnen oder Verlängern ausstehender MCP-Agent-Tool-Anfragen im Hintergrund oder Bild-in-Bild-Modus</string>
     <string name="notif_channel_mcp_approvals_name">MCP-Genehmigungen</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">%1$d Prim gelöscht</item>
+        <item quantity="other">%1$d Prims gelöscht</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Prim erstellen</string>
+    <string name="offline_build_edit_kind_delete">Prim löschen</string>
+    <string name="offline_build_edit_kind_nudge">Verschieben</string>
+    <string name="offline_build_edit_kind_position">Position</string>
+    <string name="offline_build_edit_kind_prim_params">Formparameter</string>
+    <string name="offline_build_edit_kind_rotation">Rotation</string>
+    <string name="offline_build_edit_kind_scale">Skalierung</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">%1$s wiederhergestellt (%2$d Prim)</item>
+        <item quantity="other">%1$s wiederhergestellt (%2$d Prims)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">%1$s rückgängig gemacht (%2$d Prim)</item>
+        <item quantity="other">%1$s rückgängig gemacht (%2$d Prims)</item>
+    </plurals>
     <string name="offline_build_shape_box">Würfel</string>
     <string name="offline_build_shape_cylinder">Zylinder</string>
     <string name="offline_build_shape_prism">Prisma</string>

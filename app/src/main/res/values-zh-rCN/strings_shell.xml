@@ -325,6 +325,22 @@
     <string name="notif_channel_event_reminders_name">活动提醒</string>
     <string name="notif_channel_mcp_approvals_desc">当 Linkpoint 处于后台或画中画模式时，用于批准、拒绝或延长待处理 MCP 代理工具请求的高优先级通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">已删除 %1$d 个图元</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">创建图元</string>
+    <string name="offline_build_edit_kind_delete">删除图元</string>
+    <string name="offline_build_edit_kind_nudge">微调</string>
+    <string name="offline_build_edit_kind_position">位置</string>
+    <string name="offline_build_edit_kind_prim_params">形状参数</string>
+    <string name="offline_build_edit_kind_rotation">旋转</string>
+    <string name="offline_build_edit_kind_scale">缩放</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">已重做%1$s（%2$d 个图元）</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">已撤销%1$s（%2$d 个图元）</item>
+    </plurals>
     <string name="offline_build_shape_box">立方体</string>
     <string name="offline_build_shape_cylinder">圆柱体</string>
     <string name="offline_build_shape_prism">棱柱</string>

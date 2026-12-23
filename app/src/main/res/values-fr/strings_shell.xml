@@ -341,6 +341,28 @@
     <string name="notif_channel_event_reminders_name">Rappels d’événements</string>
     <string name="notif_channel_mcp_approvals_desc">Alertes prioritaires pour approuver, refuser ou prolonger les demandes d’outils d’agent MCP en arrière-plan ou en mode Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approbations MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">%1$d prim supprimée</item>
+        <item quantity="many">%1$d prims supprimées</item>
+        <item quantity="other">%1$d prims supprimées</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Créer une prim</string>
+    <string name="offline_build_edit_kind_delete">Supprimer une prim</string>
+    <string name="offline_build_edit_kind_nudge">Décalage</string>
+    <string name="offline_build_edit_kind_position">Position</string>
+    <string name="offline_build_edit_kind_prim_params">Paramètres de forme</string>
+    <string name="offline_build_edit_kind_rotation">Rotation</string>
+    <string name="offline_build_edit_kind_scale">Échelle</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">%1$s rétabli (%2$d prim)</item>
+        <item quantity="many">%1$s rétabli (%2$d prims)</item>
+        <item quantity="other">%1$s rétabli (%2$d prims)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">%1$s annulé (%2$d prim)</item>
+        <item quantity="many">%1$s annulé (%2$d prims)</item>
+        <item quantity="other">%1$s annulé (%2$d prims)</item>
+    </plurals>
     <string name="offline_build_shape_box">Boîte</string>
     <string name="offline_build_shape_cylinder">Cylindre</string>
     <string name="offline_build_shape_prism">Prisme</string>
