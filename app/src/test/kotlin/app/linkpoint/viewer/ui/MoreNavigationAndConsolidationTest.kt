@@ -197,8 +197,8 @@ class MoreNavigationAndConsolidationTest {
                 rowSrc.indexOf("Icons.Filled.EventSeat") != rowSrc.lastIndexOf("Icons.Filled.EventSeat"),
         )
         assertTrue(
-            "AreaSearchResultRow must render DropdownMenu with Icons.Filled.MoreVert for secondary actions",
-            rowSrc.contains("Icons.Filled.MoreVert") &&
+            "AreaSearchResultRow must render DropdownMenu with LinkpointIcons.Action.MoreVertical for secondary actions",
+            rowSrc.contains("LinkpointIcons.Action.MoreVertical") &&
                 rowSrc.contains("DropdownMenu(") &&
                 rowSrc.contains("DropdownMenuItem(") &&
                 rowSrc.contains("area_search_more_"),
