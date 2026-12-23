@@ -21757,12 +21757,22 @@ class ViewerSession(
                             val staleLinkIds = buildList {
                                 for (cofEntry in freshInv.items[cofId].orEmpty()) {
                                     val cofTargetId = freshInv.linkTargetId(cofEntry)
+                                    val validatedTargetId = freshInv.validatedLinkTargetId(cofEntry)
                                     val cofEffType = freshInv.effectiveAssetType(cofEntry)
                                     val cofIsBodyPart = isBodyPartItem(cofEntry, freshInv)
                                     val cofSlot = resolveWearableSlot(cofEntry, freshInv)
                                     val isUnresolvedAmbiguousWearable = freshInv.isUnresolvedAmbiguousWearableLink(cofEntry)
+                                    val confirmedMissingTargetId =
+                                        validatedTargetId?.takeIf {
+                                            cofEntry.assetType == AT_LINK &&
+                                                it in confirmedMissingInventoryItemIds &&
+                                                freshInv.findItem(it) == null
+                                        }
                                     when {
                                         cofEntry.assetType == AT_LINK_FOLDER -> add(cofEntry.id)
+
+                                        // Purge broken AT_LINK entries (null/zero target or cyclic chain).
+                                        cofEntry.assetType == AT_LINK && validatedTargetId == null -> add(cofEntry.id)
 
                                         // Never remove mandatory base body parts without explicit replacement.
                                         cofIsBodyPart -> Unit
@@ -21771,8 +21781,11 @@ class ViewerSession(
                                         cofTargetId in incomingTargetIds -> Unit
 
                                         // Protect unresolved zero-flag wearable links unless server wearables
-                                        // are synced and live worn state confirms the entry is not a body part.
-                                        isUnresolvedAmbiguousWearable && (!wornWearablesStore.isSyncedFromServer || cofIsBodyPart) -> Unit
+                                        // are synced and live worn state confirms the entry is not a body part,
+                                        // or the target is already confirmed missing from inventory.
+                                        confirmedMissingTargetId == null &&
+                                            isUnresolvedAmbiguousWearable &&
+                                            (!wornWearablesStore.isSyncedFromServer || cofIsBodyPart) -> Unit
 
                                         cofSlot != null || cofEffType == 5 -> {
                                             val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
@@ -21783,12 +21796,25 @@ class ViewerSession(
                                         }
 
                                         cofEffType == 6 || cofEffType == 49 -> {
-                                            if (cofTargetId != Messages.NULL_UUID && cofTargetId in detachedAttachmentTargetIds) {
+                                            val isDetached =
+                                                cofTargetId != Messages.NULL_UUID &&
+                                                    cofTargetId in detachedAttachmentTargetIds
+                                            val canPurgeConfirmedMissing =
+                                                confirmedMissingTargetId != null &&
+                                                    attachmentRlvaGate.canDetachInventoryItem(
+                                                        itemId = cofEntry.id,
+                                                        targetId = confirmedMissingTargetId,
+                                                        rawPointName = resolveAttachmentPointName(confirmedMissingTargetId).orEmpty(),
+                                                    ).isAllowed
+                                            if (isDetached || canPurgeConfirmedMissing) {
                                                 add(cofEntry.id)
                                             }
                                         }
 
                                         cofEffType == AT_GESTURE -> add(cofEntry.id)
+
+                                        // Purge remaining unclassified (raw AT_LINK) and non-outfit AT_LINK entries.
+                                        cofEntry.assetType == AT_LINK -> add(cofEntry.id)
                                     }
                                 }
                             }
