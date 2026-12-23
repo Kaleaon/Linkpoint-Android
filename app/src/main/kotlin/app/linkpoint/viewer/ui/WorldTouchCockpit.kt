@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -136,6 +137,10 @@ data class TouchCockpitDriveState(
     val isSeated: Boolean = false,
     val isGroundSitting: Boolean = false,
     val isFlying: Boolean = false,
+    val isLocomotionFlying: Boolean = false,
+    val isFlyingSlow: Boolean = false,
+    val isFalling: Boolean = false,
+    val isJumping: Boolean = false,
     val alwaysRun: Boolean = false,
     val camMode: CameraMode = CameraMode.ORBIT,
     val movementControlStyle: MovementControlStyle = MovementControlStyle.JOYSTICK,
@@ -776,11 +781,12 @@ private fun CameraTrackpadPane(
     val zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) }
     val resetCamera = { cameraRig.resetToDefault(bodyYawRadiansProvider()) }
 
-    DisposableEffect(driveCallbacks) {
+    val latestDriveCallbacks by rememberUpdatedState(driveCallbacks)
+    DisposableEffect(Unit) {
         onDispose {
-            driveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
-            driveCallbacks.onCancelVerticalStep()
-            driveCallbacks.onTouchFirePressedChange(false)
+            latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
+            latestDriveCallbacks.onCancelVerticalStep()
+            latestDriveCallbacks.onTouchFirePressedChange(false)
         }
     }
 
@@ -1433,17 +1439,31 @@ private fun TouchCockpitPostureRow(
             }
         }
 
-        if (!driveState.isSeated && !driveState.isGroundSitting && !driveState.isFlying) {
+        if (!driveState.isGroundSitting && !driveState.isFlying) {
+            val sitEnabled = isSitChipEnabled(
+                isConnected = driveState.isConnected,
+                isSeated = driveState.isSeated,
+                rlvaCanSitGround = driveState.rlvaCanSitGround,
+                rlvaCanUnsit = driveState.rlvaCanUnsit,
+                isFlying = driveState.isFlying || driveState.isLocomotionFlying || driveState.isFlyingSlow,
+                isFalling = driveState.isFalling,
+                isJumping = driveState.isJumping,
+            )
+            val sitRlvaLocked = isSitChipRlvaLocked(
+                isSeated = driveState.isSeated,
+                rlvaCanSitGround = driveState.rlvaCanSitGround,
+                rlvaCanUnsit = driveState.rlvaCanUnsit,
+            )
             ThemedChip(
                 selected = false,
-                enabled = driveState.isConnected && driveState.rlvaCanSitGround,
+                enabled = sitEnabled,
                 onClick = driveCallbacks.onSitOnGround,
                 shape = look.chipShape,
                 label = { Text(stringResource(R.string.world_world_sit), maxLines = 1) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {
-                        if (!driveState.rlvaCanSitGround) {
+                        if (sitRlvaLocked) {
                             stateDescription = rlvaLockedState
                         }
                     }

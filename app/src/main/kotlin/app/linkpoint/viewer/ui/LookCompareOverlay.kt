@@ -558,6 +558,8 @@ private fun SplitBadgePill(
     }
 }
 
+internal fun RenderBackendStatus.supportsGles3LiveSplitWipe(): Boolean = activeBackend == RenderEngineBackend.OPENGL_ES && detectedGlesMajor >= 3
+
 @Composable
 internal fun rememberPhototoolsLiveSplitAvailability(
     host: ViewerHost,
@@ -573,6 +575,7 @@ internal fun rememberPhototoolsLiveSplitAvailability(
             stereoPreviewEnabled = stereoPreviewEnabled,
             isFilamentBackend = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
             capturingPanorama = false,
+            isGles3PostProcessSupported = renderBackendStatus.supportsGles3LiveSplitWipe(),
         )
     }
 }
@@ -616,6 +619,7 @@ internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
         stereoPreviewEnabled = state.stereoEnabled,
         isFilamentBackend = liveBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
         capturingPanorama = state.capturing360,
+        isGles3PostProcessSupported = liveBackendStatus.supportsGles3LiveSplitWipe(),
     )
     ViewportLookCompareOverlay(
         visible = liveSplitAvailability.available &&

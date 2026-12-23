@@ -9,15 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.UnfoldLess
-import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +38,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
@@ -284,7 +276,7 @@ internal fun DesktopWindowGeometryPopover(
                             .testTag("floater_move_left_$panelId"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            imageVector = LinkpointIcons.Nav.ChevronLeft,
                             contentDescription = moveLeftLabel,
                             tint = cs.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -298,7 +290,7 @@ internal fun DesktopWindowGeometryPopover(
                             .testTag("floater_move_up_$panelId"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = moveUpLabel,
                             tint = cs.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -312,7 +304,7 @@ internal fun DesktopWindowGeometryPopover(
                             .testTag("floater_move_down_$panelId"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = moveDownLabel,
                             tint = cs.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -326,7 +318,7 @@ internal fun DesktopWindowGeometryPopover(
                             .testTag("floater_move_right_$panelId"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            imageVector = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = moveRightLabel,
                             tint = cs.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -352,7 +344,7 @@ internal fun DesktopWindowGeometryPopover(
                             .testTag("floater_resize_narrower_$panelId"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Remove,
+                            imageVector = LinkpointIcons.Action.Decrease,
                             contentDescription = narrowerLabel,
                             tint = cs.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -366,7 +358,7 @@ internal fun DesktopWindowGeometryPopover(
                             .testTag("floater_resize_wider_$panelId"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            imageVector = LinkpointIcons.Action.Add,
                             contentDescription = widerLabel,
                             tint = cs.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -380,7 +372,7 @@ internal fun DesktopWindowGeometryPopover(
                             .testTag("floater_resize_shorter_$panelId"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.UnfoldLess,
+                            imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = shorterLabel,
                             tint = cs.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -394,7 +386,7 @@ internal fun DesktopWindowGeometryPopover(
                             .testTag("floater_resize_taller_$panelId"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.UnfoldMore,
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = tallerLabel,
                             tint = cs.onSurface,
                             modifier = Modifier.size(20.dp),
