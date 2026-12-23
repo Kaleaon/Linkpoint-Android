@@ -11,21 +11,17 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,8 +73,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -94,11 +92,13 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
+import app.linkpoint.viewer.voice.VoiceCaptionLayoutMode
 import app.linkpoint.viewer.voice.VoiceCaptionModelDownloadPrompt
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsDisplayMode
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsEnabled
+import app.linkpoint.viewer.voice.setVoiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsTranslationEnabled
 import kotlinx.coroutines.CancellationException
@@ -110,6 +110,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -414,6 +415,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
         onSelectDisplayMode = { host.setVoiceLiveCaptionsDisplayMode(it) },
+        onSelectLayoutMode = { host.setVoiceLiveCaptionsLayoutMode(it) },
         onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
         onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
         modifier = modifier,
@@ -432,6 +434,7 @@ internal fun VoiceLiveCaptionsMixerSection(
     onToggleTranslation: (Boolean) -> Unit = {},
     onSelectSpokenLanguage: (String?) -> Unit = {},
     onSelectDisplayMode: (VoiceCaptionDisplayMode) -> Unit = {},
+    onSelectLayoutMode: (VoiceCaptionLayoutMode) -> Unit = {},
     onConfirmModelDownload: () -> Unit = {},
     onDismissModelDownload: () -> Unit = {},
 ) {
@@ -450,6 +453,10 @@ internal fun VoiceLiveCaptionsMixerSection(
             modifier = Modifier.testTag("voice_live_captions_switch"),
         )
         if (state.enabled) {
+            VoiceCaptionLayoutModeChips(
+                layoutMode = state.layoutMode,
+                onSelectLayoutMode = onSelectLayoutMode,
+            )
             ThemedSwitchRow(
                 title = stringResource(R.string.social_voice_captions_translate_title),
                 summary = stringResource(R.string.social_voice_captions_translate_subtitle),
@@ -489,13 +496,13 @@ internal fun VoiceLiveCaptionsMixerSection(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_copy_action),
-                    icon = Icons.Filled.ContentCopy,
+                    icon = LinkpointIcons.Action.Copy,
                     onClick = onCopyTranscript,
                     modifier = Modifier.testTag("voice_mixer_captions_copy_button"),
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_save_action),
-                    icon = Icons.Filled.Save,
+                    icon = LinkpointIcons.Action.Save,
                     onClick = onSaveTranscript,
                     modifier = Modifier.testTag("voice_mixer_captions_save_button"),
                 )
@@ -554,6 +561,46 @@ private fun VoiceCaptionSpokenLanguageChips(
                     .testTag("voice_captions_spoken_lang_$code"),
             )
         }
+    }
+}
+
+@Composable
+private fun VoiceCaptionLayoutModeChips(
+    layoutMode: VoiceCaptionLayoutMode,
+    onSelectLayoutMode: (VoiceCaptionLayoutMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedFlowActionRow(
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 8.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) {
+        ThemedChip(
+            selected = layoutMode == VoiceCaptionLayoutMode.SPATIAL_AND_EDGE,
+            onClick = { onSelectLayoutMode(VoiceCaptionLayoutMode.SPATIAL_AND_EDGE) },
+            label = { Text(stringResource(R.string.social_voice_captions_layout_spatial)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_layout_spatial"),
+        )
+        ThemedChip(
+            selected = layoutMode == VoiceCaptionLayoutMode.BOTH,
+            onClick = { onSelectLayoutMode(VoiceCaptionLayoutMode.BOTH) },
+            label = { Text(stringResource(R.string.social_voice_captions_layout_both)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_layout_both"),
+        )
+        ThemedChip(
+            selected = layoutMode == VoiceCaptionLayoutMode.BAR_ONLY,
+            onClick = { onSelectLayoutMode(VoiceCaptionLayoutMode.BAR_ONLY) },
+            label = { Text(stringResource(R.string.social_voice_captions_layout_bar)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_layout_bar"),
+        )
     }
 }
 
@@ -651,7 +698,7 @@ private fun VoiceCaptionModelDownloadBanner(
                 if (!prompt.isLowStorage) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_voice_captions_model_download_confirm),
-                        icon = Icons.Filled.Download,
+                        icon = LinkpointIcons.Action.Download,
                         active = true,
                         onClick = onConfirm,
                         modifier = Modifier
@@ -661,7 +708,7 @@ private fun VoiceCaptionModelDownloadBanner(
                 }
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_model_download_dismiss),
-                    icon = Icons.Filled.Close,
+                    icon = LinkpointIcons.Action.Close,
                     onClick = onDismiss,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -731,6 +778,7 @@ private fun VoiceCaptionLineItem(
 fun VoiceLiveCaptionOverlay(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    positionedSpeakerIds: Set<UUID> = emptySet(),
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -790,8 +838,10 @@ fun VoiceLiveCaptionOverlay(
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
         onSelectDisplayMode = { host.setVoiceLiveCaptionsDisplayMode(it) },
+        onSelectLayoutMode = { host.setVoiceLiveCaptionsLayoutMode(it) },
         onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
         onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
+        positionedSpeakerIds = positionedSpeakerIds,
         modifier = modifier,
     )
 }
@@ -862,8 +912,10 @@ internal fun VoiceLiveCaptionOverlayContent(
     onToggleTranslation: ((Boolean) -> Unit)? = null,
     onSelectSpokenLanguage: ((String?) -> Unit)? = null,
     onSelectDisplayMode: ((VoiceCaptionDisplayMode) -> Unit)? = null,
+    onSelectLayoutMode: ((VoiceCaptionLayoutMode) -> Unit)? = null,
     onConfirmModelDownload: (() -> Unit)? = null,
     onDismissModelDownload: (() -> Unit)? = null,
+    positionedSpeakerIds: Set<UUID> = emptySet(),
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -952,7 +1004,25 @@ internal fun VoiceLiveCaptionOverlayContent(
     val saveCd = stringResource(R.string.social_voice_captions_save_cd)
     val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
     val translateCd = stringResource(R.string.social_voice_captions_translate_cd)
-    val lines = remember(state.segments, state.partialSegment) { state.visibleLines(maxLines = 2) }
+    val layoutModeLabel = when (state.layoutMode) {
+        VoiceCaptionLayoutMode.SPATIAL_AND_EDGE -> stringResource(R.string.social_voice_captions_layout_spatial)
+        VoiceCaptionLayoutMode.BOTH -> stringResource(R.string.social_voice_captions_layout_both)
+        VoiceCaptionLayoutMode.BAR_ONLY -> stringResource(R.string.social_voice_captions_layout_bar)
+    }
+    val layoutModeCd = stringResource(R.string.social_voice_captions_layout_cd, layoutModeLabel)
+    val lines = remember(state.segments, state.partialSegment, state.layoutMode, positionedSpeakerIds) {
+        if (state.layoutMode.showsCaptionBarLines) {
+            state.visibleLines(maxLines = 2)
+        } else {
+            state.unpositionedFallbackLines(
+                positionedSpeakerIds = positionedSpeakerIds,
+                maxLines = 2,
+            )
+        }
+    }
+    val showLinesContainer = state.layoutMode.showsCaptionBarLines ||
+        state.error != null ||
+        lines.isNotEmpty()
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -993,119 +1063,134 @@ internal fun VoiceLiveCaptionOverlayContent(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .linkpointDpadCapture(
-                            shape = MaterialTheme.shapes.small,
-                            baseStateDescription = positionStateLabel,
-                            onNavigationKeyEvent = handleResetShortcutKeyEvent,
-                            onCapturedKeyEvent = handlePositionKeyEvent,
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { invokeCyclePosition() })
-                        }
-                        .semantics {
-                            role = Role.Button
-                            stateDescription = positionStateLabel
-                            onClick(label = cyclePosCd) {
-                                invokeCyclePosition()
-                                true
-                            }
-                        }
-                        .testTag("voice_captions_position_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.DragHandle,
-                        contentDescription = cyclePosCd,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Filled.ClosedCaption,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = feedbackMessage?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.social_voice_captions_title),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (!feedbackMessage.isNullOrBlank()) cs.primary else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (onToggleTranslation != null) {
-                    ThemedIconButton(
-                        onClick = {
-                            if (state.translationEnabled) {
-                                showSpokenLanguagePicker = false
-                            }
-                            onToggleTranslation(!state.translationEnabled)
-                        },
+            val headerSpacing = densityTokens.listSpacing / 2
+            AdaptiveContentActionRow(
+                horizontalSpacing = headerSpacing,
+                content = {
+                    Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("voice_captions_translate_button"),
+                            .linkpointDpadCapture(
+                                shape = MaterialTheme.shapes.small,
+                                baseStateDescription = positionStateLabel,
+                                onNavigationKeyEvent = handleResetShortcutKeyEvent,
+                                onCapturedKeyEvent = handlePositionKeyEvent,
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = { invokeCyclePosition() })
+                            }
+                            .semantics {
+                                role = Role.Button
+                                stateDescription = positionStateLabel
+                                onClick(label = cyclePosCd) {
+                                    invokeCyclePosition()
+                                    true
+                                }
+                            }
+                            .testTag("voice_captions_position_button"),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Translate,
-                            contentDescription = translateCd,
-                            tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
+                            imageVector = LinkpointIcons.Layout.DragHandle,
+                            contentDescription = cyclePosCd,
+                            tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                }
-                ThemedIconButton(
-                    onClick = onCopyTranscript,
-                    enabled = state.hasTranscript,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_captions_copy_button"),
-                ) {
+                    Spacer(Modifier.width(headerSpacing))
                     Icon(
-                        imageVector = Icons.Filled.ContentCopy,
-                        contentDescription = copyCd,
-                        tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Filled.ClosedCaption,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
                     )
-                }
-                ThemedIconButton(
-                    onClick = onSaveTranscript,
-                    enabled = state.hasTranscript,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_captions_save_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Save,
-                        contentDescription = saveCd,
-                        tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp),
+                    Spacer(Modifier.width(headerSpacing))
+                    Text(
+                        text = feedbackMessage?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_captions_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (!feedbackMessage.isNullOrBlank()) cs.primary else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-                ThemedIconButton(
-                    onClick = onHideCaptions,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_captions_hide_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = hideCd,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+                },
+                actions = {
+                    if (onSelectLayoutMode != null) {
+                        ThemedChip(
+                            selected = state.layoutMode.showsSpatialBubbles,
+                            onClick = { onSelectLayoutMode(state.layoutMode.next()) },
+                            label = { Text(layoutModeLabel) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = layoutModeCd }
+                                .testTag("voice_captions_layout_mode_chip"),
+                        )
+                    }
+                    if (onToggleTranslation != null) {
+                        ThemedIconButton(
+                            onClick = {
+                                if (state.translationEnabled) {
+                                    showSpokenLanguagePicker = false
+                                }
+                                onToggleTranslation(!state.translationEnabled)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("voice_captions_translate_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Translate,
+                                contentDescription = translateCd,
+                                tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    ThemedIconButton(
+                        onClick = onCopyTranscript,
+                        enabled = state.hasTranscript,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_captions_copy_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Copy,
+                            contentDescription = copyCd,
+                            tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = onSaveTranscript,
+                        enabled = state.hasTranscript,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_captions_save_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Save,
+                            contentDescription = saveCd,
+                            tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = onHideCaptions,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_captions_hide_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = hideCd,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                },
+            )
 
             if (state.translationEnabled && (onSelectSpokenLanguage != null || onSelectDisplayMode != null)) {
                 val spokenLabel = state.spokenLanguageTag?.let {
@@ -1174,57 +1259,59 @@ internal fun VoiceLiveCaptionOverlayContent(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus()
-                    .testTag("voice_captions_lines"),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
-            ) {
-                val error = state.error
-                when {
-                    error != null -> {
-                        val errorRes = when (error) {
-                            VoiceCaptionError.LANGUAGE_UNAVAILABLE ->
-                                R.string.social_voice_captions_error_language_unavailable
+            if (showLinesContainer) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .testTag("voice_captions_lines"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
+                ) {
+                    val error = state.error
+                    when {
+                        error != null -> {
+                            val errorRes = when (error) {
+                                VoiceCaptionError.LANGUAGE_UNAVAILABLE ->
+                                    R.string.social_voice_captions_error_language_unavailable
 
-                            VoiceCaptionError.RECOGNIZER_BUSY ->
-                                R.string.social_voice_captions_error_recognizer_busy
+                                VoiceCaptionError.RECOGNIZER_BUSY ->
+                                    R.string.social_voice_captions_error_recognizer_busy
 
-                            VoiceCaptionError.AUDIO_INTERRUPTED ->
-                                R.string.social_voice_captions_error_audio_interrupted
+                                VoiceCaptionError.AUDIO_INTERRUPTED ->
+                                    R.string.social_voice_captions_error_audio_interrupted
 
-                            VoiceCaptionError.UNAVAILABLE ->
-                                R.string.social_voice_captions_error_unavailable
-                        }
-                        Text(
-                            text = stringResource(errorRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("voice_captions_error"),
-                        )
-                    }
-
-                    lines.isEmpty() -> {
-                        Text(
-                            text = stringResource(R.string.social_voice_captions_listening),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontStyle = FontStyle.Italic,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    else -> {
-                        for (line in lines) {
-                            VoiceCaptionLineItem(
-                                line = line,
-                                translationEnabled = state.translationEnabled,
-                                displayMode = state.displayMode,
+                                VoiceCaptionError.UNAVAILABLE ->
+                                    R.string.social_voice_captions_error_unavailable
+                            }
+                            Text(
+                                text = stringResource(errorRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("voice_captions_error"),
                             )
+                        }
+
+                        lines.isEmpty() -> {
+                            Text(
+                                text = stringResource(R.string.social_voice_captions_listening),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontStyle = FontStyle.Italic,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        else -> {
+                            for (line in lines) {
+                                VoiceCaptionLineItem(
+                                    line = line,
+                                    translationEnabled = state.translationEnabled,
+                                    displayMode = state.displayMode,
+                                )
+                            }
                         }
                     }
                 }

@@ -5,6 +5,7 @@ import android.opengl.GLES30
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.PCode
@@ -18,12 +19,17 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCapturePass
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCrossFade
 import app.linkpoint.viewer.world.gles.GlesLocalProbeGgxPrefilterShaders
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesOffscreenGlHooks
+import app.linkpoint.viewer.world.gles.GlesOpaqueBatchScratch
 import app.linkpoint.viewer.world.gles.GlesPlanarMirrorPass
+import app.linkpoint.viewer.world.gles.GlesPlanarReflectionCullingState
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesReflectionCaptureColorPolicy
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
@@ -31,11 +37,17 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
+import app.linkpoint.viewer.world.gles.handleGlesPlanarMirrorDisabled
+import app.linkpoint.viewer.world.gles.isGlesTerrainChunkVisible
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenReflectionCaptureColorSpace
+import app.linkpoint.viewer.world.gles.runGlesConstrainedTierOffscreenRelease
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
+import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -228,13 +240,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
             generatedMipmapTargets += target
         }
 
-        fun createProbePass(
-            isEs3: Boolean = true,
-            enableGgxPrefilter: Boolean = false,
-            prefilterRenderer: GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer? = null,
-        ): GlesLocalProbeCapturePass = GlesLocalProbeCapturePass(
-            isEs3 = isEs3,
-            enableGgxPrefilter = enableGgxPrefilter,
+        private fun createGlHooks(): GlesOffscreenGlHooks = GlesOffscreenGlHooks(
             glBindFramebuffer = ::glBindFramebuffer,
             glViewport = ::glViewport,
             glInvalidateFramebuffer = ::glInvalidateFramebuffer,
@@ -255,6 +261,16 @@ class GlesLocalProbeAndPlanarMirrorTest {
             glTexParameteri = ::glTexParameteri,
             glTexImage2D = ::glTexImage2D,
             glGenerateMipmap = ::glGenerateMipmap,
+        )
+
+        fun createProbePass(
+            isEs3: Boolean = true,
+            enableGgxPrefilter: Boolean = false,
+            prefilterRenderer: GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer? = null,
+        ): GlesLocalProbeCapturePass = GlesLocalProbeCapturePass(
+            isEs3 = isEs3,
+            enableGgxPrefilter = enableGgxPrefilter,
+            gl = createGlHooks(),
             prefilterRenderer = prefilterRenderer,
         )
 
@@ -264,26 +280,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
         ): GlesPlanarMirrorPass = GlesPlanarMirrorPass(
             isEs3 = isEs3,
             gpuMipmapsSupported = gpuMipmapsSupported,
-            glBindFramebuffer = ::glBindFramebuffer,
-            glViewport = ::glViewport,
-            glInvalidateFramebuffer = ::glInvalidateFramebuffer,
-            glGenFramebuffers = ::glGenFramebuffers,
-            glDeleteFramebuffers = ::glDeleteFramebuffers,
-            glGenTextures = ::glGenTextures,
-            glDeleteTextures = ::glDeleteTextures,
-            glGenRenderbuffers = ::glGenRenderbuffers,
-            glDeleteRenderbuffers = ::glDeleteRenderbuffers,
-            glFramebufferTexture2D = ::glFramebufferTexture2D,
-            glCheckFramebufferStatus = ::glCheckFramebufferStatus,
-            glGetError = ::glGetError,
-            glBindRenderbuffer = ::glBindRenderbuffer,
-            glRenderbufferStorage = ::glRenderbufferStorage,
-            glFramebufferRenderbuffer = ::glFramebufferRenderbuffer,
-            glActiveTexture = ::glActiveTexture,
-            glBindTexture = ::glBindTexture,
-            glTexParameteri = ::glTexParameteri,
-            glTexImage2D = ::glTexImage2D,
-            glGenerateMipmap = ::glGenerateMipmap,
+            gl = createGlHooks(),
         )
     }
 
@@ -1709,14 +1706,118 @@ class GlesLocalProbeAndPlanarMirrorTest {
     @Test
     fun reflectionCaptureAlwaysUsesLinearOutputEvenUnderRgba8DirectToneMapFallback() {
         val rgba8FallbackMode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = true)
+        assertTrue(rgba8FallbackMode.wantHdrColorTarget)
         assertEquals(0f, rgba8FallbackMode.toneMapEnabled, 0f)
         assertFalse(rgba8FallbackMode.directToneMap)
         assertTrue(rgba8FallbackMode.linearOutput)
 
         val hdrMainMode = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = false)
+        assertTrue(hdrMainMode.wantHdrColorTarget)
         assertEquals(0f, hdrMainMode.toneMapEnabled, 0f)
         assertFalse(hdrMainMode.directToneMap)
         assertTrue(hdrMainMode.linearOutput)
+    }
+
+    @Test
+    fun hdrAndSdrMainPassToggleDoesNotForceLocalProbeOrPlanarMirrorTargetReallocation() {
+        val gl = FakeGlHarness()
+        val probePass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val mirrorPass = gl.createMirrorPass(isEs3 = true, gpuMipmapsSupported = true)
+        val probe = testProbe()
+        val center = Vec3(128f, 128f, 25f)
+        val mirror = testMirror()
+
+        // Frame 1: HDR main pass (directToneMap = false)
+        val hdrPolicy = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = false)
+        val _ = probePass.stepAndRender(
+            probeLocalId = 901L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = hdrPolicy.wantHdrColorTarget,
+            restoreFbo = 7,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        ) { _, _, _ -> }
+        assertTrue(
+            mirrorPass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                wantHdrColorTarget = hdrPolicy.wantHdrColorTarget,
+                restoreFbo = 7,
+            ),
+        )
+        mirrorPass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 7,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        )
+        assertTrue("Local probe must use HDR target", probePass.isHdrColorTargetActive)
+        assertTrue("Planar mirror must use HDR target", mirrorPass.isHdrColorTargetActive)
+        assertTrue(
+            "Both reflection targets must allocate GL_R11F_G11F_B10F",
+            gl.texInternalFormats.isNotEmpty() &&
+                gl.texInternalFormats.values.all { it == GLES30.GL_R11F_G11F_B10F },
+        )
+        val deletedFbosBeforeToggle = gl.deletedFbos.size
+        val deletedTexturesBeforeToggle = gl.deletedTextures.size
+        val deletedRenderbuffersBeforeToggle = gl.deletedRenderbuffers.size
+
+        // Frame 2: Toggle to SDR main pass (directToneMap = true) -> policy keeps wantHdrColorTarget = true
+        val sdrPolicy = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(mainSceneDirectToneMap = true)
+        val _ = probePass.stepAndRender(
+            probeLocalId = 901L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = sdrPolicy.wantHdrColorTarget,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        ) { _, _, _ -> }
+        assertTrue(
+            mirrorPass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                wantHdrColorTarget = sdrPolicy.wantHdrColorTarget,
+                restoreFbo = 0,
+            ),
+        )
+        mirrorPass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        )
+
+        assertEquals("HDR->SDR toggle must not reallocate FBOs", deletedFbosBeforeToggle, gl.deletedFbos.size)
+        assertEquals("HDR->SDR toggle must not reallocate textures", deletedTexturesBeforeToggle, gl.deletedTextures.size)
+        assertEquals(
+            "HDR->SDR toggle must not reallocate renderbuffers",
+            deletedRenderbuffersBeforeToggle,
+            gl.deletedRenderbuffers.size,
+        )
+        assertTrue("Local probe must keep HDR target after SDR toggle", probePass.isHdrColorTargetActive)
+        assertTrue("Planar mirror must keep HDR target after SDR toggle", mirrorPass.isHdrColorTargetActive)
     }
 
     @Test
@@ -1748,6 +1849,1152 @@ class GlesLocalProbeAndPlanarMirrorTest {
                 "ES 3.0 $id must clamp linear output non-negatively before tone mapping",
                 frag.contains("outCol = max(outCol, vec3(0.0));"),
             )
+        }
+    }
+
+    private fun meshDrawItemAt(
+        localId: Long,
+        pos: Vec3,
+        radius: Float = 2f,
+        isMirror: Boolean = false,
+        isRigged: Boolean = false,
+        alpha: Float = 1f,
+    ): GlesDrawItem<GlesMeshBuffer> = GlesDrawItem(
+        localId = localId,
+        mesh = GlesMeshBuffer(
+            vbo = localId.toInt(),
+            ibo = localId.toInt(),
+            indexCount = 36,
+            indexType = GLES20.GL_UNSIGNED_SHORT,
+            vertexCount = 24,
+            faceIndex = 0,
+            isRigged = isRigged,
+            boundsCenter = Vec3.ZERO,
+            boundsHalfExtents = Vec3(radius, radius, radius),
+        ),
+        modelMatrix = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            pos.x, pos.y, pos.z, 1f,
+        ),
+        textureGlId = 7,
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        colorA = alpha,
+        worldBoundingRadius = radius,
+        isRigged = isRigged,
+        isMirror = isMirror,
+    )
+
+    @Test
+    fun sharedSceneCullerTagsPerPassVisibilityFlagsAndMergesOverlappingSecondaryQueries() {
+        // Camera at (128, 128, 25) looking north (+Y) toward a mirror at y = 136 (normal -Y).
+        val camPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val mainCuller = FrustumCuller.fromCamera(camPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+        val reflectedPose = PlanarMirrorMath.reflectCameraPose(
+            cameraPose = camPose,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        val mirrorCuller = FrustumCuller.fromCamera(reflectedPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+        val probeVolume = LocalProbeCullingVolume.fromProbe(
+            probeLocalId = 950L,
+            center = Vec3(128f, 128f, 25f),
+            scale = Vec3(20f, 20f, 10f),
+            drawDistanceMeters = 128f,
+        )
+
+        val scene = SceneStore()
+        // Main-camera object in front.
+        val frontWall = testSimObject(1001L, Vec3(128f, 146f, 25f), Vec3(4f, 1f, 4f))
+        // Behind camera beyond 8m guard AND inside both probe volume (32m radius) and mirror frustum.
+        val sharedRearWall = testSimObject(1002L, Vec3(128f, 110f, 25f), Vec3(4f, 1f, 4f))
+        // Behind camera beyond probe radius (45m behind), still inside reflected mirror frustum.
+        val mirrorOnlyFarWall = testSimObject(1003L, Vec3(128f, 83f, 25f), Vec3(4f, 1f, 4f))
+        // Off to the east (26m east, 6m north of camera): outside both main & wide 16:9 mirror frustums, inside 32m probe volume.
+        val probeOnlySideWall = testSimObject(1004L, Vec3(154f, 134f, 25f), Vec3(4f, 4f, 4f))
+        scene.putForTest(frontWall)
+        scene.putForTest(sharedRearWall)
+        scene.putForTest(mirrorOnlyFarWall)
+        scene.putForTest(probeOnlySideWall)
+
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = mainCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            localProbeVolume = probeVolume,
+            planarMirrorCuller = mirrorCuller,
+        )
+        val scanned = SharedSceneCuller.collectCandidates(
+            all = listOf(frontWall, sharedRearWall, mirrorOnlyFarWall, probeOnlySideWall),
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = mainCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            localProbeVolume = probeVolume,
+            planarMirrorCuller = mirrorCuller,
+        )
+
+        for (result in listOf(indexed, scanned)) {
+            val byId = result.candidates.associateBy { it.obj.localId }
+            val front = byId.getValue(1001L)
+            assertFalse(front.reflectionOnly)
+            assertEquals(SceneDrawCandidate.PASS_MAIN, front.visibilityMask)
+
+            val sharedRear = byId.getValue(1002L)
+            assertTrue(sharedRear.reflectionOnly)
+            assertEquals(
+                SceneDrawCandidate.PASS_LOCAL_PROBE or SceneDrawCandidate.PASS_PLANAR_MIRROR,
+                sharedRear.visibilityMask,
+            )
+
+            val mirrorOnly = byId.getValue(1003L)
+            assertTrue(mirrorOnly.reflectionOnly)
+            assertEquals(SceneDrawCandidate.PASS_PLANAR_MIRROR, mirrorOnly.visibilityMask)
+
+            val probeOnly = byId.getValue(1004L)
+            assertTrue(probeOnly.reflectionOnly)
+            assertEquals(SceneDrawCandidate.PASS_LOCAL_PROBE, probeOnly.visibilityMask)
+        }
+    }
+
+    @Test
+    fun planarReflectionCullingStateFiltersMainWaterMirrorAndProbeDrawListsIndependently() {
+        val state = GlesPlanarReflectionCullingState()
+        val camPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val mirror = testMirror(
+            localId = 2000L,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        state.updateFrustum(
+            eligible = true,
+            pose = camPose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.1f,
+            farDist = 128f,
+            waterHeight = 20f,
+        )
+        state.updatePlanarMirrorFrustum(
+            eligible = true,
+            mirror = mirror,
+            pose = camPose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.1f,
+            farDist = 128f,
+        )
+        state.updateLocalProbeVolume(
+            eligible = true,
+            probeLocalId = 2099L,
+            probeCenter = Vec3(128f, 128f, 25f),
+            probeScale = Vec3(20f, 20f, 10f),
+            drawDistanceMeters = 128f,
+        )
+
+        val candidates = listOf(
+            SceneDrawCandidate(
+                obj = testSimObject(2000L, mirror.planePoint, reflectionProbe = testProbe(isMirror = true)),
+                pos = mirror.planePoint,
+                rot = Quat.IDENTITY,
+                distSq = 64f,
+                priorityTier = 2,
+                reflectionOnly = false,
+                visibilityMask = SceneDrawCandidate.PASS_MAIN,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2001L, Vec3(128f, 145f, 25f)),
+                pos = Vec3(128f, 145f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 289f,
+                priorityTier = 2,
+                reflectionOnly = false,
+                visibilityMask = SceneDrawCandidate.PASS_MAIN,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2002L, Vec3(128f, 110f, 25f)),
+                pos = Vec3(128f, 110f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 324f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2003L, Vec3(148f, 128f, 25f)),
+                pos = Vec3(148f, 128f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 400f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_LOCAL_PROBE,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2004L, Vec3(128f, 145f, 45f)),
+                pos = Vec3(128f, 145f, 45f),
+                rot = Quat.IDENTITY,
+                distSq = 689f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_WATER_REFLECTION,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(2005L, Vec3(128f, 112f, 25f), isAvatar = true),
+                pos = Vec3(128f, 112f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 256f,
+                priorityTier = 1,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR or SceneDrawCandidate.PASS_LOCAL_PROBE,
+            ),
+        )
+        state.recordReflectionOnlyCandidates(candidates)
+
+        val opaque = listOf(
+            meshDrawItemAt(2000L, mirror.planePoint, isMirror = true),
+            meshDrawItemAt(2001L, Vec3(128f, 145f, 25f)),
+            meshDrawItemAt(2002L, Vec3(128f, 110f, 25f), isRigged = true),
+            meshDrawItemAt(2003L, Vec3(148f, 128f, 25f), isRigged = true),
+            meshDrawItemAt(2004L, Vec3(128f, 145f, 45f)),
+            meshDrawItemAt(2005L, Vec3(128f, 112f, 25f), isRigged = true),
+        )
+        val transparent = listOf(
+            meshDrawItemAt(2001L, Vec3(128f, 145f, 25f), alpha = 0.5f),
+            meshDrawItemAt(2002L, Vec3(128f, 110f, 25f), alpha = 0.5f),
+            meshDrawItemAt(2003L, Vec3(148f, 128f, 25f), alpha = 0.5f),
+        )
+
+        val mainOpaqueIds = state.filterMainOpaque(opaque).map { it.localId }.toSet()
+        assertEquals(setOf(2000L, 2001L), mainOpaqueIds)
+
+        val mainTransparentIds = state.filterMainTransparent(transparent).map { it.localId }.toSet()
+        assertEquals(setOf(2001L), mainTransparentIds)
+
+        // Water pass includes water-only (2004) and skips mirror-only (2002), probe-only (2003), and mirror+probe (2005) even though they are rigged.
+        val waterOpaqueIds = state.filterReflectionOpaque(opaque).map { it.localId }.toSet()
+        assertTrue("Water pass must include water-only candidate", 2004L in waterOpaqueIds)
+        assertFalse("Water pass must exclude mirror-only candidate", 2002L in waterOpaqueIds)
+        assertFalse("Water pass must exclude probe-only candidate", 2003L in waterOpaqueIds)
+        assertFalse("Water pass must exclude mirror+probe-only candidate", 2005L in waterOpaqueIds)
+
+        // Planar mirror pass excludes mirror prim (2000), probe-only (2003), and water-only (2004); includes mirror-only (2002) and mirror+probe (2005).
+        val mirrorOpaqueIds = state.filterPlanarMirrorOpaque(opaque).map { it.localId }.toSet()
+        assertFalse("Mirror pass must exclude mirror prim", 2000L in mirrorOpaqueIds)
+        assertTrue("Mirror pass must include mirror-only candidate", 2002L in mirrorOpaqueIds)
+        assertTrue("Mirror pass must include mirror+probe candidate", 2005L in mirrorOpaqueIds)
+        assertFalse("Mirror pass must exclude probe-only candidate", 2003L in mirrorOpaqueIds)
+        assertFalse("Mirror pass must exclude water-only candidate", 2004L in mirrorOpaqueIds)
+
+        // Local probe pass excludes mirror prim (2000), mirror-only (2002), and water-only (2004); includes probe-only (2003), mirror+probe (2005), and front wall (2001).
+        val probeOpaqueIds = state.filterLocalProbeOpaque(opaque).map { it.localId }.toSet()
+        assertFalse("Probe pass must exclude mirror prim", 2000L in probeOpaqueIds)
+        assertTrue("Probe pass must include main front wall inside probe volume", 2001L in probeOpaqueIds)
+        assertTrue("Probe pass must include probe-only candidate", 2003L in probeOpaqueIds)
+        assertTrue("Probe pass must include mirror+probe candidate", 2005L in probeOpaqueIds)
+        assertFalse("Probe pass must exclude mirror-only candidate", 2002L in probeOpaqueIds)
+        assertFalse("Probe pass must exclude water-only candidate", 2004L in probeOpaqueIds)
+    }
+
+    @Test
+    fun selectDrawBudgetCandidatesUsesSeparateSecondaryCapWithoutDisplacingMainCandidates() {
+        // 6 main-camera objects (farther away) + 5 very close behind-camera reflection-only objects.
+        val mainCandidates = (1..6).map { i ->
+            SceneDrawCandidate(
+                obj = testSimObject(3000L + i, Vec3(128f, 138f + i * 5f, 25f)),
+                pos = Vec3(128f, 138f + i * 5f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = (10f + i * 5f) * (10f + i * 5f),
+                priorityTier = 2,
+                reflectionOnly = false,
+                visibilityMask = SceneDrawCandidate.PASS_MAIN,
+            )
+        }
+        val secondaryCandidates = (1..5).map { i ->
+            SceneDrawCandidate(
+                obj = testSimObject(4000L + i, Vec3(128f, 128f - i, 25f)),
+                pos = Vec3(128f, 128f - i, 25f),
+                rot = Quat.IDENTITY,
+                distSq = (i * i).toFloat(),
+                priorityTier = 1,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+            )
+        }
+        val combinedSorted = (mainCandidates + secondaryCandidates)
+            .sortedWith(compareBy<SceneDrawCandidate> { it.priorityTier }.thenBy { it.distSq })
+
+        val selected = SharedSceneCuller.selectDrawBudgetCandidates(
+            candidates = combinedSorted,
+            maxDrawnObjects = 4,
+            minWorldGeometryShare = 0.25f,
+            maxSecondaryReflectionObjects = 2,
+        )
+
+        val selectedMain = selected.filter { !it.reflectionOnly }
+        val selectedSecondary = selected.filter { it.reflectionOnly }
+        assertEquals(
+            "Main-camera budget must retain all 4 nearest main candidates without eviction",
+            listOf(3001L, 3002L, 3003L, 3004L),
+            selectedMain.map { it.obj.localId },
+        )
+        assertEquals(
+            "Secondary budget must separately cap reflection-only candidates to 2 nearest",
+            listOf(4001L, 4002L),
+            selectedSecondary.map { it.obj.localId },
+        )
+    }
+
+    @Test
+    fun localProbeCapturePassWillCaptureFaceMatchesSchedulerWithoutMutatingState() {
+        val es2Harness = FakeGlHarness()
+        val es2Pass = es2Harness.createProbePass(isEs3 = false)
+        val staticProbe = testProbe(isMirror = false, isDynamic = false)
+        val mirrorProbe = testProbe(isMirror = true, isDynamic = false)
+
+        assertFalse(
+            "ES 2.0 pass must never report willCaptureFace = true",
+            es2Pass.willCaptureFace(
+                probeLocalId = 5001L,
+                probe = staticProbe,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+
+        val harness = FakeGlHarness()
+        val prefilterCalls = mutableListOf<Int>()
+        val fakePrefilter = object : GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer {
+            override fun ensureReady(): Boolean = true
+            override fun drawFace(sourceCubemapTex: Int, faceIndex: Int, roughness: Float, sourceSize: Float) {
+                prefilterCalls += faceIndex
+            }
+            override fun resetAfterContextLoss() = Unit
+            override fun destroy() = Unit
+        }
+        val pass = harness.createProbePass(
+            isEs3 = true,
+            enableGgxPrefilter = true,
+            prefilterRenderer = fakePrefilter,
+        )
+
+        assertFalse(
+            "Mirror probe must never trigger local probe face capture",
+            pass.willCaptureFace(
+                probeLocalId = 5001L,
+                probe = mirrorProbe,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+        assertFalse(
+            "Calling willCaptureFace must not allocate GPU targets",
+            pass.hasAllocatedTargets,
+        )
+
+        // All 6 initial capture faces report willCaptureFace = true and actually invoke renderFaceScene.
+        for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+            assertTrue(
+                "Capture face $face must report willCaptureFace = true",
+                pass.willCaptureFace(
+                    probeLocalId = 5001L,
+                    probe = staticProbe,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                ),
+            )
+            var rendered = false
+            val _ = pass.stepAndRender(
+                probeLocalId = 5001L,
+                probeCenter = Vec3(128f, 128f, 25f),
+                probe = staticProbe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 128f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+                wantHdrColorTarget = true,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1080,
+                restoreHeight = 1920,
+            ) { _, _, _ -> rendered = true }
+            assertTrue("Face $face must render scene when willCaptureFace was true", rendered)
+        }
+
+        // Prefilter mips (7 mips) report willCaptureFace = false and do NOT invoke renderFaceScene.
+        for (mip in 0 until pass.cubemapLevels) {
+            assertFalse(
+                "Prefilter mip $mip must report willCaptureFace = false",
+                pass.willCaptureFace(
+                    probeLocalId = 5001L,
+                    probe = staticProbe,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                ),
+            )
+            var rendered = false
+            val _ = pass.stepAndRender(
+                probeLocalId = 5001L,
+                probeCenter = Vec3(128f, 128f, 25f),
+                probe = staticProbe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 128f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+                wantHdrColorTarget = true,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1080,
+                restoreHeight = 1920,
+            ) { _, _, _ -> rendered = true }
+            assertFalse("Prefilter mip $mip must not render 3D scene", rendered)
+        }
+
+        // Cached static probe is now idle -> willCaptureFace = false; structural version bump -> true.
+        assertEquals(1, pass.cachedProbeCount)
+        assertFalse(
+            "Cached static probe with matching structuralVersion must report willCaptureFace = false",
+            pass.willCaptureFace(
+                probeLocalId = 5001L,
+                probe = staticProbe,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+        assertTrue(
+            "Cached static probe with bumped structuralVersion must report willCaptureFace = true",
+            pass.willCaptureFace(
+                probeLocalId = 5001L,
+                probe = staticProbe,
+                structuralVersion = 2L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+    }
+
+    @Test
+    fun planarMirrorReleasesAllocatedTargetsWhenBalancedBudgetDisablesMirrors() {
+        val gl = FakeGlHarness()
+        val mirrorPass = gl.createMirrorPass(isEs3 = true)
+        assertTrue(
+            "Expected planar mirror pass to allocate FBO targets",
+            mirrorPass.beginPass(viewportWidth = 1080, viewportHeight = 1920, wantHdrColorTarget = true, restoreFbo = 0),
+        )
+        assertTrue(mirrorPass.hasAllocatedTargets)
+        assertTrue("Expected non-zero mirror target bytes", mirrorPass.allocatedTargetBytes > 0L)
+
+        val governor = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD)
+        var budget = governor.currentSnapshot
+        repeat(60) {
+            if (budget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED) return@repeat
+            budget = governor.recordFrameTimeNanos(
+                frameDurationNanos = 30_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, budget.tier)
+        assertTrue("BALANCED tier keeps optional post FX enabled", budget.allowOptionalPostFx)
+        assertFalse("BALANCED tier disables planar mirrors", budget.allowPlanarMirrors)
+
+        val canRunMirror = GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+            isEs3 = true,
+            fboBroken = false,
+            optionalPostAllowed = budget.allowOptionalPostFx,
+            pictureInPictureMode = false,
+            stereoPreviewEnabled = false,
+            cubemapOverrideActive = false,
+            isolatedLocalId = null,
+            hasReflectionProbes = true,
+            deviceTier = DeviceTier.STANDARD,
+            allowPlanarMirrorsBudget = budget.allowPlanarMirrors,
+        )
+        assertFalse(canRunMirror)
+
+        val released = handleGlesPlanarMirrorDisabled(
+            canRunMirror = canRunMirror,
+            hasAllocatedTargets = mirrorPass.hasAllocatedTargets,
+            releaseTargets = mirrorPass::releaseTargets,
+            markSkippedThisFrame = mirrorPass::markSkippedThisFrame,
+        )
+        assertTrue("Expected allocated mirror targets to be released under BALANCED load", released)
+        assertFalse(mirrorPass.hasAllocatedTargets)
+        assertFalse(mirrorPass.isReadyThisFrame)
+        assertEquals(0L, mirrorPass.allocatedTargetBytes)
+        assertEquals(1, gl.deletedFbos.size)
+        assertEquals(1, gl.deletedTextures.size)
+        assertEquals(1, gl.deletedRenderbuffers.size)
+    }
+
+    @Test
+    fun planarMirrorReleasesAllocatedTargetsOnProbeLessRegionTransitionAndSkipsWhenUnallocated() {
+        val gl = FakeGlHarness()
+        val mirrorPass = gl.createMirrorPass(isEs3 = true)
+        assertTrue(
+            mirrorPass.beginPass(viewportWidth = 1080, viewportHeight = 1920, wantHdrColorTarget = false, restoreFbo = 0),
+        )
+        assertTrue(mirrorPass.hasAllocatedTargets)
+
+        val canRunMirror = GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+            isEs3 = true,
+            fboBroken = false,
+            optionalPostAllowed = true,
+            pictureInPictureMode = false,
+            stereoPreviewEnabled = false,
+            cubemapOverrideActive = false,
+            isolatedLocalId = null,
+            hasReflectionProbes = false,
+            deviceTier = DeviceTier.HIGH_END,
+            allowPlanarMirrorsBudget = true,
+        )
+        assertFalse(canRunMirror)
+
+        var skipCalls = 0
+        val released = handleGlesPlanarMirrorDisabled(
+            canRunMirror = canRunMirror,
+            hasAllocatedTargets = mirrorPass.hasAllocatedTargets,
+            releaseTargets = mirrorPass::releaseTargets,
+            markSkippedThisFrame = {
+                skipCalls++
+                mirrorPass.markSkippedThisFrame()
+            },
+        )
+        assertTrue(released)
+        assertEquals(0, skipCalls)
+        assertFalse(mirrorPass.hasAllocatedTargets)
+        assertEquals(0L, mirrorPass.allocatedTargetBytes)
+
+        // Calling again when already unallocated must mark skipped without issuing extra GL deletes.
+        val releasedAgain = handleGlesPlanarMirrorDisabled(
+            canRunMirror = false,
+            hasAllocatedTargets = mirrorPass.hasAllocatedTargets,
+            releaseTargets = mirrorPass::releaseTargets,
+            markSkippedThisFrame = {
+                skipCalls++
+                mirrorPass.markSkippedThisFrame()
+            },
+        )
+        assertFalse(releasedAgain)
+        assertEquals(1, skipCalls)
+        assertEquals(1, gl.deletedFbos.size)
+
+        // When canRunMirror is true, the disabled helper must be a no-op.
+        val noOpWhenEnabled = handleGlesPlanarMirrorDisabled(
+            canRunMirror = true,
+            hasAllocatedTargets = true,
+            releaseTargets = { error("releaseTargets must not run when canRunMirror is true") },
+            markSkippedThisFrame = { error("markSkippedThisFrame must not run when canRunMirror is true") },
+        )
+        assertFalse(noOpWhenEnabled)
+    }
+
+    @Test
+    fun constrainedTierDowngradeReleasesAllOffscreenFboTargetsAndRefreshesStats() {
+        val gl = FakeGlHarness()
+        val mirrorPass = gl.createMirrorPass(isEs3 = true)
+        val probePass = gl.createProbePass(isEs3 = true)
+        assertTrue(
+            mirrorPass.beginPass(viewportWidth = 1080, viewportHeight = 1920, wantHdrColorTarget = true, restoreFbo = 0),
+        )
+        val probeParams = testProbe()
+        val _ = probePass.stepAndRender(
+            probeLocalId = 42L,
+            probeCenter = Vec3(128f, 128f, 25f),
+            probe = probeParams,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 128f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = true,
+            wantHdrColorTarget = true,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 1920,
+        ) { _, _, _ -> }
+        assertTrue(mirrorPass.hasAllocatedTargets)
+        assertTrue(probePass.hasAllocatedTargets)
+
+        val events = mutableListOf<String>()
+        val released = runGlesConstrainedTierOffscreenRelease(
+            nextTier = DeviceTier.CONSTRAINED,
+            glInitialized = true,
+            hasAllocatedTargets = mirrorPass.hasAllocatedTargets || probePass.hasAllocatedTargets,
+            makeCurrentStatus = {
+                events += "makeCurrent"
+                GlesEglStatus.OK
+            },
+            releaseOffscreenTargets = {
+                events += "releasePostBloom"
+                events += "releaseWaterReflection"
+                probePass.releaseTargets()
+                events += "releaseLocalProbe"
+                mirrorPass.releaseTargets()
+                events += "releasePlanarMirror"
+            },
+            resetLocalProbeBinding = { events += "resetLocalProbeBinding" },
+            refreshGpuMemoryStats = { events += "refreshGpuMemoryStats" },
+            onContextLost = { events += "onContextLost" },
+        )
+
+        assertTrue(released)
+        assertFalse(mirrorPass.hasAllocatedTargets)
+        assertFalse(probePass.hasAllocatedTargets)
+        assertEquals(0L, mirrorPass.allocatedTargetBytes)
+        assertEquals(0L, probePass.allocatedTargetBytes)
+        assertEquals(
+            listOf(
+                "resetLocalProbeBinding",
+                "makeCurrent",
+                "releasePostBloom",
+                "releaseWaterReflection",
+                "releaseLocalProbe",
+                "releasePlanarMirror",
+                "refreshGpuMemoryStats",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun constrainedTierDowngradeIsSafeNoOpWhenUnallocatedNoContextOrNonConstrained() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val events = mutableListOf<String>()
+            val released = runGlesConstrainedTierOffscreenRelease(
+                nextTier = tier,
+                glInitialized = true,
+                hasAllocatedTargets = true,
+                makeCurrentStatus = {
+                    events += "makeCurrent"
+                    GlesEglStatus.OK
+                },
+                releaseOffscreenTargets = { events += "release" },
+                resetLocalProbeBinding = { events += "resetProbe" },
+                refreshGpuMemoryStats = { events += "refreshStats" },
+                onContextLost = { events += "contextLost" },
+            )
+            assertFalse("Non-CONSTRAINED tier $tier must not tear down offscreen FBOs", released)
+            assertTrue("Non-CONSTRAINED tier $tier must emit no events", events.isEmpty())
+        }
+
+        val unallocatedEvents = mutableListOf<String>()
+        assertFalse(
+            runGlesConstrainedTierOffscreenRelease(
+                nextTier = DeviceTier.CONSTRAINED,
+                glInitialized = true,
+                hasAllocatedTargets = false,
+                makeCurrentStatus = {
+                    unallocatedEvents += "makeCurrent"
+                    GlesEglStatus.OK
+                },
+                releaseOffscreenTargets = { unallocatedEvents += "release" },
+                resetLocalProbeBinding = { unallocatedEvents += "resetProbe" },
+                refreshGpuMemoryStats = { unallocatedEvents += "refreshStats" },
+                onContextLost = { unallocatedEvents += "contextLost" },
+            ),
+        )
+        assertEquals(listOf("resetProbe"), unallocatedEvents)
+
+        val uninitEvents = mutableListOf<String>()
+        assertFalse(
+            runGlesConstrainedTierOffscreenRelease(
+                nextTier = DeviceTier.CONSTRAINED,
+                glInitialized = false,
+                hasAllocatedTargets = true,
+                makeCurrentStatus = {
+                    uninitEvents += "makeCurrent"
+                    GlesEglStatus.OK
+                },
+                releaseOffscreenTargets = { uninitEvents += "release" },
+                resetLocalProbeBinding = { uninitEvents += "resetProbe" },
+                refreshGpuMemoryStats = { uninitEvents += "refreshStats" },
+                onContextLost = { uninitEvents += "contextLost" },
+            ),
+        )
+        assertEquals(listOf("resetProbe"), uninitEvents)
+
+        for (status in listOf(GlesEglStatus.NOT_READY, GlesEglStatus.SURFACE_ERROR)) {
+            val noCtxEvents = mutableListOf<String>()
+            assertFalse(
+                runGlesConstrainedTierOffscreenRelease(
+                    nextTier = DeviceTier.CONSTRAINED,
+                    glInitialized = true,
+                    hasAllocatedTargets = true,
+                    makeCurrentStatus = {
+                        noCtxEvents += "makeCurrent:$status"
+                        status
+                    },
+                    releaseOffscreenTargets = { noCtxEvents += "release" },
+                    resetLocalProbeBinding = { noCtxEvents += "resetProbe" },
+                    refreshGpuMemoryStats = { noCtxEvents += "refreshStats" },
+                    onContextLost = { noCtxEvents += "contextLost" },
+                ),
+            )
+            assertEquals(listOf("resetProbe", "makeCurrent:$status"), noCtxEvents)
+        }
+
+        val contextLostEvents = mutableListOf<String>()
+        assertFalse(
+            runGlesConstrainedTierOffscreenRelease(
+                nextTier = DeviceTier.CONSTRAINED,
+                glInitialized = true,
+                hasAllocatedTargets = true,
+                makeCurrentStatus = {
+                    contextLostEvents += "makeCurrent"
+                    GlesEglStatus.CONTEXT_LOST
+                },
+                releaseOffscreenTargets = { contextLostEvents += "release" },
+                resetLocalProbeBinding = { contextLostEvents += "resetProbe" },
+                refreshGpuMemoryStats = { contextLostEvents += "refreshStats" },
+                onContextLost = { contextLostEvents += "contextLost" },
+            ),
+        )
+        assertEquals(listOf("resetProbe", "makeCurrent", "contextLost"), contextLostEvents)
+    }
+
+    // -------------------------------------------------------------------------
+    // Regression tests: Planar mirror temporal reuse, invalidation, culling, batching & scratch
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun planarMirrorStationaryCameraReusesCachedTargetFor14FramesAndRedrawsOnFrame15() {
+        val gl = FakeGlHarness()
+        val pass = gl.createMirrorPass(isEs3 = true, gpuMipmapsSupported = true)
+        val mirror = testMirror(localId = 777L)
+        val pose = CameraPose(
+            eye = Vec3(0f, 5f, 20f),
+            center = Vec3(0f, 10f, 20f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val vw = 1920
+        val vh = 1080
+        val structuralVersion = 10L
+
+        fun runRedrawFrame() {
+            assertTrue(pass.beginPass(vw, vh, wantHdrColorTarget = true, restoreFbo = 5))
+            val _ = pass.prepareMatrices(
+                mainCameraPose = pose,
+                fovYDegrees = 60.0,
+                aspect = vw.toDouble() / vh.toDouble(),
+                mirror = mirror,
+                cameraNear = 0.1f,
+                cameraFar = 256f,
+            )
+            pass.endPass(
+                activeMirror = mirror,
+                restoreFbo = 5,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = vw,
+                restoreHeight = vh,
+                cameraPose = pose,
+                structuralVersion = structuralVersion,
+            )
+        }
+
+        // Frame 0: initial redraw.
+        assertTrue(
+            pass.shouldRedrawForFrame(
+                viewportWidth = vw,
+                viewportHeight = vh,
+                wantHdrColorTarget = true,
+                activeMirrorLocalId = mirror.localId,
+                currentPose = pose,
+                structuralVersion = structuralVersion,
+                moderateLoad = false,
+            ),
+        )
+        runRedrawFrame()
+        val initialTex = pass.reflectionTextureId
+        val initialMatrix = pass.bindingState.currentMatrix.copyOf()
+        assertTrue(initialTex > 0)
+        assertTrue(pass.wasRenderedThisFrame)
+        assertFalse(pass.wasReusedThisFrame)
+        assertTrue(pass.hasValidCachedTarget)
+        assertEquals(0, pass.framesSinceRedraw)
+        assertEquals(1, gl.invalidatedCalls.size)
+        assertEquals(1, gl.generatedMipmapTargets.size)
+
+        // Frames 1..14 (14 consecutive stationary frames): reuse cached target with zero GL redraws.
+        val expectedReuseFrames = FilamentRenderPolicy.PLANAR_MIRROR_MAX_STALE_FRAMES - 1
+        assertEquals(14, expectedReuseFrames)
+        for (reuseIndex in 1..expectedReuseFrames) {
+            assertFalse(
+                "Stationary frame $reuseIndex must reuse cached mirror target",
+                pass.shouldRedrawForFrame(
+                    viewportWidth = vw,
+                    viewportHeight = vh,
+                    wantHdrColorTarget = true,
+                    activeMirrorLocalId = mirror.localId,
+                    currentPose = pose,
+                    structuralVersion = structuralVersion,
+                    moderateLoad = false,
+                ),
+            )
+            assertTrue(pass.reuseCachedTarget(mirror))
+            assertTrue(pass.isReadyThisFrame)
+            assertFalse(pass.wasRenderedThisFrame)
+            assertTrue(pass.wasReusedThisFrame)
+            assertEquals(initialTex, pass.reflectionTextureId)
+            assertEquals(reuseIndex, pass.framesSinceRedraw)
+            assertTrue(pass.bindingState.isActiveFor(mirror.localId))
+            assertArrayEquals(initialMatrix, pass.bindingState.currentMatrix, 0f)
+        }
+        assertEquals("Zero extra depth invalidations during 14 reuse frames", 1, gl.invalidatedCalls.size)
+        assertEquals("Zero extra glGenerateMipmap calls during 14 reuse frames", 1, gl.generatedMipmapTargets.size)
+
+        // Frame 15 (PLANAR_MIRROR_MAX_STALE_FRAMES): must redraw and reset staleness counter.
+        assertTrue(
+            "Frame 15 must trigger a fresh mirror redraw",
+            pass.shouldRedrawForFrame(
+                viewportWidth = vw,
+                viewportHeight = vh,
+                wantHdrColorTarget = true,
+                activeMirrorLocalId = mirror.localId,
+                currentPose = pose,
+                structuralVersion = structuralVersion,
+                moderateLoad = false,
+            ),
+        )
+        runRedrawFrame()
+        assertTrue(pass.wasRenderedThisFrame)
+        assertFalse(pass.wasReusedThisFrame)
+        assertEquals(0, pass.framesSinceRedraw)
+        assertEquals(2, gl.invalidatedCalls.size)
+        assertEquals(2, gl.generatedMipmapTargets.size)
+    }
+
+    @Test
+    fun planarMirrorInvalidatesCachedTargetOnSwitchStructuralChangeSnapResizeHdrReleaseContextLossAndSkip() {
+        val gl = FakeGlHarness()
+        val pass = gl.createMirrorPass(isEs3 = true, gpuMipmapsSupported = true)
+        val mirrorA = testMirror(localId = 101L)
+        val mirrorB = testMirror(localId = 202L)
+        val pose = CameraPose(
+            eye = Vec3(0f, 5f, 20f),
+            center = Vec3(0f, 10f, 20f),
+            up = Vec3(0f, 0f, 1f),
+        )
+
+        fun renderOnce(
+            mirror: ResolvedPlanarMirror = mirrorA,
+            vw: Int = 1920,
+            vh: Int = 1080,
+            hdr: Boolean = true,
+            structuralVersion: Long = 1L,
+        ) {
+            assertTrue(pass.beginPass(vw, vh, wantHdrColorTarget = hdr, restoreFbo = 0))
+            val _ = pass.prepareMatrices(pose, 60.0, vw.toDouble() / vh.toDouble(), mirror, 0.1f, 256f)
+            pass.endPass(
+                activeMirror = mirror,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = vw,
+                restoreHeight = vh,
+                cameraPose = pose,
+                structuralVersion = structuralVersion,
+            )
+        }
+
+        renderOnce()
+        // Baseline stationary reuse works.
+        assertFalse(pass.shouldRedrawForFrame(1920, 1080, true, mirrorA.localId, pose, 1L, moderateLoad = false))
+
+        // 1. Mirror switch forces immediate redraw.
+        assertTrue(pass.shouldRedrawForFrame(1920, 1080, true, mirrorB.localId, pose, 1L, moderateLoad = false))
+
+        // 2. structuralVersion change forces immediate redraw.
+        assertTrue(pass.shouldRedrawForFrame(1920, 1080, true, mirrorA.localId, pose, 2L, moderateLoad = false))
+
+        // 3. Large camera snap forces immediate redraw even under moderate load.
+        val snappedPose = pose.copy(eye = Vec3(3f, 5f, 20f))
+        assertTrue(pass.shouldRedrawForFrame(1920, 1080, true, mirrorA.localId, snappedPose, 1L, moderateLoad = true))
+
+        // 4. Viewport resize (including capped-at-512 resize) invalidates cached target.
+        assertFalse(pass.hasValidTargetFor(1280, 720, wantHdrColorTarget = true))
+        assertTrue(pass.shouldRedrawForFrame(1280, 720, true, mirrorA.localId, pose, 1L, moderateLoad = false))
+
+        // 5. HDR format toggle invalidates cached target.
+        assertFalse(pass.hasValidTargetFor(1920, 1080, wantHdrColorTarget = false))
+        assertTrue(pass.shouldRedrawForFrame(1920, 1080, false, mirrorA.localId, pose, 1L, moderateLoad = false))
+
+        // 6. No visible mirror (markSkippedThisFrame) invalidates cached readiness while preserving GPU handles.
+        pass.markSkippedThisFrame()
+        assertFalse(pass.hasValidCachedTarget)
+        assertEquals(0, pass.reflectionTextureId)
+        assertTrue(pass.hasAllocatedTargets)
+        assertTrue(pass.shouldRedrawForFrame(1920, 1080, true, mirrorA.localId, pose, 1L, moderateLoad = false))
+
+        // 7. releaseTargets frees GPU handles and invalidates cached readiness.
+        renderOnce()
+        assertFalse(pass.shouldRedrawForFrame(1920, 1080, true, mirrorA.localId, pose, 1L, moderateLoad = false))
+        pass.releaseTargets()
+        assertFalse(pass.hasValidCachedTarget)
+        assertFalse(pass.hasAllocatedTargets)
+        assertTrue(pass.shouldRedrawForFrame(1920, 1080, true, mirrorA.localId, pose, 1L, moderateLoad = false))
+
+        // 8. resetAfterContextLoss invalidates cached readiness without issuing glDelete*.
+        renderOnce()
+        val deletesBefore = gl.deletedFbos.size + gl.deletedTextures.size + gl.deletedRenderbuffers.size
+        pass.resetAfterContextLoss()
+        val deletesAfter = gl.deletedFbos.size + gl.deletedTextures.size + gl.deletedRenderbuffers.size
+        assertEquals(deletesBefore, deletesAfter)
+        assertFalse(pass.hasValidCachedTarget)
+        assertFalse(pass.hasAllocatedTargets)
+        assertTrue(pass.shouldRedrawForFrame(1920, 1080, true, mirrorA.localId, pose, 1L, moderateLoad = false))
+    }
+
+    @Test
+    fun planarMirrorMovingCameraRedrawsEveryFrameUnderFullBudgetAndEverySecondFrameUnderModerateLoad() {
+        val mirror = testMirror(localId = 333L)
+        val basePose = CameraPose(
+            eye = Vec3(0f, 5f, 20f),
+            center = Vec3(0f, 10f, 20f),
+            up = Vec3(0f, 0f, 1f),
+        )
+
+        fun simulateMovingFrames(moderateLoad: Boolean, frameCount: Int): Int {
+            val gl = FakeGlHarness()
+            val pass = gl.createMirrorPass(isEs3 = true, gpuMipmapsSupported = true)
+            var redraws = 0
+            for (frame in 0 until frameCount) {
+                // Move 0.2m per frame (> 0.04m epsilon, < 1.5m snap threshold).
+                val pose = basePose.copy(eye = Vec3(frame * 0.2f, 5f, 20f))
+                val shouldRedraw = pass.shouldRedrawForFrame(
+                    viewportWidth = 1280,
+                    viewportHeight = 720,
+                    wantHdrColorTarget = true,
+                    activeMirrorLocalId = mirror.localId,
+                    currentPose = pose,
+                    structuralVersion = 1L,
+                    moderateLoad = moderateLoad,
+                )
+                if (shouldRedraw) {
+                    assertTrue(pass.beginPass(1280, 720, wantHdrColorTarget = true, restoreFbo = 0))
+                    val _ = pass.prepareMatrices(pose, 60.0, 1280.0 / 720.0, mirror, 0.1f, 256f)
+                    pass.endPass(
+                        activeMirror = mirror,
+                        restoreFbo = 0,
+                        restoreViewportX = 0,
+                        restoreViewportY = 0,
+                        restoreWidth = 1280,
+                        restoreHeight = 720,
+                        cameraPose = pose,
+                        structuralVersion = 1L,
+                    )
+                    redraws++
+                } else {
+                    assertTrue(pass.reuseCachedTarget(mirror))
+                }
+            }
+            return redraws
+        }
+
+        assertEquals("FULL budget moving camera redraws every frame", 6, simulateMovingFrames(moderateLoad = false, frameCount = 6))
+        assertEquals("Moderate load moving camera redraws every 2nd frame", 3, simulateMovingFrames(moderateLoad = true, frameCount = 6))
+    }
+
+    @Test
+    fun planarMirrorTerrainFrustumCullingReduces64ChunkGridDrawCount() {
+        // Camera at (128, 128, 25) facing north (+Y) toward mirror at y=136; reflected camera looks south (-Y).
+        val camPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 136f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val mirror = testMirror(
+            localId = 444L,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        val reflectedPose = PlanarMirrorMath.reflectCameraPose(camPose, mirror.planePoint, mirror.planeNormal)
+        val mirrorCuller = FrustumCuller.fromCamera(reflectedPose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+
+        var visibleWithoutCuller = 0
+        var visibleWithCuller = 0
+        // 8x8 terrain grid covering 256m x 256m (32m x 32m chunks).
+        val halfExtents = Vec3(16f, 16f, 4f)
+        for (cy in 0 until 8) {
+            for (cx in 0 until 8) {
+                val center = Vec3(cx * 32f + 16f, cy * 32f + 16f, 20f)
+                if (isGlesTerrainChunkVisible(
+                        boundsCenter = center,
+                        boundsHalfExtents = halfExtents,
+                        cameraX = reflectedPose.eye.x,
+                        cameraY = reflectedPose.eye.y,
+                        cameraZ = reflectedPose.eye.z,
+                        frustumCuller = null,
+                        maxDrawDistance = 256f,
+                    )
+                ) {
+                    visibleWithoutCuller++
+                }
+                if (isGlesTerrainChunkVisible(
+                        boundsCenter = center,
+                        boundsHalfExtents = halfExtents,
+                        cameraX = reflectedPose.eye.x,
+                        cameraY = reflectedPose.eye.y,
+                        cameraZ = reflectedPose.eye.z,
+                        frustumCuller = mirrorCuller,
+                        maxDrawDistance = 256f,
+                    )
+                ) {
+                    visibleWithCuller++
+                }
+            }
+        }
+
+        assertEquals("Baseline without frustum culler draws all 64 chunks within 256m", 64, visibleWithoutCuller)
+        assertTrue(
+            "Reflected mirror frustum culler must keep visible terrain chunks (>0) while culling off-frustum chunks (<40), got $visibleWithCuller",
+            visibleWithCuller in 1..39,
+        )
+    }
+
+    @Test
+    fun planarMirrorOpaqueBatchingUsesScratchToBatchEligibleReflectedPrimsAndExcludesMirrors() {
+        val opaque = listOf(
+            drawItemAt(1L, "crate", Vec3(128f, 110f, 25f), radius = 2f, isMirror = false),
+            drawItemAt(2L, "crate", Vec3(130f, 110f, 25f), radius = 2f, isMirror = false),
+            drawItemAt(3L, "crate", Vec3(132f, 110f, 25f), radius = 2f, isMirror = false),
+            drawItemAt(4L, "mirror_prim", Vec3(128f, 136f, 25f), radius = 2f, isMirror = true),
+            drawItemAt(5L, "pillar", Vec3(126f, 112f, 25f), radius = 2f, isMirror = false),
+            drawItemAt(6L, "pillar", Vec3(124f, 112f, 25f), radius = 2f, isMirror = false),
+        )
+        val filtered = ArrayList<GlesDrawItem<String>>()
+        val mirrorOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(opaque, filtered)
+        assertEquals(5, mirrorOpaque.size)
+        assertFalse(mirrorOpaque.any { it.isMirror })
+
+        val scratch = GlesOpaqueBatchScratch<String>()
+        val batches = GlesDrawListPlanner.planOpaqueInstanceBatchesInto(mirrorOpaque, scratch)
+        val referenceBatches = GlesDrawListPlanner.planOpaqueInstanceBatches(mirrorOpaque)
+
+        assertEquals("5 eligible prims across 2 meshes must collapse into 2 instanced batches", 2, batches.size)
+        assertTrue(batches.all { it.isInstanced })
+        assertEquals(referenceBatches.map { it.items.map { item -> item.localId } }, batches.map { it.items.map { item -> item.localId } })
+
+        // Reusing scratch on a subsequent frame resets cleanly without retaining stale items.
+        val secondPassBatches = GlesDrawListPlanner.planOpaqueInstanceBatchesInto(mirrorOpaque.take(2), scratch)
+        assertEquals(1, secondPassBatches.size)
+        assertEquals(listOf(1L, 2L), secondPassBatches[0].items.map { it.localId })
+    }
+
+    @Test
+    fun prepareMirrorPassMatricesReusesCallerScratchArraysAcrossCalls() {
+        val mirror = testMirror(
+            planePoint = Vec3(0f, 10f, 20f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        val pose = CameraPose(
+            eye = Vec3(1f, 4f, 20f),
+            center = Vec3(0f, 10f, 20f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val standardScratch = DoubleArray(16)
+        val obliqueScratch = DoubleArray(16)
+        val skyProjScratch = FloatArray(16) { Float.NaN }
+        val skyViewScratch = FloatArray(16) { Float.NaN }
+        val view = FloatArray(16)
+        val proj = FloatArray(16)
+        val viewProj = FloatArray(16)
+        val skyViewProj = FloatArray(16)
+        val camPos = FloatArray(3)
+
+        val refView = FloatArray(16)
+        val refProj = FloatArray(16)
+        val refViewProj = FloatArray(16)
+        val refSkyViewProj = FloatArray(16)
+        val refCamPos = FloatArray(3)
+
+        val obliqueRef = GlesPlanarMirrorPass.prepareMirrorPassMatrices(
+            mainCameraPose = pose,
+            fovYDegrees = 60.0,
+            aspect = 16.0 / 9.0,
+            mirror = mirror,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            outView = refView,
+            outProj = refProj,
+            outViewProj = refViewProj,
+            outSkyViewProj = refSkyViewProj,
+            outCamPos = refCamPos,
+        )
+        repeat(3) {
+            val oblique = GlesPlanarMirrorPass.prepareMirrorPassMatrices(
+                mainCameraPose = pose,
+                fovYDegrees = 60.0,
+                aspect = 16.0 / 9.0,
+                mirror = mirror,
+                cameraNear = 0.1f,
+                cameraFar = 256f,
+                standardProjScratch = standardScratch,
+                obliqueProjScratch = obliqueScratch,
+                skyProjScratch = skyProjScratch,
+                skyViewScratch = skyViewScratch,
+                outView = view,
+                outProj = proj,
+                outViewProj = viewProj,
+                outSkyViewProj = skyViewProj,
+                outCamPos = camPos,
+            )
+            assertEquals(obliqueRef, oblique)
+            assertTrue("skyProjScratch must be populated and clip-X flipped", skyProjScratch.all { it.isFinite() } && skyProjScratch[0] < 0f)
+            assertEquals(0f, skyViewScratch[12], 0f)
+            assertEquals(0f, skyViewScratch[13], 0f)
+            assertEquals(0f, skyViewScratch[14], 0f)
+            assertArrayEquals(refViewProj, viewProj, 0f)
+            assertArrayEquals(refSkyViewProj, skyViewProj, 0f)
+            assertArrayEquals(refCamPos, camPos, 0f)
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
@@ -41,13 +42,16 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -76,6 +80,9 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Circuit
@@ -124,10 +131,11 @@ import java.util.UUID
 
 /**
  * Robolectric Compose layout tests verifying:
- * 1. Under the Press layout pack (`measure = 520.dp`), primary content columns on
- *    `SettingsScreen`, `MoreScreen`, `InventoryScreen`, `GroupsScreen`, `OutfitsAppearanceScreen`,
- *    `BlockedListScreen`, and `TransactionsScreen` are constrained to `<= 520.dp` on a `1024.dp`
- *    viewport.
+ * 1. Under the Press layout pack (`measure = 520.dp`), single-column primary content columns on
+ *    `SettingsScreen`, `InventoryScreen`, `GroupsScreen`, `BlockedListScreen`, and
+ *    `TransactionsScreen` are constrained to `<= 520.dp` on a `1024.dp` viewport, while
+ *    multi-column splits and adaptive grids (`LoginScreen`, `AssetUploadScreen`,
+ *    `OutfitsAppearanceScreen`, and `MoreScreen`) opt out of the single-column reading measure.
  * 2. `NotecardReaderSheet` and `AppearancePicker` adapt across `412.dp`, `720.dp`, and `1024.dp`
  *    breakpoints.
  * 3. `NonWorldSplitHost` renders a 56/44 split on `>= 600.dp` flat viewports and foldable `BOOK`
@@ -165,6 +173,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
         )
     }
 
+    private fun assertNodeWidthInRange(tag: String, minWidthDp: Float, maxWidthDp: Float) {
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val measuredWidth = bounds.width.value
+        assertTrue(
+            "Expected node '$tag' width ($measuredWidth dp) to be in [$minWidthDp, $maxWidthDp] dp",
+            measuredWidth >= minWidthDp - 1f && measuredWidth <= maxWidthDp + 1f,
+        )
+    }
+
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressMeasureConstrainsSettingsScreenTo520dpOn1024dpViewport() {
@@ -179,8 +196,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsMoreScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsMoreScreenToExpandTo1120dpAndFourColumnsOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -188,7 +205,38 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthAtMost("more_menu_list", 520f)
+        assertNodeWidthInRange("more_menu_list", 1118f, 1120f)
+
+        val rowTags = listOf(
+            "more_item_outfits",
+            "more_item_teleport",
+            "more_item_area_search",
+            "more_item_parcel",
+        )
+        val firstRowBounds = rowTags.map { tag ->
+            composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        }
+        val firstRowTop = firstRowBounds.first().top.value
+        firstRowBounds.forEachIndexed { index, bounds ->
+            assertTrue(
+                "Expected 4-column tile ${rowTags[index]} (top=${bounds.top.value}dp) on first row ($firstRowTop dp)",
+                kotlin.math.abs(bounds.top.value - firstRowTop) <= 2f,
+            )
+            if (index > 0) {
+                assertTrue(
+                    "Expected ${rowTags[index]} to sit right of ${rowTags[index - 1]}",
+                    bounds.left.value >= firstRowBounds[index - 1].right.value - 1f,
+                )
+            }
+        }
+        val fifthTileTop = composeRule.onNodeWithTag("more_item_my_land", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+            .top
+            .value
+        assertTrue(
+            "Expected 5th tile (top=$fifthTileTop dp) to wrap to second row below $firstRowTop dp",
+            fifthTileTop > firstRowTop + 8f,
+        )
     }
 
     @Test
@@ -219,7 +267,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsOutfitsScreenTo520dpOn1024dpViewport() {
+    fun pressMeasureAllowsOutfitsScreenAndAdaptiveGridToExpandTo840dpOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -227,7 +275,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthAtMost("outfits_screen_content", 520f)
+        assertNodeWidthInRange("outfits_screen_content", 838f, 840f)
+        assertNodeWidthInRange("outfits_content_grid", 838f, 840f)
     }
 
     @Test
@@ -887,34 +936,28 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.mainClock.advanceTimeByFrame()
         }
 
-        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
+        assertTrue(
+            "Expected NavDestination.MAP to route directly to PersistentRadarMapPane without NonWorldDetailSidePane wrapper",
+            composeRule.onAllNodesWithTag("non_world_detail_pane").fetchSemanticsNodes().isEmpty(),
+        )
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
-        // Complementary default on MAP is RADAR
+        val _ = composeRule.onNodeWithTag("persistent_pane_header_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persistent_pane_header_count").assertIsDisplayed()
+        // Complementary mode on MAP is RADAR only; duplicate MAP/BOTH mode chips are hidden
         val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
         assertTrue(
             "Expected NavDestination.MAP to default to complementary RADAR pane",
             composeRule.onAllNodesWithTag("persistent_pane_map_section").fetchSemanticsNodes().isEmpty(),
         )
-
-        // User can explicitly switch to MAP
-        val _ = composeRule.onNodeWithTag("persistent_pane_mode_map").performClick()
-        repeat(4) {
-            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-            composeRule.mainClock.advanceTimeByFrame()
-        }
-        assertEquals(PersistentSidePaneMode.MAP, observedMode)
-        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
-
-        // Cycling from MAP switches to BOTH
-        val _ = composeRule.onNodeWithTag("persistent_pane_mode_chip").performClick()
-        repeat(4) {
-            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-            composeRule.mainClock.advanceTimeByFrame()
-        }
+        assertTrue(
+            "Expected duplicate MAP chip to be hidden on NavDestination.MAP",
+            composeRule.onAllNodesWithTag("persistent_pane_mode_map").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Expected mode cycle chip to be hidden on NavDestination.MAP",
+            composeRule.onAllNodesWithTag("persistent_pane_mode_chip").fetchSemanticsNodes().isEmpty(),
+        )
         assertEquals(PersistentSidePaneMode.BOTH, observedMode)
-        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
-        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
     }
 
     @Test
@@ -953,24 +996,192 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.mainClock.advanceTimeByFrame()
         }
 
-        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
+        assertTrue(
+            "Expected NavDestination.RADAR to route directly to PersistentRadarMapPane without NonWorldDetailSidePane wrapper",
+            composeRule.onAllNodesWithTag("non_world_detail_pane").fetchSemanticsNodes().isEmpty(),
+        )
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
-        // Complementary default on RADAR is MAP
+        val _ = composeRule.onNodeWithTag("persistent_pane_header_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persistent_pane_header_count").assertIsDisplayed()
+        // Complementary mode on RADAR is MAP only; duplicate RADAR/BOTH mode chips are hidden
         val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
         assertTrue(
             "Expected NavDestination.RADAR to default to complementary MAP pane",
             composeRule.onAllNodesWithTag("persistent_pane_radar_section").fetchSemanticsNodes().isEmpty(),
         )
+        assertTrue(
+            "Expected duplicate RADAR chip to be hidden on NavDestination.RADAR",
+            composeRule.onAllNodesWithTag("persistent_pane_mode_radar").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Expected mode cycle chip to be hidden on NavDestination.RADAR",
+            composeRule.onAllNodesWithTag("persistent_pane_mode_chip").fetchSemanticsNodes().isEmpty(),
+        )
+        assertEquals(PersistentSidePaneMode.BOTH, observedMode)
+    }
 
-        // User can explicitly switch to RADAR
-        val _ = composeRule.onNodeWithTag("persistent_pane_mode_radar").performClick()
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun flatTablet1280x800RendersCompactRadarScopeMapMiniReadoutAndHeaderCollapse() {
+        assertFlatTabletCompactBothSidePane(widthPx = 1280f, heightPx = 800f)
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun flatTablet768x1024RendersCompactRadarScopeMapMiniReadoutAndHeaderCollapse() {
+        assertFlatTabletCompactBothSidePane(widthPx = 768f, heightPx = 1024f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun radarScopeBlipTapInSidePaneUpdatesSharedSelectionState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val targetId = UUID(0L, 9001L)
+        val agentPosField = ViewerSession::class.java.getDeclaredField("_agentPosition")
+        agentPosField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (agentPosField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<Vec3?>).value =
+            Vec3(128f, 128f, 25f)
+        val nearbyField = ViewerSession::class.java.getDeclaredField("_nearby")
+        nearbyField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (nearbyField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<NearbyAvatar>>).value =
+            listOf(NearbyAvatar(targetId, "Maya Vance", x = 128, y = 128, z = 25, distance = 0.5))
+
+        val selectionState = NonWorldSplitSelectionState()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = NavDestination.FRIENDS,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1280f,
+                    containerHeightPx = 800f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                    selectionState = selectionState,
+                ) {
+                    Text("Friends Primary")
+                }
+            }
+        }
         repeat(4) {
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
         }
-        assertEquals(PersistentSidePaneMode.RADAR, observedMode)
-        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+
+        assertEquals(null, selectionState.selectedRadarAvatarId)
+        val _ = composeRule.onNodeWithTag("radar_canvas").performTouchInput {
+            click(center)
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(targetId, selectionState.selectedRadarAvatarId)
+    }
+
+    private fun assertFlatTabletCompactBothSidePane(
+        widthPx: Float,
+        heightPx: Float,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = NavDestination.FRIENDS,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = widthPx,
+                    containerHeightPx = heightPx,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                    sidePaneVisible = sidePaneVisible,
+                    onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    selectionState = selectionState,
+                ) {
+                    Text("Friends Primary")
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+        val ratio = primaryBounds.width.value / (primaryBounds.width.value + secondaryBounds.width.value)
+        assertTrue("Expected ~0.56 primary ratio, got $ratio", ratio in 0.53f..0.59f)
+        // Secondary pane extends to right viewport edge (48dp rail reclaimed when open)
+        assertTrue(
+            "Expected secondary pane right (${secondaryBounds.right.value}) near viewport edge ($widthPx)",
+            secondaryBounds.right.value >= widthPx - 2f,
+        )
+
+        // Single header + shared RadarScope + compact MapMiniReadout (no full RadarScreen list controls)
+        val _ = composeRule.onNodeWithTag("persistent_pane_header_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persistent_pane_header_count").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_scope_frame").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_region").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_position").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_heading").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_draw").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_footer").assertIsDisplayed()
+        assertTrue(
+            "Expected full RadarScreen tap-mode chip not to be mounted in compact BOTH side pane",
+            composeRule.onAllNodesWithTag("radar_toggle_tap_mode").fetchSemanticsNodes().isEmpty(),
+        )
+
+        // Collapse button lives inside the side-pane header (>= 48dp)
+        val toggleNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+        val _ = toggleNode.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val toggleBounds = toggleNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected collapse button inside header (height <= 72dp), got $toggleBounds",
+            toggleBounds.height.value <= 72f && toggleBounds.left.value >= secondaryBounds.left.value - 1f,
+        )
+
+        // Collapse via header button -> 48dp restore rail appears on trailing edge
+        val _ = toggleNode.performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(false, sidePaneVisible)
+        assertTrue(
+            "Expected secondary pane hidden when collapsed",
+            composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        val restoreNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+        val _ = restoreNode.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val restoreBounds = restoreNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected collapsed restore rail at trailing edge (width ~48dp), got $restoreBounds",
+            restoreBounds.width.value in 47f..50f && restoreBounds.right.value >= widthPx - 2f,
+        )
+
+        // Tap restore rail -> 56/44 split restored
+        val _ = restoreNode.performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(true, sidePaneVisible)
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
     }
 
     @Test
@@ -2058,8 +2269,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsAssetUploadScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsWideAssetUploadScreenToExpandTo1160dpOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                AssetUploadScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthInRange("asset_upload_screen", 1158f, 1160f)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun pressMeasureConstrainsSingleColumnAssetUploadScreenTo520dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -2547,8 +2771,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsLoginScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsWideLoginScreenToExpandTo1100dpOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
@@ -2559,8 +2783,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        assertNodeWidthAtMost("login_top_bar", 520f)
-        assertNodeWidthAtMost("login_wide_content", 520f)
+        assertNodeWidthInRange("login_top_bar", 1098f, 1100f)
+        assertNodeWidthInRange("login_wide_content", 1098f, 1100f)
     }
 
     @Test
@@ -2610,6 +2834,121 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             "Expected RoundedCornerShape(topStart=${m3Layout.cornerLarge}, topEnd=${m3Layout.cornerLarge}) on NavDestination.CHAT, got $chatShapes",
             chatShapes.any { it == expectedRounded },
+        )
+    }
+
+    @Test
+    fun m3ExpressiveShellTopBarTonalShiftsOnScrollAndResetsOnTabSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var unscrolledColor = Color.Unspecified
+        var expectedScrolledColor = Color.Unspecified
+        var fallbackScrolledColor = Color.Unspecified
+        var expectedFallbackColor = Color.Unspecified
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = if (selectedDestination == NavDestination.CHAT) "Chat" else "World",
+                subtitle = "Connected",
+                balance = "L$ 0",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selectedDestination,
+                onSelectDestination = { selectedDestination = it },
+                layout = m3Layout,
+            )
+            LinkpointTheme(palette = Palettes.byKey("bauhaus"), layout = m3Layout) {
+                val cs = MaterialTheme.colorScheme
+                unscrolledColor = cs.surfaceContainerLow
+                expectedScrolledColor = resolveM3ExpressiveScrolledTopBarColor(cs)
+                fallbackScrolledColor = resolveM3ExpressiveScrolledTopBarColor(
+                    cs.copy(surfaceContainer = cs.surfaceContainerLow),
+                )
+                expectedFallbackColor = cs.surfaceContainerHigh
+                M3ExpressiveShell(state = state) {
+                    if (selectedDestination == NavDestination.CHAT) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("m3_scroll_list"),
+                        ) {
+                            items(40) { index ->
+                                Text(
+                                    text = "Message row $index",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(56.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        Text("World Surface", modifier = Modifier.testTag("m3_world_surface"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected distinct scrolled top bar color (unscrolled=$unscrolledColor, scrolled=$expectedScrolledColor)",
+            expectedScrolledColor != unscrolledColor,
+        )
+        assertEquals(
+            "Expected fallback to surfaceContainerHigh when surfaceContainer == surfaceContainerLow",
+            expectedFallbackColor,
+            fallbackScrolledColor,
+        )
+
+        val initialTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected unscrolled top bar to use surfaceContainerLow ($unscrolledColor), got $initialTopBarColors",
+            initialTopBarColors.contains(unscrolledColor),
+        )
+
+        val _ = composeRule.onNodeWithTag("m3_scroll_list").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+
+        val scrolledTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected scrolled top bar to shift to $expectedScrolledColor, got $scrolledTopBarColors",
+            scrolledTopBarColors.contains(expectedScrolledColor),
+        )
+
+        composeRule.runOnUiThread { selectedDestination = NavDestination.WORLD }
+        composeRule.waitForIdle()
+
+        val resetTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected tab switch to reset top bar color to $unscrolledColor, got $resetTopBarColors",
+            resetTopBarColors.contains(unscrolledColor),
         )
     }
 
@@ -3106,8 +3445,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
         val expectedTags = listOf(
             NavDestination.CHAT to "detail_inspector_chat",
             NavDestination.INVENTORY to "detail_inspector_inventory",
-            NavDestination.RADAR to "detail_inspector_radar",
-            NavDestination.MAP to "detail_inspector_map",
             NavDestination.OUTFITS to "detail_inspector_outfits",
             NavDestination.OBJECTS to "detail_inspector_objects",
             NavDestination.PARCEL to "detail_inspector_parcel",
@@ -3123,22 +3460,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
             NavDestination.MUTE_LIST,
         )
 
-        val animatedDestinations = setOf(NavDestination.RADAR, NavDestination.MAP)
         for ((dest, expectedTag) in expectedTags) {
-            if (dest in animatedDestinations) {
-                composeRule.mainClock.autoAdvance = false
-                composeRule.runOnUiThread {
-                    currentDestination = dest
-                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-                }
-                repeat(4) {
-                    composeRule.mainClock.advanceTimeByFrame()
-                }
-            } else {
-                composeRule.mainClock.autoAdvance = true
-                composeRule.runOnUiThread { currentDestination = dest }
-                composeRule.waitForIdle()
-            }
+            composeRule.runOnUiThread { currentDestination = dest }
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
             val _ = composeRule.onNodeWithTag(expectedTag).assertExists()
@@ -3146,7 +3470,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag("detail_inspector_empty").assertExists()
             }
         }
-        composeRule.mainClock.autoAdvance = true
     }
 
     @Test
@@ -4012,6 +4335,203 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun resolveEffectiveSplitDestinationMapsDetailAwareMoreSubscreensAndPreservesHubAndNonDetail() {
+        assertEquals(NavDestination.INVENTORY, resolveEffectiveSplitDestination(NavDestination.MORE, "INVENTORY"))
+        assertEquals(NavDestination.OUTFITS, resolveEffectiveSplitDestination(NavDestination.MORE, "OUTFITS"))
+        assertEquals(NavDestination.OBJECTS, resolveEffectiveSplitDestination(NavDestination.MORE, "AREA_SEARCH"))
+        assertEquals(NavDestination.PARCEL, resolveEffectiveSplitDestination(NavDestination.MORE, "PARCEL"))
+        assertEquals(NavDestination.TRANSACTIONS, resolveEffectiveSplitDestination(NavDestination.MORE, "TRANSACTIONS"))
+        assertEquals(NavDestination.MUTE_LIST, resolveEffectiveSplitDestination(NavDestination.MORE, "BLOCKED"))
+        assertEquals(NavDestination.INVENTORY, resolveEffectiveSplitDestination(NavDestination.MORE, "inventory"))
+
+        // More hub and non-detail More subscreens resolve back to NavDestination.MORE
+        assertEquals(NavDestination.MORE, resolveEffectiveSplitDestination(NavDestination.MORE, null))
+        assertEquals(NavDestination.MORE, resolveEffectiveSplitDestination(NavDestination.MORE, "SETTINGS"))
+        assertEquals(NavDestination.MORE, resolveEffectiveSplitDestination(NavDestination.MORE, "CACHE"))
+        assertEquals(NavDestination.MORE, resolveEffectiveSplitDestination(NavDestination.MORE, "GROUPS"))
+        assertEquals(NavDestination.MORE, resolveEffectiveSplitDestination(NavDestination.MORE, "GRID_SEARCH"))
+        assertEquals(NavDestination.MORE, resolveEffectiveSplitDestination(NavDestination.MORE, "DIAGNOSTICS"))
+
+        // Non-MORE destinations are returned unchanged regardless of activeMoreSubscreen
+        for (dest in NavDestination.entries) {
+            if (dest != NavDestination.MORE) {
+                assertEquals(dest, resolveEffectiveSplitDestination(dest, "INVENTORY"))
+                assertEquals(dest, resolveEffectiveSplitDestination(dest, null))
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldSplitHostRoutesMoreSubscreensToMatchingDetailInspectorsAndGatesActiveFlag() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeMoreSubscreen by mutableStateOf<String?>(null)
+        var sidePaneVisible by mutableStateOf(true)
+        val selectionState = NonWorldSplitSelectionState()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = NavDestination.MORE,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                    sidePaneVisible = sidePaneVisible,
+                    onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    selectionState = selectionState,
+                    activeMoreSubscreen = activeMoreSubscreen,
+                ) {
+                    Text("More Primary ${activeMoreSubscreen ?: "HUB"}")
+                }
+            }
+        }
+
+        fun advanceFrames() {
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+        // More hub mounts PersistentRadarMapPane and keeps isSplitDetailPaneActive = false
+        advanceFrames()
+        assertFalse(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("non_world_detail_pane").assertDoesNotExist()
+
+        // Non-detail More subscreen (SETTINGS) mounts PersistentRadarMapPane and keeps isSplitDetailPaneActive = false
+        composeRule.runOnUiThread { activeMoreSubscreen = "SETTINGS" }
+        advanceFrames()
+        assertFalse(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("non_world_detail_pane").assertDoesNotExist()
+
+        // All six detail-aware More subscreens mount their matching detail inspector with isSplitDetailPaneActive = true
+        val detailMoreSubscreens = listOf(
+            "INVENTORY" to "detail_inspector_inventory",
+            "OUTFITS" to "detail_inspector_outfits",
+            "AREA_SEARCH" to "detail_inspector_objects",
+            "PARCEL" to "detail_inspector_parcel",
+            "TRANSACTIONS" to "detail_inspector_transactions",
+            "BLOCKED" to "detail_inspector_mute_list",
+        )
+        for ((subscreen, expectedInspectorTag) in detailMoreSubscreens) {
+            composeRule.runOnUiThread { activeMoreSubscreen = subscreen }
+            advanceFrames()
+            assertTrue(
+                "Expected isSplitDetailPaneActive=true for More/$subscreen",
+                selectionState.isSplitDetailPaneActive,
+            )
+            val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag(expectedInspectorTag).assertExists()
+            composeRule.onNodeWithTag("persistent_radar_map_pane").assertDoesNotExist()
+        }
+
+        // Collapsing side pane while on a detail-aware More subscreen sets isSplitDetailPaneActive = false
+        composeRule.runOnUiThread { activeMoreSubscreen = "INVENTORY" }
+        advanceFrames()
+        assertTrue(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        advanceFrames()
+        assertFalse(sidePaneVisible)
+        assertFalse(selectionState.isSplitDetailPaneActive)
+        composeRule.onNodeWithTag("non_world_split_secondary_pane").assertDoesNotExist()
+
+        // Restoring side pane re-enables detail inspector and sets isSplitDetailPaneActive = true
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        advanceFrames()
+        assertTrue(sidePaneVisible)
+        assertTrue(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("detail_inspector_inventory").assertExists()
+
+        // Returning to More hub switches back to PersistentRadarMapPane and sets isSplitDetailPaneActive = false
+        composeRule.runOnUiThread { activeMoreSubscreen = null }
+        advanceFrames()
+        assertFalse(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("non_world_detail_pane").assertDoesNotExist()
+        composeRule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldSplitHostMoreTransactionsSubscreenPopulatesInspectorAndFallsBackToModalWhenCollapsed() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountKey = app.host.activeAccountKey()
+        val notice = PaymentNotice(
+            id = 4242L,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = UUID.randomUUID(),
+            targetName = "Harbor Clothiers",
+            isResident = true,
+            amount = 250,
+            description = "Tailored Jacket",
+            balanceAfter = 1750,
+            timestampMs = System.currentTimeMillis() - 1_000L,
+        )
+        var sidePaneVisible by mutableStateOf(true)
+        val selectionState = NonWorldSplitSelectionState()
+
+        app.host.lindenLedger.onSessionNoticesChanged(accountKey, listOf(notice))
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                        selectionState = selectionState,
+                        activeMoreSubscreen = "TRANSACTIONS",
+                    ) {
+                        TransactionsScreen(host = app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertTrue(selectionState.isSplitDetailPaneActive)
+            val _ = composeRule.onNodeWithTag("detail_inspector_transactions").assertExists()
+
+            // Tapping View Receipt populates the mounted trailing detail inspector without opening a modal
+            val list = composeRule.onNodeWithTag("transactions_notices_list")
+            val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_${notice.id}"))
+            val _ = composeRule.onNodeWithTag("transactions_view_receipt_button_${notice.id}").performClick()
+            composeRule.waitForIdle()
+            assertEquals(notice.id, selectionState.selectedTransactionId)
+            val _ = composeRule.onNodeWithTag("detail_transaction_counterparty").assertTextContains("Harbor Clothiers")
+            composeRule.onNodeWithTag("transactions_copy_receipt_button").assertDoesNotExist()
+
+            // Collapsing the side pane sets isSplitDetailPaneActive = false and restores modal receipt dialog on tap
+            val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+            composeRule.waitForIdle()
+            assertFalse(selectionState.isSplitDetailPaneActive)
+            val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_${notice.id}"))
+            val _ = composeRule.onNodeWithTag("transactions_view_receipt_button_${notice.id}").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("transactions_copy_receipt_button").assertIsDisplayed()
+        } finally {
+            app.host.lindenLedger.onSessionNoticesChanged(accountKey, emptyList())
+        }
+    }
+
     private fun extractModifierShapes(modifiers: List<Modifier>): List<Shape> = modifiers.mapNotNull { modifier ->
         generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
             .flatMap { it.declaredFields.asSequence() }
@@ -4021,6 +4541,22 @@ class ResponsiveLayoutsComposeRobolectricTest {
             ?.let { field ->
                 field.isAccessible = true
                 field.get(modifier) as? Shape
+            }
+    }
+
+    private fun extractModifierBackgroundColors(modifiers: List<Modifier>): List<Color> = modifiers.mapNotNull { modifier ->
+        if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field -> field.name == "color" }
+            ?.let { field ->
+                field.isAccessible = true
+                when (val raw = field.get(modifier)) {
+                    is Color -> raw
+                    is Long -> Color(raw.toULong())
+                    is ULong -> Color(raw)
+                    else -> null
+                }
             }
     }
 }

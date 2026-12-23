@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -15,13 +14,16 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TitleCard
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CardDefaults
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TitleCard
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
@@ -34,6 +36,8 @@ internal fun WearOverviewScreen(
     unreadIms: WearImUnreadSnapshot,
     nearbyRadar: WearRadarSnapshot,
     routines: WearRoutinesSnapshot,
+    pendingOffers: WearOffersSnapshot,
+    savedOutfits: WearOutfitsSnapshot,
     listState: ScalingLazyListState,
     commandFeedback: WearCommandFeedback?,
     inFlightCommand: WearCommand?,
@@ -46,6 +50,8 @@ internal fun WearOverviewScreen(
     val unreadThreads = unreadIms.normalized().threads
     val nearbyAvatars = nearbyRadar.normalized().avatars
     val normRoutines = routines.normalized()
+    val normOffers = pendingOffers.normalized()
+    val normOutfits = savedOutfits.normalized()
 
     ScalingLazyColumn(
         modifier = modifier
@@ -74,10 +80,12 @@ internal fun WearOverviewScreen(
             TitleCard(
                 onClick = { onCommand(WearCommand.RequestSync) },
                 enabled = !isSending,
-                backgroundPainter = ColorPainter(WearStatusPalette.CardSurface),
-                contentColor = WearStatusPalette.TextSecondary,
-                titleColor = WearStatusPalette.TextPrimary,
-                timeColor = statusColor,
+                colors = CardDefaults.cardColors(
+                    containerColor = WearStatusPalette.CardSurface,
+                    contentColor = WearStatusPalette.TextSecondary,
+                    titleColor = WearStatusPalette.TextPrimary,
+                    timeColor = statusColor,
+                ),
                 title = {
                     Text(
                         text = regionTitle,
@@ -151,11 +159,21 @@ internal fun WearOverviewScreen(
                     else -> stringResource(R.string.wear_action_mute)
                 }
                 val voiceColors = when {
-                    !norm.voiceActive -> ChipDefaults.secondaryChipColors()
-                    norm.voiceMuted -> ChipDefaults.chipColors(backgroundColor = WearStatusPalette.VoiceMuted)
-                    else -> ChipDefaults.chipColors(backgroundColor = WearStatusPalette.VoiceLive)
+                    !norm.voiceActive -> ButtonDefaults.filledTonalButtonColors()
+
+                    norm.voiceMuted -> ButtonDefaults.buttonColors(
+                        containerColor = WearStatusPalette.VoiceMuted,
+                        contentColor = WearStatusPalette.TextPrimary,
+                        secondaryContentColor = WearStatusPalette.TextPrimary,
+                    )
+
+                    else -> ButtonDefaults.buttonColors(
+                        containerColor = WearStatusPalette.VoiceLive,
+                        contentColor = WearStatusPalette.TextPrimary,
+                        secondaryContentColor = WearStatusPalette.TextPrimary,
+                    )
                 }
-                Chip(
+                Button(
                     onClick = { onCommand(WearCommand.ToggleVoiceMute) },
                     enabled = norm.voiceActive && !isSending,
                     colors = voiceColors,
@@ -190,17 +208,17 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Chip(
+                Button(
                     onClick = { onCommand(awayCommand) },
                     enabled = !isSending,
                     colors = if (isAway) {
-                        ChipDefaults.chipColors(
-                            backgroundColor = WearStatusPalette.Away,
+                        ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.Away,
                             contentColor = WearStatusPalette.TextOnAmber,
                             secondaryContentColor = WearStatusPalette.TextOnAmber,
                         )
                     } else {
-                        ChipDefaults.secondaryChipColors()
+                        ButtonDefaults.filledTonalButtonColors()
                     },
                     label = {
                         Text(
@@ -237,17 +255,17 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Chip(
+                Button(
                     onClick = { onCommand(busyCommand) },
                     enabled = !isSending,
                     colors = if (isBusy) {
-                        ChipDefaults.chipColors(
-                            backgroundColor = WearStatusPalette.Busy,
+                        ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.Busy,
                             contentColor = WearStatusPalette.TextOnAmber,
                             secondaryContentColor = WearStatusPalette.TextOnAmber,
                         )
                     } else {
-                        ChipDefaults.secondaryChipColors()
+                        ButtonDefaults.filledTonalButtonColors()
                     },
                     label = {
                         Text(
@@ -282,9 +300,9 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Chip(
+                Button(
                     onClick = { onNavigate(WearDestination.IM) },
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_im_reply),
@@ -317,9 +335,9 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Chip(
+                Button(
                     onClick = { onNavigate(WearDestination.RADAR) },
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_radar),
@@ -360,9 +378,9 @@ internal fun WearOverviewScreen(
 
                     else -> null
                 }
-                Chip(
+                Button(
                     onClick = { onNavigate(WearDestination.ROUTINES) },
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_routines),
@@ -386,9 +404,89 @@ internal fun WearOverviewScreen(
             }
 
             item {
-                Chip(
+                val offersCount = normOffers.totalCount
+                val offersSummary = if (offersCount > 0) {
+                    pluralStringResource(R.plurals.wear_nav_offers_count_summary, offersCount, offersCount)
+                } else {
+                    null
+                }
+                Button(
+                    onClick = { onNavigate(WearDestination.OFFERS) },
+                    colors = if (offersCount > 0) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.Away,
+                            contentColor = WearStatusPalette.TextOnAmber,
+                            secondaryContentColor = WearStatusPalette.TextOnAmber,
+                        )
+                    } else {
+                        ButtonDefaults.filledTonalButtonColors()
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_offers),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = offersSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.NAV_OFFERS_CHIP),
+                )
+            }
+
+            item {
+                val activeOutfitTitle = normOutfits.activeOutfitTitle
+                val outfitsSummary = when {
+                    activeOutfitTitle != null ->
+                        isolateWearDynamicName(activeOutfitTitle)
+
+                    normOutfits.outfits.isNotEmpty() ->
+                        pluralStringResource(
+                            R.plurals.wear_nav_outfits_count_summary,
+                            normOutfits.outfits.size,
+                            normOutfits.outfits.size,
+                        )
+
+                    else -> null
+                }
+                Button(
+                    onClick = { onNavigate(WearDestination.OUTFITS) },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_outfits),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = outfitsSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.NAV_OUTFITS_CHIP),
+                )
+            }
+
+            item {
+                Button(
                     onClick = { onNavigate(WearDestination.CAMERA) },
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_camera),
@@ -408,10 +506,14 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Chip(
+                Button(
                     onClick = onRequestTeleportHome,
                     enabled = !isSending,
-                    colors = ChipDefaults.chipColors(backgroundColor = WearStatusPalette.Danger),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WearStatusPalette.Danger,
+                        contentColor = WearStatusPalette.TextPrimary,
+                        secondaryContentColor = WearStatusPalette.TextPrimary,
+                    ),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_teleport_home),
@@ -440,10 +542,10 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Chip(
+                Button(
                     onClick = { onCommand(WearCommand.RequestSync) },
                     enabled = !isSending,
-                    colors = ChipDefaults.primaryChipColors(),
+                    colors = ButtonDefaults.buttonColors(),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_sync),

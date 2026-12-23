@@ -728,6 +728,18 @@ class ShellErgonomicsAndA11yContractTest {
             "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
             m3Body.contains("AdaptiveM3NavigationRail("),
         )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must wire pinnedScrollBehavior for top bar tonal shift",
+            m3Body.contains("pinnedScrollBehavior"),
+        )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must set scrolledContainerColor on TopAppBar",
+            m3Body.contains("scrolledContainerColor"),
+        )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must attach nestedScroll to ShellScaffoldFrame",
+            m3Body.contains("nestedScroll"),
+        )
 
         // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in CanonicalPackShells, DesignPackShells & ClassicAppShells.
         val shellFiles =
@@ -772,11 +784,11 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
         assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
 
-        // 3. PipBoyConsoleShell hides the bottom telemetry bar on compact-height or world wide screens and docks telemetry into the left rail.
+        // 3. PipBoyConsoleShell hides the bottom telemetry bar on wide rail layouts and docks telemetry into the left rail.
         val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")
         assertTrue(
-            "PipBoyConsoleShell must pass height- and world-aware hideBottomBarOnWide = state.isCompactHeight || isWorldDestination to ShellScaffoldFrame",
-            pipBoyBody.contains("hideBottomBarOnWide = state.isCompactHeight || isWorldDestination"),
+            "PipBoyConsoleShell must pass hideBottomBarOnWide = compactPolicy.useStartRail to ShellScaffoldFrame",
+            pipBoyBody.contains("hideBottomBarOnWide = compactPolicy.useStartRail"),
         )
         assertTrue(
             "PipBoyConsoleShell must render shell_pipboy_telemetry_bar",
