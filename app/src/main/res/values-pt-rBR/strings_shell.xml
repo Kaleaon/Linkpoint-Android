@@ -1639,7 +1639,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Enviar relatório de erro (%1$d salvos)</item>
     </plurals>
     <string name="shell_login_settings">Configurações</string>
-    <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DIALIZAÇÃO DE SGC // LINK GRID</string>
+    <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DISCAGEM SGC // LINK DE GRID</string>
     <string name="shell_login_show_password_cd">Mostrar senha</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grelha de entrada</string>
     <string name="shell_login_sound">Som</string>
@@ -1793,7 +1793,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Link da web</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">Ocultar telemetria</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, intensidade do sinal %3$d de %4$d</string>
+    <string name="shell_pipboy_telemetry_show">Mostrar telemetria</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponível</string>
     <string name="shell_reconnecting_action_unavailable">Por favor, aguarde até que se conecte.</string>
     <string name="shell_reconnecting_simulator_notice">Ações simuladoras pausam até se conectarem.</string>

@@ -630,12 +630,17 @@ class ThemeAndLayoutTest {
                     )
                     val expectedCueThickness = when (layout.navChrome) {
                         NavChrome.TOP_PIVOT -> 3.dp
-                        NavChrome.BRUTALIST -> 1.dp
+                        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> 1.dp
                         else -> 2.dp
                     }
                     assertEquals(
                         "$tag active ThemedHudChip cue thickness",
                         expectedCueThickness,
+                        hudChipActiveCueThickness(layout.navChrome),
+                    )
+                    assertEquals(
+                        "$tag active ThemedHudChip cue thickness matches LookResolver",
+                        LookResolver.hudChipActiveCueThicknessFor(layout.navChrome),
                         hudChipActiveCueThickness(layout.navChrome),
                     )
                     val (inactiveChipFg, inactiveChipBg) = hudChipColors(
@@ -897,6 +902,38 @@ class ThemeAndLayoutTest {
         assertTrue(drawer.bottomStart.toPx(sampleSize, density) > 0f)
         assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
         assertTrue(polished.dragHandleShape().topStart.toPx(sampleSize, density) > 0f)
+    }
+
+    @Test
+    fun collapsesToZeroCornerRadiusDistinguishesStrictSharpFromMicroRadiusPacks() {
+        for (pack in listOf(
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+            LayoutPacks.SWISS,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.WINAMP,
+        )) {
+            assertTrue("${pack.key} must report isSharpCorners", pack.isSharpCorners)
+            assertTrue("${pack.key} must report collapsesToZeroCornerRadius", pack.collapsesToZeroCornerRadius)
+        }
+
+        for (pack in listOf(LayoutPacks.PRESS, LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+            assertTrue("${pack.key} must report isSharpCorners", pack.isSharpCorners)
+            assertFalse("${pack.key} must preserve positive micro-radii", pack.collapsesToZeroCornerRadius)
+            assertTrue("${pack.key} cornerSmall must be > 0.dp", pack.cornerSmall > 0.dp)
+            assertTrue("${pack.key} cornerMedium must be > 0.dp", pack.cornerMedium > 0.dp)
+        }
+
+        assertEquals(CardStyle.CHAMFER, LayoutPacks.CYBERPUNK.look.card)
+        assertTrue(LayoutPacks.CYBERPUNK.collapsesToZeroCornerRadius)
+        assertEquals(CardStyle.CHAMFER, LayoutPacks.STARGATE.look.card)
+        assertFalse(LayoutPacks.STARGATE.collapsesToZeroCornerRadius)
+
+        for (pack in listOf(LayoutPacks.POLISHED, LayoutPacks.LCARS)) {
+            assertFalse("${pack.key} must not report isSharpCorners", pack.isSharpCorners)
+            assertFalse("${pack.key} must not report collapsesToZeroCornerRadius", pack.collapsesToZeroCornerRadius)
+        }
     }
 
     @Test
