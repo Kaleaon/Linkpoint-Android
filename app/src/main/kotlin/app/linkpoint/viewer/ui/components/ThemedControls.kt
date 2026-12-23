@@ -705,6 +705,7 @@ private fun Modifier.themedTextFieldChromeModifier(
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = colorScheme.scrim,
+                surfaceContainerLowest = colorScheme.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
             val wellBrush = skeuomorphRecessedWellBrush(recessedLighting)
