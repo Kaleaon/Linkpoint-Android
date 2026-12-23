@@ -1,14 +1,15 @@
-import com.sun.management.OperatingSystemMXBean
-import org.gradle.api.services.BuildService
-import org.gradle.api.services.BuildServiceParameters
+import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
+import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
-import org.gradle.process.CommandLineArgumentProvider
-import java.io.File
-import java.lang.management.ManagementFactory
 import java.time.Duration
 
 plugins {
+    id("linkpoint.build-logic")
+    id("linkpoint.lint-limiter")
+    id("linkpoint.kotlin-compile-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
     // Intentionally omits alias(libs.plugins.kotlin.compose) so persistence and cache code
@@ -49,17 +50,6 @@ val prepareViewerDataRobolectricDependencies =
         }
     }
 
-class ViewerDataRobolectricOfflineArgProvider(
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    val dependencyDir: Provider<File>,
-) : CommandLineArgumentProvider {
-    override fun asArguments(): Iterable<String> = listOf(
-        "-Drobolectric.offline=true",
-        "-Drobolectric.dependency.dir=${dependencyDir.get().absolutePath}",
-    )
-}
-
 android {
     namespace = "app.linkpoint.viewer.data"
     compileSdk = 37
@@ -78,47 +68,14 @@ android {
         buildConfig = false
     }
 
-    fun resolveConfiguredMaxTestForks(moduleProp: String): Int? {
-        val raw =
-            providers.gradleProperty(moduleProp).orNull
-                ?: providers.gradleProperty("linkpoint.maxTestForks").orNull
-                ?: return null
-        val trimmed = raw.trim()
-        val parsed =
-            trimmed.toIntOrNull()
-                ?: throw org.gradle.api.GradleException(
-                    "Invalid integer value '$raw' for $moduleProp / linkpoint.maxTestForks.",
-                )
-        if (parsed < 1) {
-            throw org.gradle.api.GradleException(
-                "$moduleProp / linkpoint.maxTestForks must be >= 1, got $parsed.",
-            )
-        }
-        return parsed
-    }
-
-    fun resolveConfiguredUnitTestTimeoutMinutes(defaultMinutes: Long = 10L): Long {
-        val raw =
-            providers.gradleProperty("linkpoint.unitTestTimeoutMinutes").orNull
-                ?: return defaultMinutes
-        val trimmed = raw.trim()
-        val parsed =
-            trimmed.toLongOrNull()
-                ?: throw org.gradle.api.GradleException(
-                    "Invalid integer value '$raw' for linkpoint.unitTestTimeoutMinutes.",
-                )
-        if (parsed < 1L) {
-            throw org.gradle.api.GradleException(
-                "linkpoint.unitTestTimeoutMinutes must be >= 1, got $parsed.",
-            )
-        }
-        return parsed
-    }
-
     val viewerDataTestDefaultMaxForksCap = 2
     val configuredViewerDataTestMaxParallelForks =
-        resolveConfiguredMaxTestForks("linkpoint.viewerDataTestMaxParallelForks")
-    val viewerDataUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes()
+        resolveConfiguredMaxTestForks(
+            providers = providers,
+            moduleProp = "linkpoint.viewerDataTestMaxParallelForks",
+            globalProp = "linkpoint.maxTestForks",
+        )
+    val viewerDataUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 10L)
     val viewerDataTestMaxHeapSize =
         providers
             .gradleProperty("linkpoint.viewerDataTestMaxHeapSize")
@@ -140,27 +97,11 @@ android {
             test.maxHeapSize = viewerDataTestMaxHeapSize
             test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(viewerDataUnitTestTimeoutMinutes))
-            val defaultCap = viewerDataTestDefaultMaxForksCap
-            if (configuredViewerDataTestMaxParallelForks != null) {
-                test.maxParallelForks = configuredViewerDataTestMaxParallelForks
-            } else {
-                test.doFirst(
-                    org.gradle.api.Action<Task> {
-                        val containerTotalMemoryBytes =
-                            (ManagementFactory.getOperatingSystemMXBean() as? OperatingSystemMXBean)
-                                ?.totalMemorySize
-                                ?: 0L
-                        val isMemoryConstrainedHost =
-                            containerTotalMemoryBytes in 1L..(10L * 1024L * 1024L * 1024L)
-                        (this as Test).maxParallelForks =
-                            if (isMemoryConstrainedHost) {
-                                1
-                            } else {
-                                (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, defaultCap)
-                            }
-                    },
-                )
-            }
+            configureAdaptiveMaxParallelForks(
+                test,
+                configuredViewerDataTestMaxParallelForks,
+                viewerDataTestDefaultMaxForksCap,
+            )
             test.jvmArgs(
                 "-XX:MaxMetaspaceSize=1024m",
                 "-XX:+UseG1GC",
@@ -169,7 +110,7 @@ android {
             prepareViewerDataRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
-                    ViewerDataRobolectricOfflineArgProvider(
+                    RobolectricOfflineArgProvider(
                         robolectricTask.map { it.destinationDir },
                     ),
                 )
@@ -199,36 +140,6 @@ if (isImportBuild) {
     tasks.matching { it.name.startsWith("lint") }.configureEach {
         enabled = false
     }
-}
-
-abstract class ViewerDataLintAnalysisLimiter : BuildService<BuildServiceParameters.None>
-
-val viewerDataLintAnalysisLimiter =
-    gradle.sharedServices.registrations.findByName("appLintAnalysisLimiter")?.service
-        ?: gradle.sharedServices.registerIfAbsent(
-            "appLintAnalysisLimiter",
-            ViewerDataLintAnalysisLimiter::class.java,
-        ) {
-            maxParallelUsages.set(1)
-        }
-
-tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
-    usesService(viewerDataLintAnalysisLimiter)
-}
-
-abstract class ViewerDataKotlinCompileLimiter : BuildService<BuildServiceParameters.None>
-
-val viewerDataKotlinCompileLimiter =
-    gradle.sharedServices.registrations.findByName("appKotlinCompileLimiter")?.service
-        ?: gradle.sharedServices.registerIfAbsent(
-            "appKotlinCompileLimiter",
-            ViewerDataKotlinCompileLimiter::class.java,
-        ) {
-            maxParallelUsages.set(1)
-        }
-
-tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach {
-    usesService(viewerDataKotlinCompileLimiter)
 }
 
 dependencies {

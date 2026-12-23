@@ -68,4 +68,76 @@ class UiInteractionAudioAuditTest {
             )
         }
     }
+
+    @Test
+    fun scannerRejectsRawSwitchAndClickableSurfaceWhileAllowingNonClickableSurfaceAndPrimitives() {
+        val screenWithMaterialControls =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.material3.Surface
+            import androidx.compose.material3.Switch
+            import androidx.compose.ui.Modifier
+            fun SampleControlsScreen() {
+                Switch(
+                    checked = true,
+                    onCheckedChange = {},
+                )
+                Surface(
+                    onClick = {},
+                    modifier = Modifier,
+                ) {
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.audioClickable(onClick = {}),
+                ) {
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                ) {
+                }
+                ThemedSwitch(
+                    checked = true,
+                    onCheckedChange = {},
+                )
+                // Switch(checked = false, onCheckedChange = {})
+                // Surface(onClick = {}) {}
+                val literal = "Switch(checked = true) Surface(onClick = {})"
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource("SampleControlsScreen.kt", screenWithMaterialControls)
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.RAW_SWITCH_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_SURFACE_VIOLATION,
+            ),
+            violations.map { it.modifierName },
+        )
+
+        val nonClickableSurfaceOnly =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.material3.Surface
+            import androidx.compose.ui.Modifier
+            fun DecorativeSurfaceScreen() {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.audioSelectable(selected = true, onClick = {}),
+                ) {
+                }
+            }
+            """.trimIndent()
+        assertTrue(
+            "Non-clickable Surface with audioSelectable modifier must not be flagged",
+            UiInteractionAudioScanner.scanSource("DecorativeSurfaceScreen.kt", nonClickableSurfaceOnly).isEmpty(),
+        )
+
+        for (allowedFile in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
+            assertTrue(
+                "Allowlisted primitive $allowedFile must be exempt from Switch/Surface checks",
+                UiInteractionAudioScanner.scanSource(allowedFile, screenWithMaterialControls).isEmpty(),
+            )
+        }
+    }
 }
