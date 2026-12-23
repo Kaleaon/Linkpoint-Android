@@ -202,15 +202,18 @@ class WorldToolHostSplitTest {
         val dockedBlock = worldSrc
             .substringAfter("if (dockedViewportHostActive) {")
             .substringBefore("sharedMediaTarget?.let")
-        // ThemedDockedSheetSurface applies safeBottomBarPadding() internally when
-        // applyNavigationBarsPadding is true (ThemedBottomSheet.kt); a raw
-        // .navigationBarsPadding() here would double-apply and violate the
-        // UiSemanticTokenGuardrailTest safe-area ratchet (empty allowlist).
+        // ThemedDockedSheetSurface applies safeBottomBarOrImePadding() internally when
+        // applyNavigationBarsPadding and applyImePadding are both true (ThemedBottomSheet.kt);
+        // a raw .navigationBarsPadding() or outer .imePadding() here would double-apply and
+        // violate the UiSemanticTokenGuardrailTest safe-area ratchet (empty allowlist).
         assertTrue(
             "Docked host must apply navigation-bar padding via ThemedDockedSheetSurface",
             dockedBlock.contains("applyNavigationBarsPadding = true"),
         )
-        assertTrue("Docked host must apply imePadding()", dockedBlock.contains(".imePadding()"))
+        assertTrue(
+            "Docked host must apply unified IME padding via ThemedDockedSheetSurface",
+            dockedBlock.contains("applyImePadding = true"),
+        )
         assertFalse("Docked host must not wrap in ModalBottomSheet", dockedBlock.contains("ModalBottomSheet("))
         assertTrue("Docked host must expose interactive drag handle", dockedBlock.contains("testTag(\"world_docked_drag_handle\")"))
         assertTrue("Docked drag handle must support vertical dragging", dockedBlock.contains("Orientation.Vertical"))
@@ -304,7 +307,10 @@ class WorldToolHostSplitTest {
         val containerFn = systemDialogSrc
             .substringAfter("private fun SystemDialogSheetContainer(")
             .substringBefore("private fun RegionRestartSheetContent(")
-        assertTrue("SystemDialogSheetContainer must keep imePadding()", containerFn.contains(".imePadding()"))
+        assertTrue(
+            "SystemDialogSheetContainer must apply unified IME padding via ThemedDockedSheetSurface",
+            containerFn.contains("applyImePadding = true"),
+        )
         assertTrue("SystemDialogSheetContainer must compute viewport-relative height via LocalWindowInfo", containerFn.contains("LocalWindowInfo.current"))
         assertFalse("SystemDialogSheetContainer must not hardcode heightIn(max = 420.dp)", containerFn.contains("heightIn(max = 420.dp)"))
     }

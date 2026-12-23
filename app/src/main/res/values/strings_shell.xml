@@ -728,6 +728,8 @@
     <string name="privacy_shield_topbar_turn_off_action">Turn off Privacy Shield</string>
     <string name="qr_action_close">Close QR sheet</string>
     <string name="qr_action_scan">Scan QR</string>
+    <string name="qr_action_scan_pass">Scan Pass</string>
+    <string name="qr_action_share_pass">Share Pass</string>
     <string name="qr_action_show">Show QR</string>
     <string name="qr_action_write_nfc">Write to NFC Tag</string>
     <string name="qr_code_content_description">QR code for %1$s</string>
@@ -755,6 +757,19 @@
     <string name="qr_nfc_waiting_body">Hold a writable NFC tag near the back of your device.</string>
     <string name="qr_nfc_waiting_title">Ready to Write NFC Tag</string>
     <string name="qr_nfc_write_success">Written to NFC tag.</string>
+    <string name="qr_pass_copy_link">Copy Link</string>
+    <string name="qr_pass_mode_request_linden">Request L$</string>
+    <string name="qr_pass_mode_resident">Resident Pass</string>
+    <string name="qr_pass_summary_amount">Amount</string>
+    <string name="qr_pass_summary_group">Group</string>
+    <string name="qr_pass_summary_link">Invite Link</string>
+    <string name="qr_pass_summary_memo">Memo</string>
+    <string name="qr_pass_summary_resident">Resident</string>
+    <string name="qr_pass_summary_slurl">Profile SLurl</string>
+    <string name="qr_pay_amount_custom">Custom</string>
+    <string name="qr_pay_custom_amount_label">Custom L$ amount</string>
+    <string name="qr_pay_guardrail_notice">Scanned payments open review and biometric confirmation.</string>
+    <string name="qr_pay_memo_placeholder">Add a memo…</string>
     <string name="qr_places_share_current_cd">Show QR code for current location</string>
     <string name="qr_scan_confirm_apply">Fill Details</string>
     <string name="qr_scan_confirm_local_region_body">Review the LAN login URL and 8-digit invite code before filling them in. Only connect on trusted Wi-Fi networks.</string>
@@ -763,8 +778,10 @@
     <string name="qr_scan_error_non_lan">Rejected Local Region QR code: only private Wi-Fi/LAN addresses are allowed.</string>
     <string name="qr_scan_error_unrecognized">No supported Linkpoint SLurl or pairing code found in that QR code.</string>
     <string name="qr_screen_capture_blocked">Screen capture blocked while secrets are shown</string>
+    <string name="qr_sheet_title_group_pass">Share Group Pass</string>
     <string name="qr_sheet_title_local_region">Share Local Region</string>
     <string name="qr_sheet_title_mcp">Pair MCP Client</string>
+    <string name="qr_sheet_title_resident_pass">Share Resident Pass</string>
     <string name="qr_sheet_title_slurl">Share Destination</string>
     <string name="qr_summary_destination">Destination</string>
     <string name="qr_summary_endpoint">Endpoint</string>
@@ -1477,7 +1494,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_optional">Password (optional)</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
     <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Sign in to open the scanned group invite.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
+    <string name="shell_login_qr_pass_signin_hint">Sign in to open the scanned resident pass.</string>
+    <string name="shell_login_qr_pay_signin_hint">Sign in to review the scanned L$ %1$d payment request.</string>
     <string name="shell_login_qr_routine_hint">Sign in first to run routine trigger tags.</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
@@ -1641,8 +1661,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d unread</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, signal strength %3$d of %4$d</string>
     <string name="shell_pipboy_telemetry_pos" translatable="false">POS</string>
+    <string name="shell_pipboy_telemetry_unavailable">Unavailable</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
@@ -1930,6 +1953,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_experience_permission_announcement">Experience permission request for %1$s, owner %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Allowing this Experience lets its scripts animate your avatar, attach temporary objects, control your camera, and teleport you without asking again.</string>
     <string name="tab_chat">Chat</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_inventory">Inventory</string>
     <string name="tab_inventory_rail">Inv</string>
@@ -1941,6 +1965,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parcel</string>
     <string name="tab_people">People</string>
+    <string name="tab_people_compact">People</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_transactions_rail" translatable="false">L$</string>

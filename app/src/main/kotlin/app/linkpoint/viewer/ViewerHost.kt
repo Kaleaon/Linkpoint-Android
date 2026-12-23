@@ -111,6 +111,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NotificationCategory
@@ -206,6 +207,8 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PoseStandController
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.core.tools.PoseStandState
@@ -221,6 +224,7 @@ import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
+import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.core.worlds.LocalWorldSession
@@ -258,6 +262,7 @@ import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
@@ -281,6 +286,7 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NotecardDraftStore
+import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -374,12 +380,15 @@ import app.linkpoint.viewer.ui.formatStatusLocalized
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import app.linkpoint.viewer.voice.HardwarePttBinding
+import app.linkpoint.viewer.voice.HardwarePttKeyRouter
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
+import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -1624,6 +1633,15 @@ class ViewerHost(
     @Volatile
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
+    @Volatile
+    private var rentLeaseStoreRef: RentLeaseStore? = null
+
+    @Volatile
+    private var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
+
+    @Volatile
+    private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1674,6 +1692,18 @@ class ViewerHost(
                     CacheBucket.DOWNLOADS -> streamingCacheRef?.reclaimDownloadsExtraBytes(bytesToFree) ?: PurgeResult()
                     CacheBucket.SOUNDS -> soundControllerRef?.reclaimStagedBytes(bytesToFree) ?: PurgeResult()
                     CacheBucket.STREAMING -> streamingCacheRef?.reclaimStreamingBytes(bytesToFree) ?: PurgeResult()
+                    else -> PurgeResult()
+                }
+            }
+        },
+        externalAgePurger = { bucket, cutoff ->
+            if (cutoff <= 0L) {
+                PurgeResult()
+            } else {
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> streamingCacheRef?.purgeDownloadsExtraOlderThan(cutoff) ?: PurgeResult()
+                    CacheBucket.SOUNDS -> soundControllerRef?.purgeStagedOlderThan(cutoff) ?: PurgeResult()
+                    CacheBucket.STREAMING -> streamingCacheRef?.purgeStreamingOlderThan(cutoff) ?: PurgeResult()
                     else -> PurgeResult()
                 }
             }
@@ -1803,9 +1833,38 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    trackJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS,
+                purgePriority = 13,
+                bytesUsedProvider = { offlineInventorySnapshotStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { offlineInventorySnapshotStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    offlineInventorySnapshotStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
+                purgePriority = 14,
+                bytesUsedProvider = { rentLeaseStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { rentLeaseStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES,
+                purgePriority = 15,
+                bytesUsedProvider = { studioLocalAssetStoreRef?.totalBytesOnDisk() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    studioLocalAssetStoreRef?.reclaimOrphanTempBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -2041,7 +2100,7 @@ class ViewerHost(
         filesDir = app.filesDir,
         deviceTier = deviceTier,
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
-    )
+    ).also { studioLocalAssetStoreRef = it }
 
     private val localTextureController = ViewerHostLocalTextureController(this)
 
@@ -2080,6 +2139,12 @@ class ViewerHost(
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
         studioLocalAssets = studioLocalAssetStore,
+        onBeforeInventoryReset = { snapshot ->
+            persistInventorySnapshotAsync(snapshot)
+        },
+        onNotecardCached = { assetId ->
+            recordCachedNotecardAsync(assetId)
+        },
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -2317,6 +2382,11 @@ class ViewerHost(
         defaultHandheldSpeaker = prefs.voiceHandheldSpeakerDefault,
     )
 
+    /** Shared hardware Push-to-Talk key state machine used by both foreground window keys and background Media3 sessions. */
+    val hardwarePttKeyRouter = HardwarePttKeyRouter()
+
+    private val backgroundHeadsetPttStandbyActive = MutableStateFlow(false)
+
     /** Jetpack Core-Telecom coordinator for incoming/outgoing calls, spatial voice, hold/resume, and endpoints. */
     val voiceTelecomCoordinator = VoiceTelecomCoordinator(
         context = app,
@@ -2344,6 +2414,7 @@ class ViewerHost(
         onTelecomRoutingChanged = { availableRoutes, activeRoute ->
             voiceEngine.updateTelecomRoutingState(availableRoutes, activeRoute)
         },
+        shouldSuppressSpatialTelecomForHeadsetPtt = ::isSpatialHeadsetHookPttActive,
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
@@ -2421,6 +2492,8 @@ class ViewerHost(
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
         onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        headsetPttStandbyActive = backgroundHeadsetPttStandbyActive,
+        onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
     ).also { parcelAudioRef = it }
 
@@ -2934,6 +3007,12 @@ class ViewerHost(
         maxDraftsPerAccount = prefs.deviceTierDefaults.notecardDraftMaxDraftsPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.notecardDraftMaxBytes,
     ).also { notecardDraftStoreRef = it }
+    val offlineInventorySnapshotStore = OfflineInventorySnapshotStore(
+        rootDir = File(app.filesDir, OfflineInventorySnapshotStore.DIRECTORY_NAME),
+        maxBytesPerAccount = prefs.deviceTierDefaults.inventorySnapshotMaxBytesPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.inventorySnapshotMaxTotalBytes,
+        maxItemsPerAccount = prefs.deviceTierDefaults.inventorySnapshotMaxItemsPerAccount,
+    ).also { offlineInventorySnapshotStoreRef = it }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
@@ -2941,7 +3020,7 @@ class ViewerHost(
     ).also { lindenLedgerStoreRef = it }
     val rentLeaseStore = RentLeaseStore(
         rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
-    )
+    ).also { rentLeaseStoreRef = it }
     val landWatchdog = LandWatchdogController(
         context = app,
         store = rentLeaseStore,
@@ -3615,6 +3694,8 @@ class ViewerHost(
         },
     )
 
+    val dndOverrideLostChannelIds = MutableStateFlow(prefs.dndOverrideLostChannelIds())
+
     private val _notificationPermissionVersion = MutableStateFlow(0)
     private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
@@ -3672,6 +3753,14 @@ class ViewerHost(
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
+    private data class KeepaliveSyncInputs(
+        val state: ConnectionState,
+        val agentPaused: Boolean,
+        val online: Boolean,
+        val autoReconnectState: AutoReconnectState,
+        val inForeground: Boolean,
+    )
+
     /** Drives bounded AlarmManager wakeup heartbeats while background-paused and online. */
     internal val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = BackgroundKeepaliveScheduler(
         scope = scope,
@@ -3679,13 +3768,19 @@ class ViewerHost(
         connectionStateProvider = { session.state.value },
         isAgentPausedProvider = { session.isAgentPaused.value },
         isOnlineProvider = { networkMonitor.isOnline.value },
+        autoReconnectStateProvider = { autoReconnectController.state.value },
+        isInForegroundProvider = { session.inForeground.value },
         withWakeLock = { reason, timeoutMs, block ->
             powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
                 block()
             }
         },
-        onHeartbeat = { session.onBackgroundHeartbeat() },
-        wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+        onHeartbeat = {
+            session.onBackgroundHeartbeatAndFlush(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+        },
+        wakeAutoReconnect = {
+            autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+        },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
@@ -3748,6 +3843,45 @@ class ViewerHost(
     }
 
     /**
+     * Extracts only the [ObjectPropertiesInfo] entries belonging to the local avatar's currently
+     * attached body and HUD objects from [allProperties]. Used to scope UI observation and
+     * complexity evaluation so unrelated region object metadata flushes do not trigger work.
+     */
+    internal fun filterLocalAttachmentObjectProperties(
+        allProperties: Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value,
+    ): Map<UUID, ObjectPropertiesInfo> {
+        if (allProperties.isEmpty()) return emptyMap()
+        val selfAvatar = session.selfId?.let { session.scene.findByFullId(it) } ?: return emptyMap()
+        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
+        val hudAttachments = session.scene.wornHudCandidates(selfAvatar.localId)
+        if (bodyAttachments.isEmpty() && hudAttachments.isEmpty()) return emptyMap()
+        val filtered = LinkedHashMap<UUID, ObjectPropertiesInfo>(bodyAttachments.size + hudAttachments.size)
+        for (obj in bodyAttachments) {
+            val fullId = obj.fullId ?: continue
+            allProperties[fullId]?.let { filtered[fullId] = it }
+        }
+        for (obj in hudAttachments) {
+            val fullId = obj.fullId ?: continue
+            allProperties[fullId]?.let { filtered[fullId] = it }
+        }
+        return filtered
+    }
+
+    /**
+     * Scoped flow of [ObjectPropertiesInfo] containing only entries for the local avatar's live
+     * body and HUD attachments. Emits only when the local avatar's attachments or their metadata
+     * actually change, ignoring unrelated region object metadata flushes.
+     */
+    val localAttachmentObjectProperties: Flow<Map<UUID, ObjectPropertiesInfo>> by lazy {
+        combine(
+            session.scene.selfAttachmentRevision,
+            session.objectProperties,
+        ) { _, allProps ->
+            filterLocalAttachmentObjectProperties(allProps)
+        }.distinctUntilChanged()
+    }
+
+    /**
      * Resolves the local resident's [AvatarComplexityReport], preferring the live renderer report
      * when it matches the current scene's body attachments and falling back to evaluating
      * [AvatarComplexity.evaluate] directly against `session.scene` (using any cached decoded mesh
@@ -3756,6 +3890,7 @@ class ViewerHost(
      */
     fun resolveSelfAvatarComplexity(
         rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
+        localAttachmentProps: Map<UUID, ObjectPropertiesInfo>? = null,
     ): AvatarComplexityReport? {
         val selfId = session.selfId
         val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
@@ -3769,6 +3904,7 @@ class ViewerHost(
         ) {
             return rendererReport
         }
+        val resolvedProps = localAttachmentProps ?: filterLocalAttachmentObjectProperties()
         return AvatarComplexity.evaluate(
             avatar = selfAvatar,
             bodyAttachments = bodyAttachments,
@@ -3782,7 +3918,10 @@ class ViewerHost(
             },
             maxComplexity = maxAvatarComplexity.value,
             isSelf = true,
-            nameLookup = { obj -> session.objectPropertiesFor(obj.localId, obj.fullId)?.name },
+            nameLookup = { obj ->
+                obj.fullId?.let { resolvedProps[it]?.name }
+                    ?: session.objectPropertiesFor(obj.localId, obj.fullId)?.name
+            },
         )
     }
 
@@ -4897,6 +5036,9 @@ class ViewerHost(
     /** Inbound `linkpoint://pair/local-region?...` invite (e.g. via NFC tap) awaiting confirmation. */
     val pendingLocalRegionPairing = MutableStateFlow<app.linkpoint.core.tools.PairingPayload.LocalRegion?>(null)
 
+    /** Inbound resident pass, group invite, or L$ payment request queued while disconnected. */
+    val pendingDisconnectedPassPayload = MutableStateFlow<app.linkpoint.core.tools.PairingPayload?>(null)
+
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
 
@@ -5488,13 +5630,23 @@ class ViewerHost(
                 session.state,
                 session.isAgentPaused,
                 networkMonitor.isOnline,
-            ) { state, paused, online ->
-                Triple(state, paused, online)
-            }.distinctUntilChanged().collect { (state, paused, online) ->
-                backgroundKeepaliveScheduler.sync(
+                autoReconnectController.state,
+                session.inForeground,
+            ) { state, paused, online, reconnectState, inForeground ->
+                KeepaliveSyncInputs(
                     state = state,
                     agentPaused = paused,
                     online = online,
+                    autoReconnectState = reconnectState,
+                    inForeground = inForeground,
+                )
+            }.distinctUntilChanged().collect { inputs ->
+                backgroundKeepaliveScheduler.sync(
+                    state = inputs.state,
+                    agentPaused = inputs.agentPaused,
+                    online = inputs.online,
+                    autoReconnectState = inputs.autoReconnectState,
+                    inForeground = inputs.inForeground,
                 )
             }
         }
@@ -6550,6 +6702,18 @@ class ViewerHost(
                 }
         }
         scope.launch {
+            session.inventory
+                .collectLatest { inv ->
+                    if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
+                    if (inv.folders.isEmpty() && inv.items.isEmpty()) return@collectLatest
+                    delay(1_500L)
+                    val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
+                    withContext(Dispatchers.IO) {
+                        val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, inv)
+                    }
+                }
+        }
+        scope.launch {
             combine(
                 session.state,
                 session.inventory,
@@ -6795,22 +6959,35 @@ class ViewerHost(
                     silencedCallId = silencedId,
                 )
             }
+            val headsetHookPttFlow = kotlinx.coroutines.flow.combine(
+                session.voice.pttEnabled,
+                voiceHardwarePttBinding,
+            ) { pttEnabled, binding ->
+                pttEnabled && binding == HardwarePttBinding.HEADSET_HOOK
+            }
             kotlinx.coroutines.flow.combine(
                 voiceCoreFlow,
                 session.region,
                 telecomIncomingFlow,
-            ) { core, region, telecomIncoming ->
-                Triple(core, region?.name, telecomIncoming)
-            }.collect { (core, regionName, telecomIncoming) ->
-                voiceTelecomCoordinator.syncVoiceSession(
-                    voiceState = core.voiceState,
-                    voiceContinuityActive = core.voiceContinuityActive,
-                    isSpatialChannel = core.isSpatialChannel,
-                    activeCallLabel = core.activeCallLabel,
-                    regionName = regionName,
+                headsetHookPttFlow,
+            ) { core, region, telecomIncoming, headsetHookPtt ->
+                TelecomSyncSnapshot(
+                    core = core,
+                    regionName = region?.name,
                     incomingCall = telecomIncoming,
+                    headsetHookPttActive = headsetHookPtt,
                 )
-                if (telecomIncoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
+            }.collect { snap ->
+                voiceTelecomCoordinator.syncVoiceSession(
+                    voiceState = snap.core.voiceState,
+                    voiceContinuityActive = snap.core.voiceContinuityActive,
+                    isSpatialChannel = snap.core.isSpatialChannel,
+                    activeCallLabel = snap.core.activeCallLabel,
+                    regionName = snap.regionName,
+                    incomingCall = snap.incomingCall,
+                    headsetHookPttActive = snap.headsetHookPttActive,
+                )
+                if (snap.incomingCall == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
                     withContext(Dispatchers.Main) {
                         VoiceCallNotifications.syncWithTelecomState(
                             context = app,
@@ -6819,6 +6996,32 @@ class ViewerHost(
                         )
                     }
                 }
+            }
+        }
+        // Keep background headset-hook Media3 standby session synced with ViewerService's
+        // microphone foreground service and release any held hardware PTT on voice disconnect,
+        // PTT disable, or binding change even when MainActivity is backgrounded.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                ViewerService.microphoneForegroundServiceActive,
+                session.voice.state,
+                session.voice.isSpatialChannel,
+                session.voice.pttEnabled,
+                voiceHardwarePttBinding,
+            ) { micFgsActive, voiceState, isSpatial, pttEnabled, binding ->
+                val spatialPttActive = voiceState == VoiceSessionState.CONNECTED &&
+                    isSpatial &&
+                    pttEnabled
+                val hardwarePttActive = spatialPttActive && binding != HardwarePttBinding.OFF
+                val standbyNeeded = micFgsActive &&
+                    spatialPttActive &&
+                    binding == HardwarePttBinding.HEADSET_HOOK
+                hardwarePttActive to standbyNeeded
+            }.collect { (hardwarePttActive, standbyNeeded) ->
+                if (!hardwarePttActive) {
+                    releaseHardwarePttHold()
+                }
+                backgroundHeadsetPttStandbyActive.value = standbyNeeded
             }
         }
         // Keep ViewerService notification, foreground type, active-call controls, and master mute
@@ -7189,6 +7392,13 @@ class ViewerHost(
         val activeCallLabel: String?,
     )
 
+    private data class TelecomSyncSnapshot(
+        val core: TelecomVoiceCoreSnapshot,
+        val regionName: String?,
+        val incomingCall: IncomingVoiceCall?,
+        val headsetHookPttActive: Boolean,
+    )
+
     private data class VoiceStateSync(
         val voiceState: VoiceSessionState,
         val voiceContinuityActive: Boolean,
@@ -7406,13 +7616,31 @@ class ViewerHost(
         session.voice.setPttToggleMode(toggle)
     }
 
-    fun setVoiceHardwarePttBinding(binding: app.linkpoint.viewer.voice.HardwarePttBinding) {
-        if (voiceHardwarePttBinding.value != binding &&
-            session.voice.pttEnabled.value &&
-            !session.voice.pttToggleMode.value &&
-            session.voice.pttActive.value
-        ) {
-            session.voice.setUserPttState(false)
+    internal fun isSpatialHeadsetHookPttActive(): Boolean = session.voice.isSpatialChannel.value &&
+        session.voice.pttEnabled.value &&
+        voiceHardwarePttBinding.value == HardwarePttBinding.HEADSET_HOOK
+
+    internal fun releaseHardwarePttHold() {
+        val voice = session.voice
+        val isHoldModeActive = voice.pttEnabled.value &&
+            !voice.pttToggleMode.value &&
+            voice.pttActive.value
+        val _ = hardwarePttKeyRouter.releaseHold(
+            isHoldModePttActive = isHoldModeActive,
+            onSetUserPttState = voice::setUserPttState,
+        )
+    }
+
+    internal fun dispatchBackgroundHeadsetPttMediaButton(mediaButtonIntent: Intent?): Boolean = dispatchHardwarePttMediaButtonEvent(
+        mediaButtonIntent = mediaButtonIntent,
+        router = hardwarePttKeyRouter,
+        binding = voiceHardwarePttBinding.value,
+        voice = session.voice,
+    )
+
+    fun setVoiceHardwarePttBinding(binding: HardwarePttBinding) {
+        if (voiceHardwarePttBinding.value != binding) {
+            releaseHardwarePttHold()
         }
         prefs.voiceHardwarePttBinding = binding
         voiceHardwarePttBinding.value = binding
@@ -7644,7 +7872,7 @@ class ViewerHost(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
-                session.connect(result, grid)
+                session.connect(result, grid, isAutoReconnect = isAutoReconnect)
                 _pendingHandoffSession.value?.let { pending ->
                     requestAppNavigation(
                         tab = pending.tab,
@@ -7974,7 +8202,7 @@ class ViewerHost(
                     newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                 )
                 caches.enforceGlobalBudget()
-                cacheOverview.value = caches.overview()
+                publishCacheOverview(caches.overview())
             }
         }
     }.also {
@@ -8070,6 +8298,45 @@ class ViewerHost(
         reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
     }
 
+    private fun resolveActiveAccountScopeOrNull(): String? {
+        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey.trim() }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+        if (gridKey.isEmpty() || residentName.isEmpty()) return null
+        return prefs.canonicalAccountScope(gridKey, residentName)
+    }
+
+    private fun persistInventorySnapshotAsync(state: InventoryState) {
+        if (state.folders.isEmpty() && state.items.isEmpty()) return
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, state)
+        }
+    }
+
+    private fun recordCachedNotecardAsync(assetId: UUID) {
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+        val inv = session.inventory.value
+        val matchingItem = inv.items.values
+            .asSequence()
+            .flatten()
+            .firstOrNull { it.assetType == 7 && it.assetId == assetId }
+        val folderPath = matchingItem?.let { item ->
+            OfflineInventorySnapshotStore.resolveFolderPath(inv, item.parentId)
+        }.orEmpty()
+        val entry = CachedNotecardIndexEntry(
+            itemId = matchingItem?.id?.toString(),
+            assetId = assetId.toString(),
+            title = matchingItem?.name?.takeIf { it.isNotBlank() } ?: "Notecard",
+            folderPath = folderPath,
+            lastReadAtMs = System.currentTimeMillis(),
+        )
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineInventorySnapshotStore.recordCachedNotecard(accountScope, entry)
+        }
+    }
+
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
         _hudTapMacros.value = emptyList()
@@ -8079,6 +8346,8 @@ class ViewerHost(
         pinnedOutfitIds.value = emptySet()
         outfitTagsByFolder.value = emptyMap()
         session.setUserProtectedFolderIds(emptySet())
+        vipFriendIds.value = emptySet()
+        session.setVipFriendIds(emptySet())
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
         synchronized(recentPeoplePersistenceLock) {
@@ -8386,7 +8655,7 @@ class ViewerHost(
                             cacheBucketLabel(bucket),
                         )
                     } finally {
-                        val _ = runCatching { cacheOverview.value = caches.overview() }
+                        val _ = runCatching { publishCacheOverview(caches.overview()) }
                     }
                 }
             }
@@ -8425,6 +8694,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
+                offlineInventorySnapshotStore.clearGrid(activeKey)
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 clearInMemoryRecentPeopleForPurgedStorage()
@@ -8462,6 +8732,7 @@ class ViewerHost(
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
+                        offlineInventorySnapshotStore.clearAllGrids()
                         parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
                         clearInMemoryRecentPeopleForPurgedStorage()
@@ -8522,6 +8793,7 @@ class ViewerHost(
             val _ = outfitLookbookStore.clearGrid(targetKey)
             val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             val _ = trackJournalStore.clearGrid(targetKey)
+            offlineInventorySnapshotStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             val _ = appSearchIndexManager.clearGrid(targetKey)
@@ -9480,6 +9752,33 @@ class ViewerHost(
                 openPlacesDrawer(PlacesTab.ITINERARIES)
             }
 
+            override fun onOpenResidentPass(payload: app.linkpoint.core.tools.PairingPayload.ResidentPass) {
+                val label = payload.displayName?.takeIf { it.isNotBlank() }
+                    ?: session.knownName(payload.agentId).orEmpty()
+                openProfile(payload.agentId, label)
+            }
+
+            override fun onOpenGroupInvite(payload: app.linkpoint.core.tools.PairingPayload.GroupInvite) {
+                openGroupInspector(payload.groupId)
+            }
+
+            override fun onOpenPaymentRequest(payload: app.linkpoint.core.tools.PairingPayload.PaymentRequest) {
+                val label = payload.recipientName?.takeIf { it.isNotBlank() }
+                    ?: session.knownName(payload.recipientId).orEmpty()
+                openPaymentModal(
+                    PaymentTarget.Resident(
+                        id = payload.recipientId,
+                        name = label,
+                        prefilledAmountLinden = payload.amountLinden,
+                        prefilledMemo = payload.memo,
+                    ),
+                )
+            }
+
+            override fun onDisconnectedPassOrPayment(payload: app.linkpoint.core.tools.PairingPayload) {
+                pendingDisconnectedPassPayload.value = payload
+            }
+
             override fun onRecordBreadcrumb(category: String, message: String) {
                 bugReporter.recordBreadcrumb(category, message)
             }
@@ -9500,6 +9799,59 @@ class ViewerHost(
 
     fun dismissLocalRegionPairing() {
         pendingLocalRegionPairing.value = null
+    }
+
+    fun dismissPendingDisconnectedPassPayload() {
+        pendingDisconnectedPassPayload.value = null
+    }
+
+    /**
+     * Routes a decoded [app.linkpoint.core.tools.PairingPayload] from an in-app QR scanner
+     * through [uriRouter], preserving all confirmation and spend guardrails.
+     */
+    fun handleScannedPairingPayload(payload: PairingPayload): Boolean {
+        val rawUri = when (payload) {
+            is PairingPayload.Slurl -> payload.rawUrl
+
+            is PairingPayload.LocalRegion ->
+                PairingPayloadCodec.encodeLocalRegion(
+                    loginUrl = payload.loginUrl,
+                    inviteCode = payload.inviteCode,
+                    label = payload.label,
+                )
+
+            is PairingPayload.McpClient -> null
+
+            is PairingPayload.RoutineTrigger ->
+                PairingPayloadCodec.encodeRoutineTrigger(payload.routineId)
+
+            is PairingPayload.HopTour -> payload.rawPayload
+
+            is PairingPayload.ResidentPass ->
+                PairingPayloadCodec.encodeResidentPass(
+                    agentId = payload.agentId,
+                    displayName = payload.displayName,
+                )
+
+            is PairingPayload.GroupInvite ->
+                PairingPayloadCodec.encodeGroupInvite(
+                    groupId = payload.groupId,
+                    groupName = payload.groupName,
+                )
+
+            is PairingPayload.PaymentRequest ->
+                PairingPayloadCodec.encodePaymentRequest(
+                    recipientId = payload.recipientId,
+                    amountLinden = payload.amountLinden,
+                    recipientName = payload.recipientName,
+                    memo = payload.memo,
+                )
+        } ?: return false
+        return uriRouter.route(
+            rawUri = rawUri,
+            sourceLabel = "QR",
+            triggerSource = TriggerSource.Qr(),
+        )
     }
 
     /**
@@ -9908,6 +10260,11 @@ class ViewerHost(
         if (pendingText != null && directTarget != null) {
             pendingInboundTextShare.value = null
             applyDirectShareText(target = directTarget, text = pendingText.text)
+        }
+        val pendingPass = pendingDisconnectedPassPayload.value
+        if (pendingPass != null) {
+            pendingDisconnectedPassPayload.value = null
+            val _ = handleScannedPairingPayload(pendingPass)
         }
         if (pendingInboundUpload.value != null) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
@@ -11811,6 +12168,81 @@ class ViewerHost(
         }
     }
 
+    internal fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = runCatching {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching false
+        nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
+    }.getOrDefault(false)
+
+    /**
+     * Returns whether the active OS `NotificationChannel` for [channel] currently has Android's
+     * Override Do Not Disturb enabled (`NotificationChannel.canBypassDnd()`).
+     */
+    fun activeChannelCanBypassDnd(channel: BackgroundNotificationChannel): Boolean {
+        val revision = (
+            notificationChannelRevisions.value[channel]
+                ?: prefs.notificationChannelRevision(channel.channelId)
+            ).coerceAtLeast(1)
+        return queryVersionedChannelCanBypassDnd(channel.versionedChannelId(revision))
+    }
+
+    /** Returns whether the active incoming voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeIncomingVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = incomingVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision))
+    }
+
+    /** Returns whether the active missed voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeMissedVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = missedVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision))
+    }
+
+    /** Returns whether the active app updates OS channel currently bypasses Do Not Disturb. */
+    fun activeAppUpdatesChannelCanBypassDnd(): Boolean {
+        val revision = appUpdatesChannelRevision.value
+            .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(UpdateNotifications.channelId(revision))
+    }
+
+    /** Returns whether the active OS channel for logical [channelKey] currently bypasses Do Not Disturb. */
+    fun activeChannelKeyCanBypassDnd(channelKey: String): Boolean = when (channelKey) {
+        Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> activeIncomingVoiceCallChannelCanBypassDnd()
+
+        Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> activeMissedVoiceCallChannelCanBypassDnd()
+
+        Prefs.APP_UPDATES_TONE_CHANNEL_ID -> activeAppUpdatesChannelCanBypassDnd()
+
+        else ->
+            BackgroundNotificationChannel.entries
+                .firstOrNull { it.channelId == channelKey }
+                ?.let(::activeChannelCanBypassDnd)
+                ?: false
+    }
+
+    /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
+    fun refreshDndOverrideLostChannels() {
+        val persisted = prefs.dndOverrideLostChannelIds()
+        if (persisted.isEmpty()) {
+            dndOverrideLostChannelIds.value = emptySet()
+            return
+        }
+        val remaining = persisted.filterNotTo(LinkedHashSet()) { channelKey ->
+            activeChannelKeyCanBypassDnd(channelKey)
+        }
+        if (remaining != persisted) {
+            prefs.setDndOverrideLostChannelIds(remaining)
+        }
+        dndOverrideLostChannelIds.value = remaining
+    }
+
+    /** Dismisses the persisted Do Not Disturb override re-enable prompt. */
+    fun dismissDndOverrideLostNotice() {
+        prefs.setDndOverrideLostChannelIds(emptySet())
+        dndOverrideLostChannelIds.value = emptySet()
+    }
+
     /**
      * Updates UI state immediately for [channel] and asynchronously persists [toneUri], increments
      * its Android notification channel revision counter, creates the new versioned channel
@@ -12899,6 +13331,11 @@ class ViewerHost(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
         )
+        offlineInventorySnapshotStore.updateLimits(
+            maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
+            maxTotalBytes = nextDefaults.inventorySnapshotMaxTotalBytes,
+            maxItemsPerAccount = nextDefaults.inventorySnapshotMaxItemsPerAccount,
+        )
         bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
         MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
         appSearchIndexManager.updateLimits(
@@ -13372,6 +13809,7 @@ class ViewerHost(
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
+                                    offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
                             } else {
@@ -13414,9 +13852,10 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                offlineInventorySnapshotStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
-                            cacheOverview.value = caches.overview()
+                            publishCacheOverview(caches.overview())
                         }
                     }
                     "Removed $gridLabel."
@@ -15875,17 +16314,21 @@ class ViewerHost(
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
+        offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
-            val _ = runCatching { cacheOverview.value = caches.overview() }
+            val _ = runCatching { publishCacheOverview(caches.overview()) }
         }
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {
             clearConnectedOutboxUiState()
+            vipFriendIds.value = emptySet()
+            session.setVipFriendIds(emptySet())
+            session.setUserProtectedFolderIds(emptySet())
             contactSetState.value = ContactSetState.EMPTY
             avatarMarkColors.value = emptyMap()
             clearInMemoryRecentPeopleForPurgedStorage()

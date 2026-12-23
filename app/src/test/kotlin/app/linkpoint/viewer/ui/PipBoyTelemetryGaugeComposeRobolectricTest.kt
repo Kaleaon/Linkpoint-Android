@@ -2,16 +2,23 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -158,10 +165,10 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
 
             // Non-English BUSY must light 5 bars (not 8) when no degraded telemetry sample is present.
             for (i in 0 until 5) {
-                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_filled_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
             for (i in 5 until 8) {
-                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_empty_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_empty_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
 
             // Live degraded telemetry lowers the gauge further (5 - 2 loss = 3 filled bars).
@@ -172,10 +179,10 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             )
             composeRule.waitForIdle()
             for (i in 0 until 3) {
-                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_filled_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
             for (i in 3 until 8) {
-                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_empty_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_empty_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
         } finally {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)
@@ -220,14 +227,14 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             assertTrue("Telemetry bar must fit within 360dp width", barBounds.right <= 360.dp)
 
             // Before region entry (null position), POS cell shows "—".
-            val posLabelNode = composeRule.onNode(inTelemetryBar and hasText("POS"))
+            val posLabelNode = composeRule.onNode(inTelemetryBar and hasText("POS"), useUnmergedTree = true)
             val _ = posLabelNode.assertIsDisplayed()
-            val _ = composeRule.onNode(inTelemetryBar and hasText("—")).assertIsDisplayed()
+            val _ = composeRule.onNode(inTelemetryBar and hasText("—"), useUnmergedTree = true).assertIsDisplayed()
 
             // Live avatar coordinates update the POS cell and keep label/value non-overlapping.
             setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128.4f, 127.6f, 24.2f))
             composeRule.waitForIdle()
-            val posValueNode = composeRule.onNode(inTelemetryBar and hasText("128,128,24"))
+            val posValueNode = composeRule.onNode(inTelemetryBar and hasText("128,128,24"), useUnmergedTree = true)
             val _ = posValueNode.assertIsDisplayed()
 
             val posLabelBounds = posLabelNode.getUnclippedBoundsInRoot()
@@ -240,7 +247,7 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
 
             // ONLINE without degraded sample lights all 8 gauge bars.
             for (i in 0 until 8) {
-                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_filled_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
         } finally {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)
@@ -293,10 +300,10 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
 
             // BUSY with no live sample lights 5 bars in the docked rail gauge.
             for (i in 0 until 5) {
-                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
             for (i in 5 until 8) {
-                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_empty_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_empty_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
 
             // Degraded live telemetry lowers the rail gauge further (5 - 2 loss = 3 filled bars).
@@ -307,10 +314,10 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             )
             composeRule.waitForIdle()
             for (i in 0 until 3) {
-                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
             for (i in 3 until 8) {
-                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_empty_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_empty_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
 
             // Switching back to ONLINE with healthy telemetry restores all 8 filled bars.
@@ -324,8 +331,216 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             val expectedOnlineShort = PresenceStatus.ONLINE.localizedShortLabel(app).uppercase(Locale.getDefault())
             val _ = composeRule.onNode(inRailTelemetry and hasText(expectedOnlineShort)).assertIsDisplayed()
             for (i in 0 until 8) {
-                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i"), useUnmergedTree = true).assertIsDisplayed()
             }
+        } finally {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compact360dpTelemetryBarSwitchesToTwoByTwoGridAt15xAnd20xFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeFontScale by mutableFloatStateOf(1.5f)
+        try {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128.4f, 127.6f, 24.2f))
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "World",
+                    subtitle = "Connected",
+                    balance = "L$ 42,500",
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.INVENTORY,
+                    onSelectDestination = {},
+                )
+                CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = activeFontScale)) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                        PipBoyConsoleShell(state) { Text("PipBoy body") }
+                    }
+                }
+            }
+
+            val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            for (scale in listOf(1.5f, 2.0f)) {
+                composeRule.runOnUiThread { activeFontScale = scale }
+                composeRule.waitForIdle()
+
+                val barBounds = composeRule.onNode(hasTestTag("shell_pipboy_telemetry_bar")).getUnclippedBoundsInRoot()
+                assertTrue("Telemetry bar at ${scale}x must fit within 360dp width", barBounds.right <= 360.dp)
+
+                val posLabel = composeRule.onNode(inTelemetryBar and hasText("POS"), useUnmergedTree = true).assertIsDisplayed()
+                val posValue = composeRule.onNode(inTelemetryBar and hasText("128,128,24"), useUnmergedTree = true).assertIsDisplayed()
+                val linkLabel = composeRule.onNode(inTelemetryBar and hasText("LINK"), useUnmergedTree = true).assertIsDisplayed()
+                val balanceLabel = composeRule.onNode(inTelemetryBar and hasText("L$"), useUnmergedTree = true).assertIsDisplayed()
+                val balanceValue = composeRule.onNode(inTelemetryBar and hasText("42,500"), useUnmergedTree = true).assertIsDisplayed()
+                val crtLabel = composeRule.onNode(inTelemetryBar and hasText("CRT"), useUnmergedTree = true).assertIsDisplayed()
+
+                val posLabelBounds = posLabel.getUnclippedBoundsInRoot()
+                val posValueBounds = posValue.getUnclippedBoundsInRoot()
+                val linkLabelBounds = linkLabel.getUnclippedBoundsInRoot()
+                val balanceLabelBounds = balanceLabel.getUnclippedBoundsInRoot()
+                val balanceValueBounds = balanceValue.getUnclippedBoundsInRoot()
+                val crtLabelBounds = crtLabel.getUnclippedBoundsInRoot()
+
+                // Row 1: POS on left, LINK on right.
+                assertTrue("At ${scale}x POS label and value must not overlap", posLabelBounds.right < posValueBounds.left)
+                assertTrue("At ${scale}x LINK must sit to the right of POS on row 1", linkLabelBounds.left > posValueBounds.right)
+                // Row 2: L$ on left, CRT on right, positioned below row 1.
+                assertTrue("At ${scale}x L$ must wrap onto row 2 below POS", balanceLabelBounds.top > posLabelBounds.bottom)
+                assertTrue("At ${scale}x L$ label and value must not overlap", balanceLabelBounds.right < balanceValueBounds.left)
+                assertTrue("At ${scale}x CRT must sit to the right of L$ on row 2", crtLabelBounds.left > balanceValueBounds.right)
+                assertTrue("At ${scale}x CRT must wrap onto row 2 below LINK", crtLabelBounds.top > linkLabelBounds.bottom)
+            }
+        } finally {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun telemetryCellsExposeMergedTalkBackSemanticsWithSignalStrengthAndUnavailableFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        try {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "World",
+                    subtitle = "Connected",
+                    balance = "L$ 42,500",
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.INVENTORY,
+                    onSelectDestination = {},
+                )
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                    PipBoyConsoleShell(state) { Text("PipBoy body") }
+                }
+            }
+
+            val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            val unavailable = app.getString(R.string.shell_pipboy_telemetry_unavailable)
+            val expectedPosUnavailableCd = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "POS", unavailable)
+            val expectedBalanceCd = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "L$", "42,500")
+            val expectedCrtCd = app.getString(
+                R.string.shell_pipboy_telemetry_cell_cd,
+                app.getString(R.string.shell_pipboy_telemetry_crt),
+                app.getString(R.string.shell_state_on),
+            )
+            val onlineShort = PresenceStatus.ONLINE.localizedShortLabel(app).uppercase(Locale.getDefault())
+            val expectedLinkFullCd = app.getString(
+                R.string.shell_pipboy_telemetry_link_cd,
+                app.getString(R.string.shell_design_pack_link),
+                onlineShort,
+                8,
+                8,
+            )
+
+            // Merged TalkBack stops announce explicit unavailable state, 8-bar signal strength, balance, and CRT.
+            val _ = composeRule.onNode(inTelemetryBar and hasContentDescription(expectedPosUnavailableCd)).assertIsDisplayed()
+            val _ = composeRule.onNode(inTelemetryBar and hasContentDescription(expectedLinkFullCd)).assertIsDisplayed()
+            val _ = composeRule.onNode(inTelemetryBar and hasContentDescription(expectedBalanceCd)).assertIsDisplayed()
+            val _ = composeRule.onNode(inTelemetryBar and hasContentDescription(expectedCrtCd)).assertIsDisplayed()
+
+            // Live coordinates and degraded link telemetry update merged TalkBack descriptions.
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128.4f, 127.6f, 24.2f))
+            setSessionFlow(
+                app.host.session,
+                "_simTelemetry",
+                SimTelemetry(simFps = 45f, packetLossRatio = 0.08f, updatedAtMs = 2_000L),
+            )
+            composeRule.waitForIdle()
+
+            val expectedPosLiveCd = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "POS", "128,128,24")
+            val expectedLinkDegradedCd = app.getString(
+                R.string.shell_pipboy_telemetry_link_cd,
+                app.getString(R.string.shell_design_pack_link),
+                onlineShort,
+                6,
+                8,
+            )
+            val _ = composeRule.onNode(inTelemetryBar and hasContentDescription(expectedPosLiveCd)).assertIsDisplayed()
+            val _ = composeRule.onNode(inTelemetryBar and hasContentDescription(expectedLinkDegradedCd)).assertIsDisplayed()
+            val _ = composeRule.onNode(
+                inTelemetryBar and hasTestTag("shell_pipboy_link_gauge_bars"),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        } finally {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+        }
+    }
+
+    @Test
+    fun wideCompactHeightRailTelemetryDisplaysLivePosCoordinatesAndUnavailableFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        try {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "World",
+                    subtitle = "Connected",
+                    balance = "L$ 1,250",
+                    isWide = true,
+                    isCompactHeight = true,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                )
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                    PipBoyConsoleShell(state) { Text("PipBoy body") }
+                }
+            }
+
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
+            composeRule.waitForIdle()
+
+            val inRailTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_rail_telemetry"))
+            val unavailable = app.getString(R.string.shell_pipboy_telemetry_unavailable)
+            val expectedPosUnavailableCd = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "POS", unavailable)
+            val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(expectedPosUnavailableCd)).assertIsDisplayed()
+
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(64.2f, 192.8f, 31.4f))
+            composeRule.waitForIdle()
+
+            val expectedPosLiveCd = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "POS", "64,193,31")
+            val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(expectedPosLiveCd)).assertIsDisplayed()
+            val _ = composeRule.onNode(inRailTelemetry and hasText("64,193,31"), useUnmergedTree = true).assertIsDisplayed()
         } finally {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)
             setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())

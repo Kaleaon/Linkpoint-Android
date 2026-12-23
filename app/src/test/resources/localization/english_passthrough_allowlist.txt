@@ -132,6 +132,7 @@ string:shell_design_pack_pip_os
 string:shell_design_pack_sgc
 string:shell_help_android_os
 string:shell_login_128kbps
+string:shell_pipboy_telemetry_cell_cd
 string:shell_root_47_ok
 string:shell_root_lcars_47
 string:shell_root_linkpoint
@@ -201,6 +202,7 @@ string:world_world_performance_memory_gpu_pss
 string:world_xray_pill_arc
 string:world_xray_pill_arc_jellydoll
 string:snapshot_preview_postcard_to_placeholder
+string:shell_desktop_dock_ao
 [values-es]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -223,6 +225,7 @@ string:settings_theme_palette_vaporwave_name
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
+string:tab_chat_compact
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 string:commerce_grid_search_maturity_general
@@ -316,6 +319,9 @@ string:settings_estate_admin_terrain_corner_ne
 string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-pt-rBR]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -338,6 +344,7 @@ string:settings_theme_palette_vaporwave_name
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
+string:tab_chat_compact
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 plurals:inventory_clipboard_count[one]
@@ -465,6 +472,9 @@ string:settings_estate_admin_terrain_corner_ne
 string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-fr]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -494,6 +504,7 @@ string:offline_build_edit_kind_rotation
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
+string:tab_chat_compact
 string:world_map_item_type_infohub
 plurals:blacklist_summary_permanent_count[one]
 plurals:chat_ai_catchup_questions[many]
@@ -709,6 +720,9 @@ string:settings_estate_admin_terrain_corner_ne
 string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-de]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -980,6 +994,7 @@ string:sound_ui_preview_teleport
 string:tab_chat
 string:tab_chat
 string:tab_chat
+string:tab_chat_compact
 string:tab_inventory_rail
 string:tab_inventory_rail
 string:tab_outfits
@@ -1077,6 +1092,9 @@ string:settings_estate_admin_terrain_corner_nw
 string:settings_estate_admin_terrain_corner_sw
 string:settings_estate_admin_terrain_start_m
 string:world_lag_meter_severity_normal
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-it]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -1102,6 +1120,7 @@ plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
 string:shell_classic_winamp_status_online
+string:tab_chat_compact
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 plurals:settings_settings_theme_style_preset_count_badge[many]
@@ -1145,6 +1164,9 @@ string:presence_status_online
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 plurals:settings_outfits_hero_hud_count
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 [values-it]
 string:settings_estate_admin_terrain_corner_ne
 string:settings_estate_admin_terrain_corner_se

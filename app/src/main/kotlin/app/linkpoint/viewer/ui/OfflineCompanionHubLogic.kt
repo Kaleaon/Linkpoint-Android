@@ -12,8 +12,13 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedImPeer
+import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.OfflineInventoryFolder
+import app.linkpoint.viewer.data.OfflineInventoryItem
+import app.linkpoint.viewer.data.OfflineInventorySnapshot
+import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -73,6 +78,76 @@ internal data class OfflineJournalRegionGroup(
     val regionName: String?,
     val entries: List<SnapshotJournalEntry>,
 )
+
+internal enum class OfflineInventoryAssetFilter {
+    ALL,
+    NOTECARDS,
+    LANDMARKS,
+    OUTFITS,
+    OBJECTS,
+    SCRIPTS,
+    TEXTURES,
+}
+
+internal data class OfflineInventoryBreadcrumb(
+    val folderId: String?,
+    val label: String,
+)
+
+internal data class OfflineInventorySearchEntry(
+    val item: OfflineInventoryItem,
+    val folderPath: String,
+    val inOutfitFolder: Boolean,
+    val isNotecardCached: Boolean,
+    val lastReadAtMs: Long? = null,
+    internal val lowerName: String = item.name.lowercase(Locale.ROOT),
+    internal val lowerDescription: String = item.description.lowercase(Locale.ROOT),
+    internal val lowerFolderPath: String = folderPath.lowercase(Locale.ROOT),
+) {
+    val isNotecard: Boolean get() = item.assetType == ASSET_TYPE_NOTECARD
+
+    companion object {
+        const val ASSET_TYPE_TEXTURE: Int = 0
+        const val ASSET_TYPE_LANDMARK: Int = 3
+        const val ASSET_TYPE_CLOTHING: Int = 5
+        const val ASSET_TYPE_OBJECT: Int = 6
+        const val ASSET_TYPE_NOTECARD: Int = 7
+        const val ASSET_TYPE_SCRIPT: Int = 10
+        const val ASSET_TYPE_BODYPART: Int = 13
+        const val ASSET_TYPE_MESH: Int = 49
+        const val FOLDER_TYPE_OUTFIT: Int = 47
+    }
+}
+
+internal data class OfflineInventoryFolderView(
+    val currentFolderId: String?,
+    val breadcrumbs: List<OfflineInventoryBreadcrumb>,
+    val subfolders: List<OfflineInventoryFolder>,
+    val items: List<OfflineInventorySearchEntry>,
+)
+
+internal data class OfflineInventoryIndex(
+    val savedAtMs: Long?,
+    val rootId: String?,
+    val foldersById: Map<String, OfflineInventoryFolder>,
+    val childFoldersByParent: Map<String?, List<OfflineInventoryFolder>>,
+    val entriesByFolder: Map<String, List<OfflineInventorySearchEntry>>,
+    val allEntries: List<OfflineInventorySearchEntry>,
+    val truncated: Boolean = false,
+) {
+    val isEmpty: Boolean get() = foldersById.isEmpty() && allEntries.isEmpty()
+
+    companion object {
+        val EMPTY = OfflineInventoryIndex(
+            savedAtMs = null,
+            rootId = null,
+            foldersById = emptyMap(),
+            childFoldersByParent = emptyMap(),
+            entriesByFolder = emptyMap(),
+            allEntries = emptyList(),
+        )
+    }
+}
 
 /**
  * Pure-Kotlin account scoping, local data detection, landmark handoff URI generation, and
@@ -156,6 +231,7 @@ internal object OfflineCompanionHubLogic {
         outfitLookbookStore: OutfitLookbookStore,
         offlineOutboxStore: OfflineOutboxStore? = null,
         snapshotJournalStore: SnapshotJournalStore? = null,
+        offlineInventorySnapshotStore: OfflineInventorySnapshotStore? = null,
     ): Boolean {
         if (chatLogStore.totalBytesOnDisk(account.canonicalScope) > 0L) return true
         if (account.legacyAccountKey != account.canonicalScope &&
@@ -167,6 +243,7 @@ internal object OfflineCompanionHubLogic {
         if (prefs.loadRecentTeleportLocations(account.gridKey).isNotEmpty()) return true
         if (outfitLookbookStore.hasAnyOfflineOutfits(account.canonicalScope)) return true
         if (snapshotJournalStore?.hasAnyEntries(account.canonicalScope) == true) return true
+        if (offlineInventorySnapshotStore?.hasOfflineData(account.canonicalScope) == true) return true
         return offlineOutboxStore?.hasPendingItems(account.canonicalScope) == true
     }
 
@@ -177,6 +254,7 @@ internal object OfflineCompanionHubLogic {
         outfitLookbookStore: OutfitLookbookStore,
         offlineOutboxStore: OfflineOutboxStore? = null,
         snapshotJournalStore: SnapshotJournalStore? = null,
+        offlineInventorySnapshotStore: OfflineInventorySnapshotStore? = null,
     ): Boolean = accounts.any { account ->
         hasOfflineDataForAccount(
             account = account,
@@ -185,6 +263,7 @@ internal object OfflineCompanionHubLogic {
             outfitLookbookStore = outfitLookbookStore,
             offlineOutboxStore = offlineOutboxStore,
             snapshotJournalStore = snapshotJournalStore,
+            offlineInventorySnapshotStore = offlineInventorySnapshotStore,
         )
     }
 
@@ -505,6 +584,277 @@ internal object OfflineCompanionHubLogic {
         }
 
         return out
+    }
+
+    /**
+     * Builds an indexed, pre-lowercased in-memory view of an account's persisted
+     * [OfflineInventorySnapshot] and [CachedNotecardIndexEntry] records for sub-100 ms local search
+     * and breadcrumb folder browsing.
+     */
+    fun buildInventoryIndex(
+        snapshot: OfflineInventorySnapshot?,
+        cachedNotecards: List<CachedNotecardIndexEntry>,
+        hasCachedAssetBytes: (assetId: String) -> Boolean,
+    ): OfflineInventoryIndex {
+        if (snapshot == null && cachedNotecards.isEmpty()) return OfflineInventoryIndex.EMPTY
+
+        val foldersById = LinkedHashMap<String, OfflineInventoryFolder>(snapshot?.folders?.size ?: 0)
+        if (snapshot != null) {
+            for (folder in snapshot.folders) {
+                foldersById[folder.id] = folder
+            }
+        }
+
+        val rootId = snapshot?.rootId?.takeIf { it in foldersById }
+            ?: foldersById.values.firstOrNull { it.parentId == null || it.parentId !in foldersById }?.id
+
+        val childFoldersMutable = LinkedHashMap<String?, MutableList<OfflineInventoryFolder>>()
+        for (folder in foldersById.values) {
+            if (folder.id == rootId) continue
+            val parentKey = folder.parentId?.takeIf { it in foldersById } ?: rootId
+            childFoldersMutable.getOrPut(parentKey) { ArrayList() } += folder
+        }
+        val childFoldersByParent = LinkedHashMap<String?, List<OfflineInventoryFolder>>(childFoldersMutable.size)
+        for ((parentId, children) in childFoldersMutable) {
+            children.sortBy { it.name.lowercase(Locale.ROOT) }
+            childFoldersByParent[parentId] = children
+        }
+
+        val pathCache = HashMap<String, String>(foldersById.size * 2)
+        fun resolvePath(folderId: String?): String {
+            if (folderId == null) return ""
+            pathCache[folderId]?.let { return it }
+            val segments = ArrayList<String>()
+            val visited = HashSet<String>(8)
+            var current: String? = folderId
+            while (current != null && visited.add(current)) {
+                val folder = foldersById[current] ?: break
+                val isRoot = current == rootId || folder.parentId == null
+                val cleanName = folder.name.trim()
+                if (!isRoot && cleanName.isNotEmpty()) {
+                    segments += cleanName
+                }
+                current = folder.parentId
+            }
+            segments.reverse()
+            val resolved = segments.joinToString(" / ")
+            pathCache[folderId] = resolved
+            return resolved
+        }
+
+        val cachedNotecardByAsset = HashMap<String, CachedNotecardIndexEntry>(cachedNotecards.size * 2)
+        for (nc in cachedNotecards) {
+            cachedNotecardByAsset[nc.assetId] = nc
+        }
+        val cachedBytesMemo = HashMap<String, Boolean>()
+        fun isAssetCachedOnDisk(assetId: String?): Boolean {
+            val clean = assetId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+            return cachedBytesMemo.getOrPut(clean) { hasCachedAssetBytes(clean) }
+        }
+
+        val entriesByFolderMutable = LinkedHashMap<String, MutableList<OfflineInventorySearchEntry>>()
+        val allEntries = ArrayList<OfflineInventorySearchEntry>((snapshot?.items?.size ?: 0) + cachedNotecards.size)
+        val representedNotecardAssets = HashSet<String>()
+
+        if (snapshot != null) {
+            for (item in snapshot.items) {
+                val folderPath = resolvePath(item.parentId)
+                val parentFolder = foldersById[item.parentId]
+                val inOutfitFolder = parentFolder?.typeDefault == OfflineInventorySearchEntry.FOLDER_TYPE_OUTFIT
+                val assetId = item.assetId
+                val isNotecard = item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD
+                val indexedNc = if (isNotecard && assetId != null) cachedNotecardByAsset[assetId] else null
+                val cached = isNotecard && isAssetCachedOnDisk(assetId)
+                if (isNotecard && assetId != null) {
+                    val _ = representedNotecardAssets.add(assetId)
+                }
+                val entry = OfflineInventorySearchEntry(
+                    item = item,
+                    folderPath = folderPath,
+                    inOutfitFolder = inOutfitFolder,
+                    isNotecardCached = cached,
+                    lastReadAtMs = indexedNc?.lastReadAtMs,
+                )
+                allEntries += entry
+                entriesByFolderMutable.getOrPut(item.parentId) { ArrayList() } += entry
+            }
+        }
+
+        // Include any cached notecards opened during a session whose folder wasn't in the snapshot yet.
+        for (nc in cachedNotecards) {
+            if (nc.assetId in representedNotecardAssets) continue
+            if (!isAssetCachedOnDisk(nc.assetId)) continue
+            val syntheticItem = OfflineInventoryItem(
+                id = nc.itemId?.takeIf { it.isNotBlank() } ?: nc.assetId,
+                parentId = rootId ?: "",
+                name = nc.title,
+                assetType = OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD,
+                assetId = nc.assetId,
+            )
+            val entry = OfflineInventorySearchEntry(
+                item = syntheticItem,
+                folderPath = nc.folderPath,
+                inOutfitFolder = false,
+                isNotecardCached = true,
+                lastReadAtMs = nc.lastReadAtMs,
+            )
+            allEntries += entry
+            val targetFolder = rootId ?: ""
+            entriesByFolderMutable.getOrPut(targetFolder) { ArrayList() } += entry
+        }
+
+        val entriesByFolder = LinkedHashMap<String, List<OfflineInventorySearchEntry>>(entriesByFolderMutable.size)
+        for ((folderId, list) in entriesByFolderMutable) {
+            list.sortBy { it.lowerName }
+            entriesByFolder[folderId] = list
+        }
+
+        val effectiveSavedAtMs = snapshot?.savedAtMs
+            ?: cachedNotecards.maxOfOrNull { it.lastReadAtMs }
+
+        return OfflineInventoryIndex(
+            savedAtMs = effectiveSavedAtMs,
+            rootId = rootId,
+            foldersById = foldersById,
+            childFoldersByParent = childFoldersByParent,
+            entriesByFolder = entriesByFolder,
+            allEntries = allEntries,
+            truncated = snapshot?.truncated == true,
+        )
+    }
+
+    /** Matches an [OfflineInventorySearchEntry] against an [OfflineInventoryAssetFilter] chip. */
+    fun matchesInventoryFilter(
+        entry: OfflineInventorySearchEntry,
+        filter: OfflineInventoryAssetFilter,
+    ): Boolean = when (filter) {
+        OfflineInventoryAssetFilter.ALL -> true
+
+        OfflineInventoryAssetFilter.NOTECARDS ->
+            entry.item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD
+
+        OfflineInventoryAssetFilter.LANDMARKS ->
+            entry.item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_LANDMARK
+
+        OfflineInventoryAssetFilter.OUTFITS ->
+            entry.inOutfitFolder ||
+                entry.item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_CLOTHING ||
+                entry.item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_BODYPART
+
+        OfflineInventoryAssetFilter.OBJECTS ->
+            entry.item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_OBJECT ||
+                entry.item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_MESH
+
+        OfflineInventoryAssetFilter.SCRIPTS ->
+            entry.item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_SCRIPT
+
+        OfflineInventoryAssetFilter.TEXTURES ->
+            entry.item.assetType == OfflineInventorySearchEntry.ASSET_TYPE_TEXTURE
+    }
+
+    /**
+     * Fast O(N) local search over [index] matching item name, description, and folder path plus
+     * the selected [filter]. Cached notecards are ordered ahead of uncached notecards when
+     * filtering by [OfflineInventoryAssetFilter.NOTECARDS].
+     */
+    fun filterInventory(
+        index: OfflineInventoryIndex,
+        query: String,
+        filter: OfflineInventoryAssetFilter,
+    ): List<OfflineInventorySearchEntry> {
+        val trimmed = query.trim().lowercase(Locale.ROOT)
+        val hasQuery = trimmed.isNotEmpty()
+        val out = ArrayList<OfflineInventorySearchEntry>(
+            if (hasQuery || filter != OfflineInventoryAssetFilter.ALL) 64 else index.allEntries.size,
+        )
+        for (entry in index.allEntries) {
+            if (!matchesInventoryFilter(entry, filter)) continue
+            if (hasQuery) {
+                val matches = entry.lowerName.contains(trimmed) ||
+                    entry.lowerDescription.contains(trimmed) ||
+                    entry.lowerFolderPath.contains(trimmed)
+                if (!matches) continue
+            }
+            out += entry
+        }
+        if (filter == OfflineInventoryAssetFilter.NOTECARDS) {
+            out.sortWith(
+                compareByDescending<OfflineInventorySearchEntry> { it.isNotecardCached }
+                    .thenByDescending { it.lastReadAtMs ?: 0L }
+                    .thenBy { it.lowerName },
+            )
+        }
+        return out
+    }
+
+    /** Computes breadcrumb trail, child subfolders, and items for folder browsing in [index]. */
+    fun browseFolder(
+        index: OfflineInventoryIndex,
+        currentFolderId: String?,
+        rootLabel: String,
+    ): OfflineInventoryFolderView {
+        val effectiveFolderId = currentFolderId?.takeIf { it in index.foldersById } ?: index.rootId
+        val breadcrumbs = ArrayList<OfflineInventoryBreadcrumb>()
+        breadcrumbs += OfflineInventoryBreadcrumb(folderId = index.rootId, label = rootLabel)
+
+        if (effectiveFolderId != null && effectiveFolderId != index.rootId) {
+            val trail = ArrayList<OfflineInventoryBreadcrumb>()
+            val visited = HashSet<String>(8)
+            var cursor: String? = effectiveFolderId
+            while (cursor != null && cursor != index.rootId && visited.add(cursor)) {
+                val folder = index.foldersById[cursor] ?: break
+                trail += OfflineInventoryBreadcrumb(
+                    folderId = folder.id,
+                    label = folder.name.ifBlank { rootLabel },
+                )
+                cursor = folder.parentId
+            }
+            trail.reverse()
+            breadcrumbs += trail
+        }
+
+        val subfolders = index.childFoldersByParent[effectiveFolderId].orEmpty()
+        val items = effectiveFolderId?.let { index.entriesByFolder[it] }
+            ?: index.entriesByFolder[""].orEmpty()
+
+        return OfflineInventoryFolderView(
+            currentFolderId = effectiveFolderId,
+            breadcrumbs = breadcrumbs,
+            subfolders = subfolders,
+            items = items,
+        )
+    }
+
+    /**
+     * Converts an extracted [SlurlDestination] from an offline notecard into an
+     * [OfflineLandmarkItem] ready for `Connect & Teleport` handoff back to [LoginScreen].
+     */
+    fun slurlToOfflineLandmarkItem(destination: SlurlDestination): OfflineLandmarkItem? {
+        val cleanRegion = destination.region.trim()
+        if (cleanRegion.isEmpty()) return null
+        val x = destination.x.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val y = destination.y.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val z = destination.z.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
+        val asCached = CachedFavoriteLandmark(
+            name = cleanRegion,
+            regionName = cleanRegion,
+            x = x,
+            y = y,
+            z = z,
+        )
+        val startUri = runCatching { asCached.toStartLocationUri() }.getOrNull() ?: return null
+        val slurl = PairingPayloadCodec.encodeSlurl(cleanRegion, x, y, z) ?: return null
+        return OfflineLandmarkItem(
+            title = cleanRegion,
+            regionName = cleanRegion,
+            x = x,
+            y = y,
+            z = z,
+            isFavorite = false,
+            startLocationUri = startUri,
+            slurl = slurl,
+            destination = SlurlDestination(region = cleanRegion, x = x, y = y, z = z),
+        )
     }
 
     /**

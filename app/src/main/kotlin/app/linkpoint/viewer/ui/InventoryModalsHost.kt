@@ -61,7 +61,7 @@ internal fun InventoryScreenModalsHost(
     runMutation: (String, suspend () -> Unit) -> Unit,
     onPasteClipboard: (InventoryFolder) -> Unit,
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
-    runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
+    runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
 ) {
@@ -980,7 +980,7 @@ private fun InventoryBulkActionDialogsHost(
     snack: SnackbarHostState,
     selectedTargets: List<InventoryTarget>,
     bulkCaps: InventoryBulkCapabilities,
-    runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
+    runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
 ) {
     val bulkVerbMoving = stringResource(R.string.inventory_bulk_verb_moving)
     val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
@@ -1007,7 +1007,7 @@ private fun InventoryBulkActionDialogsHost(
                         onClick = {
                             pendingDemoTrashPlan = null
                             val preDeleteState = host.session.inventory.value
-                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed) { onProgress ->
+                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed, count, false) { onProgress ->
                                 val result = host.session.trashInventoryTargetsBulkAsync(
                                     folderIds = plan.folderIds,
                                     itemIds = plan.itemIds,
@@ -1033,7 +1033,21 @@ private fun InventoryBulkActionDialogsHost(
                     ) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(pluralStringResource(R.plurals.inventory_demo_trash_dialog_body, count, count))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(pluralStringResource(R.plurals.inventory_demo_trash_dialog_body, count, count))
+                    if (plan.skippedWornCount > 0) {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.inventory_demo_trash_dialog_skipped_worn,
+                                plan.skippedWornCount,
+                                plan.skippedWornCount,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("inventory_demo_trash_skipped_worn"),
+                        )
+                    }
+                }
             }
         }
 
@@ -1055,7 +1069,7 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val preDeleteState = host.session.inventory.value
-                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed) { onProgress ->
+                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed, count, true) { onProgress ->
                                 val result = host.session.trashInventoryTargetsBulkAsync(
                                     folderIds = folderIds,
                                     itemIds = itemIds,
@@ -1103,7 +1117,7 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val preDeleteState = host.session.inventory.value
-                            runBulkOperation(bulkVerbPurging, bulkPastDeleted) { onProgress ->
+                            runBulkOperation(bulkVerbPurging, bulkPastDeleted, count, true) { onProgress ->
                                 val result = host.session.deleteInventoryTargetsPermanentlyBulkAsync(
                                     folderIds = folderIds,
                                     itemIds = itemIds,
@@ -1151,7 +1165,7 @@ private fun InventoryBulkActionDialogsHost(
                     showBulkMovePicker = false
                     val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                     val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                    runBulkOperation(bulkVerbMoving, bulkPastMoved) { onProgress ->
+                    runBulkOperation(bulkVerbMoving, bulkPastMoved, count, true) { onProgress ->
                         host.session.moveInventoryTargetsBulkAsync(
                             folderIds = folderIds,
                             itemIds = itemIds,
@@ -1226,7 +1240,7 @@ private fun InventoryBulkActionDialogsHost(
                     showBulkSharePicker = false
                     val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                     val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                    runBulkOperation(bulkVerbSharing, bulkPastShared) { onProgress ->
+                    runBulkOperation(bulkVerbSharing, bulkPastShared, count, true) { onProgress ->
                         host.session.shareInventoryTargetsBulkAsync(
                             folderIds = folderIds,
                             itemIds = itemIds,
