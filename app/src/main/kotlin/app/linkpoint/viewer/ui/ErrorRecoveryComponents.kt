@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.R
@@ -31,10 +32,10 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
-    val isOnline by host.errorRecoveryManager.isOnline.collectAsState()
-    val isRetrying by host.errorRecoveryManager.isRetrying.collectAsState()
-    val sessionState by host.session.state.collectAsState()
-    val autoReconnectState by host.autoReconnectState.collectAsState()
+    val isOnline by host.errorRecoveryManager.isOnline.collectAsStateWithLifecycle()
+    val isRetrying by host.errorRecoveryManager.isRetrying.collectAsStateWithLifecycle()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
+    val autoReconnectState by host.autoReconnectState.collectAsStateWithLifecycle()
     val isReconnecting = sessionState == ConnectionState.RECONNECTING || autoReconnectState.isActive
 
     if (isOnline && !isRetrying && !isReconnecting) return
@@ -107,10 +108,10 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
 
 @Composable
 fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) -> Unit) {
-    val activeError by host.errorRecoveryManager.activeError.collectAsState()
-    val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsState()
-    val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
-    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
+    val activeError by host.errorRecoveryManager.activeError.collectAsStateWithLifecycle()
+    val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsStateWithLifecycle()
+    val endpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsStateWithLifecycle()
     var showTelemetry by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
