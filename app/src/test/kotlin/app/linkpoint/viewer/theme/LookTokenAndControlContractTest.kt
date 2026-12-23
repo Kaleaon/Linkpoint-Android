@@ -3136,25 +3136,52 @@ class LookTokenAndControlContractTest {
                 )
                 assertEquals("$tag ThemedCard accented ruleColor", expectedAccentedColor, accentedCardRule.ruleColor)
 
-                // 3. ThemedCard default contentPadding in CardStyle.RULE vs non-RULE
+                // 3. ThemedCard default contentPadding in CardStyle.RULE and CardStyle.QUIET vs other card styles
                 val resolvedPadding = resolveThemedCardContentPadding(look = look, contentPadding = null)
-                if (pack.look.card == CardStyle.RULE) {
-                    assertEquals(2.dp, resolvedPadding.calculateStartPadding(LayoutDirection.Ltr))
-                    assertEquals(2.dp, resolvedPadding.calculateEndPadding(LayoutDirection.Ltr))
-                    assertEquals(
-                        look.densityTokens.cardContentPadding.calculateTopPadding(),
-                        resolvedPadding.calculateTopPadding(),
-                    )
-                    assertEquals(
-                        look.densityTokens.cardContentPadding.calculateBottomPadding(),
-                        resolvedPadding.calculateBottomPadding(),
-                    )
-                } else {
-                    assertEquals(
-                        "$tag non-RULE card padding must stay unchanged",
-                        look.densityTokens.cardContentPadding,
-                        resolvedPadding,
-                    )
+                when (pack.look.card) {
+                    CardStyle.RULE -> {
+                        assertEquals(2.dp, resolvedPadding.calculateStartPadding(LayoutDirection.Ltr))
+                        assertEquals(2.dp, resolvedPadding.calculateEndPadding(LayoutDirection.Ltr))
+                        assertEquals(
+                            look.densityTokens.cardContentPadding.calculateTopPadding(),
+                            resolvedPadding.calculateTopPadding(),
+                        )
+                        assertEquals(
+                            look.densityTokens.cardContentPadding.calculateBottomPadding(),
+                            resolvedPadding.calculateBottomPadding(),
+                        )
+                    }
+
+                    CardStyle.QUIET -> {
+                        assertEquals(
+                            "$tag CardStyle.QUIET start padding must be flush 0.dp",
+                            0.dp,
+                            resolvedPadding.calculateStartPadding(LayoutDirection.Ltr),
+                        )
+                        assertEquals(
+                            "$tag CardStyle.QUIET end padding must be flush 0.dp",
+                            0.dp,
+                            resolvedPadding.calculateEndPadding(LayoutDirection.Ltr),
+                        )
+                        assertEquals(
+                            "$tag CardStyle.QUIET top padding must be 4.dp",
+                            4.dp,
+                            resolvedPadding.calculateTopPadding(),
+                        )
+                        assertEquals(
+                            "$tag CardStyle.QUIET bottom padding must match density cardContentPadding",
+                            look.densityTokens.cardContentPadding.calculateBottomPadding(),
+                            resolvedPadding.calculateBottomPadding(),
+                        )
+                    }
+
+                    else -> {
+                        assertEquals(
+                            "$tag non-RULE/non-QUIET card padding must stay unchanged",
+                            look.densityTokens.cardContentPadding,
+                            resolvedPadding,
+                        )
+                    }
                 }
                 val explicitPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 assertEquals(

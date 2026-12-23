@@ -679,41 +679,158 @@ object Geometry {
         }
     }
 
-    /** Upload a pre-packed [PackedFilamentMeshFace] directly into Filament GPU buffers. */
-    fun uploadPacked(engine: Engine, packed: PackedFilamentMeshFace): GpuFace {
-        val vb = buildVertexBuffer(engine, packed.vertexCount, packed.isGpuSkinned)
-        val vertexBytes = packed.vertexCount * STRIDE
-        val vView = packed.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
-        vView.position(0)
-        vView.limit(minOf(vView.capacity(), vertexBytes))
-        vb.setBufferAt(engine, 0, vView, 0, vView.remaining())
-        val skin = packed.skinBuffer
-        if (packed.isGpuSkinned && skin != null) {
-            val sView = skin.duplicate().order(ByteOrder.nativeOrder())
-            sView.position(0)
-            sView.limit(minOf(sView.capacity(), packed.vertexCount * SKIN_STRIDE))
-            vb.setBufferAt(engine, 1, sView, 0, sView.remaining())
+    /**
+     * Scoped zero-allocation exception cleanup guard for a newly created vertex/index buffer pair.
+     * Destroys any created [IB] and [VB] (attaching secondary cleanup failures via
+     * [Throwable.addSuppressed]) whenever any step after creation throws.
+     */
+    internal inline fun <VB : Any, IB : Any, R> withMeshGpuBuffers(
+        buildVertexBuffer: () -> VB,
+        uploadVertexStreams: (VB) -> Unit,
+        buildIndexBuffer: () -> IB,
+        uploadIndexStream: (IB) -> Unit,
+        destroyVertexBuffer: (VB) -> Unit,
+        destroyIndexBuffer: (IB) -> Unit,
+        buildResult: (VB, IB) -> R,
+    ): R {
+        var vb: VB? = null
+        var ib: IB? = null
+        try {
+            val createdVb = buildVertexBuffer()
+            vb = createdVb
+            uploadVertexStreams(createdVb)
+            val createdIb = buildIndexBuffer()
+            ib = createdIb
+            uploadIndexStream(createdIb)
+            return buildResult(createdVb, createdIb)
+        } catch (err: Throwable) {
+            ib?.let { createdIb ->
+                try {
+                    destroyIndexBuffer(createdIb)
+                } catch (cleanupErr: Throwable) {
+                    err.addSuppressed(cleanupErr)
+                }
+            }
+            vb?.let { createdVb ->
+                try {
+                    destroyVertexBuffer(createdVb)
+                } catch (cleanupErr: Throwable) {
+                    err.addSuppressed(cleanupErr)
+                }
+            }
+            throw err
         }
-        val ib = buildIndexBuffer(engine, packed.indexCount, packed.useUintIndices)
-        val indexBytes = packed.indexCount * if (packed.useUintIndices) 4 else 2
-        val iView = packed.indexBuffer.duplicate().order(ByteOrder.nativeOrder())
-        iView.position(0)
-        iView.limit(minOf(iView.capacity(), indexBytes))
-        ib.setBuffer(engine, iView, 0, iView.remaining())
-        val c = packed.boundsCenter
-        val h = packed.boundsHalfExtents
-        return GpuFace(
-            vb = vb,
-            ib = ib,
-            indexCount = packed.indexCount,
-            bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
-            faceIndex = packed.faceIndex,
-            vertexCount = packed.vertexCount,
-            isGpuSkinned = packed.isGpuSkinned,
-            indexOffset = 0,
-            useUintIndices = packed.useUintIndices,
-        )
     }
+
+    /**
+     * Scoped zero-allocation staging-pool and GPU-buffer guard shared by consolidated mesh uploads.
+     * Destroys any created `ib` and `vb` on failure while releasing only un-handed-off
+     * [NativeBufferPool] slabs in `finally`.
+     */
+    internal inline fun <VB : Any, IB : Any, R> uploadConsolidatedMeshBuffers(
+        vertexBytes: Int,
+        skinBytes: Int,
+        indexBytes: Int,
+        isGpuSkinned: Boolean,
+        stagingPool: NativeBufferPool?,
+        packBuffers: (vertexSlab: ByteBuffer, skinSlab: ByteBuffer?, indexSlab: ByteBuffer) -> Unit,
+        buildVertexBuffer: () -> VB,
+        submitVertexStream: (vb: VB, bufferIndex: Int, buffer: ByteBuffer, byteCount: Int) -> Unit,
+        buildIndexBuffer: () -> IB,
+        submitIndexStream: (ib: IB, buffer: ByteBuffer, byteCount: Int) -> Unit,
+        destroyVertexBuffer: (VB) -> Unit,
+        destroyIndexBuffer: (IB) -> Unit,
+        buildResult: (VB, IB) -> R,
+    ): R {
+        val vertexSlab = stagingPool?.acquire(vertexBytes)
+            ?: ByteBuffer.allocateDirect(vertexBytes).order(ByteOrder.nativeOrder())
+        var skinSlab: ByteBuffer? = null
+        var indexSlab: ByteBuffer? = null
+        var vertexHandedOff = false
+        var skinHandedOff = false
+        var indexHandedOff = false
+        try {
+            if (isGpuSkinned) {
+                skinSlab = stagingPool?.acquire(skinBytes)
+                    ?: ByteBuffer.allocateDirect(skinBytes).order(ByteOrder.nativeOrder())
+            }
+            indexSlab = stagingPool?.acquire(indexBytes)
+                ?: ByteBuffer.allocateDirect(indexBytes).order(ByteOrder.nativeOrder())
+
+            packBuffers(vertexSlab, skinSlab, indexSlab)
+
+            return withMeshGpuBuffers(
+                buildVertexBuffer = buildVertexBuffer,
+                uploadVertexStreams = { vb ->
+                    submitVertexStream(vb, 0, vertexSlab, vertexBytes)
+                    vertexHandedOff = true
+                    val activeSkinSlab = skinSlab
+                    if (isGpuSkinned && activeSkinSlab != null) {
+                        submitVertexStream(vb, 1, activeSkinSlab, skinBytes)
+                        skinHandedOff = true
+                    }
+                },
+                buildIndexBuffer = buildIndexBuffer,
+                uploadIndexStream = { ib ->
+                    submitIndexStream(ib, indexSlab, indexBytes)
+                    indexHandedOff = true
+                },
+                destroyVertexBuffer = destroyVertexBuffer,
+                destroyIndexBuffer = destroyIndexBuffer,
+                buildResult = buildResult,
+            )
+        } finally {
+            if (stagingPool != null) {
+                if (!indexHandedOff) stagingPool.release(indexSlab)
+                if (!skinHandedOff) stagingPool.release(skinSlab)
+                if (!vertexHandedOff) stagingPool.release(vertexSlab)
+            }
+        }
+    }
+
+    /** Upload a pre-packed [PackedFilamentMeshFace] directly into Filament GPU buffers. */
+    fun uploadPacked(engine: Engine, packed: PackedFilamentMeshFace): GpuFace = withMeshGpuBuffers(
+        buildVertexBuffer = { buildVertexBuffer(engine, packed.vertexCount, packed.isGpuSkinned) },
+        uploadVertexStreams = { vb ->
+            val vertexBytes = packed.vertexCount * STRIDE
+            val vView = packed.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
+            vView.position(0)
+            vView.limit(minOf(vView.capacity(), vertexBytes))
+            vb.setBufferAt(engine, 0, vView, 0, vView.remaining())
+            val skin = packed.skinBuffer
+            if (packed.isGpuSkinned && skin != null) {
+                val sView = skin.duplicate().order(ByteOrder.nativeOrder())
+                sView.position(0)
+                sView.limit(minOf(sView.capacity(), packed.vertexCount * SKIN_STRIDE))
+                vb.setBufferAt(engine, 1, sView, 0, sView.remaining())
+            }
+        },
+        buildIndexBuffer = { buildIndexBuffer(engine, packed.indexCount, packed.useUintIndices) },
+        uploadIndexStream = { ib ->
+            val indexBytes = packed.indexCount * if (packed.useUintIndices) 4 else 2
+            val iView = packed.indexBuffer.duplicate().order(ByteOrder.nativeOrder())
+            iView.position(0)
+            iView.limit(minOf(iView.capacity(), indexBytes))
+            ib.setBuffer(engine, iView, 0, iView.remaining())
+        },
+        destroyVertexBuffer = { vb -> engine.destroyVertexBuffer(vb) },
+        destroyIndexBuffer = { ib -> engine.destroyIndexBuffer(ib) },
+        buildResult = { vb, ib ->
+            val c = packed.boundsCenter
+            val h = packed.boundsHalfExtents
+            GpuFace(
+                vb = vb,
+                ib = ib,
+                indexCount = packed.indexCount,
+                bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
+                faceIndex = packed.faceIndex,
+                vertexCount = packed.vertexCount,
+                isGpuSkinned = packed.isGpuSkinned,
+                indexOffset = 0,
+                useUintIndices = packed.useUintIndices,
+            )
+        },
+    )
 
     /**
      * Upload a list of pre-packed [PackedFilamentMeshFace]s into one consolidated Filament
@@ -742,77 +859,64 @@ object Geometry {
         val skinBytes = if (isGpuSkinned) plan.totalVertices * SKIN_STRIDE else 0
         val indexBytes = plan.totalIndices * if (plan.useUintIndices) 4 else 2
 
-        val vertexSlab = stagingPool?.acquire(vertexBytes)
-            ?: ByteBuffer.allocateDirect(vertexBytes).order(ByteOrder.nativeOrder())
-        var skinSlab: ByteBuffer? = null
-        var indexSlab: ByteBuffer? = null
-        var vertexHandedOff = false
-        var skinHandedOff = false
-        var indexHandedOff = false
-        try {
-            if (isGpuSkinned) {
-                skinSlab = stagingPool?.acquire(skinBytes)
-                    ?: ByteBuffer.allocateDirect(skinBytes).order(ByteOrder.nativeOrder())
-            }
-            indexSlab = stagingPool?.acquire(indexBytes)
-                ?: ByteBuffer.allocateDirect(indexBytes).order(ByteOrder.nativeOrder())
-
-            for (p in packedFaces) {
-                val srcV = p.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
-                srcV.position(0)
-                srcV.limit(minOf(srcV.capacity(), p.vertexCount * STRIDE))
-                vertexSlab.put(srcV)
-                if (isGpuSkinned) {
-                    val srcS = p.skinBuffer!!.duplicate().order(ByteOrder.nativeOrder())
-                    srcS.position(0)
-                    srcS.limit(minOf(srcS.capacity(), p.vertexCount * SKIN_STRIDE))
-                    skinSlab!!.put(srcS)
+        return uploadConsolidatedMeshBuffers(
+            vertexBytes = vertexBytes,
+            skinBytes = skinBytes,
+            indexBytes = indexBytes,
+            isGpuSkinned = isGpuSkinned,
+            stagingPool = stagingPool,
+            packBuffers = { vertexSlab, skinSlab, indexSlab ->
+                for (p in packedFaces) {
+                    val srcV = p.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
+                    srcV.position(0)
+                    srcV.limit(minOf(srcV.capacity(), p.vertexCount * STRIDE))
+                    vertexSlab.put(srcV)
+                    if (isGpuSkinned) {
+                        val srcS = p.skinBuffer!!.duplicate().order(ByteOrder.nativeOrder())
+                        srcS.position(0)
+                        srcS.limit(minOf(srcS.capacity(), p.vertexCount * SKIN_STRIDE))
+                        skinSlab!!.put(srcS)
+                    }
                 }
-            }
-            vertexSlab.flip()
-            skinSlab?.flip()
-            packConsolidatedPackedIndicesInto(packedFaces, plan, indexSlab)
-            indexSlab.flip()
-
-            val vb = buildVertexBuffer(engine, plan.totalVertices, isGpuSkinned)
-            submitVertexBuffer(engine, vb, 0, vertexSlab, vertexBytes, stagingPool)
-            vertexHandedOff = true
-            if (isGpuSkinned && skinSlab != null) {
-                submitVertexBuffer(engine, vb, 1, skinSlab, skinBytes, stagingPool)
-                skinHandedOff = true
-            }
-            val ib = buildIndexBuffer(engine, plan.totalIndices, plan.useUintIndices)
-            submitIndexBuffer(engine, ib, indexSlab, indexBytes, stagingPool)
-            indexHandedOff = true
-
-            val handle = SharedGpuBufferHandle(initialRefCount = packedFaces.size) {
-                engine.destroyVertexBuffer(vb)
-                engine.destroyIndexBuffer(ib)
-            }
-            return List(packedFaces.size) { i ->
-                val p = packedFaces[i]
-                val c = p.boundsCenter
-                val h = p.boundsHalfExtents
-                GpuFace(
-                    vb = vb,
-                    ib = ib,
-                    indexCount = p.indexCount,
-                    bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
-                    faceIndex = p.faceIndex,
-                    vertexCount = p.vertexCount,
-                    isGpuSkinned = isGpuSkinned,
-                    indexOffset = plan.faceIndexOffsets[i],
-                    useUintIndices = plan.useUintIndices,
-                    sharedBufferHandle = handle,
-                )
-            }
-        } finally {
-            if (stagingPool != null) {
-                if (!indexHandedOff) stagingPool.release(indexSlab)
-                if (!skinHandedOff) stagingPool.release(skinSlab)
-                if (!vertexHandedOff) stagingPool.release(vertexSlab)
-            }
-        }
+                vertexSlab.flip()
+                skinSlab?.flip()
+                packConsolidatedPackedIndicesInto(packedFaces, plan, indexSlab)
+                indexSlab.flip()
+            },
+            buildVertexBuffer = { buildVertexBuffer(engine, plan.totalVertices, isGpuSkinned) },
+            submitVertexStream = { vb, bufferIndex, buffer, byteCount ->
+                submitVertexBuffer(engine, vb, bufferIndex, buffer, byteCount, stagingPool)
+            },
+            buildIndexBuffer = { buildIndexBuffer(engine, plan.totalIndices, plan.useUintIndices) },
+            submitIndexStream = { ib, buffer, byteCount ->
+                submitIndexBuffer(engine, ib, buffer, byteCount, stagingPool)
+            },
+            destroyVertexBuffer = { vb -> engine.destroyVertexBuffer(vb) },
+            destroyIndexBuffer = { ib -> engine.destroyIndexBuffer(ib) },
+            buildResult = { vb, ib ->
+                val handle = SharedGpuBufferHandle(initialRefCount = packedFaces.size) {
+                    engine.destroyVertexBuffer(vb)
+                    engine.destroyIndexBuffer(ib)
+                }
+                List(packedFaces.size) { i ->
+                    val p = packedFaces[i]
+                    val c = p.boundsCenter
+                    val h = p.boundsHalfExtents
+                    GpuFace(
+                        vb = vb,
+                        ib = ib,
+                        indexCount = p.indexCount,
+                        bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
+                        faceIndex = p.faceIndex,
+                        vertexCount = p.vertexCount,
+                        isGpuSkinned = isGpuSkinned,
+                        indexOffset = plan.faceIndexOffsets[i],
+                        useUintIndices = plan.useUintIndices,
+                        sharedBufferHandle = handle,
+                    )
+                }
+            },
+        )
     }
 
     private fun uploadConsolidated(
@@ -832,81 +936,77 @@ object Geometry {
         val skinBytes = if (isGpuSkinned) plan.totalVertices * SKIN_STRIDE else 0
         val indexBytes = plan.totalIndices * if (plan.useUintIndices) 4 else 2
 
-        val vertexSlab = stagingPool.acquire(vertexBytes)
-        var skinSlab: ByteBuffer? = null
-        var indexSlab: ByteBuffer? = null
-        var vertexHandedOff = false
-        var skinHandedOff = false
-        var indexHandedOff = false
-        try {
-            val centers = Array(faces.size) { FloatArray(3) }
-            val halfExtents = Array(faces.size) { FloatArray(3) }
-            for (i in faces.indices) {
-                val (c, h) = packFaceVerticesInto(faces[i], vertexSlab)
-                centers[i] = c
-                halfExtents[i] = if (isGpuSkinned) {
-                    floatArrayOf(
-                        (h[0] + 0.5f).coerceAtLeast(1.0f),
-                        (h[1] + 0.5f).coerceAtLeast(1.0f),
-                        (h[2] + 0.5f).coerceAtLeast(1.2f),
-                    )
+        val centers = Array(faces.size) { FloatArray(3) }
+        val halfExtents = Array(faces.size) { FloatArray(3) }
+
+        return uploadConsolidatedMeshBuffers(
+            vertexBytes = vertexBytes,
+            skinBytes = skinBytes,
+            indexBytes = indexBytes,
+            isGpuSkinned = isGpuSkinned,
+            stagingPool = stagingPool,
+            packBuffers = { vertexSlab, skinSlab, indexSlab ->
+                for (i in faces.indices) {
+                    val (c, h) = packFaceVerticesInto(faces[i], vertexSlab)
+                    centers[i] = c
+                    halfExtents[i] = if (isGpuSkinned) {
+                        floatArrayOf(
+                            (h[0] + 0.5f).coerceAtLeast(1.0f),
+                            (h[1] + 0.5f).coerceAtLeast(1.0f),
+                            (h[2] + 0.5f).coerceAtLeast(1.2f),
+                        )
+                    } else {
+                        h
+                    }
+                }
+                vertexSlab.flip()
+
+                if (isGpuSkinned && skinSlab != null) {
+                    packConsolidatedSkinInto(faces, maxBoneIndex, skinSlab)
+                    skinSlab.flip()
+                }
+
+                packConsolidatedIndicesInto(faces, plan, indexSlab)
+                indexSlab.flip()
+            },
+            buildVertexBuffer = { buildVertexBuffer(engine, plan.totalVertices, isGpuSkinned) },
+            submitVertexStream = { vb, bufferIndex, buffer, byteCount ->
+                submitVertexBuffer(engine, vb, bufferIndex, buffer, byteCount, stagingPool)
+            },
+            buildIndexBuffer = { buildIndexBuffer(engine, plan.totalIndices, plan.useUintIndices) },
+            submitIndexStream = { ib, buffer, byteCount ->
+                submitIndexBuffer(engine, ib, buffer, byteCount, stagingPool)
+            },
+            destroyVertexBuffer = { vb -> engine.destroyVertexBuffer(vb) },
+            destroyIndexBuffer = { ib -> engine.destroyIndexBuffer(ib) },
+            buildResult = { vb, ib ->
+                val handle = if (faces.size > 1) {
+                    SharedGpuBufferHandle(initialRefCount = faces.size) {
+                        engine.destroyVertexBuffer(vb)
+                        engine.destroyIndexBuffer(ib)
+                    }
                 } else {
-                    h
+                    null
                 }
-            }
-            vertexSlab.flip()
-
-            if (isGpuSkinned) {
-                skinSlab = stagingPool.acquire(skinBytes)
-                packConsolidatedSkinInto(faces, maxBoneIndex, skinSlab)
-                skinSlab.flip()
-            }
-
-            indexSlab = stagingPool.acquire(indexBytes)
-            packConsolidatedIndicesInto(faces, plan, indexSlab)
-            indexSlab.flip()
-
-            val vb = buildVertexBuffer(engine, plan.totalVertices, isGpuSkinned)
-            submitVertexBuffer(engine, vb, 0, vertexSlab, vertexBytes, stagingPool)
-            vertexHandedOff = true
-            if (isGpuSkinned && skinSlab != null) {
-                submitVertexBuffer(engine, vb, 1, skinSlab, skinBytes, stagingPool)
-                skinHandedOff = true
-            }
-            val ib = buildIndexBuffer(engine, plan.totalIndices, plan.useUintIndices)
-            submitIndexBuffer(engine, ib, indexSlab, indexBytes, stagingPool)
-            indexHandedOff = true
-
-            val handle = if (faces.size > 1) {
-                SharedGpuBufferHandle(initialRefCount = faces.size) {
-                    engine.destroyVertexBuffer(vb)
-                    engine.destroyIndexBuffer(ib)
+                List(faces.size) { i ->
+                    val f = faces[i]
+                    val c = centers[i]
+                    val h = halfExtents[i]
+                    GpuFace(
+                        vb = vb,
+                        ib = ib,
+                        indexCount = f.indices.size,
+                        bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
+                        faceIndex = f.faceIndex,
+                        vertexCount = f.vertexCount,
+                        isGpuSkinned = isGpuSkinned,
+                        indexOffset = plan.faceIndexOffsets[i],
+                        useUintIndices = plan.useUintIndices,
+                        sharedBufferHandle = handle,
+                    )
                 }
-            } else {
-                null
-            }
-            return List(faces.size) { i ->
-                val f = faces[i]
-                val c = centers[i]
-                val h = halfExtents[i]
-                GpuFace(
-                    vb = vb,
-                    ib = ib,
-                    indexCount = f.indices.size,
-                    bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
-                    faceIndex = f.faceIndex,
-                    vertexCount = f.vertexCount,
-                    isGpuSkinned = isGpuSkinned,
-                    indexOffset = plan.faceIndexOffsets[i],
-                    useUintIndices = plan.useUintIndices,
-                    sharedBufferHandle = handle,
-                )
-            }
-        } finally {
-            if (!indexHandedOff) stagingPool.release(indexSlab)
-            if (!skinHandedOff) stagingPool.release(skinSlab)
-            if (!vertexHandedOff) stagingPool.release(vertexSlab)
-        }
+            },
+        )
     }
 
     /**
