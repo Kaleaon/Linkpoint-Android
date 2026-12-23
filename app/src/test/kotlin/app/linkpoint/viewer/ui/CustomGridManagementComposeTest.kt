@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +19,8 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -266,5 +269,43 @@ class CustomGridManagementComposeTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    @Test
+    fun addCustomGridDialogSwitchesEmitToggleOnAndToggleOffAudioCues() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    AddCustomGridDialog(
+                        initialUri = "https://grid.example:8002/",
+                        onDismiss = {},
+                        onAddGrid = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_insecure_tls_switch").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_insecure_tls_switch").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(
+                UiInteractionSound.TOGGLE_ON,
+                UiInteractionSound.TOGGLE_OFF,
+                UiInteractionSound.TOGGLE_ON,
+                UiInteractionSound.TOGGLE_OFF,
+            ),
+            capturedSounds,
+        )
     }
 }
