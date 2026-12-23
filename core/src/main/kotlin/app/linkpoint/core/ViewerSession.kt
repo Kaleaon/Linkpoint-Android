@@ -8981,6 +8981,8 @@ class ViewerSession(
                         productName = it?.productName.orEmpty(),
                         hardMaxAgents = it?.hardMaxAgents ?: 0,
                         hardMaxObjects = it?.hardMaxObjects ?: 0,
+                        regionSizeX = it?.regionSizeX ?: loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = it?.regionSizeY ?: loginRegionSizeMeters("region_size_y"),
                     )
                 }
                 maybeClearRegionRestartOnHandshake(
@@ -8998,7 +9000,13 @@ class ViewerSession(
 
             is Incoming.AgentMovementComplete -> {
                 _region.update {
-                    it?.copy(handle = m.regionHandle) ?: RegionInfo(null, null, m.regionHandle)
+                    it?.copy(handle = m.regionHandle) ?: RegionInfo(
+                        name = null,
+                        access = null,
+                        handle = m.regionHandle,
+                        regionSizeX = loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = loginRegionSizeMeters("region_size_y"),
+                    )
                 }
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
@@ -9686,6 +9694,8 @@ class ViewerSession(
                         productName = m.productName,
                         hardMaxAgents = m.hardMaxAgents,
                         hardMaxObjects = m.hardMaxObjects,
+                        regionSizeX = existing?.regionSizeX ?: loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = existing?.regionSizeY ?: loginRegionSizeMeters("region_size_y"),
                     )
                 }
             }
@@ -39073,6 +39083,16 @@ class ViewerSession(
     }
 
     private fun currentRootRegionHandle(): Long = _region.value?.handle ?: 0L
+
+    private fun loginRegionSizeMeters(key: String): Float {
+        val rawValue = login?.raw?.get(key)
+        val parsed = when (rawValue) {
+            is Number -> rawValue.toFloat()
+            is String -> rawValue.trim().toFloatOrNull()
+            else -> null
+        }
+        return parsed?.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+    }
 
     private fun buildChildAgentUpdate(
         identity: SessionIdentity,
