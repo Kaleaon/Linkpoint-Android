@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
@@ -59,6 +58,7 @@ import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshSelfAvatarTextures
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -713,7 +713,7 @@ private fun AvatarHealthRefreshTexturesRow(
 ) {
     val context = LocalContext.current
     AvatarHealthActionRow(
-        icon = Icons.Filled.Refresh,
+        icon = LinkpointIcons.Action.Refresh,
         title = stringResource(R.string.world_avatar_health_refresh_textures_title),
         subtitle = stringResource(R.string.world_avatar_health_refresh_textures_subtitle),
         onClick = {

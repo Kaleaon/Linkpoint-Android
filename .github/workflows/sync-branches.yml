@@ -177,10 +177,11 @@ jobs:
 
       - name: Restore Gradle configuration cache (import-build-sync)
         id: restore-config-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/setup-gradle-config-cache
         with:
+          scope: import-build-sync
           path: ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-import-build-sync-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}
+          include-import-build-scripts: 'true'
 
       - name: Set up and restore ccache (import-build-sync)
         id: restore-ccache
@@ -194,6 +195,7 @@ jobs:
             ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
       - name: Verify exported import-build compiles debug and release APKs
+        id: verify-import-build-compile
         run: |
           set -euo pipefail
           cd "${RUNNER_TEMP}/sync-verify-staging/import-build"
@@ -252,15 +254,39 @@ jobs:
               print(f"OK: {apk} contains all {len(expected)} compiled assets/materials/*.filamat bundles.")
           PY
 
+      - name: Check local Gradle configuration cache (import-build-sync)
+        id: check-config-cache
+        if: always() && !cancelled() && steps.verify-import-build-compile.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          CONFIG_CACHE_DIR="${RUNNER_TEMP}/sync-verify-staging/import-build/.gradle/configuration-cache"
+          if [ -d "$CONFIG_CACHE_DIR" ] && [ -n "$(find "$CONFIG_CACHE_DIR" -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (import-build-sync)
-        if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.verify-import-build-compile.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-import-build-sync-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
+      - name: Check local ccache (import-build-sync)
+        id: check-ccache
+        if: always() && !cancelled() && steps.verify-import-build-compile.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Save ccache (import-build-sync)
-        if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.verify-import-build-compile.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
