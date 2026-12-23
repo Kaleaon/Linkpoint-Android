@@ -1964,11 +1964,6 @@ fun WorldChatBar(
                 Modifier.fillMaxWidth()
             }
 
-            NavChrome.WINAMP_CLASSIC ->
-                Modifier
-                    .fillMaxWidth()
-                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
-
             NavChrome.TOP_PIVOT ->
                 Modifier
                     .fillMaxWidth()

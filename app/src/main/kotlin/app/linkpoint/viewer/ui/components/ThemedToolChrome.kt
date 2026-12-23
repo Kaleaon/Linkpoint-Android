@@ -1921,7 +1921,12 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         }
 
         ChromeSurfaceDecorationKind.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
-            bevel3DFrame(raised = true, thickness = 2.dp)
+            val retroBevel = LookResolver.retroControlBevelFor(pack)
+            bevel3DFrame(
+                raised = true,
+                thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
+                doubleBevel = if (retroBevel.enabled) retroBevel.doubleBevel else true,
+            )
         } else {
             val bevelCornerRadius = cornerRadius ?: pack.cornerLarge
             roundedTactileBevel(

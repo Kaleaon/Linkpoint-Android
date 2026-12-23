@@ -4475,14 +4475,9 @@ internal fun LoginCardShell(
 
         CardStyle.BEVEL -> {
             val isSharp = LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WIN95_CLASSIC
-            val bevelMod = if (isSharp) {
-                modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-            } else {
-                modifier
-            }
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                modifier = bevelMod,
+                modifier = modifier,
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
@@ -4545,7 +4540,14 @@ internal fun LoginCardShell(
 
         CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                    val retroBevel = look.retroControlBevel
+                    modifier.bevel3DFrame(
+                        raised = true,
+                        thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
+                        doubleBevel = if (retroBevel.enabled) retroBevel.doubleBevel else true,
+                    )
+                }
 
                 NavChrome.STARGATE_COMMAND -> {
                     val tactical = stargateTacticalColors(

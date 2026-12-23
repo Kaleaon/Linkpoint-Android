@@ -519,7 +519,7 @@ internal fun DesktopMenuButtonsRow(
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                         .then(
                             if (isSharpBevel) {
-                                Modifier.bevel3DFrame(sunken = false)
+                                Modifier
                             } else {
                                 Modifier.desktopShadow(
                                     spec = menuBarChrome.dropdownShadow,
@@ -852,7 +852,14 @@ internal fun DesktopTaskbar(
             .safeBottomBarOrImePadding()
     }
     val taskbarSurfaceTreatmentModifier = when {
-        isSharpBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+        isSharpBevel -> {
+            val retroBevel = state.look.retroControlBevel
+            Modifier.bevel3DFrame(
+                raised = true,
+                thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
+                doubleBevel = if (retroBevel.enabled) retroBevel.doubleBevel else true,
+            )
+        }
 
         isRoundedBevel -> Modifier.roundedTactileBevel(
             cornerRadius = 0.dp,

@@ -464,7 +464,11 @@ fun ThemedButton(
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             if (applyRetroBevel) {
-                Modifier.bevel3DFrame(sunken = isPressed, doubleBevel = true)
+                Modifier.bevel3DFrame(
+                    sunken = isPressed,
+                    doubleBevel = look.retroControlBevel.doubleBevel,
+                    strokeWidth = look.retroControlBevel.thickness,
+                )
             } else {
                 treatmentModifier
             },
@@ -2367,9 +2371,9 @@ internal fun resolveThemedSurfaceStyle(
     )
 }
 
-private fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when {
-    LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC -> 2.dp
+internal fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when {
     look.retroControlBevel.enabled -> look.retroControlBevel.thickness
+    LookResolver.isSharpBevel(layout) -> 2.dp
     else -> 1.5.dp
 }
 
@@ -2694,6 +2698,7 @@ fun ThemedSurface(
                 overlayOpacity = look.paletteOverlayOpacity,
                 overlayBlendMode = look.paletteOverlayBlendMode,
                 isSharpBevel = LookResolver.isSharpBevel(layout),
+                doubleBevel = look.retroControlBevel.doubleBevel,
                 bottomCornerRadius = effectiveBottomCornerRadius,
                 drawRim = resolvedSurfaceColors.border == null,
                 cornerRadii = asymmetricCornerRadii,
@@ -3017,6 +3022,7 @@ fun ThemedCard(
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
+                    doubleBevel = look.retroControlBevel.doubleBevel,
                     bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = surfacePolicy.surfaceBorder == null,
                     cornerRadii = asymmetricCornerRadii,
@@ -3558,6 +3564,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         overlayOpacity = look.paletteOverlayOpacity,
         overlayBlendMode = look.paletteOverlayBlendMode,
         isSharpBevel = LookResolver.isSharpBevel(layout),
+        doubleBevel = look.retroControlBevel.doubleBevel,
         bottomCornerRadius = effectiveBottomCornerRadius,
         drawRim = surfacePolicy.surfaceBorder == null,
         cornerRadii = asymmetricCornerRadii,
@@ -3916,6 +3923,7 @@ fun ThemedClickableSurface(
                             overlayOpacity = look.paletteOverlayOpacity,
                             overlayBlendMode = look.paletteOverlayBlendMode,
                             isSharpBevel = LookResolver.isSharpBevel(layout),
+                            doubleBevel = look.retroControlBevel.doubleBevel,
                             drawRim = resolvedSurfaceColors.border == null,
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),

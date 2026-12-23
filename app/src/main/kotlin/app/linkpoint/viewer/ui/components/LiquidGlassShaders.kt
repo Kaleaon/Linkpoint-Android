@@ -3571,6 +3571,7 @@ internal fun Modifier.themedSurfaceTreatment(
     overlayOpacity: Float = 0f,
     overlayBlendMode: String? = null,
     isSharpBevel: Boolean = false,
+    doubleBevel: Boolean = bevelThickness >= 2.dp,
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = false,
     cornerRadii: SurfaceCornerRadii? = null,
@@ -3585,7 +3586,7 @@ internal fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
+            bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = doubleBevel)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(
