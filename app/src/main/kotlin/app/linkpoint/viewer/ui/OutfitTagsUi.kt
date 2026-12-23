@@ -85,7 +85,7 @@ internal fun OutfitTagFilterChipsRow(
             ThemedChip(
                 selected = false,
                 onClick = { onSelectTag(null) },
-                label = { Text(stringResource(R.string.outfits_tag_filter_all), maxLines = 1) },
+                label = { Text(stringResource(R.string.outfits_tag_filter_all), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
@@ -185,6 +185,7 @@ internal fun OutfitTagBadgesRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
@@ -260,7 +261,7 @@ internal fun OutfitTagEditorDialog(
                     ThemedChip(
                         selected = selected,
                         onClick = { selectedFacet = facet },
-                        label = { Text(stringResource(outfitTagFacetLabelRes(facet)), maxLines = 1) },
+                        label = { Text(stringResource(outfitTagFacetLabelRes(facet)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("outfit_tag_facet_${facet.key}"),
@@ -332,7 +333,7 @@ internal fun OutfitTagEditorDialog(
                             onClick = {
                                 workingTags = workingTags.filterNot { it.matchesTag(tag) }
                             },
-                            label = { Text("$facetLabel: ${tag.value}", maxLines = 1) },
+                            label = { Text("$facetLabel: ${tag.value}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Close,

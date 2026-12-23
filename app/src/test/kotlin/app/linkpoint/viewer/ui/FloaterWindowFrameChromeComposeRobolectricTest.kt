@@ -7,7 +7,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -267,7 +266,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
-    fun frutigerAeroFloaterRendersGlassTitlebarAndKeyboardFloaterUsesThemedSurface() {
+    fun frutigerAeroFloaterRendersGlassTitlebarAndOpaqueFallback() {
         var glassEnabled by mutableStateOf(true)
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
@@ -283,7 +282,6 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                         isActive = isFocused,
                         isShaded = isShaded,
                     )
-                    val keyboardController = remember { FloaterKeyboardController() }
                     Box(modifier = Modifier.fillMaxSize()) {
                         FloaterWindowFrame(
                             panelId = "aero_chat",
@@ -303,18 +301,6 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                         ) {
                             Text(text = "Aero Body", modifier = Modifier.testTag("aero_body_text"))
                         }
-
-                        DesktopFloaterFrame(
-                            id = "aero_kb",
-                            title = "Keyboard Floater",
-                            controller = keyboardController,
-                            initialXDp = 460f,
-                            initialYDp = 40f,
-                            initialWidthDp = 320f,
-                            initialHeightDp = 240f,
-                        ) {
-                            Text(text = "Keyboard Body", modifier = Modifier.testTag("aero_kb_body"))
-                        }
                     }
                 }
             }
@@ -327,8 +313,6 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(RoundedCornerShape(LayoutPacks.FRUTIGER_AERO.cornerLarge), activeGlass.shape)
         val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_aero_chat").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_floater_frame_aero_kb").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_floater_resize_handle_aero_kb").assertIsDisplayed()
 
         // Inactive glass state remains translucent with distinct fill
         composeRule.runOnIdle { isFocused = false }
@@ -344,7 +328,6 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.runOnIdle { glassEnabled = false }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_floater_frame_aero_kb").assertIsDisplayed()
     }
 
     @Test

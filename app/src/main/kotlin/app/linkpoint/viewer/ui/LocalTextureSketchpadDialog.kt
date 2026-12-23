@@ -800,7 +800,7 @@ internal fun LocalTextureSketchpadDialog(
                         for (c in 0 until cols) {
                             val light = ((r + c) and 1) == 0
                             drawRect(
-                                color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2),
+                                color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2), // guardrail-allow-hardcoded-color: neutral alpha checkerboard backdrop for paint contrast
                                 topLeft = Offset(c * tilePx, r * tilePx),
                                 size = Size(tilePx, tilePx),
                             )

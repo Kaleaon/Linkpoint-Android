@@ -390,7 +390,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">向上环绕相机</string>
     <string name="desktop_camera_hud_reset_cd">将相机重置为默认视图</string>
     <string name="desktop_camera_hud_title">相机控制</string>
-    <string name="desktop_floater_resize_handle_cd">调整浮动窗口大小</string>
     <string name="desktop_taskbar_cam_hud">相机</string>
     <string name="desktop_taskbar_cam_hud_cd">切换浮动相机控制 HUD</string>
     <string name="diagnostics_active_agents_label">在线代理</string>

@@ -418,7 +418,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Pivoter la caméra vers le haut</string>
     <string name="desktop_camera_hud_reset_cd">Réinitialiser la caméra à la vue par défaut</string>
     <string name="desktop_camera_hud_title">Contrôles caméra</string>
-    <string name="desktop_floater_resize_handle_cd">Redimensionner la fenêtre flottante</string>
     <string name="desktop_taskbar_cam_hud">CAMÉRA</string>
     <string name="desktop_taskbar_cam_hud_cd">Afficher ou masquer le HUD flottant de la caméra</string>
     <string name="diagnostics_active_agents_label">Agents actifs</string>
