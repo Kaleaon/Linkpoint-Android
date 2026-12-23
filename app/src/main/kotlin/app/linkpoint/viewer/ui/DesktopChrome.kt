@@ -546,14 +546,13 @@ internal fun DesktopMenuButtonsRow(
                                         false
                                     }
                                 } else {
-                                    val shortcut = resolveDesktopShortcutAction(
+                                    val shortcut = resolveDesktopChromeFallbackShortcutAction(
+                                        desktopChrome = desktopChrome,
                                         key = keyEvent.key,
                                         type = keyEvent.type,
                                         isCtrlPressed = keyEvent.isCtrlPressed,
                                         isShiftPressed = keyEvent.isShiftPressed,
                                         isAltPressed = keyEvent.isAltPressed,
-                                        textInputFocused = false,
-                                        hasOpenModal = false,
                                     )
                                     if (shortcut != null) {
                                         navState = DesktopMenuNavigationReducer.closeMenu(
