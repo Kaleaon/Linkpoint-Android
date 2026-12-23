@@ -75,7 +75,7 @@ internal fun GroupLandAndMoneyTab(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("group_land_and_money_tab"),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(12.dp).withShellOverlayBottom(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         groupLandAndMoneyTabContent(

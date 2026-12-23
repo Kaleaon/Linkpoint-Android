@@ -39,6 +39,8 @@ class WearMainActivity : ComponentActivity() {
             val nearbyRadar by WearPresenceStore.nearbyRadar.collectAsStateWithLifecycle()
             val routines by WearPresenceStore.routines.collectAsStateWithLifecycle()
             val cameraStatus by WearPresenceStore.cameraStatus.collectAsStateWithLifecycle()
+            val pendingOffers by WearPresenceStore.pendingOffers.collectAsStateWithLifecycle()
+            val savedOutfits by WearPresenceStore.savedOutfits.collectAsStateWithLifecycle()
             LaunchedEffect(snapshot.appLanguageTag) {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
                     snapshot.appLanguageTag != initialLanguageTag
@@ -52,6 +54,8 @@ class WearMainActivity : ComponentActivity() {
                 nearbyRadar = nearbyRadar,
                 routines = routines,
                 cameraStatus = cameraStatus,
+                pendingOffers = pendingOffers,
+                savedOutfits = savedOutfits,
                 initialDestination = initialDestination,
                 onCommand = { command -> WearCommandSender.send(this, command) },
             )
