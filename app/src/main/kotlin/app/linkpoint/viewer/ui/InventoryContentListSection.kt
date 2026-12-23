@@ -172,7 +172,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                                 onPathChange(inv.navigationPathTo(f.id))
-                                onFilterQueryChange("")
+                                clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
                                 clearSearchAndFilters()
@@ -253,7 +253,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                                 onPathChange(inv.navigationPathTo(f.id))
-                                onFilterQueryChange("")
+                                clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
                                 clearSearchAndFilters()
