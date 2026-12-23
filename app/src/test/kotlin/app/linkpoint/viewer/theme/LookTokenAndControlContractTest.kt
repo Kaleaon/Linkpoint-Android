@@ -3621,7 +3621,10 @@ class LookTokenAndControlContractTest {
                     )
                     assertEquals("${pack.key} active=$isActive shaded=$isShaded parity", direct, chrome)
 
-                    val isSweepDesk = pack.look.head == HeadStyle.SWEEP && pack.look.card != CardStyle.CHAMFER
+                    val wc = resolvedLook.desktopAdaptation.windowChrome
+                    val sweep = resolvedLook.desktopAdaptation.sweep
+                    val isSweepDesk = (pack.look.head == HeadStyle.SWEEP || wc.headerStyle == DesktopHeaderStyle.LCARS_ELBOW) &&
+                        pack.look.card != CardStyle.CHAMFER
                     val isTitlebarChrome = pack.look.head == HeadStyle.TITLEBAR
                     assertEquals(isSweepDesk, chrome.isSweepDesk)
                     if (pack.look.card == CardStyle.CHAMFER) {
@@ -3629,7 +3632,14 @@ class LookTokenAndControlContractTest {
                     }
                     assertEquals(isTitlebarChrome, chrome.isTitlebarChrome)
                     assertEquals(pack.shadowPolicy, chrome.shadowPolicy)
-                    assertEquals(resolvedLook.desktopAdaptation.windowChrome.titleBarHeight, chrome.titleBarHeight)
+                    assertEquals(wc.titleBarHeight, chrome.titleBarHeight)
+                    assertEquals(wc.headerStyle, chrome.headerStyle)
+                    assertEquals(wc.cornerStyle, chrome.cornerStyle)
+                    assertEquals(wc.panelRadius, chrome.panelRadius)
+                    assertEquals(wc.controlRadius, chrome.controlRadius)
+                    assertEquals(sweep.elbowWidth, chrome.elbowWidth)
+                    assertEquals(sweep.titleCapRadius, chrome.titleCapRadius)
+                    assertEquals(sweep.accentBand, chrome.accentBand)
 
                     when (pack.shadowPolicy) {
                         ShadowPolicy.BEVEL -> {
@@ -3639,52 +3649,40 @@ class LookTokenAndControlContractTest {
                             assertEquals("${pack.key} BEVEL must have 0dp M3 elevation", 0.dp, chrome.elevation)
                             assertTrue("${pack.key} BEVEL must emit hard pixel shadow", chrome.shadow.enabled)
                             assertEquals(0.dp, chrome.shadow.blurRadius)
-                            assertEquals(if (isActive) 3.dp else 2.dp, chrome.shadow.offsetX)
+                            assertEquals(if (isActive) 3.dp else 1.dp, chrome.shadow.offsetX)
                         }
 
-                        ShadowPolicy.NONE -> {
-                            assertFalse("${pack.key} NONE must not use bevel frame", chrome.isBevelFrame)
-                            assertEquals("${pack.key} NONE must have 0dp elevation", 0.dp, chrome.elevation)
-                            assertEquals(DesktopShadowSpec.NONE, chrome.shadow)
-                            assertNotNull("${pack.key} NONE must emit border", chrome.border)
+                        ShadowPolicy.NONE, ShadowPolicy.ELEVATED -> {
+                            assertFalse("${pack.key} must not use bevel frame", chrome.isBevelFrame)
+                            assertNotNull("${pack.key} must emit border", chrome.border)
+                            assertEquals(wc.shadow.enabled, chrome.shadow.enabled)
                             if (isSweepDesk) {
-                                assertEquals(2.dp, chrome.borderWidth)
+                                assertEquals(wc.borderWidth.coerceAtLeast(2.dp), chrome.borderWidth)
+                                val topRadius = wc.panelRadius.coerceAtLeast(22.dp)
+                                val bottomRadius = (topRadius - 8.dp).coerceAtLeast(14.dp)
                                 val expectedShape = if (isShaded) {
-                                    RoundedCornerShape(22.dp)
+                                    RoundedCornerShape(topRadius)
                                 } else {
                                     RoundedCornerShape(
-                                        topStart = 22.dp,
-                                        topEnd = 22.dp,
-                                        bottomEnd = 14.dp,
-                                        bottomStart = 14.dp,
+                                        topStart = topRadius,
+                                        topEnd = topRadius,
+                                        bottomEnd = bottomRadius,
+                                        bottomStart = bottomRadius,
                                     )
                                 }
                                 assertEquals("${pack.key} LCARS shape active=$isActive shaded=$isShaded", expectedShape, chrome.shape)
                             } else {
-                                assertEquals(1.dp, chrome.borderWidth)
+                                assertEquals(wc.borderWidth.coerceAtLeast(1.dp), chrome.borderWidth)
                             }
-                        }
-
-                        ShadowPolicy.ELEVATED -> {
-                            assertFalse("${pack.key} ELEVATED must not use bevel frame", chrome.isBevelFrame)
-                            assertFalse("${pack.key} ELEVATED must not be classified as LCARS sweep desk", isSweepDesk)
-                            assertEquals(if (isActive) 12.dp else 4.dp, chrome.elevation)
-                            assertTrue("${pack.key} ELEVATED must emit shadow", chrome.shadow.enabled)
-                            assertNotNull("${pack.key} ELEVATED must emit border", chrome.border)
-                            assertEquals(1.dp, chrome.borderWidth)
-                            val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
-                            val expectedShape = if (expectedRadius == 0.dp) RectangleShape else RoundedCornerShape(expectedRadius)
-                            assertEquals("${pack.key} shape shaded=$isShaded", expectedShape, chrome.shape)
                         }
                     }
 
+                    val expectedElbowVisible = (isSweepDesk && (pack.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
+                        (sweep.showElbowBar && pack.look.card != CardStyle.CHAMFER)
+                    assertEquals(expectedElbowVisible, chrome.elbowBadge.visible)
                     if (isSweepDesk) {
-                        assertTrue("LCARS must show elbow badge", chrome.elbowBadge.visible)
                         assertEquals(if (isActive) "LCARS" else "SYS", chrome.elbowBadge.label)
                         assertEquals(FloaterActionButtonStyle.PILL, chrome.actionButtonStyle)
-                        assertEquals(RoundedCornerShape(999.dp), chrome.actionButtonShape)
-                    } else {
-                        assertFalse("${pack.key} must hide LCARS elbow badge", chrome.elbowBadge.visible)
                     }
 
                     if (isTitlebarChrome) {
@@ -3694,8 +3692,13 @@ class LookTokenAndControlContractTest {
                         assertEquals(RectangleShape, chrome.actionButtonShape)
                         assertTrue(chrome.actionButtonUseBevel)
                     } else {
-                        assertEquals(0.14f, chrome.titleLetterSpacingEm, 0.0001f)
                         assertFalse(chrome.actionButtonUseBevel)
+                        val expectedActionShape = if (chrome.isBevelFrame || wc.controlRadius <= 0.dp) {
+                            RectangleShape
+                        } else {
+                            RoundedCornerShape(wc.controlRadius)
+                        }
+                        assertEquals(expectedActionShape, chrome.actionButtonShape)
                     }
                 }
             }

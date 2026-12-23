@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -43,15 +42,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.DesktopDockAlignment
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.desktopShadow
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
@@ -110,10 +112,15 @@ internal fun DesktopMenuBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isSharpBevel = isBevel && state.look.cornerProfile == CornerProfile.SHARP
+    val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
+        desktopAdaptation = state.look.desktopAdaptation,
+        isSharpBevel = isSharpBevel,
+    )
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(DESKTOP_MENU_BAR_HEIGHT)
+            .height(menuBarChrome.height)
             .then(
                 if (isBevel) {
                     Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
@@ -211,13 +218,23 @@ internal fun DesktopMenuButtonsRow(
                 val layout = LocalLinkpointLayout.current
                 val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
                 val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
-                val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
+                val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
+                    desktopAdaptation = look.desktopAdaptation,
+                    isSharpBevel = isSharpBevel,
+                )
+                val controlShape = menuBarChrome.controlShape
                 val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
+                val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = menuBarChrome.fontSize,
+                    letterSpacing = menuBarChrome.letterSpacingEm.em,
+                )
                 DesktopMenuBarTrigger(
                     label = menuId.label,
                     expanded = isOpen,
                     emphasized = isOpen || isFocusedHeader,
                     shape = controlShape,
+                    textTransform = menuBarChrome.textTransform,
+                    labelStyle = triggerLabelStyle,
                     frameModifier = if (isBevel && isOpen) {
                         Modifier.bevel3DFrame(
                             sunken = true,
@@ -256,8 +273,14 @@ internal fun DesktopMenuButtonsRow(
                     onDismissRequest = {
                         navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
                     },
+                    shape = menuBarChrome.dropdownShape,
+                    shadowElevation = menuBarChrome.dropdownShadowElevation,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
+                        .desktopShadow(
+                            spec = menuBarChrome.dropdownShadow,
+                            shape = menuBarChrome.dropdownShape,
+                        )
                         .onPreviewKeyEvent { keyEvent ->
                             if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val result = DesktopMenuNavigationReducer.onKeyDown(
@@ -337,7 +360,12 @@ internal fun DesktopMenuTelemetryStrip(
     val balanceLabel = state.balance.ifBlank { "L$ —" }
     val clockLabel = state.desktopChrome.clockText.ifBlank { "—" }
 
-    val controlShape = LocalLinkpointShapes.current.extraSmall
+    val look = LocalLinkpointLook.current
+    val isSharpBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && look.cornerProfile == CornerProfile.SHARP
+    val controlShape = LookResolver.resolveDesktopMenuBarChrome(
+        desktopAdaptation = look.desktopAdaptation,
+        isSharpBevel = isSharpBevel,
+    ).controlShape
     Row(
         modifier = Modifier
             .fillMaxHeight()
@@ -437,12 +465,21 @@ internal fun DesktopTaskbar(
     val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
     val isSharpBevel = isBevel && state.look.cornerProfile == CornerProfile.SHARP
     val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
+    val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(
+        desktopAdaptation = state.look.desktopAdaptation,
+        isSharpBevel = isSharpBevel,
+    )
+    val dockHorizontalArrangement = when (taskbarChrome.dockAlignment) {
+        DesktopDockAlignment.LEFT -> Arrangement.spacedBy(4.dp, Alignment.Start)
+        DesktopDockAlignment.CENTER -> Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+        DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(4.dp, Alignment.End)
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
-            .height(DESKTOP_CHROME_TASKBAR_HEIGHT)
+            .height(taskbarChrome.height)
             .then(
                 if (isBevel) {
                     Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
@@ -455,7 +492,8 @@ internal fun DesktopTaskbar(
         contentColor = cs.onSurface,
         border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
     ) {
-        val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
+        val controlShape = taskbarChrome.buttonShape
+        val quickChatShape = taskbarChrome.quickChatShape
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -475,7 +513,7 @@ internal fun DesktopTaskbar(
                 minWidth = DESKTOP_CHAT_INPUT_MIN_WIDTH,
                 maxWidth = DESKTOP_CHAT_INPUT_MAX_WIDTH,
                 height = DESKTOP_CHAT_INPUT_HEIGHT,
-                shape = controlShape,
+                shape = quickChatShape,
                 frameModifier = if (isBevel) {
                     Modifier.bevel3DFrame(
                         sunken = true,
@@ -507,7 +545,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_floater_pills"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = dockHorizontalArrangement,
             ) {
                 openFloaters.forEach { floater ->
                     val stateKey = when {
@@ -578,7 +616,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_dock_buttons"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = dockHorizontalArrangement,
             ) {
                 desktop.dockButtons.forEach { btn ->
                     DesktopTaskbarToggleButton(

@@ -298,10 +298,14 @@ internal fun WinampClassicShell(
                     }
 
                     if (state.isDesktopMode) {
+                        val winampMenuHeight = app.linkpoint.viewer.theme.LookResolver.resolveDesktopMenuBarChrome(
+                            desktopAdaptation = state.look.desktopAdaptation,
+                            isSharpBevel = true,
+                        ).height
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(DESKTOP_MENU_BAR_HEIGHT)
+                                .height(winampMenuHeight)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
                                 .padding(horizontal = 6.dp)

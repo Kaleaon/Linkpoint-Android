@@ -136,8 +136,9 @@ class DesktopChromeComposeRobolectricTest {
 
         val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
-        assertEquals(32f, menuBounds.height.value, 1f)
-        assertEquals(40f, taskbarBounds.height.value, 1f)
+        val expectedAdaptation = requireNotNull(Palettes.ALL.first().desktopAdaptation)
+        assertEquals(expectedAdaptation.menuBar.height.value, menuBounds.height.value, 1f)
+        assertEquals(expectedAdaptation.taskbar.height.value, taskbarBounds.height.value, 1f)
 
         // All 6 menus exist
         DesktopMenuId.entries.forEach { menu ->
