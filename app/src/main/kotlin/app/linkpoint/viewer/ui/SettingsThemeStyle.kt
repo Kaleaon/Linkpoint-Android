@@ -94,6 +94,7 @@ object SettingsThemeStyle {
         PaletteFamily.CONSOLE_AMBER -> R.string.settings_settings_theme_style_tagline_console_amber
         PaletteFamily.METAL_JEWEL -> R.string.settings_settings_theme_style_tagline_metal_jewel
         PaletteFamily.DAYLIGHT -> R.string.settings_settings_theme_style_tagline_daylight
+        PaletteFamily.DYNAMIC -> R.string.settings_settings_theme_style_tagline_dynamic
     }
 
     fun formatTitle(
@@ -129,6 +130,7 @@ object SettingsThemeStyle {
         PaletteFamily.CONSOLE_AMBER -> colorScheme.primary
         PaletteFamily.METAL_JEWEL -> colorScheme.tertiary
         PaletteFamily.DAYLIGHT -> colorScheme.secondary
+        PaletteFamily.DYNAMIC -> colorScheme.primary
     }
 
     /**
@@ -183,7 +185,7 @@ object SettingsThemeStyle {
             }
         }
 
-        PaletteFamily.DAYLIGHT, PaletteFamily.ALL -> {
+        PaletteFamily.DAYLIGHT, PaletteFamily.ALL, PaletteFamily.DYNAMIC -> {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.secondary
