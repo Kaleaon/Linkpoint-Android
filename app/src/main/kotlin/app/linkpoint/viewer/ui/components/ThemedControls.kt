@@ -2773,7 +2773,12 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         drawRim = surfacePolicy.surfaceBorder == null,
     )
     val decorated = if (style.showCrtBrackets) {
-        treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
+        treatmentModifier.pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = containerColor,
+            ),
+        )
     } else {
         treatmentModifier
     }

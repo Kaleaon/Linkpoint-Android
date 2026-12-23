@@ -136,6 +136,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
@@ -1989,7 +1990,12 @@ fun WorldChatBar(
             NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
-                    .pipBoyCornerBrackets(color = cs.primary)
+                    .pipBoyCornerBrackets(
+                        color = resolvePipBoyTacticalAccentColor(
+                            accentColor = cs.primary,
+                            surfaceBackground = chatBarSurfaceConfig.containerColor,
+                        ),
+                    )
 
             NavChrome.STARGATE_COMMAND -> {
                 val tactical = stargateTacticalColors(
@@ -2667,7 +2673,14 @@ private fun NearbyChatOverlayStrip(
                         )
 
                 NavChrome.PIP_BOY ->
-                    Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
+                    Modifier.pipBoyCornerBrackets(
+                        color = resolvePipBoyTacticalAccentColor(
+                            accentColor = cs.primary,
+                            surfaceBackground = pillContainerColor,
+                        ),
+                        armLength = 6.dp,
+                        strokeWidth = 1.5.dp,
+                    )
 
                 NavChrome.STARGATE_COMMAND -> {
                     val tactical = stargateTacticalColors(

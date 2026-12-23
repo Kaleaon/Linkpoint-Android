@@ -146,6 +146,7 @@ import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.PI
@@ -1333,12 +1334,20 @@ fun WorldMinimapOverlay(
                         isPipBoy = isPipBoy,
                         background = cs.background,
                         defaultScrimColor = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA),
+                        isLight = lp.isLight,
                     )
 
                     val haloColor = cs.background
                     val friendColor = lp.ok
                     val blockedColor = cs.outlineVariant
                     val residentColor = cs.secondary
+                    val pipBoyTokens = remember(cs, lp) {
+                        resolvePipBoyRuntimeContrastTokens(
+                            colorScheme = cs,
+                            isLight = lp.isLight,
+                            trackOutline = lp.trackOutline,
+                        )
+                    }
                     val radarColors = remember(cs, lp, mapPalette) {
                         resolveMinimapRadarContrastColors(
                             colorScheme = cs,
@@ -1505,8 +1514,10 @@ fun WorldMinimapOverlay(
                         if (isPipBoy) {
                             drawPipBoyMapScopeOverlay(
                                 isPipBoy = true,
-                                primary = cs.primary,
-                                reticleStroke = lp.trackOutline,
+                                primary = pipBoyTokens.scopeCardinalTick,
+                                reticleStroke = pipBoyTokens.scopeMinorTick,
+                                crosshairColor = pipBoyTokens.scopeCrosshair,
+                                haloColor = pipBoyTokens.scopeHalo,
                             )
                         } else {
                             drawLine(lp.trackOutline, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
