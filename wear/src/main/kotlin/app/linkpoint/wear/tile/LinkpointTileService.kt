@@ -55,6 +55,7 @@ internal data class WearTileUiModel(
     @param:ColorInt val statusColorArgb: Int,
     val onlineFriendsCount: Int,
     val unreadImCount: Int,
+    val pendingOffersCount: Int = 0,
     val voiceActive: Boolean,
     val voiceMuted: Boolean,
     val isAway: Boolean,
@@ -67,6 +68,7 @@ internal data class WearTileUiModel(
 internal fun mapWearTileModel(
     snapshot: WearPresenceSnapshot,
     commandResult: WearCommandResult? = null,
+    pendingOffersCount: Int = 0,
 ): WearTileUiModel {
     val norm = snapshot.normalized()
     val (feedbackMessageRes, feedbackIsError) = when (commandResult) {
@@ -84,6 +86,7 @@ internal fun mapWearTileModel(
             statusColorArgb = WearStatusPalette.statusArgb(connected = false, presenceStatus = PresenceStatus.ONLINE),
             onlineFriendsCount = 0,
             unreadImCount = 0,
+            pendingOffersCount = 0,
             voiceActive = false,
             voiceMuted = false,
             isAway = false,
@@ -111,6 +114,7 @@ internal fun mapWearTileModel(
         statusColorArgb = WearStatusPalette.statusArgb(connected = true, presenceStatus = norm.presenceStatus),
         onlineFriendsCount = norm.onlineFriendsCount,
         unreadImCount = norm.unreadImCount,
+        pendingOffersCount = pendingOffersCount.coerceAtLeast(0),
         voiceActive = norm.voiceActive,
         voiceMuted = norm.voiceMuted,
         isAway = norm.isAway,
@@ -160,12 +164,20 @@ internal fun buildLinkpointTileLayout(
             model.onlineFriendsCount,
             model.onlineFriendsCount,
         )
-        metricsLine = if (model.unreadImCount > 0) {
-            val ims = context.getString(R.string.wear_unread_im_count, model.unreadImCount)
-            "$friends · $ims"
-        } else {
-            friends
+        val parts = mutableListOf(friends)
+        if (model.unreadImCount > 0) {
+            val _ = parts.add(context.getString(R.string.wear_unread_im_count, model.unreadImCount))
         }
+        if (model.pendingOffersCount > 0) {
+            val _ = parts.add(
+                context.resources.getQuantityString(
+                    R.plurals.wear_tile_offers_count,
+                    model.pendingOffersCount,
+                    model.pendingOffersCount,
+                ),
+            )
+        }
+        metricsLine = parts.joinToString(" · ")
         metricsColor = WearStatusPalette.TEXT_SECONDARY_ARGB
     } else {
         metricsLine = context.getString(R.string.wear_status_disconnected_hint)
@@ -388,8 +400,13 @@ private fun buildLinkpointTile(
     commandResult: WearCommandResult?,
 ): TileBuilders.Tile {
     val snapshot = WearPresenceStore.read(context)
+    val pendingOffers = WearPresenceStore.readPendingOffers(context)
     val localizedContext = WearLocaleHelper.createLocalizedContext(context, snapshot.appLanguageTag)
-    val model = mapWearTileModel(snapshot, commandResult = commandResult)
+    val model = mapWearTileModel(
+        snapshot = snapshot,
+        commandResult = commandResult,
+        pendingOffersCount = if (pendingOffers.connected) pendingOffers.totalCount else 0,
+    )
     val layout = buildLinkpointTileLayout(localizedContext, model, deviceConfiguration)
 
     val timeline = TimelineBuilders.Timeline.Builder()

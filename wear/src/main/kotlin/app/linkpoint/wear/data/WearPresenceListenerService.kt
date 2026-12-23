@@ -3,6 +3,8 @@ package app.linkpoint.wear.data
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutinesSnapshot
@@ -44,6 +46,14 @@ class WearPresenceListenerService : WearableListenerService() {
                             WearDataLayerPaths.CAMERA_STATUS_DATA_PATH -> {
                                 WearPresenceStore.updateCameraStatus(this, WearPresenceDataMapCodec.cameraStatusFromDataMap(dataMap))
                             }
+
+                            WearDataLayerPaths.OFFERS_PENDING_DATA_PATH -> {
+                                WearPresenceStore.updatePendingOffers(this, WearPresenceDataMapCodec.offersFromDataMap(dataMap))
+                            }
+
+                            WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH -> {
+                                WearPresenceStore.updateSavedOutfits(this, WearPresenceDataMapCodec.outfitsFromDataMap(dataMap))
+                            }
                         }
                     }
 
@@ -67,6 +77,14 @@ class WearPresenceListenerService : WearableListenerService() {
 
                             WearDataLayerPaths.CAMERA_STATUS_DATA_PATH -> {
                                 WearPresenceStore.updateCameraStatus(this, WearCameraStatusSnapshot.IDLE)
+                            }
+
+                            WearDataLayerPaths.OFFERS_PENDING_DATA_PATH -> {
+                                WearPresenceStore.updatePendingOffers(this, WearOffersSnapshot.EMPTY)
+                            }
+
+                            WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH -> {
+                                WearPresenceStore.updateSavedOutfits(this, WearOutfitsSnapshot.EMPTY)
                             }
                         }
                     }
