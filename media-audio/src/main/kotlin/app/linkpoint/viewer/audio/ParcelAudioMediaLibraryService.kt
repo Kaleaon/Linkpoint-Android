@@ -989,9 +989,6 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         val router = commandRouter ?: return
         when (action) {
             Intent.ACTION_MEDIA_BUTTON -> {
-                if (mediaButtonHandler(intent)) {
-                    return
-                }
                 val keyEvent = IntentCompat.getParcelableExtra(
                     intent,
                     Intent.EXTRA_KEY_EVENT,
@@ -1227,7 +1224,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             controllerInfo: MediaSession.ControllerInfo,
             intent: Intent,
         ): Boolean {
-            if (mediaButtonHandler(intent)) return true
+            if (isTrustedHeadsetPttMediaButtonCaller(session, controllerInfo) && mediaButtonHandler(intent)) {
+                return true
+            }
             return super.onMediaButtonEvent(session, controllerInfo, intent)
         }
 
