@@ -1087,6 +1087,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscript.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
@@ -1095,6 +1096,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTabsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenAccessibility.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
