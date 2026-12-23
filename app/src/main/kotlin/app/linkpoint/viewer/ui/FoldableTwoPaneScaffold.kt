@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,7 +104,8 @@ internal fun resolveTabletopPaneHeightsDp(
 /**
  * Shared foldable-aware two-pane scaffold that centralizes [computeHingeSplitGeometry],
  * `posture_hinge_spacer` rendering, and [movableContentOf] slot preservation across
- * `TABLETOP`, `BOOK`, `WIDE_HORIZONTAL`, and single-pane (`NONE` / collapsed secondary) layouts.
+ * `TABLETOP`, `BOOK`, `WIDE_HORIZONTAL`, compact vertical stack (`NONE` with
+ * [stackVerticallyWhenCompact]), and single-pane (`NONE` / collapsed secondary) layouts.
  *
  * Both [primaryContent] and [secondaryContent] are wrapped in [movableContentOf] backed by
  * [rememberUpdatedState] so remembered UI state (scroll positions, open menus, active tabs,
@@ -134,6 +136,8 @@ internal fun FoldableTwoPaneScaffold(
     trailingHorizontalRail: (@Composable () -> Unit)? = null,
     trailingTabletopBar: (@Composable () -> Unit)? = null,
     showDividerBeforeTrailingRailWhenSinglePane: Boolean = true,
+    stackVerticallyWhenCompact: Boolean = false,
+    compactVerticalSpacing: Dp = 0.dp,
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
 ) {
@@ -366,9 +370,39 @@ internal fun FoldableTwoPaneScaffold(
             }
         }
 
+        SplitCockpitMode.NONE -> {
+            if (stackVerticallyWhenCompact) {
+                Column(modifier = modifier.fillMaxSize()) {
+                    movablePrimary(Modifier.fillMaxWidth())
+                    if (compactVerticalSpacing > 0.dp) {
+                        Spacer(Modifier.height(compactVerticalSpacing))
+                    }
+                    movableSecondary(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
+            } else {
+                Row(modifier = modifier.fillMaxSize()) {
+                    movablePrimary(
+                        Modifier
+                            .weight(primaryWeight)
+                            .fillMaxHeight(),
+                    )
+                    ThemedVerticalDivider(color = verticalDividerColor)
+                    movableSecondary(
+                        Modifier
+                            .weight(secondaryWeight)
+                            .fillMaxHeight(),
+                    )
+                    trailingHorizontalRail?.invoke()
+                }
+            }
+        }
+
         SplitCockpitMode.WIDE_HORIZONTAL,
         SplitCockpitMode.DESKTOP_FLOATERS,
-        SplitCockpitMode.NONE,
         -> {
             Row(modifier = modifier.fillMaxSize()) {
                 movablePrimary(
