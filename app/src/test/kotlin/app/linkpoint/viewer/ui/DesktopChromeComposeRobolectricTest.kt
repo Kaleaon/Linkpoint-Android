@@ -357,7 +357,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun buildDesktopKeyboardShortcutGroups_registersDesktopMenuBuildAndFloaterGroups() {
-        val groups = buildDesktopKeyboardShortcutGroups()
+        val groups = buildDesktopKeyboardShortcutGroups(ApplicationProvider.getApplicationContext())
         assertEquals(
             listOf("Desktop Menu", "Build Mode", "Floaters & Windows"),
             groups.map { it.label.toString() },
