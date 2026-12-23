@@ -1,3 +1,4 @@
+import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import com.sun.management.OperatingSystemMXBean
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
@@ -9,6 +10,7 @@ import java.lang.management.ManagementFactory
 import java.time.Duration
 
 plugins {
+    id("linkpoint.build-logic")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
     // Intentionally omits alias(libs.plugins.kotlin.compose) so audio, voice, and media
@@ -30,6 +32,9 @@ val hasCoreTestFixtures =
     !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasMediaAudioTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
+val hasMediaAudioBenchmarkTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory
+val hasAnyMediaAudioUnitTestSources = hasMediaAudioTestSources || hasMediaAudioBenchmarkTestSources
 
 val mediaAudioRobolectricSdk =
     if (hasMediaAudioTestSources) {
@@ -76,6 +81,14 @@ android {
     buildFeatures {
         compose = false
         buildConfig = false
+    }
+
+    sourceSets {
+        if (hasMediaAudioBenchmarkTestSources) {
+            getByName("test") {
+                kotlin.directories.add("src/benchmarkTest/kotlin")
+            }
+        }
     }
 
     fun resolveConfiguredMaxTestForks(moduleProp: String): Int? {
@@ -137,6 +150,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.enabled = hasMediaAudioTestSources
+            test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = mediaAudioTestMaxHeapSize
             test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(mediaAudioUnitTestTimeoutMinutes))
@@ -248,12 +262,14 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.session)
-    if (hasMediaAudioTestSources) {
+    if (hasAnyMediaAudioUnitTestSources) {
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
         if (hasCoreTestFixtures) {
             testImplementation(testFixtures(project(":core")))
         }
+    }
+    if (hasMediaAudioTestSources) {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
@@ -266,5 +282,51 @@ kotlin {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         allWarningsAsErrors.set(true)
         freeCompilerArgs.add("-Xreturn-value-checker=check")
+    }
+}
+
+if (hasMediaAudioBenchmarkTestSources) {
+    val rootProjectDir = rootProject.layout.projectDirectory
+    val mediaAudioBenchmarkReportDir =
+        providers
+            .gradleProperty("linkpoint.benchmark.reportDir")
+            .map { rootProjectDir.dir(it) }
+            .orElse(layout.buildDirectory.dir("reports/benchmarks"))
+    tasks.register<Test>("benchmarkTest") {
+        group = "verification"
+        description = "Runs opt-in wall-clock microbenchmark tests for :media-audio in isolation."
+        useJUnit()
+        include("**/*BenchmarkTest.class")
+        maxHeapSize = "2g"
+        maxParallelForks = 1
+        timeout.set(Duration.ofMinutes(10))
+        outputs.upToDateWhen { false }
+        jvmArgumentProviders.add(BenchmarkReportDirArgProvider(mediaAudioBenchmarkReportDir))
+        doFirst {
+            val reportDirFile = mediaAudioBenchmarkReportDir.get().asFile
+            if (reportDirFile.isDirectory) {
+                reportDirFile.listFiles { file -> file.isFile && file.name.endsWith(".json") }?.forEach { it.delete() }
+            } else {
+                reportDirFile.mkdirs()
+            }
+        }
+        val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
+        testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
+        classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
+        prepareMediaAudioRobolectricDependencies?.let { robolectricTask ->
+            dependsOn(robolectricTask)
+            jvmArgumentProviders.add(
+                MediaAudioRobolectricOfflineArgProvider(
+                    robolectricTask.map { it.destinationDir },
+                ),
+            )
+        }
+        testLogging {
+            events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
+            showExceptions = true
+            showCauses = true
+            showStackTraces = true
+        }
     }
 }
