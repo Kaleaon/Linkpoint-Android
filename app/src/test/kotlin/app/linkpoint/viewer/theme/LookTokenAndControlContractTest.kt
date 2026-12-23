@@ -1973,6 +1973,151 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun themedDividerStyleEnforcesWcagContrastOnTransparentAndUnspecifiedSurfaces() {
+        val transparentCardPacks = listOf(
+            LayoutPacks.PRESS,
+            LayoutPacks.SWISS,
+            LayoutPacks.RULE_RAIL,
+        )
+
+        for (palette in Palettes.ALL) {
+            for (layout in transparentCardPacks) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(layout, scheme, extra)
+                assertEquals("$tag must resolve cardSurface to Color.Transparent", Color.Transparent, resolved.cardSurface)
+
+                val opaqueBackdrop = resolved.cardContrastSurface.copy(alpha = 1f)
+                // Synthesize a worst-case 1.0:1 low-contrast divider and content color matching the backdrop.
+                val lowContrastLook = resolved.copy(
+                    cardSurface = Color.Transparent,
+                    headerDividerColor = opaqueBackdrop,
+                    cardContentColor = opaqueBackdrop,
+                )
+
+                for (surfaceOverride in listOf(null, Color.Transparent, Color.Unspecified)) {
+                    val surfaceLabel = surfaceOverride?.toString() ?: "default(cardSurface)"
+                    val single = if (surfaceOverride == null) {
+                        resolveThemedDividerStyle(lowContrastLook, style = ThemedDividerStyle.SINGLE)
+                    } else {
+                        resolveThemedDividerStyle(
+                            lowContrastLook,
+                            style = ThemedDividerStyle.SINGLE,
+                            surfaceColor = surfaceOverride,
+                        )
+                    }
+                    assertNotEquals(
+                        "$tag [$surfaceLabel] SINGLE must adjust low-contrast divider color",
+                        opaqueBackdrop,
+                        single.color,
+                    )
+                    assertMinContrast(
+                        "$tag [$surfaceLabel] SINGLE divider color",
+                        single.color,
+                        opaqueBackdrop,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+
+                    val editorial = if (surfaceOverride == null) {
+                        resolveThemedDividerStyle(lowContrastLook, style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+                    } else {
+                        resolveThemedDividerStyle(
+                            lowContrastLook,
+                            style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                            surfaceColor = surfaceOverride,
+                        )
+                    }
+                    assertNotEquals(
+                        "$tag [$surfaceLabel] DOUBLE_EDITORIAL primary must adjust low-contrast content color",
+                        opaqueBackdrop,
+                        editorial.color,
+                    )
+                    assertNotEquals(
+                        "$tag [$surfaceLabel] DOUBLE_EDITORIAL secondary must adjust low-contrast divider color",
+                        opaqueBackdrop,
+                        editorial.secondaryColor,
+                    )
+                    assertMinContrast(
+                        "$tag [$surfaceLabel] DOUBLE_EDITORIAL primary color",
+                        editorial.color,
+                        opaqueBackdrop,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "$tag [$surfaceLabel] DOUBLE_EDITORIAL secondary color",
+                        editorial.secondaryColor,
+                        opaqueBackdrop,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+
+                    val subtle = if (surfaceOverride == null) {
+                        resolveThemedDividerStyle(lowContrastLook, style = ThemedDividerStyle.SUBTLE)
+                    } else {
+                        resolveThemedDividerStyle(
+                            lowContrastLook,
+                            style = ThemedDividerStyle.SUBTLE,
+                            surfaceColor = surfaceOverride,
+                        )
+                    }
+                    assertNotEquals(
+                        "$tag [$surfaceLabel] SUBTLE must adjust low-contrast divider color",
+                        opaqueBackdrop,
+                        subtle.color,
+                    )
+                    assertMinContrast(
+                        "$tag [$surfaceLabel] SUBTLE divider color",
+                        subtle.color,
+                        opaqueBackdrop,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun themedDividerStylePreservesTranslucentSurfaceBlending() {
+        val palette = Palettes.ALL.first()
+        val layout = LayoutPacks.PRESS
+        val scheme = buildLinkpointColorScheme(palette, layout)
+        val extra = buildLinkpointExtraColors(palette, layout)
+        val resolved = LookResolver.resolve(layout, scheme, extra)
+
+        val translucentSurface = Color(0xFF406080).copy(alpha = 0.5f)
+        val expectedBlendedBg = ColorContrast.blend(
+            resolved.panelSurface.copy(alpha = 1f),
+            translucentSurface,
+            translucentSurface.alpha,
+        )
+        val lowContrastLook = resolved.copy(
+            headerDividerColor = expectedBlendedBg,
+            cardContentColor = expectedBlendedBg,
+        )
+
+        val single = resolveThemedDividerStyle(
+            lowContrastLook,
+            style = ThemedDividerStyle.SINGLE,
+            surfaceColor = translucentSurface,
+        )
+        val editorial = resolveThemedDividerStyle(
+            lowContrastLook,
+            style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+            surfaceColor = translucentSurface,
+        )
+        val subtle = resolveThemedDividerStyle(
+            lowContrastLook,
+            style = ThemedDividerStyle.SUBTLE,
+            surfaceColor = translucentSurface,
+        )
+
+        assertMinContrast("translucent SINGLE divider", single.color, expectedBlendedBg, ColorContrast.WCAG_AA_CHROME)
+        assertMinContrast("translucent DOUBLE_EDITORIAL primary", editorial.color, expectedBlendedBg, ColorContrast.WCAG_AA_CHROME)
+        assertMinContrast("translucent DOUBLE_EDITORIAL secondary", editorial.secondaryColor, expectedBlendedBg, ColorContrast.WCAG_AA_CHROME)
+        assertMinContrast("translucent SUBTLE divider", subtle.color, expectedBlendedBg, ColorContrast.WCAG_AA_CHROME)
+    }
+
+    @Test
     fun densityTokensAndCheckboxShapesScaleAndMatchAcrossAll21Packs() {
         val compact = LookResolver.densityTokensFor(DensityProfile.COMPACT)
         val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
@@ -3098,6 +3243,14 @@ class LookTokenAndControlContractTest {
         assertEquals(9.dp, resolved.densityTokens.listSpacing)
         assertEquals(9.dp, resolved.listSpacing)
         assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolved))
+        assertTrue("TERMINAL must use wireframe HUD chrome", LookResolver.usesWireframeHudChrome(pack))
+        assertEquals(1.dp, resolved.hudChipActiveBorderWidth)
+        assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(pack.navChrome))
+        assertEquals(1.dp, resolved.hudOverlayBorderWidth)
+        assertEquals(RoundedCornerShape(4.dp), resolved.hudStatusIndicatorShape)
+        assertEquals(0.88f, resolved.hudChipInactiveAlpha, 0.0001f)
+        assertEquals(0.94f, resolved.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(0.9.sp, resolved.hudChipLabelLetterSpacing)
 
         val pipBoyResolved = LookResolver.resolve(
             LayoutPacks.PIP_BOY,
@@ -3110,6 +3263,11 @@ class LookTokenAndControlContractTest {
         assertEquals(10.dp, pipBoyResolved.listSpacing)
         assertEquals(0.dp, resolveSegmentedBlockCornerRadius(pipBoyResolved))
         assertEquals(1.5.dp, pipBoyResolved.controlBorderWidth)
+        assertFalse("PIP_BOY must not use flat wireframe HUD chrome", LookResolver.usesWireframeHudChrome(LayoutPacks.PIP_BOY))
+        assertEquals(2.dp, pipBoyResolved.hudChipActiveBorderWidth)
+        assertEquals(2.dp, LookResolver.hudChipActiveCueThicknessFor(LayoutPacks.PIP_BOY.navChrome))
+        assertEquals(1.5.dp, pipBoyResolved.hudOverlayBorderWidth)
+        assertEquals(CircleShape, pipBoyResolved.hudStatusIndicatorShape)
 
         val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
         val materialDefault = Typography()
@@ -3780,6 +3938,7 @@ class LookTokenAndControlContractTest {
                     }
                     assertEquals(isTitlebarChrome, chrome.isTitlebarChrome)
                     assertEquals(pack.navChrome == NavChrome.STARGATE_COMMAND, chrome.isStargateTacticalFrame)
+                    assertEquals(pack.navChrome == NavChrome.CYBERPUNK, chrome.isCyberpunkCornerTicksFrame)
                     assertEquals(pack.shadowPolicy, chrome.shadowPolicy)
                     assertEquals(wc.titleBarHeight, chrome.titleBarHeight)
                     assertEquals(wc.headerStyle, chrome.headerStyle)
@@ -3830,14 +3989,20 @@ class LookTokenAndControlContractTest {
                                 }
                                 assertEquals("${pack.key} LCARS shape active=$isActive shaded=$isShaded", expectedShape, chrome.shape)
                             } else {
-                                assertEquals(wc.borderWidth.coerceAtLeast(1.dp), chrome.borderWidth)
+                                val expectedBorderWidth = if (pack.look.card == CardStyle.CHAMFER) {
+                                    wc.borderWidth.coerceAtLeast(1.25.dp)
+                                } else {
+                                    wc.borderWidth.coerceAtLeast(1.dp)
+                                }
+                                assertEquals(expectedBorderWidth, chrome.borderWidth)
                                 if (pack.look.card == CardStyle.CHAMFER) {
-                                    val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
-                                    val expectedShape = if (expectedRadius == 0.dp) {
-                                        RectangleShape
-                                    } else {
-                                        CutCornerShape(expectedRadius)
-                                    }
+                                    val expectedShape = CutCornerShape(
+                                        if (isShaded) {
+                                            pack.cornerSmall.coerceAtLeast(4.dp)
+                                        } else {
+                                            pack.cornerMedium.coerceAtLeast(6.dp)
+                                        },
+                                    )
                                     assertEquals("${pack.key} chamfer shape shaded=$isShaded", expectedShape, chrome.shape)
                                 } else if (chrome.isGlassChrome && LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS) {
                                     val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerLarge
@@ -3885,15 +4050,8 @@ class LookTokenAndControlContractTest {
                             wc.cornerStyle == DesktopCornerStyle.SHARP
                         val expectedActionShape = when {
                             chrome.isBevelFrame || isSharpFlatWireframe -> RectangleShape
-
-                            pack.look.card == CardStyle.CHAMFER -> if (pack.cornerSmall == 0.dp) {
-                                RectangleShape
-                            } else {
-                                CutCornerShape(pack.cornerSmall)
-                            }
-
+                            pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall.coerceAtLeast(4.dp))
                             wc.controlRadius <= 0.dp -> RectangleShape
-
                             else -> RoundedCornerShape(wc.controlRadius)
                         }
                         assertEquals("${pack.key} actionButtonShape", expectedActionShape, chrome.actionButtonShape)
@@ -4052,7 +4210,9 @@ class LookTokenAndControlContractTest {
         assertEquals(CutCornerShape(4.dp), shadedInactive.shape)
         for (chrome in listOf(expandedActive, shadedActive, expandedInactive, shadedInactive)) {
             assertEquals(CutCornerShape(4.dp), chrome.actionButtonShape)
+            assertEquals(1.25.dp, chrome.borderWidth)
             assertTrue("Stargate floater must enable tactical frame", chrome.isStargateTacticalFrame)
+            assertFalse("Stargate floater must not enable Cyberpunk corner ticks", chrome.isCyberpunkCornerTicksFrame)
             assertFalse("Stargate floater must not be LCARS sweep desk", chrome.isSweepDesk)
             assertFalse("Stargate floater must not show LCARS elbow badge", chrome.elbowBadge.visible)
             assertFalse("Stargate floater must not be bevel frame", chrome.isBevelFrame)
@@ -4063,10 +4223,16 @@ class LookTokenAndControlContractTest {
         val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra)
         val cyberpunkExpanded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = false)
         val cyberpunkShaded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = true)
-        assertEquals(RectangleShape, cyberpunkExpanded.shape)
-        assertEquals(RectangleShape, cyberpunkShaded.shape)
-        assertEquals(RectangleShape, cyberpunkExpanded.actionButtonShape)
+        assertEquals(CutCornerShape(6.dp), cyberpunkExpanded.shape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkShaded.shape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkExpanded.actionButtonShape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkShaded.actionButtonShape)
+        assertEquals(1.25.dp, cyberpunkExpanded.borderWidth)
+        assertEquals(1.25.dp, cyberpunkShaded.borderWidth)
+        assertTrue(cyberpunkExpanded.isCyberpunkCornerTicksFrame)
+        assertTrue(cyberpunkShaded.isCyberpunkCornerTicksFrame)
         assertFalse(cyberpunkExpanded.isStargateTacticalFrame)
+        assertFalse(cyberpunkShaded.isStargateTacticalFrame)
     }
 
     @Test
@@ -4363,6 +4529,12 @@ class LookTokenAndControlContractTest {
             val expectedFlat = pack.key in expectedFlatWireframeKeys
 
             assertEquals("${pack.key} isFlatWireframeOverlay", expectedFlat, LookResolver.isFlatWireframeOverlay(pack))
+            assertEquals("${pack.key} usesWireframeHudChrome", expectedFlat, LookResolver.usesWireframeHudChrome(pack))
+            assertEquals(
+                "${pack.key} hudChipActiveCueThicknessFor must match resolved hudChipActiveBorderWidth",
+                look.hudChipActiveBorderWidth,
+                LookResolver.hudChipActiveCueThicknessFor(pack.navChrome),
+            )
             assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlat, look.flatOverlayChrome)
             assertEquals(
                 "${pack.key} resolved.overlayShadowPolicy",

@@ -3244,7 +3244,11 @@
     <string name="world_oxp_import_estimated_fee_label">Frais d\'envoi estimés :</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Non estimé</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Échec de l\'importation après %1$d prims : %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Échec de l\'importation après %1$d prim : %2$s</item>
+        <item quantity="many">Échec de l\'importation après %1$d prims : %2$s</item>
+        <item quantity="other">Échec de l\'importation après %1$d prims : %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Déconnecté après %1$d prims, %2$d envois et %3$d éléments.</string>
     <string name="world_oxp_import_load_error">Impossible de charger l\'archive .oxp : %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcelle : %1$s</string>

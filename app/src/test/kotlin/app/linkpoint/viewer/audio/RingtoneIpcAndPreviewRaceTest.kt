@@ -412,7 +412,9 @@ class RingtoneIpcAndPreviewRaceTest {
 
         // Standard notification channel picker uses Settings.System.DEFAULT_NOTIFICATION_URI.
         val _ = composeRule.onNodeWithTag("sound_notif_private_im_choose_tone").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val imIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull(imIntent)
         assertEquals(
@@ -422,7 +424,9 @@ class RingtoneIpcAndPreviewRaceTest {
 
         // Incoming voice call picker uses Settings.System.DEFAULT_RINGTONE_URI.
         val _ = composeRule.onNodeWithTag("sound_notif_voice_incoming_call_choose_tone").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val ringIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull(ringIntent)
         assertEquals(
@@ -432,7 +436,9 @@ class RingtoneIpcAndPreviewRaceTest {
 
         // Keyword alerts picker in Settings uses Settings.System.DEFAULT_NOTIFICATION_URI.
         val _ = composeRule.onNodeWithTag("settings_keyword_alerts_choose_tone").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val keywordIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull(keywordIntent)
         assertEquals(
