@@ -20,11 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +55,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -301,7 +297,7 @@ internal fun CalendarScreen(
                                 .testTag("calendar_new_event_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                imageVector = LinkpointIcons.Action.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -506,7 +502,7 @@ internal fun CalendarScreen(
                                 leadingIcon = if (isSelected) {
                                     {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
+                                            imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -595,7 +591,7 @@ internal fun CalendarScreen(
                                 .testTag("calendar_remind_me_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Notifications,
+                                imageVector = LinkpointIcons.Comms.Notifications,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -630,7 +626,7 @@ internal fun CalendarScreen(
                                 .testTag("calendar_export_ics_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Share,
+                                imageVector = LinkpointIcons.Action.Share,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

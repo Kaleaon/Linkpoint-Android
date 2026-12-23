@@ -126,6 +126,7 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
+import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -1980,6 +1981,17 @@ fun WorldChatBar(
                     )
             }
 
+            NavChrome.CYBERPUNK ->
+                Modifier
+                    .fillMaxWidth()
+                    .cyberpunkCornerTicks(
+                        color = resolveWorldChatBarCyberpunkTickColor(
+                            colorScheme = cs,
+                            surfaceBackground = chatBarSurfaceConfig.containerColor,
+                            inputFocused = inputFocused,
+                        ),
+                    )
+
             else -> Modifier.fillMaxWidth()
         }
 
@@ -2632,6 +2644,18 @@ private fun NearbyChatOverlayStrip(
 
                 NavChrome.PIP_BOY ->
                     Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
+
+                NavChrome.CYBERPUNK ->
+                    Modifier.cyberpunkCornerTicks(
+                        color = resolveWorldChatBarCyberpunkTickColor(
+                            colorScheme = cs,
+                            surfaceBackground = look.panelSurface,
+                            inputFocused = false,
+                        ),
+                        cutSize = 5.dp,
+                        armLength = 6.dp,
+                        strokeWidth = 1.5.dp,
+                    )
 
                 else -> Modifier
             }

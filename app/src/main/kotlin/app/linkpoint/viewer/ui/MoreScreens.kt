@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Public
@@ -82,7 +81,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -102,6 +100,7 @@ import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -110,6 +109,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -119,7 +119,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -264,7 +263,7 @@ internal enum class MoreScreen(
     MY_LAND(
         labelRes = R.string.more_my_land_label,
         subtitleRes = R.string.more_my_land_subtitle,
-        icon = Icons.Filled.Map,
+        icon = LinkpointIcons.Nav.WorldMap,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     GESTURES(
@@ -306,7 +305,7 @@ internal enum class MoreScreen(
     AVATAR_RENDER_SETTINGS(
         labelRes = R.string.more_avatar_render_settings_label,
         subtitleRes = R.string.more_avatar_render_settings_subtitle,
-        icon = Icons.Filled.AccountCircle,
+        icon = LinkpointIcons.Avatar.AccountCircle,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     PROFILE(
@@ -577,13 +576,13 @@ fun MoreScreen(
             glassEnabled = glassEnabled,
         )
         val tileSurfaceColor = hubChrome.tileSurfaceColor
-        val sectionSurfaceColor = look.sectionSurface
+        val sectionSurfaceColor = hubChrome.sectionSurfaceColor
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
         val listMaxWidth = MORE_HUB_MAX_WIDTH
         val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
         val metroTileColors = metroMoreTileColorPairs(cs)
-        val fontScale = LocalDensity.current.fontScale
+        val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
             cacheOverview.allGridsBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
 
@@ -741,14 +740,24 @@ fun MoreScreen(
                                             0.dp
                                         }
                                     val sectionDecor =
-                                        if (navChrome == NavChrome.SKEUOMORPH) {
-                                            Modifier.skeuomorphRoundedBevel(
-                                                cornerRadius = layout.cornerMedium,
-                                                raised = true,
-                                                thickness = 1.5.dp,
-                                            )
-                                        } else {
-                                            Modifier
+                                        when {
+                                            isFrosted -> {
+                                                Modifier.themedLiquidGlass(
+                                                    cornerRadius = layout.cornerMedium,
+                                                    alpha = 0.78f,
+                                                    refractionStrength = 0.85f,
+                                                )
+                                            }
+
+                                            navChrome == NavChrome.SKEUOMORPH -> {
+                                                Modifier.skeuomorphRoundedBevel(
+                                                    cornerRadius = layout.cornerMedium,
+                                                    raised = true,
+                                                    thickness = 1.5.dp,
+                                                )
+                                            }
+
+                                            else -> Modifier
                                         }
                                     Surface(
                                         shape = sectionShape,
@@ -1576,7 +1585,7 @@ private fun MoreProfileCard(
             -> {
                 if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
                     Modifier.themedLiquidGlass(
-                        cornerRadius = 26.dp,
+                        cornerRadius = layout.cornerMedium,
                         alpha = 0.80f,
                         refractionStrength = 0.9f,
                     )
@@ -1617,11 +1626,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.STANDARD,
             -> null
         }
-    val profileCardBorder = if (look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-        look.borderStroke(cs.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
-    } else {
-        hubChrome.profileAndTileBorder
-    }
+    val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     Surface(
         shape = profileShape,
@@ -1638,9 +1643,6 @@ private fun MoreProfileCard(
             .testTag("more_item_my_profile"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-                XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
-            }
             Row(
                 modifier =
                 Modifier
@@ -1728,6 +1730,7 @@ private fun MoreProfileCard(
 internal data class MoreHubChromeConfig(
     val profileSurfaceColor: Color,
     val tileSurfaceColor: Color,
+    val sectionSurfaceColor: Color,
     val profileAndTileBorder: BorderStroke?,
     val sectionCardBorder: BorderStroke?,
     val useAeroProfileGloss: Boolean,
@@ -1755,7 +1758,7 @@ internal fun resolveMoreHubChromeConfig(
         }
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
-            isFrosted || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
+            isFrosted || aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
             else -> look.cardSurface
         },
@@ -1763,6 +1766,11 @@ internal fun resolveMoreHubChromeConfig(
             isFrosted || aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
             else -> look.tileSurface
+        },
+        sectionSurfaceColor = when {
+            isFrosted -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
+            else -> look.sectionSurface
         },
         profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,
