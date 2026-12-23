@@ -129,6 +129,7 @@ fun PaletteDef.localizedNameResOrNull(): Int? = when (key) {
     "xmb_wave" -> R.string.settings_theme_palette_xmb_wave_name
     "win95_classic" -> R.string.settings_theme_palette_win95_classic_name
     "aqua_pinstripe" -> R.string.settings_theme_palette_aqua_pinstripe_name
+    Palettes.MATERIAL_YOU_KEY -> R.string.settings_theme_palette_material_you_name
     else -> null
 }
 
@@ -198,6 +199,7 @@ fun PaletteDef.localizedNoteResOrNull(): Int? = when (key) {
     "xmb_wave" -> R.string.settings_theme_palette_xmb_wave_note
     "win95_classic" -> R.string.settings_theme_palette_win95_classic_note
     "aqua_pinstripe" -> R.string.settings_theme_palette_aqua_pinstripe_note
+    Palettes.MATERIAL_YOU_KEY -> R.string.settings_theme_palette_material_you_note
     else -> null
 }
 
@@ -215,6 +217,7 @@ fun FeaturedDesignCombo.localizedLabelResOrNull(): Int? = labelRes ?: when (id) 
     "psp_xmb_wave" -> R.string.settings_theme_combo_psp_xmb_wave_label
     "mac_aqua_gel" -> R.string.settings_theme_combo_mac_aqua_gel_label
     "stargate_atlantis" -> R.string.settings_theme_combo_stargate_atlantis_label
+    "m3_material_you" -> R.string.settings_theme_combo_material_you_label
     "m3_expressive_dark" -> R.string.settings_theme_combo_m3_expressive_dark_label
     "lcars_tng" -> R.string.settings_theme_combo_lcars_tng_label
     "art_deco_gold" -> R.string.settings_theme_combo_art_deco_gold_label

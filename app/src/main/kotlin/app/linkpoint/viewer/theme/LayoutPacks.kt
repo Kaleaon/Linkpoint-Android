@@ -664,6 +664,13 @@ object LayoutPacks {
             labelRes = R.string.settings_theme_combo_stargate_atlantis_label,
         ),
         FeaturedDesignCombo(
+            id = "m3_material_you",
+            label = "Material You",
+            layoutKey = M3_EXPRESSIVE.key,
+            paletteKey = Palettes.MATERIAL_YOU_KEY,
+            labelRes = R.string.settings_theme_combo_material_you_label,
+        ),
+        FeaturedDesignCombo(
             id = "m3_expressive_dark",
             label = "M3 Expressive",
             layoutKey = M3_EXPRESSIVE.key,
