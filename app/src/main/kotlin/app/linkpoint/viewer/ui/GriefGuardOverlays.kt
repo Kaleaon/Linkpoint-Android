@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import app.linkpoint.core.scene.GriefGuardIncidentDetail
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -127,7 +129,8 @@ internal fun GriefGuardHudBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val latestIncident = griefGuardState.latestBannerIncident
     val showPanicMode = panicShield.active
 
@@ -135,13 +138,16 @@ internal fun GriefGuardHudBanner(
         containerColor = if (showPanicMode) cs.errorContainer else cs.secondaryContainer,
         contentColor = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
         accentBarColor = if (showPanicMode) cs.error else cs.secondary,
+        contentPadding = PaddingValues(
+            horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+            vertical = density.listSpacing,
+        ),
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_grief_guard_banner"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.listSpacing),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -279,7 +285,8 @@ internal fun GriefGuardQuarantineTraySheet(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -292,6 +299,10 @@ internal fun GriefGuardQuarantineTraySheet(
             containerColor = if (panicShield.active) cs.errorContainer else cs.surfaceContainerHigh,
             contentColor = if (panicShield.active) cs.onErrorContainer else cs.onSurface,
             accentBarColor = if (panicShield.active) cs.error else cs.primary,
+            contentPadding = PaddingValues(
+                horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+                vertical = density.controlVerticalPadding,
+            ),
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedSwitchRow(
@@ -301,7 +312,6 @@ internal fun GriefGuardQuarantineTraySheet(
                 onCheckedChange = onSetPanicShieldActive,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("grief_guard_tray_panic_switch"),
             )
         }
@@ -321,7 +331,6 @@ internal fun GriefGuardQuarantineTraySheet(
                     text = stringResource(R.string.world_grief_guard_incidents_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(14.dp),
                 )
             }
         } else {
@@ -363,9 +372,7 @@ private fun GriefGuardIncidentCard(
             .testTag("grief_guard_incident_card_${incident.id}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
