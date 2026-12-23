@@ -1063,8 +1063,8 @@ class AutoPilotStepTest {
                     val (s, sc) = connectSession(sim1, regionSizeX = 1024f, regionSizeY = 1024f)
                     try {
                         val region1 = s.region.value!!
-                        assertEquals(1024f, region1.sizeX, 0.01f)
-                        assertEquals(1024f, region1.sizeY, 0.01f)
+                        assertEquals(1024f, region1.regionSizeX, 0.01f)
+                        assertEquals(1024f, region1.regionSizeY, 0.01f)
 
                         s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
                         assertTrue(s.startAutoPilotTo(700f, 800f, 30f, label = "Var Plaza"))
@@ -1147,8 +1147,8 @@ class AutoPilotStepTest {
                         val region2 = s.region.awaitStateValue(what = "crossed 512m varregion") {
                             it?.takeIf { r -> r.name == "VarRegion512" }
                         }
-                        assertEquals(512f, region2.sizeX, 0.01f)
-                        assertEquals(512f, region2.sizeY, 0.01f)
+                        assertEquals(512f, region2.regionSizeX, 0.01f)
+                        assertEquals(512f, region2.regionSizeY, 0.01f)
 
                         // 4. TeleportFinish carries RegionSizeX/RegionSizeY into the destination region.
                         s.onEvent(
@@ -1171,8 +1171,8 @@ class AutoPilotStepTest {
                         val region3 = s.region.awaitStateValue(what = "teleported 768m varregion") {
                             it?.takeIf { r -> r.name == "VarRegion768" }
                         }
-                        assertEquals(768f, region3.sizeX, 0.01f)
-                        assertEquals(768f, region3.sizeY, 0.01f)
+                        assertEquals(768f, region3.regionSizeX, 0.01f)
+                        assertEquals(768f, region3.regionSizeY, 0.01f)
                     } finally {
                         if (s.state.value != ConnectionState.DISCONNECTED) {
                             s.logout()
@@ -1189,8 +1189,8 @@ class AutoPilotStepTest {
         FakeSim().use { sim ->
             val (s, sc) = connectSession(sim)
             try {
-                assertEquals(256f, s.region.value?.sizeX ?: 0f, 0.01f)
-                assertEquals(256f, s.region.value?.sizeY ?: 0f, 0.01f)
+                assertEquals(256f, s.region.value?.regionSizeX ?: 0f, 0.01f)
+                assertEquals(256f, s.region.value?.regionSizeY ?: 0f, 0.01f)
 
                 s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
                 assertTrue(s.startAutoPilotTo(700f, -20f, 25f, label = "Edge"))
