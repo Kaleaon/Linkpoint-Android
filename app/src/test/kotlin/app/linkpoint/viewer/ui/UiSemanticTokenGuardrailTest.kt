@@ -4125,7 +4125,7 @@ class UiSemanticTokenGuardrailTest {
             "LookCompareOverlay.kt",
         )
         val safeAreaInsetRegex = Regex(
-            """\b(?:viewportOverlay(?:Top|Bottom)?SafeAreaPadding|WindowInsets\.safeDrawing)\b""",
+            """\b(?:viewportOverlay(?:Top|Bottom)?SafeAreaPadding|worldHudOverlayInsetPadding|WindowInsets\.safeDrawing)\b""",
         )
         val rawClickableRegex = Regex("""\.clickable\s*\(""")
         val violations = mutableListOf<String>()
