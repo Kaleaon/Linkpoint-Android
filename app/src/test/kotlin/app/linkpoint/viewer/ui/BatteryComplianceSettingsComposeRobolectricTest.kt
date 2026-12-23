@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
@@ -33,13 +34,16 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAlarmManager
 
 @RunWith(RobolectricTestRunner::class)
 class BatteryComplianceSettingsComposeRobolectricTest {
@@ -316,5 +320,186 @@ class BatteryComplianceSettingsComposeRobolectricTest {
             app.getString(R.string.settings_connection_subtitle_battery_unrestricted),
             substring = true,
         ).assertExists()
+    }
+
+    @Test
+    fun openExactAlarmPermissionSettingsLaunchesExactAlarmScreenWithAppDetailsFallbackAndUnavailable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedUri = Uri.fromParts("package", app.packageName, null)
+
+        // API < 31 does not show exact-alarm row and treats exact alarms as allowed.
+        assertFalse(isExactAlarmSettingApplicable(Build.VERSION_CODES.R))
+        assertTrue(readExactAlarmAllowed(app, Build.VERSION_CODES.R))
+        assertTrue(isExactAlarmSettingApplicable(Build.VERSION_CODES.S))
+
+        // Neither intent resolves -> safe UNAVAILABLE outcome with no activity started.
+        assertEquals(
+            ExactAlarmSettingsLaunchOutcome.UNAVAILABLE,
+            openExactAlarmPermissionSettings(app, Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+        )
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        // Register only package-scoped ACTION_APPLICATION_DETAILS_SETTINGS -> fallback wins.
+        val shadowPm = shadowOf(app.packageManager)
+        val appDetailsComponent = ComponentName("com.android.settings", "com.android.settings.AppDetails")
+        shadowPm.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = appDetailsComponent.packageName
+                name = appDetailsComponent.className
+            },
+        )
+        shadowPm.addIntentFilterForActivity(
+            appDetailsComponent,
+            IntentFilter(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("package")
+            },
+        )
+
+        assertEquals(
+            ExactAlarmSettingsLaunchOutcome.OPENED_APP_DETAILS_FALLBACK,
+            openExactAlarmPermissionSettings(app, Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+        )
+        val fallbackLaunched = shadowOf(app).nextStartedActivity
+        assertNotNull(fallbackLaunched)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, fallbackLaunched.action)
+        assertEquals(expectedUri, fallbackLaunched.data)
+
+        // Register primary ACTION_REQUEST_SCHEDULE_EXACT_ALARM -> primary wins with package URI.
+        val exactAlarmComponent = ComponentName("com.android.settings", "com.android.settings.AlarmsAndReminders")
+        shadowPm.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = exactAlarmComponent.packageName
+                name = exactAlarmComponent.className
+            },
+        )
+        shadowPm.addIntentFilterForActivity(
+            exactAlarmComponent,
+            IntentFilter(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("package")
+            },
+        )
+
+        assertEquals(
+            ExactAlarmSettingsLaunchOutcome.OPENED_EXACT_ALARM_SETTINGS,
+            openExactAlarmPermissionSettings(app, Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+        )
+        val primaryLaunched = shadowOf(app).nextStartedActivity
+        assertNotNull(primaryLaunched)
+        assertEquals(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, primaryLaunched.action)
+        assertEquals(expectedUri, primaryLaunched.data)
+    }
+
+    @Test
+    fun connectionSettingsPanelShowsExactAlarmStatusRefreshesAndSyncsOnResume() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        // Start with exact alarms denied.
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        try {
+            host.syncBackgroundKeepalive()
+            assertFalse(host.backgroundKeepaliveExactAlarmState.value.canScheduleExactAlarms)
+
+            val testLifecycleOwner = object : LifecycleOwner {
+                val registry = LifecycleRegistry(this).apply {
+                    currentState = Lifecycle.State.RESUMED
+                }
+                override val lifecycle: Lifecycle get() = registry
+            }
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides testLifecycleOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            ConnectionSettingsPanel(
+                                host = host,
+                                presetGroup = PaletteFamily.entries.first(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("settings_exact_alarm_row")
+                .performScrollTo()
+                .assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_exact_alarm_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .onChild()
+                .assertTextContains(app.getString(R.string.settings_background_exact_alarm_badge_restricted))
+            val _ = composeRule.onNodeWithText(
+                app.getString(R.string.settings_background_exact_alarm_restricted),
+                substring = false,
+                useUnmergedTree = true,
+            ).assertExists()
+            val _ = composeRule.onNodeWithText(
+                app.getString(R.string.settings_connection_subtitle_exact_alarm_restricted),
+                substring = true,
+            ).assertExists()
+
+            // Tap Alarms & reminders row when no settings intent resolves -> shows unavailable notice.
+            val _ = composeRule.onNodeWithTag("settings_exact_alarm_row")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_exact_alarm_unavailable_notice")
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            // Grant exact alarms in OS settings and return (ON_PAUSE -> ON_RESUME).
+            // Badge & subtitle update to Allowed, notice clears, and host syncs BackgroundKeepaliveScheduler.
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            composeRule.runOnUiThread {
+                testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "ON_RESUME in Connection settings must sync BackgroundKeepaliveScheduler",
+                host.backgroundKeepaliveExactAlarmState.value.canScheduleExactAlarms,
+            )
+            val _ = composeRule.onNodeWithTag("settings_exact_alarm_badge", useUnmergedTree = true)
+                .onChild()
+                .assertTextContains(app.getString(R.string.settings_background_exact_alarm_badge_allowed))
+            val _ = composeRule.onNodeWithText(
+                app.getString(R.string.settings_background_exact_alarm_allowed),
+                substring = false,
+                useUnmergedTree = true,
+            ).assertExists()
+            val _ = composeRule.onNodeWithText(
+                app.getString(R.string.settings_connection_subtitle_exact_alarm_allowed),
+                substring = true,
+            ).assertExists()
+            composeRule.onNodeWithTag("settings_exact_alarm_unavailable_notice").assertDoesNotExist()
+        } finally {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        }
+    }
+
+    @Test
+    fun connectionSettingsPanelHidesExactAlarmRowBelowApi31() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ConnectionSettingsPanel(
+                        host = host,
+                        presetGroup = PaletteFamily.entries.first(),
+                        sdkInt = Build.VERSION_CODES.R,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("settings_battery_optimization_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_exact_alarm_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_exact_alarm_badge").assertDoesNotExist()
     }
 }
