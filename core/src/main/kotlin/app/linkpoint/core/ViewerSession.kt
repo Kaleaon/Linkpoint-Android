@@ -2870,6 +2870,10 @@ class ViewerSession(
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
+    internal val _telehubState = MutableStateFlow(TelehubState())
+
+    /** Reactive region Telehub state from incoming `TelehubInfo` (`Low 10`) replies. */
+    val telehubState: StateFlow<TelehubState> = _telehubState.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -3975,6 +3979,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         _knownGroupNames.value = emptyMap()
         clearLandStatState()
         _offers.value = emptyList()
@@ -6468,6 +6473,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         clearLandStatState()
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
@@ -9657,6 +9663,8 @@ class ViewerSession(
                 _estateCovenant.value = m.info
                 if (m.info.estateOwnerId != UUID(0, 0)) requestNames(listOf(m.info.estateOwnerId))
             }
+
+            is Incoming.TelehubInfo -> handleTelehubInfoInternal(m)
 
             is Incoming.LandStatReply -> {
                 synchronized(landStatLock) {
@@ -32978,6 +32986,21 @@ class ViewerSession(
         circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, "getinfo"))
     }
 
+    /** Request live `TelehubInfo` (`Low 10`) status via `EstateOwnerMessage("telehub", ["info ui"])`. */
+    fun requestTelehubInfo() = requestTelehubInfoInternal()
+
+    /** Connect an in-world object as the region's Telehub via `EstateOwnerMessage("telehub", ["connect", objectId])`. */
+    fun connectTelehub(objectId: UUID) = connectTelehubInternal(objectId)
+
+    /** Disconnect the region's active Telehub via `EstateOwnerMessage("telehub", ["delete"])`. */
+    fun disconnectTelehub() = disconnectTelehubInternal()
+
+    /** Add a Telehub spawnpoint from an in-world object via `EstateOwnerMessage("telehub", ["spawnpoint add", objectId])`. */
+    fun addTelehubSpawnPoint(objectId: UUID) = addTelehubSpawnPointInternal(objectId)
+
+    /** Remove a Telehub spawnpoint by 0-based index via `EstateOwnerMessage("telehub", ["spawnpoint remove", index])`. */
+    fun removeTelehubSpawnPoint(index: Int) = removeTelehubSpawnPointInternal(index)
+
     /**
      * Add or remove an avatar or group from an estate access list using `estateaccessdelta`.
      * [flags] should be a combination of [EstateAccessDeltaFlags].
@@ -37566,6 +37589,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         clearLandStatState()
         resetAppearanceEditingDirty()
         resetMapStateCoalescing()
