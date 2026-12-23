@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -43,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -57,8 +57,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.IntentCompat
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -140,6 +138,7 @@ internal fun KeywordAlertsSettingsPanel(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -160,6 +159,7 @@ internal fun KeywordAlertsSettingsPanel(
         toneUri = storedTone,
         defaultLabel = defaultToneLabel,
         silentLabel = silentToneLabel,
+        ioDispatcher = ioDispatcher,
     )
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -176,49 +176,14 @@ internal fun KeywordAlertsSettingsPanel(
         }
     }
 
-    val ringtonePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val pickedUri = result.data?.let { data ->
-                IntentCompat.getParcelableExtra(
-                    data,
-                    RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
-                    Uri::class.java,
-                )
-            }
-            val mappedTone = mapPickedNotificationToneUri(
-                pickedUriString = pickedUri?.toString(),
-                defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-            )
-            host.setNotificationTone(channel, mappedTone)
-        }
-    }
+    val tonePickerCoordinator = rememberNotificationTonePickerCoordinator(
+        host = host,
+        ioDispatcher = ioDispatcher,
+    )
 
     val keywordAlertsTitle = stringResource(R.string.settings_keyword_alerts_title)
     val pickerTitle = stringResource(R.string.sound_notif_picker_title, keywordAlertsTitle)
     val previewCd = stringResource(R.string.sound_notif_preview_cd, keywordAlertsTitle)
-
-    fun launchTonePicker() {
-        host.stopNotificationTonePreview()
-        val defaultUri: Uri? = Settings.System.DEFAULT_NOTIFICATION_URI
-        val existingUri: Uri? = when {
-            isSilent -> null
-            !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
-            else -> defaultUri
-        }
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-            if (defaultUri != null) {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
-            }
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-        }
-        val _ = ringtonePickerLauncher.safeLaunch(intent)
-    }
 
     fun previewTone() {
         val _ = host.previewNotificationTone(channel)
@@ -237,6 +202,22 @@ internal fun KeywordAlertsSettingsPanel(
                     revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
                 )
             },
+            ioDispatcher = ioDispatcher,
+        )
+    }
+
+    fun requestTonePicker() {
+        tonePickerCoordinator.requestTonePicker(
+            NotificationTonePickerRequest(
+                channelTitle = keywordAlertsTitle,
+                channelKey = channel.channelId,
+                ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                storedTone = storedTone,
+                pickerTitle = pickerTitle,
+                channelName = channel.name,
+                onOpenSettings = ::openChannelSettings,
+            ),
         )
     }
 
@@ -433,7 +414,7 @@ internal fun KeywordAlertsSettingsPanel(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
-                onClick = ::launchTonePicker,
+                onClick = ::requestTonePicker,
                 enabled = config.enabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -488,6 +469,8 @@ internal fun KeywordAlertsSettingsPanel(
             }
         }
     }
+
+    NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
 }
 
 /**
@@ -534,6 +517,9 @@ internal fun NotificationsSettingsPanel(
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
     val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+    val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
+    val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
+    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
@@ -862,6 +848,84 @@ internal fun NotificationsSettingsPanel(
             onCheckedChange = { host.setNotifyRadarAlerts(it) },
             modifier = Modifier.testTag("settings_radar_alert_background_toggle"),
         )
+        ThemedHorizontalDivider()
+        FriendPresenceAlertsSubsection(
+            toastEnabled = friendPresenceToast,
+            localChatEnabled = friendPresenceLocalChat,
+            soundEnabled = friendPresenceSound,
+            onToastChange = host::setFriendPresenceToast,
+            onLocalChatChange = host::setFriendPresenceLocalChat,
+            onSoundChange = host::setFriendPresenceSound,
+            testTagPrefix = "settings_friend_presence",
+        )
+    }
+}
+
+@Composable
+internal fun FriendPresenceAlertsSubsection(
+    toastEnabled: Boolean,
+    localChatEnabled: Boolean,
+    soundEnabled: Boolean,
+    onToastChange: (Boolean) -> Unit,
+    onLocalChatChange: (Boolean) -> Unit,
+    onSoundChange: (Boolean) -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.friend_presence_alerts_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.primary,
+            modifier = Modifier.testTag("${testTagPrefix}_heading"),
+        )
+        Text(
+            text = stringResource(R.string.friend_presence_alerts_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_toast_title),
+            summary = stringResource(R.string.friend_presence_toast_desc),
+            checked = toastEnabled,
+            onCheckedChange = onToastChange,
+            modifier = Modifier.testTag("${testTagPrefix}_toast_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_local_chat_title),
+            summary = stringResource(R.string.friend_presence_local_chat_desc),
+            checked = localChatEnabled,
+            onCheckedChange = onLocalChatChange,
+            modifier = Modifier.testTag("${testTagPrefix}_local_chat_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_sound_title),
+            summary = stringResource(R.string.friend_presence_sound_desc),
+            checked = soundEnabled,
+            onCheckedChange = onSoundChange,
+            modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
+        )
+        Surface(
+            color = cs.surfaceContainerLow,
+            contentColor = cs.onSurfaceVariant,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (localChatEnabled) 1f else 0.45f)
+                .testTag("${testTagPrefix}_local_chat_preview"),
+        ) {
+            Text(
+                text = stringResource(R.string.friend_presence_local_chat_preview),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 

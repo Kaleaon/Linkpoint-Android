@@ -51,6 +51,7 @@ internal sealed interface DesktopMenuAction {
     data object ToggleSit : DesktopMenuAction
     data object OpenEnvironment : DesktopMenuAction
     data object OpenParcel : DesktopMenuAction
+    data object OpenVoice : DesktopMenuAction
 
     data object ToggleBuildTools : DesktopMenuAction
     data object BuildModeFocus : DesktopMenuAction
@@ -158,6 +159,8 @@ internal data class DesktopChromeState(
     val floaters: List<DesktopFloaterEntry> = defaultDesktopFloaters(),
     val dockButtons: List<DesktopDockButtonState> = defaultDesktopDockButtons(),
     val camHudActive: Boolean = false,
+    val canUndoBuild: Boolean = false,
+    val canRedoBuild: Boolean = false,
     val clockText: String = "—",
     val onToggleFloater: (String) -> Unit = {},
     val onFloaterPillClick: (String) -> Unit = {},
@@ -248,12 +251,51 @@ internal fun defaultDesktopDockButtons(
     )
 }
 
+internal fun resolveDesktopDockActiveIds(
+    isFlying: Boolean,
+    isSeated: Boolean,
+    isGroundSitting: Boolean,
+    aoEnabled: Boolean,
+    miniMapVisible: Boolean,
+    desktopModeEnabled: Boolean,
+    desktopFloaters: List<DesktopFloaterEntry>,
+    destination: NavDestination,
+): Set<DesktopDockButtonId> = buildSet {
+    if (isFlying) add(DesktopDockButtonId.FLY)
+    if (isSeated || isGroundSitting) add(DesktopDockButtonId.SIT)
+    if (aoEnabled) add(DesktopDockButtonId.AO)
+    if (miniMapVisible) add(DesktopDockButtonId.MINI)
+    val inventoryActive = if (desktopModeEnabled) {
+        desktopFloaters.any { it.id == "inventory" && it.isVisibleInViewMenu }
+    } else {
+        destination == NavDestination.INVENTORY
+    }
+    if (inventoryActive) add(DesktopDockButtonId.INV)
+}
+
+internal fun resolveDesktopDockAction(buttonId: DesktopDockButtonId): DesktopMenuAction = when (buttonId) {
+    DesktopDockButtonId.FLY -> DesktopMenuAction.ToggleFly
+    DesktopDockButtonId.SIT -> DesktopMenuAction.ToggleSit
+    DesktopDockButtonId.SNAP -> DesktopMenuAction.TakeSnapshot
+    DesktopDockButtonId.MINI -> DesktopMenuAction.ToggleMiniMap
+    DesktopDockButtonId.INV -> DesktopMenuAction.ToggleFloater("inventory")
+    DesktopDockButtonId.HOME -> DesktopMenuAction.TeleportHome
+    DesktopDockButtonId.AO -> DesktopMenuAction.OpenAo
+    DesktopDockButtonId.SUN -> DesktopMenuAction.OpenEnvironment
+    DesktopDockButtonId.BUILD -> DesktopMenuAction.ToggleBuildTools
+    DesktopDockButtonId.MAP -> DesktopMenuAction.ToggleWorldMap
+    DesktopDockButtonId.RADAR -> DesktopMenuAction.ToggleFloater("radar")
+    DesktopDockButtonId.VOICE -> DesktopMenuAction.OpenVoice
+}
+
 /**
  * Builds the 6 `FMENU` dropdown item lists with a dynamically populated 20-floater `View` menu.
  */
 internal fun buildDesktopMenuItems(
     menuId: DesktopMenuId,
     floaters: List<DesktopFloaterEntry>,
+    canUndo: Boolean = true,
+    canRedo: Boolean = true,
 ): List<DesktopMenuItemSpec> = when (menuId) {
     DesktopMenuId.FILE -> listOf(
         desktopMenuItem(id = "file_upload", labelRes = R.string.shell_desktop_menu_item_file_upload, action = DesktopMenuAction.UploadAsset),
@@ -266,8 +308,18 @@ internal fun buildDesktopMenuItems(
     )
 
     DesktopMenuId.EDIT -> listOf(
-        desktopMenuItem(id = "edit_undo", labelRes = R.string.shell_desktop_menu_item_edit_undo, action = DesktopMenuAction.Undo),
-        desktopMenuItem(id = "edit_redo", labelRes = R.string.shell_desktop_menu_item_edit_redo, action = DesktopMenuAction.Redo),
+        desktopMenuItem(
+            id = "edit_undo",
+            labelRes = R.string.shell_desktop_menu_item_edit_undo,
+            action = DesktopMenuAction.Undo,
+            enabled = canUndo,
+        ),
+        desktopMenuItem(
+            id = "edit_redo",
+            labelRes = R.string.shell_desktop_menu_item_edit_redo,
+            action = DesktopMenuAction.Redo,
+            enabled = canRedo,
+        ),
         DesktopMenuItemSpec(id = "edit_sep_1", isSeparator = true),
         desktopMenuItem(id = "edit_profile", labelRes = R.string.shell_desktop_menu_item_edit_profile, action = DesktopMenuAction.OpenMyProfile),
         desktopMenuItem(id = "edit_outfits", labelRes = R.string.shell_desktop_menu_item_edit_outfits, action = DesktopMenuAction.OpenOutfits),
@@ -324,10 +376,12 @@ private fun desktopMenuItem(
     id: String,
     @StringRes labelRes: Int,
     action: DesktopMenuAction,
+    enabled: Boolean = true,
 ): DesktopMenuItemSpec = DesktopMenuItemSpec(
     id = id,
     labelRes = labelRes,
     shortcutLabel = DesktopShortcutCatalog.shortcutLabelFor(action),
+    enabled = enabled,
     action = action,
 )
 
@@ -360,10 +414,12 @@ internal object DesktopMenuNavigationReducer {
         menuIndex: Int,
         floaters: List<DesktopFloaterEntry>,
         focusLast: Boolean = false,
+        canUndo: Boolean = true,
+        canRedo: Boolean = true,
     ): DesktopMenuNavigationState {
         val safeIndex = menuIndex.floorMod(menus.size)
         val menuId = menus[safeIndex]
-        val items = buildDesktopMenuItems(menuId, floaters)
+        val items = buildDesktopMenuItems(menuId, floaters, canUndo = canUndo, canRedo = canRedo)
         val targetItem = if (focusLast) {
             lastInteractiveIndex(items)
         } else {
@@ -392,12 +448,14 @@ internal object DesktopMenuNavigationReducer {
         state: DesktopMenuNavigationState,
         key: Key,
         floaters: List<DesktopFloaterEntry>,
+        canUndo: Boolean = true,
+        canRedo: Boolean = true,
     ): DesktopMenuKeyResult {
         val openMenu = state.openMenu
         return if (openMenu == null) {
-            handleHeaderKeyDown(state, key, floaters)
+            handleHeaderKeyDown(state, key, floaters, canUndo = canUndo, canRedo = canRedo)
         } else {
-            handleDropdownKeyDown(state, openMenu, key, floaters)
+            handleDropdownKeyDown(state, openMenu, key, floaters, canUndo = canUndo, canRedo = canRedo)
         }
     }
 
@@ -405,6 +463,8 @@ internal object DesktopMenuNavigationReducer {
         state: DesktopMenuNavigationState,
         key: Key,
         floaters: List<DesktopFloaterEntry>,
+        canUndo: Boolean,
+        canRedo: Boolean,
     ): DesktopMenuKeyResult = when (key) {
         Key.DirectionRight -> DesktopMenuKeyResult(
             state = state.copy(
@@ -433,12 +493,12 @@ internal object DesktopMenuNavigationReducer {
         )
 
         Key.DirectionDown, Key.Enter, Key.NumPadEnter, Key.Spacebar -> DesktopMenuKeyResult(
-            state = openMenu(state.focusedMenuIndex, floaters, focusLast = false),
+            state = openMenu(state.focusedMenuIndex, floaters, focusLast = false, canUndo = canUndo, canRedo = canRedo),
             consumed = true,
         )
 
         Key.DirectionUp -> DesktopMenuKeyResult(
-            state = openMenu(state.focusedMenuIndex, floaters, focusLast = true),
+            state = openMenu(state.focusedMenuIndex, floaters, focusLast = true, canUndo = canUndo, canRedo = canRedo),
             consumed = true,
         )
 
@@ -455,16 +515,18 @@ internal object DesktopMenuNavigationReducer {
         openMenu: DesktopMenuId,
         key: Key,
         floaters: List<DesktopFloaterEntry>,
+        canUndo: Boolean,
+        canRedo: Boolean,
     ): DesktopMenuKeyResult {
-        val items = buildDesktopMenuItems(openMenu, floaters)
+        val items = buildDesktopMenuItems(openMenu, floaters, canUndo = canUndo, canRedo = canRedo)
         return when (key) {
             Key.DirectionRight -> DesktopMenuKeyResult(
-                state = openMenu(state.focusedMenuIndex + 1, floaters, focusLast = false),
+                state = openMenu(state.focusedMenuIndex + 1, floaters, focusLast = false, canUndo = canUndo, canRedo = canRedo),
                 consumed = true,
             )
 
             Key.DirectionLeft -> DesktopMenuKeyResult(
-                state = openMenu(state.focusedMenuIndex - 1, floaters, focusLast = false),
+                state = openMenu(state.focusedMenuIndex - 1, floaters, focusLast = false, canUndo = canUndo, canRedo = canRedo),
                 consumed = true,
             )
 
