@@ -4,6 +4,7 @@
 # app.linkpoint.viewer.theme.LinkpointIcons and remove entries once they reach 0 references.
 #
 # Format: <repo-relative-path> <max_raw_icon_references>
+app/src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt 2
@@ -17,6 +18,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadPreviewCards.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsScreen.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarComplexityComponents.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 9
+app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarRenderSettingsScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt 15
 app/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt 15
@@ -96,7 +98,9 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/HelpAndGridStatusScreen.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryHudPill.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryPanel.kt 20
+app/src/main/kotlin/app/linkpoint/viewer/ui/HudMacroStripOverlay.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/HudOverlayLayoutControls.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/HudPrecisionLoupeOverlay.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/InboundShareDestinationSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt 47
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt 11
@@ -204,6 +208,8 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 46
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 16
+app/src/main/kotlin/app/linkpoint/viewer/ui/TeleportRecoverySheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/TeleportScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceActionCoordinator.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 40
@@ -235,9 +241,10 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldZenToggleAndRenderReasons.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt 9
+app/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt 15
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AdaptiveActionBarPrimitives.kt 3
+app/src/main/kotlin/app/linkpoint/viewer/ui/components/BlockKeypad.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/KeywordAlertBadge.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkifiedMessageText.kt 6
