@@ -993,6 +993,7 @@ class McpSessionBridgeImpl(
             inv: InventoryState,
             query: String,
             preferredWornItemIds: Set<UUID> = emptySet(),
+            includeCurrentOutfit: Boolean = false,
         ): InventoryItem? {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return null
@@ -1000,11 +1001,14 @@ class McpSessionBridgeImpl(
             for ((folderId, folderItems) in inv.items) {
                 if (inv.isLibraryFolder(folderId)) continue
                 if (isTrashFolderOrDescendant(inv, folderId)) continue
-                if (isCurrentOutfitFolderOrDescendant(inv, folderId)) continue
+                val folderInCurrentOutfit = isCurrentOutfitFolderOrDescendant(inv, folderId)
+                if (!includeCurrentOutfit && folderInCurrentOutfit) continue
                 for (item in folderItems) {
                     if (inv.isLibraryItem(item)) continue
                     if (inv.isItemOrTargetInTrash(item)) continue
-                    if (inv.isItemInCurrentOutfit(item)) continue
+                    val inCurrentOutfit = folderInCurrentOutfit || inv.isItemInCurrentOutfit(item)
+                    if (!includeCurrentOutfit && inCurrentOutfit) continue
+                    if (inCurrentOutfit && item.assetType == ViewerSession.AT_LINK_FOLDER) continue
                     if (item.name.contains(trimmed, ignoreCase = true)) {
                         candidates.add(item)
                     }
@@ -1016,17 +1020,40 @@ class McpSessionBridgeImpl(
                     { item ->
                         if (preferredWornItemIds.isEmpty()) {
                             0
+                        } else if (isWornInventoryMatch(inv, item, preferredWornItemIds)) {
+                            0
                         } else {
-                            val targetId = inv.linkTargetId(item)
-                            if (item.id in preferredWornItemIds || targetId in preferredWornItemIds) 0 else 1
+                            1
                         }
                     },
                     { if (it.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
+                    { if (inv.isItemInCurrentOutfit(it)) 1 else 0 },
                     { it.name.lowercase(Locale.ROOT) },
                     { it.name },
                     { it.id.toString() },
                 ),
             )
+        }
+
+        internal fun resolveDetachItemByQuery(
+            inv: InventoryState,
+            query: String,
+            preferredWornItemIds: Set<UUID> = emptySet(),
+        ): InventoryItem? = resolvePersonalItemByQuery(
+            inv = inv,
+            query = query,
+            preferredWornItemIds = preferredWornItemIds,
+            includeCurrentOutfit = true,
+        )
+
+        private fun isWornInventoryMatch(
+            inv: InventoryState,
+            item: InventoryItem,
+            wornItemIds: Set<UUID>,
+        ): Boolean {
+            if (wornItemIds.isEmpty()) return false
+            val targetId = inv.linkTargetId(item)
+            return item.id in wornItemIds || targetId in wornItemIds
         }
 
         internal fun attachInventoryItemForMcpWear(
@@ -1071,16 +1098,33 @@ class McpSessionBridgeImpl(
                 }
 
                 "detach_item" -> {
-                    val inv = inventory()
-                    val item = itemUuid?.let { inv.findItem(it) }
-                        ?: resolvePersonalItemByQuery(inv, query, preferredWornItemIds = wornItemIds())
+                    var inv = inventory()
+                    var wornIds = wornItemIds()
+                    var item = itemUuid?.let { inv.findItem(it) }
+                        ?: resolveDetachItemByQuery(inv, query, preferredWornItemIds = wornIds)
+                    var fetchErrorMessage: String? = null
+                    if (itemUuid == null && query.isNotEmpty() && (item == null || !isWornInventoryMatch(inv, item, wornIds))) {
+                        val cofId = inv.currentOutfitFolderId()
+                        if (cofId != null && cofId !in inv.loaded) {
+                            try {
+                                fetchFolder(cofId)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                fetchErrorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not load Current Outfit folder."
+                            }
+                            inv = inventory()
+                            wornIds = wornItemIds()
+                            item = resolveDetachItemByQuery(inv, query, preferredWornItemIds = wornIds)
+                        }
+                    }
                     val result = if (item != null) {
                         takeOffOrDetachItem(item)
                     } else if (itemUuid != null) {
                         val pointName = resolveAttachmentPointName(itemUuid).orEmpty()
                         detachItemById(itemUuid, pointName)
                     } else {
-                        return McpExecutionResult(isError = true, text = "Matching inventory item not found.")
+                        return McpExecutionResult(isError = true, text = fetchErrorMessage ?: "Matching inventory item not found.")
                     }
                     if (result.isSuccess) {
                         McpExecutionResult(text = "Removed/detached '${item?.name ?: itemUuid}'.")

@@ -414,15 +414,36 @@ internal fun RadarShapeLegend(
         val listSpacing = densityTokens.listSpacing
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
             RadarMarkerIcon(kind = RadarMarkerKind.FRIEND, color = friendColor, outlineColor = blockedColor)
-            Text(stringResource(R.string.social_people_radar_legend_friend), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text(
+                text = stringResource(R.string.social_people_radar_legend_friend),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
             RadarMarkerIcon(kind = RadarMarkerKind.RESIDENT, color = residentColor, outlineColor = blockedColor)
-            Text(stringResource(R.string.social_people_radar_legend_resident), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text(
+                text = stringResource(R.string.social_people_radar_legend_resident),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
             RadarMarkerIcon(kind = RadarMarkerKind.BLOCKED, color = blockedColor, outlineColor = blockedColor)
-            Text(stringResource(R.string.social_people_radar_legend_blocked), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text(
+                text = stringResource(R.string.social_people_radar_legend_blocked),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
             Canvas(modifier = Modifier.size(14.dp)) {
@@ -430,7 +451,14 @@ internal fun RadarShapeLegend(
                 drawCircle(color = selfColor, radius = size.minDimension * 0.42f, center = c, style = Stroke(width = 1.75f))
                 drawCircle(color = selfColor, radius = size.minDimension * 0.18f, center = c)
             }
-            Text(stringResource(R.string.social_people_radar_legend_you), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text(
+                text = stringResource(R.string.social_people_radar_legend_you),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
     }
 }
@@ -446,13 +474,6 @@ internal fun RadarRingLegendRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
         Canvas(modifier = Modifier.size(8.dp)) {
             drawCircle(
                 color = color,
@@ -460,6 +481,14 @@ internal fun RadarRingLegendRow(
                 style = Stroke(width = 1.5f),
             )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
     }
 }
 
