@@ -280,20 +280,12 @@ class ReflowAndOverflowUiTest {
     }
 
     @Test
-    fun singleLineThemedButtonTextsSpecifyEllipsisOverflow() {
-        // Explicit allowlist of pre-existing single-line ThemedButton Text labels without
-        // TextOverflow.Ellipsis under app/src/main/kotlin/app/linkpoint/viewer/ui/.
-        // New maxLines = 1 button labels must specify overflow = TextOverflow.Ellipsis.
-        val allowlist: Map<String, Int> = linkedMapOf(
-            // Pre-existing single-line button labels outside this migration scope
-            "ChatScreen.kt" to 1,
-            "LoginScreen.kt" to 3,
-            "PhototoolsDrawer.kt" to 1,
-            "PlacesDrawer.kt" to 8,
-            "PlanetScreen.kt" to 1,
-            "WorldTouchCockpit.kt" to 13,
-            "components/TranscriptAutoScroll.kt" to 1,
-        )
+    fun singleLineTextsSpecifyEllipsisOverflowAcrossUiTree() {
+        // Ratcheted per-file allowlist of single-line Text(..., maxLines = 1) labels without
+        // explicit ellipsis overflow under app/src/main/kotlin/app/linkpoint/viewer/ui/.
+        // Must remain empty: every maxLines = 1 Text call across buttons, chips, surfaces,
+        // banners, and rows must specify an explicit ellipsis overflow (e.g. TextOverflow.Ellipsis).
+        val allowlist: Map<String, Int> = emptyMap()
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
@@ -302,15 +294,15 @@ class ReflowAndOverflowUiTest {
             .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
             .forEach { file ->
                 val relPath = file.relativeTo(root).invariantSeparatorsPath
-                val violations = countUnellipsizedSingleLineThemedButtonTexts(uiFile(relPath))
+                val violations = countUnellipsizedSingleLineTexts(uiFile(relPath))
                 if (violations > 0) {
                     actualCounts[relPath] = violations
                 }
             }
 
         assertEquals(
-            "Text calls inside ThemedButton with maxLines = 1 must set overflow = TextOverflow.Ellipsis " +
-                "to prevent mid-glyph clipping on compact viewports.",
+            "Every Text(..., maxLines = 1) call under ui/ must set overflow = TextOverflow.Ellipsis " +
+                "(or StartEllipsis/MiddleEllipsis) to prevent mid-glyph clipping on compact viewports.",
             allowlist,
             actualCounts,
         )
@@ -389,16 +381,36 @@ class ReflowAndOverflowUiTest {
     }
 
     @Test
-    fun singleLineButtonTextScannerDetectsMissingEllipsisOverflow() {
-        val offending = """
+    fun singleLineTextScannerDetectsMissingEllipsisOverflowAcrossSurfaces() {
+        val offendingButton = """
             ThemedButton(onClick = {}) {
                 Text("Decline", maxLines = 1)
             }
+        """.trimIndent()
+        val offendingChip = """
+            ThemedChip(selected = true, onClick = {}, label = {
+                Text("Inventory", maxLines = 1)
+            })
+        """.trimIndent()
+        val offendingSurfaceAndBanner = """
+            ThemedSurface {
+                Row {
+                    Text("World frozen", maxLines = 1)
+                    Text("Resume", maxLines = 1, overflow = TextOverflow.Clip)
+                }
+            }
+        """.trimIndent()
+        val standaloneText = """
+            Text(text = "Sender:", maxLines = 1)
         """.trimIndent()
         val ellipsized = """
             ThemedButton(onClick = {}) {
                 Text("Decline", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            ThemedChip(selected = false, onClick = {}, label = {
+                Text("Start", maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            })
+            Text("Middle", maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
         """.trimIndent()
         val multiLine = """
             ThemedButton(onClick = {}) {
@@ -406,9 +418,12 @@ class ReflowAndOverflowUiTest {
             }
         """.trimIndent()
 
-        assertEquals(1, countUnellipsizedSingleLineThemedButtonTexts(offending))
-        assertEquals(0, countUnellipsizedSingleLineThemedButtonTexts(ellipsized))
-        assertEquals(0, countUnellipsizedSingleLineThemedButtonTexts(multiLine))
+        assertEquals(1, countUnellipsizedSingleLineTexts(offendingButton))
+        assertEquals(1, countUnellipsizedSingleLineTexts(offendingChip))
+        assertEquals(2, countUnellipsizedSingleLineTexts(offendingSurfaceAndBanner))
+        assertEquals(1, countUnellipsizedSingleLineTexts(standaloneText))
+        assertEquals(0, countUnellipsizedSingleLineTexts(ellipsized))
+        assertEquals(0, countUnellipsizedSingleLineTexts(multiLine))
     }
 
     private fun countFixedRowsWithThreeOrMoreThemedButtons(source: String): Int = countFixedRowsWithThreeOrMoreControls(source, "ThemedButton")
@@ -554,32 +569,9 @@ class ReflowAndOverflowUiTest {
         return count
     }
 
-    private fun countUnellipsizedSingleLineThemedButtonTexts(source: String): Int {
+    private fun countUnellipsizedSingleLineTexts(source: String): Int {
         val masked = maskCommentsAndStrings(source)
-        val n = masked.length
-        var violations = 0
-        var i = 0
-        while (i < n) {
-            if (isWordAt(masked, i, "ThemedButton")) {
-                var pos = skipWhitespace(masked, i + "ThemedButton".length)
-                if (pos < n && masked[pos] == '(') {
-                    pos = skipBalanced(masked, pos, '(', ')')
-                    if (pos < 0) break
-                    pos = skipWhitespace(masked, pos)
-                }
-                if (pos < n && masked[pos] == '{') {
-                    val bodyEnd = skipBalanced(masked, pos, '{', '}')
-                    if (bodyEnd < 0) break
-                    violations += countUnellipsizedSingleLineTextsInRange(masked, pos + 1, bodyEnd - 1)
-                    i = bodyEnd
-                } else {
-                    i += "ThemedButton".length
-                }
-            } else {
-                i++
-            }
-        }
-        return violations
+        return countUnellipsizedSingleLineTextsInRange(masked, 0, masked.length)
     }
 
     private fun countUnellipsizedSingleLineTextsInRange(
@@ -591,6 +583,12 @@ class ReflowAndOverflowUiTest {
         var i = start
         while (i < endExclusive) {
             if (isWordAt(masked, i, "Text")) {
+                var prev = i - 1
+                while (prev >= start && masked[prev].isWhitespace()) prev--
+                if (prev >= start && masked[prev] == '.') {
+                    i += 4
+                    continue
+                }
                 val parenPos = skipWhitespace(masked, i + 4)
                 if (parenPos < endExclusive && masked[parenPos] == '(') {
                     val argEnd = skipBalanced(masked, parenPos, '(', ')')
@@ -648,7 +646,13 @@ class ReflowAndOverflowUiTest {
                 var pos = skipWhitespace(masked, i + "TextOverflow".length)
                 if (pos < endExclusive && masked[pos] == '.') {
                     pos = skipWhitespace(masked, pos + 1)
-                    if (pos < endExclusive && isWordAt(masked, pos, "Ellipsis")) {
+                    if (pos < endExclusive &&
+                        (
+                            isWordAt(masked, pos, "Ellipsis") ||
+                                isWordAt(masked, pos, "StartEllipsis") ||
+                                isWordAt(masked, pos, "MiddleEllipsis")
+                            )
+                    ) {
                         return true
                     }
                 }
