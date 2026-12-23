@@ -430,12 +430,12 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
     @Test
     fun widePipBoyShell_retainsRailAndBottomTelemetryBar() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var selected by mutableStateOf(NavDestination.WORLD)
+        var selected by mutableStateOf(NavDestination.INVENTORY)
 
         composeRule.setContent {
             val snack = remember { SnackbarHostState() }
             val state = ShellChromeState(
-                title = "World",
+                title = "Inventory",
                 subtitle = "Connected",
                 balance = "L$ 900",
                 isWide = true,
@@ -459,12 +459,19 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_pipboy_bottom_dock").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
 
         val bodyBounds = composeRule.onNodeWithTag("pipboy_test_body").getUnclippedBoundsInRoot()
         val telemetryBounds = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Wide telemetry bar ($telemetryBounds) must remain below body ($bodyBounds)",
+            "Wide non-world telemetry bar ($telemetryBounds) must remain below body ($bodyBounds)",
             telemetryBounds.top >= bodyBounds.bottom - 2.dp,
         )
+
+        // Switching to WORLD hides the bottom telemetry bar and docks live telemetry in the left rail.
+        composeRule.runOnUiThread { selected = NavDestination.WORLD }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
     }
 }
