@@ -296,7 +296,7 @@ class ReflowAndOverflowUiTest {
             "PhototoolsDrawer.kt" to 1,
             "PlacesDrawer.kt" to 8,
             "PlanetScreen.kt" to 1,
-            "WorldTouchCockpit.kt" to 13,
+            "WorldTouchCockpit.kt" to 12,
             "components/BlockKeypad.kt" to 2,
             "components/TranscriptAutoScroll.kt" to 1,
         )

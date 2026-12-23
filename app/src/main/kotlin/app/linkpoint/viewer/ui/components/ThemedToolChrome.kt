@@ -708,7 +708,7 @@ internal fun PanelSpineContainer(
             // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
             val lcars = LocalLinkpointLook.current.lcars
             val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> lcars.wideSpineWidth
+                PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
                 PanelSpineStyle.ART_DECO_RULE -> 3.dp
                 PanelSpineStyle.NONE -> 0.dp
             }
