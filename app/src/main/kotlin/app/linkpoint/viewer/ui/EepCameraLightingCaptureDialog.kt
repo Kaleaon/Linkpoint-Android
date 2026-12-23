@@ -26,9 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +52,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -394,7 +392,7 @@ internal fun EepCameraLightingCaptureDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("eep_camera_match_retry_btn"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.upload_camera_retry))
                     }
@@ -499,7 +497,7 @@ internal fun PhototoolsEepActionsSection(
     ) {
         ThemedHudChip(
             label = stringResource(R.string.phototools_action_my_environments),
-            icon = Icons.Filled.WbSunny,
+            icon = LinkpointIcons.World.EnvironmentSun,
             selected = hasActiveInventoryPreset,
             enabled = !envLockedByRlva,
             onClick = { if (!envLockedByRlva) onShowMyEnvironmentsChange(true) },
@@ -515,7 +513,7 @@ internal fun PhototoolsEepActionsSection(
                     R.string.phototools_action_full_eep_studio
                 },
             ),
-            icon = Icons.Filled.Tune,
+            icon = LinkpointIcons.System.Sliders,
             enabled = !envLockedByRlva,
             onClick = { if (!envLockedByRlva) onOpenEepEditor() },
             modifier = Modifier
@@ -594,7 +592,7 @@ internal fun PhototoolsEepActionsSection(
     if (hasMatchedSky && !envLockedByRlva) {
         ThemedHudChip(
             label = stringResource(R.string.world_eep_match_finetune_eep_studio),
-            icon = Icons.Filled.Tune,
+            icon = LinkpointIcons.System.Sliders,
             active = true,
             onClick = { if (!envLockedByRlva) onOpenEepEditor() },
             modifier = Modifier

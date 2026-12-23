@@ -129,6 +129,13 @@ object LocaleFormatters {
         locale: Locale = Locale.getDefault(),
     ): String = isolateLtr(applyTemplate(formatInteger(amount, locale), template, locale), locale)
 
+    /** Convenience [Long] overload of [formatLinden]. */
+    fun formatLinden(
+        amount: Long,
+        template: String = "L$ %s",
+        locale: Locale = Locale.getDefault(),
+    ): String = isolateLtr(applyTemplate(formatInteger(amount, locale), template, locale), locale)
+
     /**
      * Format the unknown/unavailable Linden Dollar fallback (`"L$ —"`), wrapped in LRI/PDI when
      * [locale] is RTL so the currency prefix and em-dash stay visually atomic while leaving LTR
