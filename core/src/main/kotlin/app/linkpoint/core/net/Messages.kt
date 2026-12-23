@@ -2626,6 +2626,25 @@ object Messages {
         true,
     )
 
+    /**
+     * General directory search (`DirFindQuery`, Low 31, NotTrusted, Zerocoded in `message_template.msg`).
+     * Used for People, Events, and Groups directory searches differentiated by `QueryFlags`.
+     */
+    fun dirFindQuery(
+        agentId: UUID,
+        sessionId: UUID,
+        queryId: UUID,
+        queryText: String,
+        queryFlags: Long,
+        queryStart: Int = 0,
+    ) = Outgoing(
+        Msg.DirFindQuery,
+        agentData(agentId, sessionId)
+            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
     fun dirPeopleQuery(
         agentId: UUID,
         sessionId: UUID,
@@ -2633,12 +2652,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000001L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirPeopleQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirEventsQuery(
         agentId: UUID,
@@ -2647,12 +2661,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000401L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirEventsQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirGroupsQuery(
         agentId: UUID,
@@ -2661,12 +2670,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000401L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirGroupsQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirClassifiedQuery(
         agentId: UUID,
@@ -4303,6 +4307,9 @@ object Messages {
     }
 
     fun logoutRequest(agentId: UUID, sessionId: UUID) = Outgoing(Msg.LogoutRequest, agentData(agentId, sessionId).toByteArray(), true)
+
+    /** Notifies the simulator that this UDP circuit is closing (`CloseCircuit`, Fixed 0xFFFFFFFD, Unencoded). */
+    fun closeCircuit() = Outgoing(Msg.CloseCircuit, ByteArray(0), reliable = false)
 
     /** Pause simulator world/object updates while backgrounded (`AgentPause`, Low 78). */
     fun agentPause(agentId: UUID, sessionId: UUID, serialNum: Int) = Outgoing(Msg.AgentPause, agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(), true)
