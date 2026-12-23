@@ -4850,4 +4850,48 @@ class LocalGridServerTest {
             val _ = dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun serveUdpDropsZeroCodedAmplificationPacketsAndStaysResponsive(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-udp-zerocode-cap").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val host = InetAddress.getByName("127.0.0.1")
+            DatagramSocket().use { attacker ->
+                for (size in listOf(1_000, 4_000)) {
+                    val payload = ByteArray(size)
+                    payload[0] = PacketFlags.ZEROCODE.toByte()
+                    payload[4] = 1
+                    payload[6] = 0x01
+                    var i = 7
+                    while (i + 1 < payload.size) {
+                        payload[i] = 0x00
+                        payload[i + 1] = 0xFF.toByte()
+                        i += 2
+                    }
+                    repeat(5) {
+                        attacker.send(DatagramPacket(payload, payload.size, host, server.endpoint.udpPort))
+                    }
+                }
+            }
+
+            // Server UDP loop must remain healthy and serve a legitimate client connection.
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "zerocode-cap"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+            val _ = session.scene.awaitSceneValue(what = "avatar present after malformed UDP packets") { scene ->
+                scene.findByFullId(agentId)
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
 }
