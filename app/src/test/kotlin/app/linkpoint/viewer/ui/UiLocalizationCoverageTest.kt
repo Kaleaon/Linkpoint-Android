@@ -53,12 +53,16 @@ import app.linkpoint.viewer.input.GamepadPreset
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.CanonicalPalettes
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.FeaturedDesignCombo
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.MotionProfile
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
@@ -4112,7 +4116,7 @@ class UiLocalizationCoverageTest {
             "Aero" in arDaylightTagline,
         )
 
-        // 2. Verify @StringRes lookup helpers for Frutiger Aero catalog entries and null fallback for others.
+        // 2. Verify @StringRes lookup helpers cover 100% of canonical catalog entries while keeping custom fallbacks null.
         assertEquals(
             R.string.settings_theme_pack_frutiger_aero_name,
             LayoutPacks.FRUTIGER_AERO.localizedNameResOrNull(),
@@ -4121,8 +4125,16 @@ class UiLocalizationCoverageTest {
             R.string.settings_theme_pack_frutiger_aero_subtitle,
             LayoutPacks.FRUTIGER_AERO.localizedSubtitleResOrNull(),
         )
-        assertNull(LayoutPacks.DEFAULT.localizedNameResOrNull())
-        assertNull(LayoutPacks.DEFAULT.localizedSubtitleResOrNull())
+        for (pack in CanonicalLayoutPacks.ALL) {
+            assertNotNull("Missing localizedNameResOrNull for layout pack ${pack.key}", pack.localizedNameResOrNull())
+            assertNotNull(
+                "Missing localizedSubtitleResOrNull for layout pack ${pack.key}",
+                pack.localizedSubtitleResOrNull(),
+            )
+        }
+        val customPack = LayoutPacks.DEFAULT.copy(key = "custom_user_pack")
+        assertNull(customPack.localizedNameResOrNull())
+        assertNull(customPack.localizedSubtitleResOrNull())
 
         val aeroPalette = Palettes.byKey("aero")
         val aeroAuroraPalette = Palettes.byKey("aero_aurora")
@@ -4130,8 +4142,25 @@ class UiLocalizationCoverageTest {
         assertEquals(R.string.settings_theme_palette_aero_note, aeroPalette.localizedNoteResOrNull())
         assertEquals(R.string.settings_theme_palette_aero_aurora_name, aeroAuroraPalette.localizedNameResOrNull())
         assertEquals(R.string.settings_theme_palette_aero_aurora_note, aeroAuroraPalette.localizedNoteResOrNull())
-        assertNull(Palettes.byKey("obsidian").localizedNameResOrNull())
-        assertNull(Palettes.byKey("obsidian").localizedNoteResOrNull())
+        for (palette in CanonicalPalettes.ALL) {
+            assertNotNull(
+                "Missing localizedNameResOrNull for palette ${palette.key}",
+                palette.localizedNameResOrNull(),
+            )
+            assertNotNull(
+                "Missing localizedNoteResOrNull for palette ${palette.key}",
+                palette.localizedNoteResOrNull(),
+            )
+        }
+        val customPalette = PaletteDef(
+            key = "custom_user_palette",
+            name = "Custom Palette",
+            light = aeroPalette.light,
+            note = "Custom note",
+            c = aeroPalette.c,
+        )
+        assertNull(customPalette.localizedNameResOrNull())
+        assertNull(customPalette.localizedNoteResOrNull())
 
         val aeroCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "frutiger_aero_glass" }
         assertNotNull("Expected frutiger_aero_glass in LayoutPacks.FEATURED_COMBOS", aeroCombo)
@@ -4149,8 +4178,20 @@ class UiLocalizationCoverageTest {
             R.string.settings_theme_combo_art_deco_gold_label,
             artDecoCombo.copy(labelRes = null).localizedLabelResOrNull(),
         )
-        val pipBoyCombo = LayoutPacks.FEATURED_COMBOS.first { it.id == "pipboy_3000" }
-        assertNull(pipBoyCombo.localizedLabelResOrNull())
+        for (combo in LayoutPacks.FEATURED_COMBOS) {
+            assertNotNull("Missing labelRes on featured combo ${combo.id}", combo.labelRes)
+            assertNotNull(
+                "Missing localizedLabelResOrNull for featured combo ${combo.id}",
+                combo.localizedLabelResOrNull(),
+            )
+        }
+        val customCombo = FeaturedDesignCombo(
+            id = "custom_user_combo",
+            label = "Custom Combo",
+            layoutKey = LayoutPacks.DEFAULT.key,
+            paletteKey = aeroPalette.key,
+        )
+        assertNull(customCombo.localizedLabelResOrNull())
 
         // 3. Verify resolveLayoutPackTileTypography supports localized displayName override while keeping default.
         val defaultTile = resolveLayoutPackTileTypography(
@@ -4167,7 +4208,7 @@ class UiLocalizationCoverageTest {
         )
         assertEquals("Frutiger Aero (Localized)", localizedTile.formattedTitle)
 
-        // 4. Verify all 7 Frutiger Aero catalog keys exist and are non-blank in default + all 10 shipped locales.
+        // 4. Verify all 185 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
         val localeDirs = listOf(
             "values",
             "values-ar",
@@ -4181,27 +4222,31 @@ class UiLocalizationCoverageTest {
             "values-ru",
             "values-zh-rCN",
         )
-        val requiredAeroKeys = setOf(
-            "settings_theme_combo_art_deco_gold_label",
-            "settings_theme_combo_frutiger_aero_glass_label",
-            "settings_theme_pack_frutiger_aero_name",
-            "settings_theme_pack_frutiger_aero_subtitle",
-            "settings_theme_palette_aero_aurora_name",
-            "settings_theme_palette_aero_aurora_note",
-            "settings_theme_palette_aero_name",
-            "settings_theme_palette_aero_note",
-        )
+        val requiredCatalogKeys = buildSet {
+            for (pack in CanonicalLayoutPacks.ALL) {
+                add("settings_theme_pack_${pack.key}_name")
+                add("settings_theme_pack_${pack.key}_subtitle")
+            }
+            for (palette in CanonicalPalettes.ALL) {
+                add("settings_theme_palette_${palette.key}_name")
+                add("settings_theme_palette_${palette.key}_note")
+            }
+            for (combo in LayoutPacks.FEATURED_COMBOS) {
+                add("settings_theme_combo_${combo.id}_label")
+            }
+        }
+        assertEquals("Expected 185 canonical theme catalog keys", 185, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
-            for (key in requiredAeroKeys) {
+            for (key in requiredCatalogKeys) {
                 val value = catalog[key]
                 if (value.isNullOrBlank()) {
                     missingOrBlank += "$dirName/strings_settings.xml missing or blank <string name=\"$key\">"
                 }
             }
         }
-        assertEquals("Missing or blank Frutiger Aero catalog keys", emptyList<String>(), missingOrBlank)
+        assertEquals("Missing or blank theme catalog keys", emptyList<String>(), missingOrBlank)
     }
 
     @Test

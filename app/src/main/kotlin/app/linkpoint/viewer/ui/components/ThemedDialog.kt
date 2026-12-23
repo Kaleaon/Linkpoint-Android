@@ -58,7 +58,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -321,6 +320,7 @@ fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = title,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -368,6 +368,7 @@ fun ThemedDialog(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
+        bodyHorizontalPadding = bodyHorizontalPadding,
         fillMaxHeight = fillMaxHeight,
         paneTitleText = paneTitleText,
         properties = properties,
@@ -413,6 +414,7 @@ internal fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = "",
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -588,13 +590,18 @@ internal fun ThemedDialog(
                         headerContent(style, headerFocusRequester, handleDismiss)
 
                         if (content != null) {
+                            val resolvedBodyHorizontalPad = if (bodyHorizontalPadding != Dp.Unspecified) {
+                                bodyHorizontalPadding
+                            } else {
+                                dialogPad
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = fillMaxHeight)
                                     .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                                     .padding(
-                                        horizontal = dialogPad,
+                                        horizontal = resolvedBodyHorizontalPad,
                                         vertical = if (pack.look.head == HeadStyle.SWEEP) {
                                             (dialogPad + 2.dp).coerceAtMost(18.dp)
                                         } else {

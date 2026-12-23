@@ -1275,6 +1275,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
+    <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
@@ -2456,6 +2457,10 @@
     <string name="world_live_face_paused_thermal">设备发热，已暂停实时面部相机。语音口型同步仍保持启用。</string>
     <string name="world_lsl_script_editor_close">关闭脚本编辑器</string>
     <string name="world_lsl_script_editor_close_search">关闭查找和替换</string>
+    <string name="world_lsl_script_editor_dictate_listening">正在聆听脚本听写…</string>
+    <string name="world_lsl_script_editor_dictate_listening_muted">正在聆听…（空间语音已静音）</string>
+    <string name="world_lsl_script_editor_dictate_start">开始语音听写</string>
+    <string name="world_lsl_script_editor_dictate_stop">停止语音听写</string>
     <string name="world_lsl_script_editor_discard_body">您的编辑到\" %1$s\" 尚未被保存和编译。 现在关闭将会丢弃它们 。</string>
     <string name="world_lsl_script_editor_discard_confirm">丢弃</string>
     <string name="world_lsl_script_editor_discard_keep">继续编辑</string>
@@ -2472,10 +2477,18 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_lint_badge_cd">本地语法检查：%1$s</string>
+    <string name="world_lsl_script_editor_lint_badge_clean">无问题</string>
+    <plurals name="world_lsl_script_editor_lint_issues">
+        <item quantity="other">%1$d 个问题</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s 服务器上的直播脚本没有变化.</string>
     <string name="world_lsl_script_editor_load_error_fallback">模拟资产下载失败</string>
     <string name="world_lsl_script_editor_load_error_title">无法装入脚本源</string>
     <string name="world_lsl_script_editor_loading">正在装入脚本源…</string>
+    <plurals name="world_lsl_script_editor_local_lint_banner_title">
+        <item quantity="other">发现 %1$d 个本地语法问题</item>
+    </plurals>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_match_case">区分大小写</string>
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
@@ -2495,6 +2508,7 @@
     <string name="world_lsl_script_editor_running">运行</string>
     <string name="world_lsl_script_editor_save_compile">保存编译( C)</string>
     <string name="world_lsl_script_editor_saving">正在保存…</string>
+    <string name="world_lsl_script_editor_signature_hint_cd">参数签名：%1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">此区域不支持 SLua</string>
     <string name="world_lsl_script_editor_snippets">插入代码片段</string>
@@ -2518,6 +2532,7 @@
     <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_undo">撤销</string>
     <string name="world_lsl_script_editor_unsaved_changes">未保存的更改</string>
+    <string name="world_lsl_script_editor_upload_anyway">仍然上传</string>
     <string name="world_lsl_source_code_cd">LSL 脚本源代码</string>
     <string name="world_map_action_pan_east">泛东</string>
     <string name="world_map_action_pan_north">北边</string>

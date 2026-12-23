@@ -244,7 +244,14 @@ data class CacheOverview(
     val sharedReclaimableExternalBytes: Long = sharedExternalBytesUsed,
     val sharedPreservedExternalBytes: Long = (sharedExternalBytesUsed - sharedReclaimableExternalBytes).coerceAtLeast(0L),
     val clearAllReclaimableBytes: Long = allGridsReclaimableBytes + sharedReclaimableExternalBytes,
-)
+) {
+    /**
+     * Total bytes counted against [totalLimitBytes] across all grids and shared external storage.
+     * Matches [AssetCacheManager.allGridsTotalBytesUsed] for the same snapshot.
+     */
+    val enforcedGlobalBytesUsed: Long
+        get() = allGridsBytesUsed.coerceAtLeast(0L) + sharedExternalBytesUsed.coerceAtLeast(0L)
+}
 
 /**
  * Thread-safe persistent LRU disk cache backed by atomic `.tmp` -> `.dat` file writes.
@@ -819,6 +826,7 @@ class AssetCacheManager(
     private val externalEntryCountProvider: (CacheBucket) -> Int = { 0 },
     private val externalClearer: (CacheBucket) -> Unit = {},
     private val externalReclaimer: (CacheBucket, Long) -> PurgeResult = { _, _ -> PurgeResult() },
+    private val externalAgePurger: (CacheBucket, Long) -> PurgeResult = { _, _ -> PurgeResult() },
     private val freeSpaceProvider: (File) -> Long = { dir ->
         var probe: File? = dir
         while (probe != null && !probe.exists()) probe = probe.parentFile
@@ -1466,7 +1474,9 @@ class AssetCacheManager(
             val contributorSnapshot = runCatching { contributor.readSnapshot() }
                 .getOrDefault(ExternalStorageSnapshot())
             val sharedBytes = contributorSnapshot.sharedBytes.coerceAtLeast(0L)
-            sharedContributorBytes[contributor.id] = sharedBytes
+            if (sharedBytes > 0L) {
+                sharedContributorBytes[contributor.id] = sharedBytes
+            }
             when (contributor.clearLifecycle) {
                 ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
                 ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
@@ -1627,6 +1637,9 @@ class AssetCacheManager(
                 for (managed in allManagedDiskCaches()) {
                     if (shouldAbort()) break
                     reclaimed += synchronized(mutationLock) { managed.cache.purgeOlderThan(cutoff) }
+                }
+                if (!shouldAbort()) {
+                    reclaimed += purgeExternalBucketsOlderThan(cutoff, shouldAbort)
                 }
                 if (reclaimed.filesRemoved > 0) {
                     reason = PurgeReason.STALE_AGE
@@ -1843,6 +1856,28 @@ class AssetCacheManager(
             if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
                 total += res
                 remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun purgeExternalBucketsOlderThan(
+        cutoffEpochMs: Long,
+        shouldAbort: () -> Boolean = { false },
+    ): PurgeResult {
+        if (cutoffEpochMs <= 0L || shouldAbort()) return PurgeResult()
+        var total = PurgeResult()
+        for (bucket in CacheBucket.entries.sortedBy { it.purgePriority }) {
+            if (shouldAbort()) break
+            val res = synchronized(mutationLock) {
+                if (shouldAbort()) {
+                    PurgeResult()
+                } else {
+                    runCatching { externalAgePurger(bucket, cutoffEpochMs) }.getOrDefault(PurgeResult())
+                }
+            }
+            if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
+                total += res
             }
         }
         return total
@@ -2330,10 +2365,13 @@ class AssetCacheManager(
         const val CONTRIBUTOR_LINDEN_LEDGER: String = "linden_ledger"
         const val CONTRIBUTOR_OFFLINE_OUTBOX: String = "offline_outbox"
         const val CONTRIBUTOR_NOTECARD_DRAFTS: String = "notecard_drafts"
+        const val CONTRIBUTOR_INVENTORY_SNAPSHOTS: String = "inventory_snapshots"
         const val CONTRIBUTOR_TRACK_JOURNAL: String = "track_journal"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS: String = "snapshot_journal_thumbnails"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX: String = "snapshot_journal_index"
         const val CONTRIBUTOR_BUILD_STUDIO_PROJECTS: String = "build_studio_projects"
+        const val CONTRIBUTOR_RENT_LEASES: String = "rent_leases"
+        const val CONTRIBUTOR_STUDIO_LOCAL_TEXTURES: String = "studio_local_textures"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

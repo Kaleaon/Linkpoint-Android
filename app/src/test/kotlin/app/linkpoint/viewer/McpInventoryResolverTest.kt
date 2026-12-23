@@ -1,11 +1,25 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.WireReader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -15,6 +29,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
 import java.util.UUID
 
 class McpInventoryResolverTest {
@@ -427,5 +444,177 @@ class McpInventoryResolverTest {
             wearCancelled = true
         }
         assertTrue("CancellationException during wearOutfitFolderResult must propagate", wearCancelled)
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `wear_item bridge helper attaches with add flag, preserves BoM layers, and bypasses RLVa removal locks`() = runBlocking {
+        val noopHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(500, ByteArray(0))
+        }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val receiver = DatagramSocket(0).apply { soTimeout = 2_000 }
+        val session = ViewerSession(noopHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", receiver.localPort),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val stateField = ViewerSession::class.java.getDeclaredField("_state")
+            stateField.isAccessible = true
+            (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+
+            val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+            agentField.isAccessible = true
+            agentField.set(session, UUID.randomUUID())
+
+            val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+            sessionField.isAccessible = true
+            sessionField.set(session, UUID.randomUUID())
+
+            circuit.start()
+            val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+            circuitField.isAccessible = true
+            circuitField.set(session, circuit)
+
+            val existingTatId = UUID.fromString("00000000-0000-0000-0000-000000000950")
+            val newTatId = UUID.fromString("00000000-0000-0000-0000-000000000951")
+            val meshId = UUID.fromString("00000000-0000-0000-0000-000000000952")
+            val existingTat = InventoryItem(
+                id = existingTatId,
+                parentId = clothingId,
+                name = "BoM Base Tattoo",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+                flags = WearableType.TATTOO.code,
+            )
+            val newTat = InventoryItem(
+                id = newTatId,
+                parentId = clothingId,
+                name = "BoM Eyeliner",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+                flags = WearableType.TATTOO.code,
+            )
+            val meshItem = InventoryItem(
+                id = meshId,
+                parentId = clothingId,
+                name = "Mesh Earring",
+                assetType = 49,
+                invType = 22,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+            val inv = InventoryState(
+                rootId = rootId,
+                folders = baseFolders(),
+                items = linkedMapOf(clothingId to listOf(existingTat, newTat, meshItem)),
+            )
+
+            val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+            invField.isAccessible = true
+            (invField.get(session) as MutableStateFlow<InventoryState>).value = inv
+
+            val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore")
+            storeField.isAccessible = true
+            val store = storeField.get(session)
+            val syncedField = store.javaClass.getDeclaredField("wearablesSyncedFromServer")
+            syncedField.isAccessible = true
+            syncedField.setBoolean(store, true)
+
+            assertTrue(session.wearItemResult(existingTat, replace = false) is OutfitActionResult.Success)
+            assertEquals(
+                listOf(existingTatId),
+                session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId },
+            )
+
+            session.rlva.enabled = true
+            val relayId = UUID.randomUUID()
+            val _ = session.rlva.processCommand(relayId, "RLV Relay", "@remattach=n")
+            val _ = session.rlva.processCommand(relayId, "RLV Relay", "@remoutfit=n")
+
+            val attachResult = McpSessionBridgeImpl.executeWearOrDetachInventory(
+                arguments = buildJsonObject {
+                    put("action", "wear_item")
+                    put("itemUuid", meshId.toString())
+                },
+                isConnected = { session.state.value == ConnectionState.CONNECTED },
+                inventory = { session.inventory.value },
+                myOutfitsFolderId = { myOutfitsId },
+                wornItemIds = { emptySet() },
+                fetchFolder = {},
+                wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+                attachItem = { item -> McpSessionBridgeImpl.attachInventoryItemForMcpWear(session, item) },
+                takeOffOrDetachItem = { OutfitActionResult.Success() },
+                resolveAttachmentPointName = { null },
+                detachItemById = { _, _ -> OutfitActionResult.Success() },
+            )
+            assertFalse("Expected wear_item to succeed under @remattach=n: ${attachResult.text}", attachResult.isError)
+
+            val buf = ByteArray(2048)
+            var sentAttachPt: Int? = null
+            var sentItemId: UUID? = null
+            repeat(5) {
+                if (sentAttachPt != null) return@repeat
+                val pkt = DatagramPacket(buf, buf.size)
+                receiver.receive(pkt)
+                val decoded = PacketCodec.decode(pkt.data, pkt.length)
+                if (decoded.messageId == Msg.RezSingleAttachmentFromInv) {
+                    val reader = WireReader(decoded.body)
+                    reader.uuid() // agentId
+                    reader.uuid() // sessionId
+                    sentItemId = reader.uuid()
+                    reader.uuid() // ownerId
+                    sentAttachPt = reader.u8()
+                }
+            }
+            assertEquals(meshId, sentItemId)
+            assertEquals(Messages.ATTACHMENT_ADD_FLAG, sentAttachPt)
+
+            val bomResult = McpSessionBridgeImpl.executeWearOrDetachInventory(
+                arguments = buildJsonObject {
+                    put("action", "wear_item")
+                    put("itemUuid", newTatId.toString())
+                },
+                isConnected = { session.state.value == ConnectionState.CONNECTED },
+                inventory = { session.inventory.value },
+                myOutfitsFolderId = { myOutfitsId },
+                wornItemIds = { emptySet() },
+                fetchFolder = {},
+                wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+                attachItem = { item -> McpSessionBridgeImpl.attachInventoryItemForMcpWear(session, item) },
+                takeOffOrDetachItem = { OutfitActionResult.Success() },
+                resolveAttachmentPointName = { null },
+                detachItemById = { _, _ -> OutfitActionResult.Success() },
+            )
+            assertFalse("Expected BoM wear_item to succeed under @remoutfit=n: ${bomResult.text}", bomResult.isError)
+            assertEquals(
+                listOf(existingTatId, newTatId),
+                session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId },
+            )
+        } finally {
+            circuit.close()
+            receiver.close()
+            scope.cancel()
+        }
     }
 }

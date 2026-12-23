@@ -297,6 +297,60 @@ class PersistentConnectionTest {
         assertEquals(8L, rr.u32())
     }
 
+    @Test
+    fun backgroundAutoReconnectImmediatelyPausesAndSendsAgentPauseWithoutGraceDelay(): Unit = runBlocking {
+        FakeSim("AutoReconnectPauseSim").use { sim ->
+            val sc = scope()
+            val s = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                backgroundPauseDelayMs = 60_000L,
+                agentUpdateIdleIntervalMs = 80L,
+                agentUpdatePausedIntervalMs = 120L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                // 1) Backgrounded session connecting via auto-reconnect pauses immediately without waiting 60s.
+                s.setAppForeground(false)
+                s.connect(login(sim.socket.localPort, sim.agent), isAutoReconnect = true)
+                assertTrue("Background auto-reconnect must immediately set isAgentPaused", s.isAgentPaused.value)
+                assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, s.powerProfile.value)
+                val _ = sim.awaitState(what = "immediate AgentPause on auto-reconnect") {
+                    it.agentPauses.firstOrNull()
+                }
+                assertEquals(listOf(1), sim.agentPauses.toList())
+
+                // 2) Unexpected disconnect preserving reconnect snapshot, followed by reconnect while still backgrounded.
+                s.cancelConnection(preserveReconnectState = true)
+                assertFalse(s.isAgentPaused.value)
+                assertTrue(s.reconnectSnapshotActive.value)
+
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertTrue(
+                    "Background reconnect with active reconnect snapshot must immediately set isAgentPaused",
+                    s.isAgentPaused.value,
+                )
+                assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, s.powerProfile.value)
+                sim.awaitCondition(what = "second immediate AgentPause") {
+                    it.agentPauses.size >= 2
+                }
+                assertEquals(2, sim.agentPauses.size)
+
+                // 3) Foreground auto-reconnect must NOT pause or send AgentPause.
+                s.cancelConnection(preserveReconnectState = true)
+                s.setAppForeground(true)
+                val pausesBeforeForegroundReconnect = sim.agentPauses.size
+                s.connect(login(sim.socket.localPort, sim.agent), isAutoReconnect = true)
+                assertFalse("Foreground auto-reconnect must remain unpaused", s.isAgentPaused.value)
+                assertEquals(BackgroundPowerProfile.FOREGROUND, s.powerProfile.value)
+                assertEquals(pausesBeforeForegroundReconnect, sim.agentPauses.size)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
     // ---- 4. Resilient EventQueueGet Long-Polling --------------------------------------------
 
     @Test

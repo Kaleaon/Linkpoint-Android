@@ -74,7 +74,6 @@ enum class BackgroundNotificationChannel(
     @param:StringRes val descriptionRes: Int,
     val importance: Int,
     val showBadge: Boolean = true,
-    val bypassDnd: Boolean = false,
 ) {
     PRIVATE_IM(
         channelId = "private_im",
@@ -87,11 +86,10 @@ enum class BackgroundNotificationChannel(
     VIP_FRIEND_IM(
         channelId = "vip_friend_im",
         displayName = "VIP Friend IMs",
-        description = "Direct instant messages from starred VIP friends that can break through Do Not Disturb",
+        description = "Direct instant messages from starred VIP friends. Enable Override Do Not Disturb in Android channel settings to break through Do Not Disturb.",
         displayNameRes = R.string.notif_channel_vip_friend_im_name,
         descriptionRes = R.string.notif_channel_vip_friend_im_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
-        bypassDnd = true,
     ),
     GROUP_CHAT(
         channelId = "group_chat",
@@ -1106,12 +1104,8 @@ internal class AndroidBackgroundNotificationPoster(
                 enableLights(sourceChannel.shouldShowLights())
                 lockscreenVisibility = sourceChannel.lockscreenVisibility
                 setShowBadge(sourceChannel.canShowBadge())
-                setBypassDnd(sourceChannel.canBypassDnd())
             } else {
                 setShowBadge(channel.showBadge)
-                if (channel.bypassDnd) {
-                    setBypassDnd(true)
-                }
             }
             if (existingChannel != null) {
                 setSound(existingChannel.sound, existingChannel.audioAttributes)
