@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 enum class BlockKeypadAxis {
@@ -495,7 +494,7 @@ fun BlockKeypadDialog(
                             .testTag("block_keypad_backspace"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Backspace,
+                            imageVector = LinkpointIcons.Action.Backspace,
                             contentDescription = backspaceCd,
                             modifier = Modifier.size(20.dp),
                         )

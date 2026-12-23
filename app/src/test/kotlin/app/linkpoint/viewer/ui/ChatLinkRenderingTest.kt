@@ -20,7 +20,8 @@ class ChatLinkRenderingTest {
 
     @Test
     fun chatScreenWorldChatBarAndRootWireClickableLinksAndChatUnreadState() {
-        val chatSrc = File(viewerDir(), "ui/ChatScreen.kt").readText()
+        val chatSrc = listOf("ui/ChatScreen.kt", "ui/ConferenceConversation.kt")
+            .joinToString("\n") { File(viewerDir(), it).readText() }
         val worldChatSrc = File(viewerDir(), "ui/WorldChatBar.kt").readText()
         val rootSrc = File(viewerDir(), "ui/Root.kt").readText()
         val hostSrc = File(viewerDir(), "ViewerHost.kt").readText()

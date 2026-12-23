@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -53,6 +54,7 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
@@ -432,6 +434,20 @@ fun effectiveFontScale(fontScale: Float, largeTypeEnabled: Boolean): Float = if 
 } else {
     fontScale
 }
+
+/**
+ * Returns the effective font scale for responsive layout guards in the current composition,
+ * combining [LocalDensity.current.fontScale] with [largeTypeEnabled] (defaulting to
+ * [LocalLargeTypeEnabled.current]) via [effectiveFontScale].
+ */
+@Composable
+@ReadOnlyComposable
+fun currentEffectiveFontScale(
+    largeTypeEnabled: Boolean = LocalLargeTypeEnabled.current,
+): Float = effectiveFontScale(
+    fontScale = LocalDensity.current.fontScale,
+    largeTypeEnabled = largeTypeEnabled,
+)
 
 private fun PaletteDef.color(k: String) = Color(c.getValue(k))
 

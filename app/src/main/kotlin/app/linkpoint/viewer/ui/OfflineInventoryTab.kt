@@ -1,0 +1,889 @@
+package app.linkpoint.viewer.ui
+
+import android.content.ClipData
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.OfflineInventoryFolder
+import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
+
+private data class OfflineInventoryStatusMessage(
+    val message: String,
+    val isError: Boolean,
+    val isInfo: Boolean = false,
+)
+
+private data class OpenedOfflineNotecard(
+    val entry: OfflineInventorySearchEntry,
+    val bodyText: String,
+    val slurls: List<SlurlDestination>,
+)
+
+/**
+ * Strictly offline read-only inventory browser and cached notecard reader inside
+ * [OfflineCompanionHubScreen].
+ *
+ * Reads only [ViewerHost.offlineInventorySnapshotStore] and grid-scoped [ViewerHost.caches] on
+ * [Dispatchers.IO] / [Dispatchers.Default]. Never accesses `host.session` and never opens any
+ * network connection.
+ */
+@Composable
+internal fun OfflineInventoryTab(
+    host: ViewerHost,
+    account: OfflineHubAccountOption,
+    onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val density = LocalLinkpointLook.current.densityTokens
+    val snapshotRevision by host.offlineInventorySnapshotStore.revision.collectAsStateWithLifecycle()
+
+    var searchQuery by rememberSaveable(account.canonicalScope) { mutableStateOf("") }
+    var debouncedQuery by remember(account.canonicalScope) { mutableStateOf("") }
+    var selectedFilter by rememberSaveable(account.canonicalScope) { mutableStateOf(OfflineInventoryAssetFilter.ALL) }
+    var currentFolderId by rememberSaveable(account.canonicalScope) { mutableStateOf<String?>(null) }
+    var statusMessage by remember(account.canonicalScope) { mutableStateOf<OfflineInventoryStatusMessage?>(null) }
+    var openedNotecard by remember(account.canonicalScope) { mutableStateOf<OpenedOfflineNotecard?>(null) }
+
+    LaunchedEffect(account.canonicalScope, searchQuery) {
+        if (searchQuery.isEmpty()) {
+            debouncedQuery = ""
+        } else {
+            delay(100L)
+            debouncedQuery = searchQuery
+        }
+    }
+
+    val loadedIndex by produceState<OfflineInventoryIndex?>(
+        initialValue = null,
+        key1 = account.canonicalScope,
+        key2 = account.gridCacheKey,
+        key3 = snapshotRevision,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val snapshot = host.offlineInventorySnapshotStore.loadSnapshot(account.canonicalScope)
+            val cachedNotecards = host.offlineInventorySnapshotStore.loadCachedNotecards(account.canonicalScope)
+            OfflineCompanionHubLogic.buildInventoryIndex(
+                snapshot = snapshot,
+                cachedNotecards = cachedNotecards,
+                hasCachedAssetBytes = { assetId ->
+                    host.caches.hasCachedEntryForGrid(
+                        gridKey = account.gridCacheKey,
+                        bucket = CacheBucket.MESHES_ASSETS,
+                        key = "notecard_$assetId",
+                    )
+                },
+            )
+        }
+    }
+
+    val isFlatSearchMode = debouncedQuery.isNotBlank() || selectedFilter != OfflineInventoryAssetFilter.ALL
+
+    val filteredEntries by produceState<List<OfflineInventorySearchEntry>>(
+        initialValue = emptyList(),
+        key1 = loadedIndex,
+        key2 = debouncedQuery,
+        key3 = selectedFilter,
+    ) {
+        val index = loadedIndex
+        value = if (index == null || !isFlatSearchMode) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) {
+                OfflineCompanionHubLogic.filterInventory(
+                    index = index,
+                    query = debouncedQuery,
+                    filter = selectedFilter,
+                )
+            }
+        }
+    }
+
+    val rootLabel = stringResource(R.string.offline_hub_inventory_root_label)
+    val folderView = remember(loadedIndex, currentFolderId, rootLabel) {
+        val index = loadedIndex ?: return@remember null
+        OfflineCompanionHubLogic.browseFolder(
+            index = index,
+            currentFolderId = currentFolderId,
+            rootLabel = rootLabel,
+        )
+    }
+
+    val onEntryClick: (OfflineInventorySearchEntry) -> Unit = { entry ->
+        if (entry.isNotecard) {
+            val assetId = entry.item.assetId?.takeIf { it.isNotBlank() }
+            if (assetId == null || !entry.isNotecardCached) {
+                statusMessage = OfflineInventoryStatusMessage(
+                    message = context.getString(R.string.offline_hub_inventory_notecard_uncached_notice, entry.item.name),
+                    isError = false,
+                    isInfo = true,
+                )
+            } else {
+                scope.launch {
+                    val decoded = withContext(Dispatchers.IO) {
+                        val rawBytes = host.caches.readCachedBytesForGrid(
+                            gridKey = account.gridCacheKey,
+                            bucket = CacheBucket.MESHES_ASSETS,
+                            key = "notecard_$assetId",
+                        ) ?: return@withContext null
+                        val body = ToolsNotecardParser.parseText(rawBytes)
+                        val slurls = ToolsNotecardParser.extractSlurls(body)
+                        body to slurls
+                    }
+                    if (decoded == null) {
+                        statusMessage = OfflineInventoryStatusMessage(
+                            message = context.getString(
+                                R.string.offline_hub_inventory_notecard_uncached_notice,
+                                entry.item.name,
+                            ),
+                            isError = false,
+                            isInfo = true,
+                        )
+                    } else {
+                        statusMessage = null
+                        openedNotecard = OpenedOfflineNotecard(
+                            entry = entry,
+                            bodyText = decoded.first,
+                            slurls = decoded.second,
+                        )
+                    }
+                }
+            }
+        } else {
+            statusMessage = OfflineInventoryStatusMessage(
+                message = context.getString(R.string.offline_hub_inventory_readonly_item_notice, entry.item.name),
+                isError = false,
+                isInfo = true,
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("offline_hub_inventory_tab"),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        val savedAtMs = loadedIndex?.savedAtMs
+        if (savedAtMs != null) {
+            val formattedTime = remember(savedAtMs, Locale.getDefault()) {
+                LocaleFormatters.formatLocalizedDateTime(savedAtMs, locale = Locale.getDefault())
+            }
+            Text(
+                text = stringResource(R.string.offline_hub_inventory_snapshot_saved_at, formattedTime),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("offline_hub_inventory_freshness"),
+            )
+        }
+
+        ThemedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text(stringResource(R.string.offline_hub_inventory_search_label)) },
+            placeholder = { Text(stringResource(R.string.offline_hub_inventory_search_placeholder)) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+            trailingIcon = if (searchQuery.isNotEmpty()) {
+                {
+                    ThemedIconButton(
+                        onClick = { searchQuery = "" },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("offline_hub_inventory_search_clear"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.offline_hub_inventory_clear_search_cd),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("offline_hub_inventory_search_input"),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup()
+                .testTag("offline_hub_inventory_filters"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (filter in OfflineInventoryAssetFilter.entries) {
+                ThemedHudChip(
+                    label = stringResource(filterLabelRes(filter)),
+                    selected = selectedFilter == filter,
+                    role = Role.Tab,
+                    onClick = { selectedFilter = filter },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_inventory_filter_${filter.name.lowercase()}"),
+                )
+            }
+        }
+
+        statusMessage?.let { current ->
+            when {
+                current.isError -> ThemedInlineStatusBanner(
+                    message = current.message,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = LinkpointIcons.Status.BadgeAlert,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("offline_hub_inventory_status"),
+                )
+
+                current.isInfo -> ThemedInlineStatusBanner(
+                    message = current.message,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = LinkpointIcons.Status.Info,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("offline_hub_inventory_status"),
+                )
+
+                else -> Text(
+                    text = current.message,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus(current.message)
+                        .testTag("offline_hub_inventory_status"),
+                )
+            }
+        }
+
+        when {
+            loadedIndex == null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                }
+            }
+
+            loadedIndex?.isEmpty == true -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("offline_hub_inventory_empty"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.offline_hub_inventory_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+
+            isFlatSearchMode -> {
+                if (filteredEntries.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("offline_hub_inventory_empty_search"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.offline_hub_inventory_empty_search),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.offline_hub_inventory_result_count,
+                            filteredEntries.size,
+                            filteredEntries.size,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("offline_hub_inventory_result_count"),
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("offline_hub_inventory_list"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                    ) {
+                        items(filteredEntries, key = { it.item.id }) { entry ->
+                            OfflineInventoryItemRow(
+                                entry = entry,
+                                onClick = { onEntryClick(entry) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                val activeFolder = folderView ?: return@Column
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("offline_hub_inventory_breadcrumbs"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
+                        if (idx > 0) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronRight,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        ThemedHudChip(
+                            label = crumb.label,
+                            selected = idx == activeFolder.breadcrumbs.lastIndex,
+                            onClick = { currentFolderId = crumb.folderId },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_hub_inventory_crumb_$idx"),
+                        )
+                    }
+                }
+
+                if (activeFolder.subfolders.isEmpty() && activeFolder.items.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("offline_hub_inventory_folder_empty"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.offline_hub_inventory_folder_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("offline_hub_inventory_list"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                    ) {
+                        items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->
+                            OfflineInventoryFolderRow(
+                                folder = folder,
+                                onClick = { currentFolderId = folder.id },
+                            )
+                        }
+                        items(activeFolder.items, key = { "item_${it.item.id}" }) { entry ->
+                            OfflineInventoryItemRow(
+                                entry = entry,
+                                onClick = { onEntryClick(entry) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    openedNotecard?.let { activeCard ->
+        OfflineNotecardReaderSheet(
+            notecard = activeCard,
+            onCopyText = { textToCopy, label, confirmation ->
+                scope.launch {
+                    clipboard.setClipEntry(ClipData.newPlainText(label, textToCopy).toClipEntry())
+                    statusMessage = OfflineInventoryStatusMessage(message = confirmation, isError = false)
+                }
+            },
+            onConnectAndTeleport = { destination ->
+                val landmark = OfflineCompanionHubLogic.slurlToOfflineLandmarkItem(destination)
+                if (landmark != null) {
+                    openedNotecard = null
+                    onConnectAndTeleport(landmark)
+                }
+            },
+            onSaveAsOutboxDraft = {
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        host.offlineOutboxStore.enqueueNotecardDraft(
+                            accountScope = account.canonicalScope,
+                            title = activeCard.entry.item.name,
+                            description = activeCard.entry.item.description,
+                            bodyText = activeCard.bodyText,
+                        )
+                    }
+                    statusMessage = when (result) {
+                        is OfflineOutboxResult.Ok -> {
+                            openedNotecard = null
+                            OfflineInventoryStatusMessage(
+                                message = context.getString(
+                                    R.string.offline_hub_inventory_notecard_draft_saved,
+                                    activeCard.entry.item.name,
+                                ),
+                                isError = false,
+                            )
+                        }
+
+                        is OfflineOutboxResult.Error -> OfflineInventoryStatusMessage(
+                            message = formatOfflineOutboxError(context, result.code, result.detail),
+                            isError = true,
+                        )
+                    }
+                }
+            },
+            onDismiss = { openedNotecard = null },
+        )
+    }
+}
+
+@Composable
+private fun OfflineInventoryFolderRow(
+    folder: OfflineInventoryFolder,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .audioClickable(
+                role = Role.Button,
+                onClickLabel = folder.name,
+                onClick = onClick,
+            )
+            .testTag("offline_hub_inventory_folder_${folder.id}"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Inventory.Folder,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronRight,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflineInventoryItemRow(
+    entry: OfflineInventorySearchEntry,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val item = entry.item
+    val assetTypeLabel = stringResource(assetTypeLabelRes(item.assetType))
+    val subtitle = if (entry.folderPath.isNotBlank()) {
+        "${entry.folderPath} · $assetTypeLabel"
+    } else {
+        assetTypeLabel
+    }
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .audioClickable(
+                role = Role.Button,
+                onClickLabel = item.name,
+                onClick = onClick,
+            )
+            .testTag("offline_hub_inventory_item_${item.id}"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = assetTypeIcon(item.assetType),
+                contentDescription = null,
+                tint = if (entry.isNotecard && entry.isNotecardCached) cs.primary else cs.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (entry.isNotecard) {
+                val badgeText = stringResource(
+                    if (entry.isNotecardCached) {
+                        R.string.offline_hub_inventory_badge_cached
+                    } else {
+                        R.string.offline_hub_inventory_badge_metadata_only
+                    },
+                )
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (entry.isNotecardCached) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.testTag(
+                        if (entry.isNotecardCached) {
+                            "offline_hub_inventory_notecard_cached_${item.id}"
+                        } else {
+                            "offline_hub_inventory_notecard_metadata_only_${item.id}"
+                        },
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OfflineNotecardReaderSheet(
+    notecard: OpenedOfflineNotecard,
+    onCopyText: (text: String, label: String, confirmation: String) -> Unit,
+    onConnectAndTeleport: (SlurlDestination) -> Unit,
+    onSaveAsOutboxDraft: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val subtitle = if (notecard.entry.folderPath.isNotBlank()) {
+        stringResource(R.string.offline_hub_notecard_sheet_subtitle_with_path, notecard.entry.folderPath)
+    } else {
+        stringResource(R.string.offline_hub_notecard_sheet_subtitle)
+    }
+    val primarySlurl = notecard.slurls.firstOrNull()
+    val primarySlurlText = primarySlurl?.let {
+        OfflineCompanionHubLogic.slurlToOfflineLandmarkItem(it)?.slurl
+    }
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = notecard.entry.item.name,
+        subtitle = subtitle,
+        closeTestTag = "offline_notecard_reader_close",
+        closeContentDescription = stringResource(R.string.offline_hub_notecard_close_cd),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = Modifier.testTag("offline_notecard_reader_sheet"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = notecard.bodyText.ifBlank {
+                    stringResource(R.string.offline_hub_notecard_empty_body)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.testTag("offline_notecard_reader_body"),
+            )
+
+            if (notecard.slurls.isNotEmpty()) {
+                ThemedHorizontalDivider()
+                Text(
+                    text = stringResource(R.string.offline_hub_notecard_slurls_heading),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurfaceVariant,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    notecard.slurls.forEachIndexed { idx, dest ->
+                        val landmark = OfflineCompanionHubLogic.slurlToOfflineLandmarkItem(dest)
+                        val slurlString = landmark?.slurl ?: "secondlife://${dest.region}/${dest.x}/${dest.y}/${dest.z}"
+                        ThemedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("offline_notecard_slurl_card_$idx"),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.World.LandmarkPin,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = slurlString,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.primary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                                    ThemedButton(
+                                        onClick = {
+                                            onCopyText(
+                                                slurlString,
+                                                "SLURL",
+                                                context.getString(R.string.offline_hub_notecard_slurl_copied),
+                                            )
+                                        },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_notecard_slurl_copy_$idx"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Copy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.offline_hub_notecard_copy_slurl))
+                                    }
+                                    ThemedButton(
+                                        onClick = { onConnectAndTeleport(dest) },
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_notecard_slurl_teleport_$idx"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.System.Login,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.offline_hub_notecard_queue_teleport))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ThemedHorizontalDivider()
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThemedButton(
+                onClick = {
+                    if (primarySlurlText != null) {
+                        onCopyText(
+                            primarySlurlText,
+                            "SLURL",
+                            context.getString(R.string.offline_hub_notecard_slurl_copied),
+                        )
+                    } else {
+                        onCopyText(
+                            notecard.bodyText,
+                            notecard.entry.item.name,
+                            context.getString(R.string.offline_hub_notecard_text_copied),
+                        )
+                    }
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_notecard_reader_copy_primary"),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (primarySlurlText != null) {
+                            R.string.offline_hub_notecard_copy_slurl
+                        } else {
+                            R.string.offline_hub_notecard_copy_text
+                        },
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onSaveAsOutboxDraft,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_notecard_reader_save_draft"),
+            ) {
+                Text(
+                    text = stringResource(R.string.offline_hub_notecard_save_as_draft),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun filterLabelRes(filter: OfflineInventoryAssetFilter): Int = when (filter) {
+    OfflineInventoryAssetFilter.ALL -> R.string.offline_hub_inventory_filter_all
+    OfflineInventoryAssetFilter.NOTECARDS -> R.string.offline_hub_inventory_filter_notecards
+    OfflineInventoryAssetFilter.LANDMARKS -> R.string.offline_hub_inventory_filter_landmarks
+    OfflineInventoryAssetFilter.OUTFITS -> R.string.offline_hub_inventory_filter_outfits
+    OfflineInventoryAssetFilter.OBJECTS -> R.string.offline_hub_inventory_filter_objects
+    OfflineInventoryAssetFilter.SCRIPTS -> R.string.offline_hub_inventory_filter_scripts
+    OfflineInventoryAssetFilter.TEXTURES -> R.string.offline_hub_inventory_filter_textures
+}
+
+private fun assetTypeLabelRes(assetType: Int): Int = when (assetType) {
+    OfflineInventorySearchEntry.ASSET_TYPE_TEXTURE -> R.string.offline_hub_inventory_type_texture
+
+    OfflineInventorySearchEntry.ASSET_TYPE_LANDMARK -> R.string.offline_hub_inventory_type_landmark
+
+    OfflineInventorySearchEntry.ASSET_TYPE_CLOTHING,
+    OfflineInventorySearchEntry.ASSET_TYPE_BODYPART,
+    -> R.string.offline_hub_inventory_type_outfit
+
+    OfflineInventorySearchEntry.ASSET_TYPE_OBJECT,
+    OfflineInventorySearchEntry.ASSET_TYPE_MESH,
+    -> R.string.offline_hub_inventory_type_object
+
+    OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD -> R.string.offline_hub_inventory_type_notecard
+
+    OfflineInventorySearchEntry.ASSET_TYPE_SCRIPT -> R.string.offline_hub_inventory_type_script
+
+    else -> R.string.offline_hub_inventory_type_item
+}
+
+private fun assetTypeIcon(assetType: Int): ImageVector = when (assetType) {
+    OfflineInventorySearchEntry.ASSET_TYPE_TEXTURE -> LinkpointIcons.Inventory.Texture
+
+    OfflineInventorySearchEntry.ASSET_TYPE_LANDMARK -> LinkpointIcons.World.LandmarkPin
+
+    OfflineInventorySearchEntry.ASSET_TYPE_CLOTHING,
+    OfflineInventorySearchEntry.ASSET_TYPE_BODYPART,
+    -> LinkpointIcons.Avatar.Outfit
+
+    OfflineInventorySearchEntry.ASSET_TYPE_OBJECT,
+    OfflineInventorySearchEntry.ASSET_TYPE_MESH,
+    -> LinkpointIcons.Inventory.Object
+
+    OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD -> LinkpointIcons.Inventory.Notecard
+
+    OfflineInventorySearchEntry.ASSET_TYPE_SCRIPT -> LinkpointIcons.Inventory.LslScript
+
+    else -> LinkpointIcons.Inventory.ReceivedOk
+}

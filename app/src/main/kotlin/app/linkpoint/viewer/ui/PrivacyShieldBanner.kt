@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -99,7 +97,7 @@ internal fun PrivacyShieldHeaderPill(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Shield,
+                    imageVector = LinkpointIcons.System.PermissionsShield,
                     contentDescription = null,
                     tint = cs.onTertiaryContainer,
                     modifier = Modifier.size(16.dp),
@@ -161,7 +159,7 @@ internal fun PrivacyShieldScreenshotBanner(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Shield,
+                imageVector = LinkpointIcons.System.PermissionsShield,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(20.dp),
@@ -207,7 +205,7 @@ internal fun PrivacyShieldScreenshotBanner(
                     .testTag("privacy_shield_screenshot_banner_dismiss"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),

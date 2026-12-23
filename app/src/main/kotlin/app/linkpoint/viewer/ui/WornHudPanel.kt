@@ -10,21 +10,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -50,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -307,7 +302,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_loupe_toggle"),
             ) {
-                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_loupe_toggle))
             }
@@ -319,7 +314,7 @@ internal fun WornHudPanel(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_macro_record_toggle"),
             ) {
-                Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_loupe_pin_macro))
             }
@@ -388,12 +383,9 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_row_${option.localId}"),
-                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
@@ -622,7 +614,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_panel_macro_up_${macro.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ArrowUpward,
+                                    imageVector = LinkpointIcons.Nav.ChevronUp,
                                     contentDescription = moveUpCd,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -635,7 +627,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_panel_macro_down_${macro.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ArrowDownward,
+                                    imageVector = LinkpointIcons.Nav.ChevronDown,
                                     contentDescription = moveDownCd,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -647,7 +639,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_panel_macro_rename_${macro.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Edit,
+                                    imageVector = LinkpointIcons.Action.Edit,
                                     contentDescription = renameCd,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -659,7 +651,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_panel_macro_delete_${macro.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Delete,
+                                    imageVector = LinkpointIcons.Action.Trash,
                                     contentDescription = deleteCd,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -695,12 +687,9 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_detached_row_${option.localId}"),
-                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {

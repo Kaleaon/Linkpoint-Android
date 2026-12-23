@@ -30,6 +30,15 @@ class LcarsChromeTokensTest {
             assertTrue("${layout.key} compactSweepBarHeight must be > 0", tokens.compactSweepBarHeight > 0.dp)
             assertTrue("${layout.key} wideSpineWidth must be > 0", tokens.wideSpineWidth > 0.dp)
             assertTrue("${layout.key} compactSpineWidth must be > 0", tokens.compactSpineWidth > 0.dp)
+            assertEquals(
+                "${layout.key} panelSpineTotalWidth must equal wideSpineWidth + panelSpineSweepBarHeight",
+                tokens.wideSpineWidth + tokens.panelSpineSweepBarHeight,
+                tokens.panelSpineTotalWidth,
+            )
+            assertTrue(
+                "${layout.key} panelSpineTotalWidth must exceed wideSpineWidth",
+                tokens.panelSpineTotalWidth > tokens.wideSpineWidth,
+            )
             assertTrue("${layout.key} sectionCapWidth must be > 0", tokens.sectionCapWidth > 0.dp)
             assertTrue("${layout.key} settingsCapWidth must be > 0", tokens.settingsCapWidth > 0.dp)
             assertTrue("${layout.key} dragHandlePrimaryWidth must be > 0", tokens.dragHandlePrimaryWidth > 0.dp)
@@ -80,6 +89,51 @@ class LcarsChromeTokensTest {
         assertEquals(
             scheme.background.copy(alpha = resolved.lcars.hudChipInactiveAlpha),
             inactiveBg,
+        )
+    }
+
+    @Test
+    fun lcarsTokensScaleMonotonicallyAcrossDensityProfiles() {
+        val base = LayoutPacks.LCARS
+        val compact = LookResolver.lcarsTokensFor(base.copy(densityProfile = DensityProfile.COMPACT))
+        val standard = LookResolver.lcarsTokensFor(base.copy(densityProfile = DensityProfile.STANDARD))
+        val comfortable = LookResolver.lcarsTokensFor(base.copy(densityProfile = DensityProfile.COMFORTABLE))
+
+        fun assertMonotonic(name: String, c: androidx.compose.ui.unit.Dp, s: androidx.compose.ui.unit.Dp, f: androidx.compose.ui.unit.Dp) {
+            assertTrue("$name must satisfy COMPACT ($c) < STANDARD ($s)", c < s)
+            assertTrue("$name must satisfy STANDARD ($s) < COMFORTABLE ($f)", s < f)
+        }
+
+        assertMonotonic("elbowOuterRadius", compact.elbowOuterRadius, standard.elbowOuterRadius, comfortable.elbowOuterRadius)
+        assertMonotonic("elbowInnerRadius", compact.elbowInnerRadius, standard.elbowInnerRadius, comfortable.elbowInnerRadius)
+        assertMonotonic("compactElbowOuterRadius", compact.compactElbowOuterRadius, standard.compactElbowOuterRadius, comfortable.compactElbowOuterRadius)
+        assertMonotonic("compactElbowInnerRadius", compact.compactElbowInnerRadius, standard.compactElbowInnerRadius, comfortable.compactElbowInnerRadius)
+        assertMonotonic("worldElbowOuterRadius", compact.worldElbowOuterRadius, standard.worldElbowOuterRadius, comfortable.worldElbowOuterRadius)
+        assertMonotonic("worldElbowInnerRadius", compact.worldElbowInnerRadius, standard.worldElbowInnerRadius, comfortable.worldElbowInnerRadius)
+        assertMonotonic("sweepBarHeight", compact.sweepBarHeight, standard.sweepBarHeight, comfortable.sweepBarHeight)
+        assertMonotonic("compactSweepBarHeight", compact.compactSweepBarHeight, standard.compactSweepBarHeight, comfortable.compactSweepBarHeight)
+        assertMonotonic("worldSweepBarHeight", compact.worldSweepBarHeight, standard.worldSweepBarHeight, comfortable.worldSweepBarHeight)
+        assertMonotonic("elbowOverhang", compact.elbowOverhang, standard.elbowOverhang, comfortable.elbowOverhang)
+        assertMonotonic("wideHeaderMinHeight", compact.wideHeaderMinHeight, standard.wideHeaderMinHeight, comfortable.wideHeaderMinHeight)
+        assertMonotonic("compactHeaderMinHeight", compact.compactHeaderMinHeight, standard.compactHeaderMinHeight, comfortable.compactHeaderMinHeight)
+        assertMonotonic("wideSpineWidth", compact.wideSpineWidth, standard.wideSpineWidth, comfortable.wideSpineWidth)
+        assertMonotonic("compactSpineWidth", compact.compactSpineWidth, standard.compactSpineWidth, comfortable.compactSpineWidth)
+        assertMonotonic("dragHandleGap", compact.dragHandleGap, standard.dragHandleGap, comfortable.dragHandleGap)
+        assertMonotonic("panelSpineGap", compact.panelSpineGap, standard.panelSpineGap, comfortable.panelSpineGap)
+        assertMonotonic("headerHorizontalPadding", compact.headerHorizontalPadding, standard.headerHorizontalPadding, comfortable.headerHorizontalPadding)
+        assertMonotonic("headerVerticalPadding", compact.headerVerticalPadding, standard.headerVerticalPadding, comfortable.headerVerticalPadding)
+        assertMonotonic("worldHeaderHorizontalPadding", compact.worldHeaderHorizontalPadding, standard.worldHeaderHorizontalPadding, comfortable.worldHeaderHorizontalPadding)
+        assertMonotonic("worldBadgeHorizontalPadding", compact.worldBadgeHorizontalPadding, standard.worldBadgeHorizontalPadding, comfortable.worldBadgeHorizontalPadding)
+        assertMonotonic("worldBadgeVerticalPadding", compact.worldBadgeVerticalPadding, standard.worldBadgeVerticalPadding, comfortable.worldBadgeVerticalPadding)
+        assertMonotonic("hudSurfaceBorderWidth", compact.hudSurfaceBorderWidth, standard.hudSurfaceBorderWidth, comfortable.hudSurfaceBorderWidth)
+
+        assertTrue(
+            "wideHeaderMinHeight must preserve >= 48.dp touch target floor even in COMPACT density",
+            compact.wideHeaderMinHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET,
+        )
+        assertTrue(
+            "hudSurfaceBorderWidth must remain >= 1.dp in COMPACT density",
+            compact.hudSurfaceBorderWidth >= 1.dp,
         )
     }
 }

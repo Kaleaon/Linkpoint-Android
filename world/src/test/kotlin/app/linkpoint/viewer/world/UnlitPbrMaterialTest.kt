@@ -274,4 +274,152 @@ class UnlitPbrMaterialTest {
         assertEquals(listOf(0f, 0f, 1f, 1f), wallFloat4s["uKhrEmissiveXform"])
         assertEquals(0f, wallFloats["uKhrEmissiveRotation"])
     }
+
+    @Test
+    fun unlitMaterialKeyScalesEmissiveByStrengthAndClampsNegativeStrengthToZero() {
+        val face = FaceAppearance(
+            textureId = UUID.fromString("33333333-3333-3333-3333-333333333333"),
+            color = floatArrayOf(1f, 1f, 1f, 0.75f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+            fullbright = false,
+        )
+
+        // Null PBR keeps zero emissive channels.
+        val nullPbrKey = UnlitMaterialKey.of(face, textureNative = 7L, blend = true, pbr = null)
+        assertEquals(0f, nullPbrKey.emissiveR, 1e-6f)
+        assertEquals(0f, nullPbrKey.emissiveG, 1e-6f)
+        assertEquals(0f, nullPbrKey.emissiveB, 1e-6f)
+
+        // Default emissiveStrength == 1f matches raw emissive values.
+        val basePbr = ResolvedPbr.resolve(null, null).copy(
+            emissive = floatArrayOf(0.5f, 0.25f, 0.1f),
+            emissiveStrength = 1f,
+        )
+        val unitStrengthKey = UnlitMaterialKey.of(face, textureNative = 7L, blend = true, pbr = basePbr)
+        assertEquals(0.5f, unitStrengthKey.emissiveR, 1e-6f)
+        assertEquals(0.25f, unitStrengthKey.emissiveG, 1e-6f)
+        assertEquals(0.1f, unitStrengthKey.emissiveB, 1e-6f)
+
+        // HDR emissiveStrength > 1f scales RGB channels and separates cache entries.
+        val hdrPbr = basePbr.copy(emissiveStrength = 4f)
+        val hdrKey = UnlitMaterialKey.of(face, textureNative = 7L, blend = true, pbr = hdrPbr)
+        assertEquals(2.0f, hdrKey.emissiveR, 1e-6f)
+        assertEquals(1.0f, hdrKey.emissiveG, 1e-6f)
+        assertEquals(0.4f, hdrKey.emissiveB, 1e-6f)
+        assertNotEquals(unitStrengthKey, hdrKey)
+
+        // Negative emissiveStrength clamps to 0f, matching LitMaterial.resolveLitEmissive.
+        val negativePbr = basePbr.copy(emissiveStrength = -2.5f)
+        val clampedKey = UnlitMaterialKey.of(face, textureNative = 7L, blend = true, pbr = negativePbr)
+        assertEquals(0f, clampedKey.emissiveR, 1e-6f)
+        assertEquals(0f, clampedKey.emissiveG, 1e-6f)
+        assertEquals(0f, clampedKey.emissiveB, 1e-6f)
+        assertEquals(nullPbrKey, clampedKey)
+    }
+
+    @Test
+    fun faceLitBlendUnlitFallbackForwardsEmissiveMapTransformSrgbAndHdrStrength() {
+        val face = FaceAppearance(
+            textureId = UUID.fromString("44444444-4444-4444-4444-444444444444"),
+            color = floatArrayOf(1f, 1f, 1f, 0.5f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+            fullbright = false,
+        )
+        val lighting = Lighting(
+            lightDir = floatArrayOf(0f, 0f, 1f),
+            lightColor = floatArrayOf(1f, 0.95f, 0.9f),
+            ambient = floatArrayOf(0.2f, 0.25f, 0.3f),
+        )
+        val baseKhr = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.25f)
+        val emissiveKhr = TextureTransform(offsetU = 0.25f, offsetV = 0.5f, scaleU = 0.5f, scaleV = 0.75f, rotation = 1.25f)
+        val pbr = ResolvedPbr.resolve(null, null).copy(
+            doubleSided = true,
+            emissive = floatArrayOf(0.8f, 0.4f, 0.2f),
+            emissiveStrength = 3f,
+        )
+
+        val fallback = Materials.buildLitBlendUnlitFallbackArgs(
+            app = face,
+            texture = "base-tex",
+            light = lighting,
+            pbr = pbr,
+            isolationKey = 123L,
+            khr = baseKhr,
+            baseTextureRequiresShaderSrgbDecode = true,
+            allowTwoPassBlend = false,
+            emissiveTexture = "emissive-tex",
+            emissiveKhr = emissiveKhr,
+            emissiveTextureRequiresShaderSrgbDecode = true,
+        )
+
+        assertEquals(face, fallback.app)
+        assertEquals("base-tex", fallback.texture)
+        assertTrue(fallback.blend)
+        assertFalse(fallback.masked)
+        assertTrue(fallback.outputLinear)
+        assertFalse(fallback.hud)
+        assertTrue(fallback.doubleSided)
+        assertEquals(123L, fallback.isolationKey)
+        assertEquals(pbr, fallback.pbr)
+        assertEquals(baseKhr, fallback.khr)
+        assertTrue(fallback.baseTextureRequiresShaderSrgbDecode)
+        assertFalse(fallback.allowTwoPassBlend)
+        assertEquals("emissive-tex", fallback.emissiveTexture)
+        assertEquals(emissiveKhr, fallback.emissiveKhr)
+        assertTrue(fallback.emissiveTextureRequiresShaderSrgbDecode)
+
+        // Feeding the forwarded fallback arguments into UnlitMaterialKey.of preserves HDR emissive and emissive map state.
+        val fallbackKey = UnlitMaterialKey.of(
+            app = fallback.app,
+            textureNative = 11L,
+            blend = fallback.blend,
+            doubleSided = fallback.doubleSided,
+            twoPassBlend = fallback.allowTwoPassBlend,
+            outputLinear = fallback.outputLinear,
+            hud = fallback.hud,
+            isolationKey = fallback.isolationKey,
+            pbr = fallback.pbr,
+            khrBase = fallback.khr ?: TextureTransform(),
+            masked = fallback.masked,
+            baseTextureRequiresShaderSrgbDecode = fallback.baseTextureRequiresShaderSrgbDecode,
+            emissiveTextureNative = 99L,
+            khrEmissive = fallback.emissiveKhr ?: TextureTransform(),
+            emissiveTextureRequiresShaderSrgbDecode = fallback.emissiveTextureRequiresShaderSrgbDecode,
+        )
+        assertEquals(2.4f, fallbackKey.emissiveR, 1e-5f)
+        assertEquals(1.2f, fallbackKey.emissiveG, 1e-5f)
+        assertEquals(0.6f, fallbackKey.emissiveB, 1e-5f)
+        assertEquals(99L, fallbackKey.emissiveNative)
+        assertEquals(emissiveKhr, fallbackKey.khrEmissive)
+        assertTrue(fallbackKey.emissiveTextureRequiresShaderSrgbDecode)
+
+        // Null PBR defaults to LitMaterial.LEGACY_PRIM_PBR with zero emissive and null emissive texture.
+        val legacyFallback = Materials.buildLitBlendUnlitFallbackArgs<String>(
+            app = face,
+            texture = null,
+            light = lighting,
+            pbr = null,
+            isolationKey = 0L,
+            khr = null,
+            baseTextureRequiresShaderSrgbDecode = false,
+            allowTwoPassBlend = true,
+            emissiveTexture = null,
+            emissiveKhr = null,
+            emissiveTextureRequiresShaderSrgbDecode = false,
+        )
+        assertEquals(LitMaterial.LEGACY_PRIM_PBR, legacyFallback.pbr)
+        assertEquals(null, legacyFallback.emissiveTexture)
+        assertEquals(null, legacyFallback.emissiveKhr)
+        assertFalse(legacyFallback.emissiveTextureRequiresShaderSrgbDecode)
+    }
 }

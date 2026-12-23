@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -170,12 +170,11 @@ internal fun ProtectedFoldersSheetContent(
             }
         }
 
-        // Rounded filter search field
+        // Filter search field
         ThemedTextField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            shape = CircleShape,
             placeholder = {
                 Text(
                     text = stringResource(R.string.inventory_protected_folders_search_placeholder),
@@ -288,7 +287,7 @@ private fun ProtectedFolderRow(
             .padding(vertical = 10.dp)
             .testTag("protected_folder_row_${entry.folder.id}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
     ) {
         Box(
             modifier = Modifier
@@ -305,7 +304,7 @@ private fun ProtectedFolderRow(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
         ) {
             Text(
                 text = entry.folder.name,
