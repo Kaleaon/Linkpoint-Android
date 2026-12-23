@@ -11,11 +11,15 @@ import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
-import androidx.wear.protolayout.material.ChipColors
-import androidx.wear.protolayout.material.CompactChip
-import androidx.wear.protolayout.material.Text
-import androidx.wear.protolayout.material.Typography
-import androidx.wear.protolayout.material.layouts.PrimaryLayout
+import androidx.wear.protolayout.material3.ButtonColors
+import androidx.wear.protolayout.material3.Typography
+import androidx.wear.protolayout.material3.compactButton
+import androidx.wear.protolayout.material3.materialScope
+import androidx.wear.protolayout.material3.primaryLayout
+import androidx.wear.protolayout.material3.text
+import androidx.wear.protolayout.material3.textEdgeButton
+import androidx.wear.protolayout.types.LayoutColor
+import androidx.wear.protolayout.types.LayoutString
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
@@ -181,174 +185,186 @@ internal fun buildLinkpointTileLayout(
         .setOnClick(openCompanionAction)
         .build()
 
-    val bodyColumn = LayoutElementBuilders.Column.Builder()
-        .setWidth(DimensionBuilders.expand())
-        .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        .addContent(
-            Text.Builder(context, statusText)
-                .setTypography(Typography.TYPOGRAPHY_CAPTION1)
-                .setColor(ColorBuilders.argb(statusColor))
-                .setMaxLines(1)
-                .build(),
-        )
-        .addContent(
-            LayoutElementBuilders.Box.Builder()
-                .setModifiers(
-                    ModifiersBuilders.Modifiers.Builder()
-                        .setClickable(openCompanionClickable)
-                        .build(),
-                )
-                .addContent(
-                    Text.Builder(context, regionTitle)
-                        .setTypography(Typography.TYPOGRAPHY_TITLE3)
-                        .setColor(ColorBuilders.argb(WearStatusPalette.TEXT_PRIMARY_ARGB))
-                        .setMaxLines(1)
-                        .build(),
-                )
-                .build(),
-        )
-        .addContent(
-            Text.Builder(context, metricsLine)
-                .setTypography(Typography.TYPOGRAPHY_CAPTION2)
-                .setColor(ColorBuilders.argb(metricsColor))
-                .setMaxLines(2)
-                .build(),
-        )
+    return materialScope(
+        context = context,
+        deviceConfiguration = deviceParameters,
+    ) {
+        val bodyColumn = LayoutElementBuilders.Column.Builder()
+            .setWidth(DimensionBuilders.expand())
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .addContent(
+                text(
+                    text = LayoutString(statusText),
+                    typography = Typography.LABEL_SMALL,
+                    color = LayoutColor(statusColor),
+                    maxLines = 1,
+                ),
+            )
+            .addContent(
+                LayoutElementBuilders.Box.Builder()
+                    .setModifiers(
+                        ModifiersBuilders.Modifiers.Builder()
+                            .setClickable(openCompanionClickable)
+                            .build(),
+                    )
+                    .addContent(
+                        text(
+                            text = LayoutString(regionTitle),
+                            typography = Typography.TITLE_MEDIUM,
+                            color = LayoutColor(WearStatusPalette.TEXT_PRIMARY_ARGB),
+                            maxLines = 1,
+                        ),
+                    )
+                    .build(),
+            )
+            .addContent(
+                text(
+                    text = LayoutString(metricsLine),
+                    typography = Typography.BODY_SMALL,
+                    color = LayoutColor(metricsColor),
+                    maxLines = 2,
+                ),
+            )
 
-    if (model.connected) {
-        val voiceElement: LayoutElementBuilders.LayoutElement = if (model.voiceActive) {
-            val voiceBg = if (model.voiceMuted) {
-                WearStatusPalette.VOICE_MUTED_ARGB
+        if (model.connected) {
+            val voiceElement: LayoutElementBuilders.LayoutElement = if (model.voiceActive) {
+                val voiceBg = if (model.voiceMuted) {
+                    WearStatusPalette.VOICE_MUTED_ARGB
+                } else {
+                    WearStatusPalette.VOICE_LIVE_ARGB
+                }
+                val voiceClickable = ModifiersBuilders.Clickable.Builder()
+                    .setId(ACTION_TOGGLE_VOICE_MUTE)
+                    .setOnClick(ActionBuilders.LoadAction.Builder().build())
+                    .build()
+                compactButton(
+                    onClick = voiceClickable,
+                    labelContent = {
+                        text(
+                            text = LayoutString(context.getString(model.voiceActionLabelRes)),
+                            maxLines = 1,
+                        )
+                    },
+                    colors = ButtonColors(
+                        containerColor = LayoutColor(voiceBg),
+                        labelColor = LayoutColor(WearStatusPalette.TEXT_PRIMARY_ARGB),
+                    ),
+                )
             } else {
-                WearStatusPalette.VOICE_LIVE_ARGB
+                // Disabled voice pill intentionally omits any Clickable modifier so taps are ignored.
+                LayoutElementBuilders.Box.Builder()
+                    .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                    .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                    .setModifiers(
+                        ModifiersBuilders.Modifiers.Builder()
+                            .setBackground(
+                                ModifiersBuilders.Background.Builder()
+                                    .setColor(ColorBuilders.argb(WearStatusPalette.CHIP_DISABLED_ARGB))
+                                    .setCorner(
+                                        ModifiersBuilders.Corner.Builder()
+                                            .setRadius(DimensionBuilders.dp(20f))
+                                            .build(),
+                                    )
+                                    .build(),
+                            )
+                            .setPadding(
+                                ModifiersBuilders.Padding.Builder()
+                                    .setStart(DimensionBuilders.dp(12f))
+                                    .setEnd(DimensionBuilders.dp(12f))
+                                    .setTop(DimensionBuilders.dp(8f))
+                                    .setBottom(DimensionBuilders.dp(8f))
+                                    .build(),
+                            )
+                            .build(),
+                    )
+                    .addContent(
+                        text(
+                            text = LayoutString(context.getString(model.voiceActionLabelRes)),
+                            typography = Typography.LABEL_SMALL,
+                            color = LayoutColor(WearStatusPalette.TEXT_SECONDARY_ARGB),
+                            maxLines = 1,
+                        ),
+                    )
+                    .build()
             }
-            val voiceClickable = ModifiersBuilders.Clickable.Builder()
-                .setId(ACTION_TOGGLE_VOICE_MUTE)
+
+            val awayBg = if (model.isAway) {
+                WearStatusPalette.AWAY_ARGB
+            } else {
+                WearStatusPalette.CHIP_SURFACE_ARGB
+            }
+            val awayFg = if (model.isAway) {
+                WearStatusPalette.TEXT_ON_AMBER_ARGB
+            } else {
+                WearStatusPalette.TEXT_PRIMARY_ARGB
+            }
+
+            val awayClickable = ModifiersBuilders.Clickable.Builder()
+                .setId(ACTION_TOGGLE_AWAY)
                 .setOnClick(ActionBuilders.LoadAction.Builder().build())
                 .build()
-            CompactChip.Builder(
-                context,
-                context.getString(model.voiceActionLabelRes),
-                voiceClickable,
-                deviceParameters,
-            ).setChipColors(ChipColors(voiceBg, WearStatusPalette.TEXT_PRIMARY_ARGB))
-                .build()
-        } else {
-            // Disabled voice pill intentionally omits any Clickable modifier so taps are ignored.
-            LayoutElementBuilders.Box.Builder()
+
+            val buttonRow = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-                .setModifiers(
-                    ModifiersBuilders.Modifiers.Builder()
-                        .setBackground(
-                            ModifiersBuilders.Background.Builder()
-                                .setColor(ColorBuilders.argb(WearStatusPalette.CHIP_DISABLED_ARGB))
-                                .setCorner(
-                                    ModifiersBuilders.Corner.Builder()
-                                        .setRadius(DimensionBuilders.dp(20f))
-                                        .build(),
-                                )
-                                .build(),
-                        )
-                        .setPadding(
-                            ModifiersBuilders.Padding.Builder()
-                                .setStart(DimensionBuilders.dp(12f))
-                                .setEnd(DimensionBuilders.dp(12f))
-                                .setTop(DimensionBuilders.dp(8f))
-                                .setBottom(DimensionBuilders.dp(8f))
-                                .build(),
-                        )
+                .addContent(voiceElement)
+                .addContent(
+                    LayoutElementBuilders.Spacer.Builder()
+                        .setWidth(DimensionBuilders.dp(6f))
                         .build(),
                 )
                 .addContent(
-                    Text.Builder(context, context.getString(model.voiceActionLabelRes))
-                        .setTypography(Typography.TYPOGRAPHY_CAPTION1)
-                        .setColor(ColorBuilders.argb(WearStatusPalette.TEXT_SECONDARY_ARGB))
-                        .setMaxLines(1)
-                        .build(),
+                    compactButton(
+                        onClick = awayClickable,
+                        labelContent = {
+                            text(
+                                text = LayoutString(context.getString(model.awayActionLabelRes)),
+                                maxLines = 1,
+                            )
+                        },
+                        colors = ButtonColors(
+                            containerColor = LayoutColor(awayBg),
+                            labelColor = LayoutColor(awayFg),
+                        ),
+                    ),
                 )
                 .build()
+
+            bodyColumn
+                .addContent(
+                    LayoutElementBuilders.Spacer.Builder()
+                        .setHeight(DimensionBuilders.dp(6f))
+                        .build(),
+                )
+                .addContent(buttonRow)
         }
 
-        val awayBg = if (model.isAway) {
-            WearStatusPalette.AWAY_ARGB
-        } else {
-            WearStatusPalette.CHIP_SURFACE_ARGB
-        }
-        val awayFg = if (model.isAway) {
-            WearStatusPalette.TEXT_ON_AMBER_ARGB
-        } else {
-            WearStatusPalette.TEXT_PRIMARY_ARGB
-        }
-
-        val awayClickable = ModifiersBuilders.Clickable.Builder()
-            .setId(ACTION_TOGGLE_AWAY)
-            .setOnClick(ActionBuilders.LoadAction.Builder().build())
-            .build()
-
-        val buttonRow = LayoutElementBuilders.Row.Builder()
-            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(voiceElement)
-            .addContent(
-                LayoutElementBuilders.Spacer.Builder()
-                    .setWidth(DimensionBuilders.dp(6f))
-                    .build(),
-            )
-            .addContent(
-                CompactChip.Builder(
-                    context,
-                    context.getString(model.awayActionLabelRes),
-                    awayClickable,
-                    deviceParameters,
-                ).setChipColors(ChipColors(awayBg, awayFg))
-                    .build(),
-            )
-            .build()
-
-        bodyColumn
-            .addContent(
-                LayoutElementBuilders.Spacer.Builder()
-                    .setHeight(DimensionBuilders.dp(6f))
-                    .build(),
-            )
-            .addContent(buttonRow)
-    }
-
-    val primaryLayoutBuilder = PrimaryLayout.Builder(deviceParameters)
-        .setResponsiveContentInsetEnabled(true)
-        .setContent(bodyColumn.build())
-
-    if (model.connected) {
-        val shutterClickable = ModifiersBuilders.Clickable.Builder()
-            .setId(ACTION_CAPTURE_SNAPSHOT)
-            .setOnClick(ActionBuilders.LoadAction.Builder().build())
-            .build()
-        primaryLayoutBuilder.setPrimaryChipContent(
-            CompactChip.Builder(
-                context,
-                context.getString(R.string.wear_action_shutter),
-                shutterClickable,
-                deviceParameters,
-            ).setChipColors(ChipColors(WearStatusPalette.CHIP_SURFACE_ARGB, WearStatusPalette.TEXT_PRIMARY_ARGB))
-                .build(),
-        )
-    } else {
-        val syncClickable = ModifiersBuilders.Clickable.Builder()
-            .setId(ACTION_REQUEST_SYNC)
-            .setOnClick(ActionBuilders.LoadAction.Builder().build())
-            .build()
-        primaryLayoutBuilder.setPrimaryChipContent(
-            CompactChip.Builder(
-                context,
-                context.getString(R.string.wear_action_sync),
-                syncClickable,
-                deviceParameters,
-            ).setChipColors(ChipColors(WearStatusPalette.CHIP_SURFACE_ARGB, WearStatusPalette.TEXT_PRIMARY_ARGB))
-                .build(),
+        primaryLayout(
+            mainSlot = { bodyColumn.build() },
+            bottomSlot = {
+                val (bottomClickableId, bottomLabelRes) = if (model.connected) {
+                    ACTION_CAPTURE_SNAPSHOT to R.string.wear_action_shutter
+                } else {
+                    ACTION_REQUEST_SYNC to R.string.wear_action_sync
+                }
+                val bottomClickable = ModifiersBuilders.Clickable.Builder()
+                    .setId(bottomClickableId)
+                    .setOnClick(ActionBuilders.LoadAction.Builder().build())
+                    .build()
+                textEdgeButton(
+                    onClick = bottomClickable,
+                    colors = ButtonColors(
+                        containerColor = LayoutColor(WearStatusPalette.CHIP_SURFACE_ARGB),
+                        labelColor = LayoutColor(WearStatusPalette.TEXT_PRIMARY_ARGB),
+                    ),
+                ) {
+                    text(
+                        text = LayoutString(context.getString(bottomLabelRes)),
+                        maxLines = 1,
+                    )
+                }
+            },
         )
     }
-
-    return primaryLayoutBuilder.build()
 }
 
 internal fun handleLinkpointTileRequest(

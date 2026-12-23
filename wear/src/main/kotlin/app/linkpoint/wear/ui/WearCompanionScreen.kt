@@ -17,18 +17,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.PositionIndicator
-import androidx.wear.compose.material.Scaffold
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TimeText
-import androidx.wear.compose.material.Vignette
-import androidx.wear.compose.material.VignettePosition
-import androidx.wear.compose.material.dialog.Alert
-import androidx.wear.compose.material.dialog.Dialog
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.ScrollIndicator
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TimeText
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImUnreadSnapshot
@@ -146,10 +144,10 @@ internal fun WearCommandFeedbackBanner(
                 is WearCommandResult.Failed,
                 -> stringResource(R.string.wear_command_error_failed)
             }
-            Chip(
+            Button(
                 onClick = { onRetry(feedback.command) },
-                colors = ChipDefaults.chipColors(
-                    backgroundColor = WearStatusPalette.Danger,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = WearStatusPalette.Danger,
                     contentColor = WearStatusPalette.TextPrimary,
                     secondaryContentColor = WearStatusPalette.TextPrimary,
                 ),
@@ -250,128 +248,130 @@ fun WearCompanionScreen(
     }
 
     MaterialTheme {
-        Scaffold(
+        AppScaffold(
             modifier = modifier.fillMaxSize(),
             timeText = { TimeText() },
-            vignette = { Vignette(vignettePosition = VignettePosition.TopAndBottom) },
-            positionIndicator = { PositionIndicator(scalingLazyListState = listState) },
         ) {
-            when (destination) {
-                WearDestination.OVERVIEW -> {
-                    WearOverviewScreen(
-                        norm = norm,
-                        unreadIms = unreadIms,
-                        nearbyRadar = nearbyRadar,
-                        routines = routines,
-                        listState = listState,
-                        commandFeedback = commandFeedback,
-                        inFlightCommand = inFlightCommand,
-                        isSending = isSending,
-                        onCommand = ::dispatchCommand,
-                        onNavigate = { destination = it },
-                        onRequestTeleportHome = { showTeleportConfirm = true },
-                    )
-                }
+            ScreenScaffold(
+                scrollState = listState,
+                scrollIndicator = { ScrollIndicator(state = listState) },
+            ) {
+                when (destination) {
+                    WearDestination.OVERVIEW -> {
+                        WearOverviewScreen(
+                            norm = norm,
+                            unreadIms = unreadIms,
+                            nearbyRadar = nearbyRadar,
+                            routines = routines,
+                            listState = listState,
+                            commandFeedback = commandFeedback,
+                            inFlightCommand = inFlightCommand,
+                            isSending = isSending,
+                            onCommand = ::dispatchCommand,
+                            onNavigate = { destination = it },
+                            onRequestTeleportHome = { showTeleportConfirm = true },
+                        )
+                    }
 
-                WearDestination.IM -> {
-                    WearImReplyScreen(
-                        unreadIms = unreadIms,
-                        listState = listState,
-                        isSending = isSending,
-                        feedbackBanner = feedbackBanner,
-                        onSendReply = ::dispatchCommand,
-                        onBack = { destination = WearDestination.OVERVIEW },
-                    )
-                }
+                    WearDestination.IM -> {
+                        WearImReplyScreen(
+                            unreadIms = unreadIms,
+                            listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onSendReply = ::dispatchCommand,
+                            onBack = { destination = WearDestination.OVERVIEW },
+                        )
+                    }
 
-                WearDestination.RADAR -> {
-                    WearRadarScreen(
-                        radar = nearbyRadar,
-                        listState = listState,
-                        onBack = { destination = WearDestination.OVERVIEW },
-                    )
-                }
+                    WearDestination.RADAR -> {
+                        WearRadarScreen(
+                            radar = nearbyRadar,
+                            listState = listState,
+                            onBack = { destination = WearDestination.OVERVIEW },
+                        )
+                    }
 
-                WearDestination.ROUTINES -> {
-                    WearRoutinesScreen(
-                        routinesSnapshot = routines,
-                        listState = listState,
-                        isSending = isSending,
-                        feedbackBanner = feedbackBanner,
-                        onRunRoutine = ::dispatchCommand,
-                        onStopRoutine = { dispatchCommand(WearCommand.StopQuickRoutine) },
-                        onBack = { destination = WearDestination.OVERVIEW },
-                    )
-                }
+                    WearDestination.ROUTINES -> {
+                        WearRoutinesScreen(
+                            routinesSnapshot = routines,
+                            listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onRunRoutine = ::dispatchCommand,
+                            onStopRoutine = { dispatchCommand(WearCommand.StopQuickRoutine) },
+                            onBack = { destination = WearDestination.OVERVIEW },
+                        )
+                    }
 
-                WearDestination.CAMERA -> {
-                    WearCameraScreen(
-                        cameraStatus = cameraStatus,
-                        listState = listState,
-                        isSending = isSending,
-                        feedbackBanner = feedbackBanner,
-                        onCapture = ::dispatchCommand,
-                        onBack = { destination = WearDestination.OVERVIEW },
-                    )
+                    WearDestination.CAMERA -> {
+                        WearCameraScreen(
+                            cameraStatus = cameraStatus,
+                            listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onCapture = ::dispatchCommand,
+                            onBack = { destination = WearDestination.OVERVIEW },
+                        )
+                    }
                 }
             }
 
-            Dialog(
-                showDialog = showTeleportConfirm,
+            AlertDialog(
+                visible = showTeleportConfirm,
                 onDismissRequest = { showTeleportConfirm = false },
+                modifier = Modifier.testTag(WearCompanionTestTags.TELEPORT_CONFIRM_DIALOG),
+                title = {
+                    Text(
+                        text = stringResource(R.string.wear_teleport_confirm_title),
+                        textAlign = TextAlign.Center,
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(R.string.wear_teleport_confirm_body),
+                        textAlign = TextAlign.Center,
+                    )
+                },
             ) {
-                Alert(
-                    modifier = Modifier.testTag(WearCompanionTestTags.TELEPORT_CONFIRM_DIALOG),
-                    title = {
-                        Text(
-                            text = stringResource(R.string.wear_teleport_confirm_title),
-                            textAlign = TextAlign.Center,
-                        )
-                    },
-                    message = {
-                        Text(
-                            text = stringResource(R.string.wear_teleport_confirm_body),
-                            textAlign = TextAlign.Center,
-                        )
-                    },
-                    content = {
-                        item {
-                            CompactChip(
-                                onClick = {
-                                    showTeleportConfirm = false
-                                    dispatchCommand(WearCommand.TeleportHome)
-                                },
-                                colors = ChipDefaults.chipColors(backgroundColor = WearStatusPalette.Danger),
-                                label = {
-                                    Text(
-                                        text = stringResource(R.string.wear_action_confirm_tp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag(WearCompanionTestTags.TELEPORT_CONFIRM_YES),
+                item {
+                    CompactButton(
+                        onClick = {
+                            showTeleportConfirm = false
+                            dispatchCommand(WearCommand.TeleportHome)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.Danger,
+                            contentColor = WearStatusPalette.TextPrimary,
+                        ),
+                        label = {
+                            Text(
+                                text = stringResource(R.string.wear_action_confirm_tp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                        item {
-                            CompactChip(
-                                onClick = { showTeleportConfirm = false },
-                                colors = ChipDefaults.secondaryChipColors(),
-                                label = {
-                                    Text(
-                                        text = stringResource(R.string.wear_action_cancel),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag(WearCompanionTestTags.TELEPORT_CONFIRM_CANCEL),
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(WearCompanionTestTags.TELEPORT_CONFIRM_YES),
+                    )
+                }
+                item {
+                    CompactButton(
+                        onClick = { showTeleportConfirm = false },
+                        colors = ButtonDefaults.filledTonalButtonColors(),
+                        label = {
+                            Text(
+                                text = stringResource(R.string.wear_action_cancel),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    },
-                )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(WearCompanionTestTags.TELEPORT_CONFIRM_CANCEL),
+                    )
+                }
             }
         }
     }

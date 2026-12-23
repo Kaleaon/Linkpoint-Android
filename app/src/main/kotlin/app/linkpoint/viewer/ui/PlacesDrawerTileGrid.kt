@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +39,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.placesLayoutMode
 import app.linkpoint.viewer.data.placesLayoutModeOverride
 import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -157,7 +154,7 @@ internal fun PlacesHistoryRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.History,
+                        imageVector = LinkpointIcons.Nav.History,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
@@ -197,7 +194,7 @@ internal fun PlacesHistoryRow(
                         .testTag("places_history_copy_slurl_$rowKey"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ContentCopy,
+                        imageVector = LinkpointIcons.Action.Copy,
                         contentDescription = stringResource(R.string.world_places_history_copy_slurl_cd, entry.regionName),
                         tint = cs.primary,
                     )
@@ -223,7 +220,7 @@ internal fun PlacesHistoryRow(
                             .testTag("places_history_more_$rowKey"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.MoreVert,
+                            imageVector = LinkpointIcons.Action.MoreVertical,
                             contentDescription = stringResource(R.string.world_places_landmark_actions_cd, entry.regionName),
                             tint = cs.onSurfaceVariant,
                         )
@@ -253,7 +250,7 @@ internal fun PlacesHistoryRow(
                             text = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.ContentCopy,
+                                    imageVector = LinkpointIcons.Action.Copy,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -284,7 +281,7 @@ internal fun PlacesHistoryRow(
                             text = { Text(stringResource(R.string.world_places_action_show_on_map)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Map,
+                                    imageVector = LinkpointIcons.Nav.WorldMap,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
