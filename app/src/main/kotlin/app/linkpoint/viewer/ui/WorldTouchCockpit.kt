@@ -3,7 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1007,16 +1010,35 @@ private fun CameraTrackpadPane(
                     )
                     .pointerInput(cameraRig, driveState.inputEnabled) {
                         if (!driveState.inputEnabled) return@pointerInput
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            if (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f) {
-                                cameraRig.handleTouchDrag(
-                                    deltaXPx = pan.x,
-                                    deltaYPx = pan.y,
-                                )
-                            }
-                            if (abs(zoom - 1f) > 0.001f) {
-                                val deltaMeters = (1f - zoom) * TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS
-                                cameraRig.zoom(deltaMeters)
+                        awaitEachGesture {
+                            val _ = awaitFirstDown(requireUnconsumed = false)
+                            var multiTouchSeen = currentEvent.changes.count { it.pressed } >= 2
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount == 0) break
+                                if (pressedCount >= 2) {
+                                    multiTouchSeen = true
+                                    val zoom = event.calculateZoom()
+                                    if (zoom.isFinite() && abs(zoom - 1f) > 0.001f) {
+                                        val deltaMeters = (1f - zoom) * TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS
+                                        if (deltaMeters.isFinite()) {
+                                            cameraRig.zoom(deltaMeters)
+                                        }
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                } else if (!multiTouchSeen) {
+                                    val pan = event.calculatePan()
+                                    if (pan.x.isFinite() && pan.y.isFinite() && (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)) {
+                                        cameraRig.handleTouchDrag(
+                                            deltaXPx = pan.x,
+                                            deltaYPx = pan.y,
+                                        )
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } else {
+                                    event.changes.forEach { it.consume() }
+                                }
                             }
                         }
                     }
