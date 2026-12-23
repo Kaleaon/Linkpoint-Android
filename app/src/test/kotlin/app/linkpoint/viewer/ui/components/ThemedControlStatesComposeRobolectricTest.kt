@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.LinkMatch
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -163,7 +164,11 @@ class ThemedControlStatesComposeRobolectricTest {
 
             assertEquals("$ctx disabledContainerColor", tokens.disabledContainerColor, colors.disabledContainerColor)
             assertNotEquals("$ctx disabledContainerColor must not be transparent", Color.Transparent, colors.disabledContainerColor)
-            assertEquals("$ctx disabledBorderColor", tokens.disabledBorderColor, colors.disabledIndicatorColor)
+            if (look.look.card == CardStyle.TONAL) {
+                assertEquals("$ctx disabledBorderColor must be transparent for TONAL", Color.Transparent, colors.disabledIndicatorColor)
+            } else {
+                assertEquals("$ctx disabledBorderColor", tokens.disabledBorderColor, colors.disabledIndicatorColor)
+            }
             assertEquals("$ctx disabledTextColor", tokens.disabledTextColor, colors.disabledTextColor)
             assertEquals("$ctx disabledPlaceholderColor", tokens.disabledPlaceholderColor, colors.disabledPlaceholderColor)
             assertEquals("$ctx disabledLabelColor", tokens.disabledLabelColor, colors.disabledLabelColor)
@@ -504,6 +509,7 @@ class ThemedControlStatesComposeRobolectricTest {
             "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
         var capturedInactiveFilter by mutableStateOf<SelectableChipColors?>(null)
         var capturedSelectedFilter by mutableStateOf<SelectableChipColors?>(null)
@@ -524,6 +530,7 @@ class ThemedControlStatesComposeRobolectricTest {
                 val look = LocalLinkpointLook.current
                 val cs = MaterialTheme.colorScheme
                 val tokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedLook = look
                 capturedTokens = tokens
                 capturedInactiveFilter = resolveThemedFilterChipColors(false, look, cs, tokens)
                 capturedSelectedFilter = resolveThemedFilterChipColors(true, look, cs, tokens)
@@ -604,12 +611,19 @@ class ThemedControlStatesComposeRobolectricTest {
             assertEquals("$ctx assist disabledLabel", tokens.chipDisabledContentColor, assist.disabledLabelColor)
             assertEquals("$ctx assist disabledLeadingIcon", tokens.chipDisabledContentColor, assist.disabledLeadingIconContentColor)
 
-            val inactiveBorderColor = (capturedInactiveFilterBorder?.brush as? SolidColor)?.value
-            val selectedBorderColor = (capturedSelectedFilterBorder?.brush as? SolidColor)?.value
-            val assistBorderColor = (capturedAssistBorder?.brush as? SolidColor)?.value
-            assertEquals("$ctx inactive filter disabledBorder", tokens.chipDisabledBorderColor, inactiveBorderColor)
-            assertEquals("$ctx selected filter disabledSelectedBorder", tokens.chipDisabledSelectedBorderColor, selectedBorderColor)
-            assertEquals("$ctx assist disabledBorder", tokens.chipDisabledBorderColor, assistBorderColor)
+            val look = requireNotNull(capturedLook)
+            if (look.look.card == CardStyle.TONAL) {
+                assertNull("$ctx inactive filter disabledBorder must be null for TONAL", capturedInactiveFilterBorder)
+                assertNull("$ctx selected filter disabledSelectedBorder must be null for TONAL", capturedSelectedFilterBorder)
+                assertNull("$ctx assist disabledBorder must be null for TONAL", capturedAssistBorder)
+            } else {
+                val inactiveBorderColor = (capturedInactiveFilterBorder?.brush as? SolidColor)?.value
+                val selectedBorderColor = (capturedSelectedFilterBorder?.brush as? SolidColor)?.value
+                val assistBorderColor = (capturedAssistBorder?.brush as? SolidColor)?.value
+                assertEquals("$ctx inactive filter disabledBorder", tokens.chipDisabledBorderColor, inactiveBorderColor)
+                assertEquals("$ctx selected filter disabledSelectedBorder", tokens.chipDisabledSelectedBorderColor, selectedBorderColor)
+                assertEquals("$ctx assist disabledBorder", tokens.chipDisabledBorderColor, assistBorderColor)
+            }
 
             val _ = composeRule.onNodeWithTag("chip_filter_inactive_disabled").assertIsDisplayed().assertIsNotEnabled().assertIsNotSelected()
             val _ = composeRule.onNodeWithTag("chip_filter_selected_disabled").assertIsDisplayed().assertIsNotEnabled().assertIsSelected()
@@ -1277,5 +1291,107 @@ class ThemedControlStatesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("skeuo_checkbox_row_enabled").assertIsOn()
         val _ = composeRule.onNodeWithTag("skeuo_radio_row_enabled").assertIsSelected()
         assertEquals("Disabled Skeuomorph controls must never emit interactions", 0, disabledInteractions)
+    }
+
+    @Test
+    fun m3ExpressiveTextFieldAndChipsAreBorderlessTonalWhileNonTonalPacksPreserveBorders() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var capturedTextFieldColors by mutableStateOf<TextFieldColors?>(null)
+        var capturedFilterUnselectedBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedFilterSelectedBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedAssistBorder by mutableStateOf<BorderStroke?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val tokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedLook = look
+                capturedTokens = tokens
+                capturedTextFieldColors = resolveThemedTextFieldColors(look, cs)
+                capturedFilterUnselectedBorder = resolveThemedFilterChipBorder(
+                    enabled = true,
+                    selected = false,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                capturedFilterSelectedBorder = resolveThemedFilterChipBorder(
+                    enabled = true,
+                    selected = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                capturedAssistBorder = resolveThemedAssistChipBorder(
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedTextField(
+                        value = "Hello M3",
+                        onValueChange = {},
+                        label = { Text("Chat") },
+                        modifier = Modifier.fillMaxWidth().testTag("tonal_string_field"),
+                    )
+                    ThemedTextField(
+                        value = TextFieldValue("Editable"),
+                        onValueChange = {},
+                        label = { Text("Bio") },
+                        modifier = Modifier.fillMaxWidth().testTag("tonal_tfv_field"),
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        label = { Text("Filter") },
+                        selected = false,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("tonal_filter_chip"),
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        label = { Text("Assist") },
+                        selected = null,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("tonal_assist_chip"),
+                    )
+                }
+            }
+        }
+
+        for (pack in LayoutPacks.ALL) {
+            activePack = pack
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val tokens = requireNotNull(capturedTokens)
+            val tfColors = requireNotNull(capturedTextFieldColors)
+            val ctx = pack.key
+
+            assertEquals("$ctx focusedBorderColor must remain visible", look.inputFocusedBorder, tfColors.focusedIndicatorColor)
+            assertEquals("$ctx errorBorderColor must remain visible", tokens.errorBorderColor, tfColors.errorIndicatorColor)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertEquals("$ctx unfocusedBorderColor must be transparent for TONAL", Color.Transparent, tfColors.unfocusedIndicatorColor)
+                assertEquals("$ctx disabledBorderColor must be transparent for TONAL", Color.Transparent, tfColors.disabledIndicatorColor)
+                assertNull("$ctx unselected FilterChip border must be null for TONAL", capturedFilterUnselectedBorder)
+                assertNull("$ctx selected FilterChip border must be null for TONAL", capturedFilterSelectedBorder)
+                assertNull("$ctx AssistChip border must be null for TONAL", capturedAssistBorder)
+            } else if (!look.retroControlBevel.enabled) {
+                assertEquals("$ctx unfocusedBorderColor must be preserved", look.inputUnfocusedBorder, tfColors.unfocusedIndicatorColor)
+                assertEquals("$ctx disabledBorderColor must be preserved", tokens.disabledBorderColor, tfColors.disabledIndicatorColor)
+                assertNotNull("$ctx unselected FilterChip border must be preserved", capturedFilterUnselectedBorder)
+                assertNotNull("$ctx selected FilterChip border must be preserved", capturedFilterSelectedBorder)
+                assertNotNull("$ctx AssistChip border must be preserved", capturedAssistBorder)
+            }
+        }
     }
 }

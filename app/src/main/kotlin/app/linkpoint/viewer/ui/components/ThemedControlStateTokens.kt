@@ -554,7 +554,7 @@ internal fun resolveThemedIconButtonContainerStyle(
     } else {
         baseColors.disabledContainerColor
     }
-    val borderColor = if (activeContainer) {
+    val borderColor = if (activeContainer && look.look.card != CardStyle.TONAL) {
         if (enabled) primary else primary.copy(alpha = 0.38f)
     } else {
         null
