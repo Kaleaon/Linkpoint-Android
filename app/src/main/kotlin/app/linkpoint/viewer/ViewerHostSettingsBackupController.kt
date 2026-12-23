@@ -390,7 +390,7 @@ internal class ViewerHostSettingsBackupController(
                             newDownloadsEnabled = host.caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                         )
                         host.caches.enforceGlobalBudget()
-                        host.cacheOverview.value = host.caches.overview()
+                        host.publishCacheOverview(host.caches.overview())
                     }
                 }
             },
