@@ -544,6 +544,32 @@ object VisualParams {
     fun defaultParams(): ByteArray = table.defaultBytes.copyOf()
 
     /**
+     * Return a copy of [visualParams] with all canonical `group="0"` wire byte indices owned by
+     * [wearableType] reset to their `avatar_lad.xml` default values.
+     */
+    fun resetWearableSlotToDefaults(
+        visualParams: ByteArray,
+        wearableType: WearableType,
+    ): ByteArray {
+        val out = if (visualParams.size >= STANDARD_PARAM_COUNT) {
+            visualParams.copyOf()
+        } else {
+            defaultParams().also {
+                visualParams.copyInto(it, endIndex = minOf(visualParams.size, it.size))
+            }
+        }
+        val indices = wireIndicesFor(wearableType)
+        if (indices.isEmpty()) return out
+        val defaults = table.defaultBytes
+        for (idx in indices) {
+            if (idx in out.indices && idx in defaults.indices) {
+                out[idx] = defaults[idx]
+            }
+        }
+        return out
+    }
+
+    /**
      * Estimate avatar bounding-box `Size` (width, depth, height in meters) for `AgentSetAppearance`
      * from [IDX_HEIGHT] (0..255 mapped to 1.10m..2.40m, neutral 0.50 -> 1.75m), falling back to
      * [DEFAULT_AVATAR_SIZE] when [IDX_HEIGHT] is absent.
