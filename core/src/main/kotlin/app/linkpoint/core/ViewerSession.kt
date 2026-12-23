@@ -1644,6 +1644,8 @@ class ViewerSession(
         activeSubtreePrefetchPinCounts.size
     }
 
+    internal fun inventoryCrawlQueueRebuildCountForTest(): Int = inventoryFetchHandler.inventoryCrawlQueueRebuildCountForTest()
+
     internal fun pinSubtreeFoldersForPrefetchLocked(
         scopePins: MutableSet<UUID>,
         folderIds: Iterable<UUID>,

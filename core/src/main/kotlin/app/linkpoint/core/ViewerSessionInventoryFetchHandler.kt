@@ -52,6 +52,7 @@ import kotlinx.serialization.json.longOrNull
 import java.time.Instant
 import java.util.PriorityQueue
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Internal domain delegate for LLSD/AIS inventory parsing, item & folder fetching,
@@ -61,6 +62,10 @@ import java.util.UUID
 internal class ViewerSessionInventoryFetchHandler(
     private val session: ViewerSession,
 ) {
+    private val inventoryCrawlQueueRebuildCount = AtomicInteger(0)
+
+    internal fun inventoryCrawlQueueRebuildCountForTest(): Int = inventoryCrawlQueueRebuildCount.get()
+
     fun cancelPendingUdpFolderFetches() {
         pendingUdpFolderFetches.values.forEach { it.deferred.cancel() }
         pendingUdpFolderFetches.clear()
@@ -1167,6 +1172,8 @@ internal class ViewerSessionInventoryFetchHandler(
         val addedFolders: List<InventoryFolder>,
         val skeletonStructureChanged: Boolean,
         val evictedFolderCount: Int = 0,
+        val preApplySkeletonVersion: Long = 0L,
+        val postApplySkeletonVersion: Long = 0L,
     )
 
     private data class CrawlQueueEntry(
@@ -1686,17 +1693,26 @@ internal class ViewerSessionInventoryFetchHandler(
     ): ApplyFolderBatchResult {
         return with(session) {
             if (batches.isEmpty()) {
-                return ApplyFolderBatchResult(addedFolders = emptyList(), skeletonStructureChanged = false)
+                val currentVersion = folderSkeletonVersion
+                return ApplyFolderBatchResult(
+                    addedFolders = emptyList(),
+                    skeletonStructureChanged = false,
+                    preApplySkeletonVersion = currentVersion,
+                    postApplySkeletonVersion = currentVersion,
+                )
             }
             val addedFolders = ArrayList<InventoryFolder>()
             var skeletonStructureChanged = false
             var evictedFolderCount = 0
+            var preApplySkeletonVersion = 0L
+            var postApplySkeletonVersion = 0L
             val allRefreshedParents = LinkedHashSet<UUID>()
             val allFetchedFolderVersions = HashMap<UUID, Int>()
             val allFolderUpdateIds = ArrayList<UUID>()
             val allNewItemIds = ArrayList<UUID>()
 
             updateInventoryState(folderIndexMaintained = true) { st, index ->
+                preApplySkeletonVersion = folderSkeletonVersion
                 ensureFolderChildrenIndexLocked(st.folders)
 
                 val mergedFolders = LinkedHashMap<UUID, InventoryFolder>()
@@ -1847,6 +1863,7 @@ internal class ViewerSessionInventoryFetchHandler(
                 if (skeletonChanged) {
                     folderSkeletonVersion++
                 }
+                postApplySkeletonVersion = folderSkeletonVersion
 
                 val needsFolderCopy = removedFolders.isNotEmpty() ||
                     mergedFolders.isNotEmpty() ||
@@ -1972,6 +1989,8 @@ internal class ViewerSessionInventoryFetchHandler(
                 addedFolders = addedFolders,
                 skeletonStructureChanged = skeletonStructureChanged,
                 evictedFolderCount = evictedFolderCount,
+                preApplySkeletonVersion = preApplySkeletonVersion,
+                postApplySkeletonVersion = postApplySkeletonVersion,
             )
         }
     }
@@ -1989,6 +2008,7 @@ internal class ViewerSessionInventoryFetchHandler(
             val effectiveBatchSize = batchSize.coerceIn(1, 8)
             val effectiveConcurrency = maxConcurrentBatches.coerceIn(1, 2)
             val waveLimit = effectiveBatchSize * effectiveConcurrency
+            inventoryCrawlQueueRebuildCount.set(0)
             inventoryCrawlJob = scope.launch {
                 val attemptCounts = HashMap<UUID, Int>()
                 val badFolders = HashSet<UUID>()
@@ -2025,6 +2045,7 @@ internal class ViewerSessionInventoryFetchHandler(
                 }
 
                 fun rebuildQueueFromSnapshot(snapshot: InventoryState) {
+                    val _ = inventoryCrawlQueueRebuildCount.incrementAndGet()
                     queue.clear()
                     queued.clear()
                     for (folder in snapshot.folders.values) {
@@ -2037,9 +2058,10 @@ internal class ViewerSessionInventoryFetchHandler(
 
                 try {
                     while (isActive && _state.value == ConnectionState.CONNECTED) {
-                        val snapshot = _inventory.value
+                        val (snapshot, currentVersion) = synchronized(inventoryLock) {
+                            _inventory.value to folderSkeletonVersion
+                        }
                         if (hasReachedCrawlCeiling(snapshot)) break
-                        val currentVersion = folderSkeletonVersion
                         val currentEssentialOnly = resolveEssentialOnly()
                         if (currentVersion != observedSkeletonVersion || currentEssentialOnly != observedEssentialOnly) {
                             rebuildQueueFromSnapshot(snapshot)
@@ -2057,13 +2079,25 @@ internal class ViewerSessionInventoryFetchHandler(
                             waveFolderIds.add(next.id)
                         }
 
+                        if (waveFolderIds.isEmpty()) {
+                            if (folderSkeletonVersion != observedSkeletonVersion || resolveEssentialOnly() != observedEssentialOnly) {
+                                continue
+                            }
+                            _inventoryCrawlProgress.value = InventoryCrawlProgress(
+                                isCrawling = false,
+                                loadedFolders = snapshot.loadedPersonalFolderCount(),
+                                totalFolders = snapshot.personalFolderCount(),
+                                indexedItems = currentIndexedItemCount(snapshot),
+                            )
+                            break
+                        }
+
                         _inventoryCrawlProgress.value = InventoryCrawlProgress(
-                            isCrawling = waveFolderIds.isNotEmpty(),
+                            isCrawling = true,
                             loadedFolders = snapshot.loadedPersonalFolderCount(),
                             totalFolders = snapshot.personalFolderCount(),
                             indexedItems = currentIndexedItemCount(snapshot),
                         )
-                        if (waveFolderIds.isEmpty()) break
 
                         val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() } ?: break
                         val ownedDeferreds = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
@@ -2112,10 +2146,12 @@ internal class ViewerSessionInventoryFetchHandler(
                                 val applyResult = applyFetchedInventoryFolderBatches(parsedBatches)
                                 waveTriggeredEviction = applyResult.evictedFolderCount > 0
                                 val afterCommit = _inventory.value
-                                if (!applyResult.skeletonStructureChanged) {
-                                    // Only pure additions occurred during our own commit: enqueue newly discovered
-                                    // subfolders incrementally in O(k log F) without rescanning the full tree.
-                                    observedSkeletonVersion = folderSkeletonVersion
+                                if (!applyResult.skeletonStructureChanged && applyResult.preApplySkeletonVersion == observedSkeletonVersion) {
+                                    // Only pure additions (or no skeleton changes) occurred during our own commit
+                                    // with no concurrent external skeleton mutation: advance the cursor to our
+                                    // post-commit version and enqueue newly discovered subfolders incrementally
+                                    // in O(k log F) without rescanning the full tree.
+                                    observedSkeletonVersion = applyResult.postApplySkeletonVersion
                                     for (added in applyResult.addedFolders) {
                                         if (isEligibleForCrawl(afterCommit, added.id) && queued.add(added.id)) {
                                             queue.add(CrawlQueueEntry(added.id, crawlPriority(afterCommit, added), added.name))
