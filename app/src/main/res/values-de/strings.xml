@@ -963,6 +963,7 @@
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
+    <string name="inventory_clear_filters">Filter zurücksetzen</string>
     <string name="inventory_clipboard_bar_item">Zwischenablage: %1$s</string>
     <string name="inventory_clipboard_clear">Leeren</string>
     <string name="inventory_clipboard_clear_cd">Inventar-Zwischenablage leeren</string>

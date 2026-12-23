@@ -996,6 +996,7 @@
     <string name="inventory_bulk_verb_sharing">Compartir</string>
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
+    <string name="inventory_clear_filters">Borrar filtros</string>
     <string name="inventory_clipboard_bar_item">Portapapeles: %1$s</string>
     <string name="inventory_clipboard_clear">Vaciar</string>
     <string name="inventory_clipboard_clear_cd">Vaciar portapapeles del inventario</string>

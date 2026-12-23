@@ -930,6 +930,7 @@
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
+    <string name="inventory_clear_filters">フィルターをクリア</string>
     <string name="inventory_clipboard_bar_item">クリップボード: %1$s</string>
     <string name="inventory_clipboard_clear">消去</string>
     <string name="inventory_clipboard_clear_cd">インベントリのクリップボードを消去</string>
