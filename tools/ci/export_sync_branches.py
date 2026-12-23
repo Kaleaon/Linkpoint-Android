@@ -87,6 +87,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/settingsTest/",
     "world/src/test/",
     "world/src/testFixtures/",
+    "world/src/benchmarkTest/",
     "wear/src/test/",
     "wear/src/androidTest/",
     "macrobenchmark/",
