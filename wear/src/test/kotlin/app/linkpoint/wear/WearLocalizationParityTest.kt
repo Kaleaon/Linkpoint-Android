@@ -5,7 +5,6 @@ import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.protolayout.DeviceParametersBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
-import androidx.wear.protolayout.material.layouts.PrimaryLayout
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import app.linkpoint.core.wear.WearPresenceKeys
@@ -32,7 +31,6 @@ import java.nio.file.Files
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
-import androidx.wear.protolayout.material.Text as MaterialText
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -683,11 +681,17 @@ class WearLocalizationParityTest {
         val texts = mutableListOf<String>()
         fun walk(element: LayoutElementBuilders.LayoutElement) {
             when (element) {
-                is MaterialText -> texts += element.text.value
                 is LayoutElementBuilders.Text -> element.text?.value?.let { texts += it }
+
+                is LayoutElementBuilders.Spannable -> {
+                    for (span in element.spans) {
+                        if (span is LayoutElementBuilders.SpanText) {
+                            span.text?.value?.let { texts += it }
+                        }
+                    }
+                }
             }
             val children: List<LayoutElementBuilders.LayoutElement> = when (element) {
-                is PrimaryLayout -> listOfNotNull(element.content, element.primaryChipContent)
                 is LayoutElementBuilders.Box -> element.contents
                 is LayoutElementBuilders.Column -> element.contents
                 is LayoutElementBuilders.Row -> element.contents

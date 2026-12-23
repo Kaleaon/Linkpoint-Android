@@ -385,7 +385,7 @@ class SettingsBackupAndResetTest {
         prefs.rlvaEnabled = true
         prefs.developerModeEnabled = true
 
-        val defaultDrawDistance = app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS
+        val defaultDrawDistance = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS
         // Scoped reset: only Graphics & Phototools
         val scopedRollback = prefs.resetSettingsCategories(setOf(SettingsCategory.GRAPHICS_PHOTOTOOLS))
         assertEquals(defaultDrawDistance, prefs.drawDistanceMeters, 0.001f) // back to default

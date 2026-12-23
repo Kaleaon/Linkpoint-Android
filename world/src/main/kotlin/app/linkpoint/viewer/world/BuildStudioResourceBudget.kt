@@ -158,11 +158,12 @@ internal class BuildStudioTextureBudgetController<T : Any>(
     /**
      * Evicts any resident GPU texture whose [UUID] is no longer present in [activeTextureIds].
      * Flushes Filament once before unbinding and destroying evicted textures, and cleans up
-     * corresponding metadata and attempted-ID entries.
+     * corresponding metadata and attempted-ID entries. If [flushAndWait] returns `false`,
+     * defers eviction and returns `0` without unbinding or destroying resident textures.
      */
     fun evictUnreferenced(
         activeTextureIds: Set<UUID>,
-        flushAndWait: () -> Unit,
+        flushAndWait: () -> Boolean,
         onBeforeDestroyTexture: (T) -> Unit,
         destroyTexture: (T) -> Unit,
     ): Int {
@@ -178,7 +179,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         }
         if (toEvict.isEmpty()) return 0
 
-        flushAndWait()
+        if (!flushAndWait()) return 0
         for (id in toEvict) {
             evictSingleIdLocked(
                 id = id,
@@ -192,11 +193,12 @@ internal class BuildStudioTextureBudgetController<T : Any>(
     /**
      * Enforces [deviceTier] texture count and decoded byte caps against currently resident GPU
      * textures (e.g. after a runtime downgrade in `drainPendingDeviceTier()`), evicting oldest
-     * entries first with flush + unbind-before-destroy.
+     * entries first with flush + unbind-before-destroy. If [flushAndWait] returns `false`,
+     * defers eviction and returns `0` without unbinding or destroying resident textures.
      */
     fun enforceTierCap(
         deviceTier: DeviceTier,
-        flushAndWait: () -> Unit,
+        flushAndWait: () -> Boolean,
         onBeforeDestroyTexture: (T) -> Unit,
         destroyTexture: (T) -> Unit,
     ): Int {
@@ -213,7 +215,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         }
         if (toEvict.isEmpty()) return 0
 
-        flushAndWait()
+        if (!flushAndWait()) return 0
         for (id in toEvict) {
             evictSingleIdLocked(
                 id = id,

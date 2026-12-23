@@ -1331,7 +1331,7 @@ class Prefs(
 
     /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, tier-aware default). */
     var maxTextureDimension: Int
-        get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
+        get() = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxTextureDimension(
             sp.getInt(
                 "max_texture_dimension",
                 deviceTierDefaults.maxTextureDimension,
@@ -1340,7 +1340,7 @@ class Prefs(
         set(v) = sp.edit {
             putInt(
                 "max_texture_dimension",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampMaxTextureDimension(v),
             )
         }
 
@@ -1377,13 +1377,13 @@ class Prefs(
             "draw_distance_meters",
             deviceTierDefaults.drawDistanceMeters,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
         )
         set(v) = sp.edit {
             putFloat(
                 "draw_distance_meters",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampDrawDistance(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampDrawDistance(v),
             )
         }
 
@@ -1393,13 +1393,13 @@ class Prefs(
             "max_drawn_objects",
             deviceTierDefaults.maxDrawnObjects,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAWN_OBJECTS,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAWN_OBJECTS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_DRAWN_OBJECTS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_DRAWN_OBJECTS,
         )
         set(v) = sp.edit {
             putInt(
                 "max_drawn_objects",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxObjects(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampMaxObjects(v),
             )
         }
 
@@ -1409,13 +1409,13 @@ class Prefs(
             "mesh_lod_factor",
             deviceTierDefaults.lodFactor,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_LOD_FACTOR,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOD_FACTOR,
         )
         set(v) = sp.edit {
             putFloat(
                 "mesh_lod_factor",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampLodFactor(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampLodFactor(v),
             )
         }
 
