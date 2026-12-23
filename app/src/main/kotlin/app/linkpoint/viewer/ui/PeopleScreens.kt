@@ -142,6 +142,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -2283,7 +2284,7 @@ internal fun RadarScreenContent(
                     }
                 } else {
                     val isCompactHeight = availH < 460.dp
-                    val portraitFontScale = LocalDensity.current.fontScale
+                    val portraitFontScale = currentEffectiveFontScale()
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2585,7 +2586,7 @@ private fun RadarPlotPanel(
         }
 
         BoxWithConstraints(modifier = mod) {
-            val fontScale = LocalDensity.current.fontScale
+            val fontScale = currentEffectiveFontScale()
             val hPad = if (compactLayout) 8.dp else 10.dp
             val vPad = if (compactLayout) 4.dp else 6.dp
             val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
