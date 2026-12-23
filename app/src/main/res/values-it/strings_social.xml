@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Ferma</string>
     <string name="inventory_sheet_edit_script">Modifica script</string>
     <string name="inventory_sheet_view_script">Visualizza script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Eliminare definitivamente %1$d elemento nel Cestino? Questa operazione non può essere annullata.</item>
+        <item quantity="many">Eliminare definitivamente %1$d elementi nel Cestino? Questa operazione non può essere annullata.</item>
+        <item quantity="other">Eliminare definitivamente %1$d elementi nel Cestino? Questa operazione non può essere annullata.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">Il Cestino è vuoto</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d elemento nel Cestino</item>
+        <item quantity="many">%1$d elementi nel Cestino</item>
+        <item quantity="other">%1$d elementi nel Cestino</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Annulla</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e dettare i messaggi di chat.</string>
     <string name="mic_permission_recovery_dictation_title">Accesso al microfono per la dettatura</string>

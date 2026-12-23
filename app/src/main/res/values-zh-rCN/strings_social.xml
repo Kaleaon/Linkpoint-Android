@@ -305,6 +305,13 @@
     <string name="inventory_preview_stop">停止</string>
     <string name="inventory_sheet_edit_script">编辑脚本</string>
     <string name="inventory_sheet_view_script">查看脚本</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="other">永久删除回收站中的 %1$d 个项目？此操作无法撤销。</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">回收站为空</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="other">回收站中有 %1$d 个项目</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">取消</string>
     <string name="mic_permission_recovery_dictation_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而进行聊天语音输入。</string>
     <string name="mic_permission_recovery_dictation_title">语音输入麦克风权限</string>

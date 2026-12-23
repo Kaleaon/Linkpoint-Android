@@ -64,13 +64,11 @@ internal fun WorldScreenHudTestHost(
     val engineHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
     val composedRendererHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
     val isActiveFlow = remember { MutableStateFlow(isActive) }
-    var localDesktopCameraHudVisible by rememberSaveable { mutableStateOf(desktopCameraHudVisible ?: true) }
-    val effectiveDesktopCameraHudVisible = desktopCameraHudVisible ?: localDesktopCameraHudVisible
-    val effectiveToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
-        localDesktopCameraHudVisible = !localDesktopCameraHudVisible
-    }
+    val persistedDesktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
+    val effectiveDesktopCameraHudVisible = desktopCameraHudVisible ?: persistedDesktopCameraHudVisible
+    val effectiveToggleDesktopCameraHud = onToggleDesktopCameraHud ?: host::toggleDesktopCameraHudVisible
     val effectiveDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
-        localDesktopCameraHudVisible = false
+        host.setDesktopCameraHudVisible(false)
     }
     SideEffect {
         isActiveFlow.value = isActive

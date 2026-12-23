@@ -97,7 +97,9 @@ class ChatScreenRecompositionTest {
                 File("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt"),
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt"),
             ).first { it.exists() }
-        return file.readText()
+        return file.readText() + "\n" +
+            listOf("GroupsChat.kt", "GroupChatPanels.kt")
+                .joinToString("\n") { File(file.parentFile, it).readText() }
     }
 
     @Test
@@ -536,8 +538,8 @@ class ChatScreenRecompositionTest {
         val bubblePanelStart = src.indexOf("internal fun BubbleChatPanel(")
         val localChatStart = src.indexOf("private fun LocalChat(")
         val messagesStart = src.indexOf("private fun Messages(")
-        val groupsChatStart = src.indexOf("private fun GroupsChat(")
-        val liveRosterStart = src.indexOf("private fun LiveGroupRosterPanel(")
+        val groupsChatStart = src.indexOf("internal fun GroupsChat(")
+        val liveRosterStart = src.indexOf("internal fun LiveGroupRosterPanel(")
 
         assertTrue("ChatScreen must precede BubbleChatPanel", chatScreenStart in 0 until bubblePanelStart)
         assertTrue("BubbleChatPanel must precede LocalChat", bubblePanelStart in 0 until localChatStart)

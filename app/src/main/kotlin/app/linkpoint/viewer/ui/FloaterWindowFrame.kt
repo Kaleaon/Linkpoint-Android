@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -40,8 +39,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -69,19 +70,19 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.zIndex
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
-import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
-import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlin.math.roundToInt
 
@@ -166,8 +167,9 @@ internal fun FloaterWindowFrame(
     var resizeAccumH by remember(panelId) { mutableFloatStateOf(0f) }
 
     val chrome = look.resolveFloaterChrome(isActive = isFocused, isShaded = shaded)
+    val minTouchTarget = look.densityTokens.minTouchTarget
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
-    val headerHeightDp = chrome.titleBarHeight.coerceAtLeast(LpLayoutModel.HEADER_STRIP_DP.dp)
+    val headerHeightDp = chrome.titleBarHeight
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
     val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
@@ -191,7 +193,7 @@ internal fun FloaterWindowFrame(
             .onFocusChanged { focusState ->
                 if (focusState.hasFocus) currentOnFocus()
             }
-            .focusable()
+            .linkpointFocusable(shape = chrome.shape)
             .onKeyEvent { event ->
                 handleFloaterKeyEvent(
                     event = event,
@@ -220,37 +222,35 @@ internal fun FloaterWindowFrame(
             }
             .testTag("desktop_floater_$panelId"),
     ) {
+        val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
             border = chrome.border,
+            borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
-            applySurfaceTreatment = !chrome.isBevelFrame,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (chrome.isBevelFrame) {
-                        Modifier.bevel3DFrame(
-                            sunken = false,
-                            doubleBevel = chrome.borderWidth >= 2.dp,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier = Modifier.fillMaxSize(),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
+                val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(headerHeightDp)
                         .background(chrome.titleBarBackground)
+                        .then(
+                            if (isBevelChrome) {
+                                Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .padding(chrome.titleBarPadding)
-                        .focusable()
+                        .linkpointFocusable(shape = titlebarFocusShape)
                         .semantics { contentDescription = titlebarCd }
                         .onKeyEvent { event ->
                             handleFloaterKeyEvent(
@@ -336,8 +336,8 @@ internal fun FloaterWindowFrame(
                                 text = chrome.elbowBadge.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
                                 color = chrome.elbowBadge.foreground,
+                                letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
                                 maxLines = 1,
                             )
                         }
@@ -346,22 +346,21 @@ internal fun FloaterWindowFrame(
                         text = displayTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = chrome.titleLetterSpacingEm.em,
                         color = chrome.titleBarForeground,
+                        letterSpacing = chrome.titleLetterSpacingEm.em,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
-                        FloaterTitlebarActionButton(
-                            look = look,
+                        FloaterCaptionButton(
                             chrome = chrome,
                             icon = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
                             contentDescription = shadeCd,
                             stateDescription = shadeCd,
+                            chromeTestTag = "floater_shade_chrome_$panelId",
                             onClick = {
                                 performUiAudio(UiInteractionSound.SELECTION_TICK)
                                 onFocus()
@@ -370,11 +369,11 @@ internal fun FloaterWindowFrame(
                             modifier = Modifier.testTag("floater_shade_$panelId"),
                         )
                         if (canMinimise) {
-                            FloaterTitlebarActionButton(
-                                look = look,
+                            FloaterCaptionButton(
                                 chrome = chrome,
                                 icon = Icons.Filled.Remove,
                                 contentDescription = minimiseCd,
+                                chromeTestTag = "floater_minimise_chrome_$panelId",
                                 onClick = {
                                     performUiAudio(UiInteractionSound.DRAWER_CLOSE)
                                     onMinimise()
@@ -383,11 +382,11 @@ internal fun FloaterWindowFrame(
                             )
                         }
                         if (canClose) {
-                            FloaterTitlebarActionButton(
-                                look = look,
+                            FloaterCaptionButton(
                                 chrome = chrome,
                                 icon = Icons.Filled.Close,
                                 contentDescription = closeCd,
+                                chromeTestTag = "floater_close_chrome_$panelId",
                                 onClick = {
                                     performUiAudio(UiInteractionSound.DRAWER_CLOSE)
                                     onClose()
@@ -409,8 +408,8 @@ internal fun FloaterWindowFrame(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .focusable()
+                                .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
+                                .linkpointFocusable(shape = chrome.actionButtonShape)
                                 .semantics { contentDescription = resizeCd }
                                 .onKeyEvent { event ->
                                     handleFloaterKeyEvent(
@@ -470,34 +469,59 @@ internal fun FloaterWindowFrame(
 }
 
 @Composable
-private fun FloaterTitlebarActionButton(
-    look: ResolvedLook,
+private fun FloaterCaptionButton(
     chrome: ResolvedFloaterChrome,
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     stateDescription: String? = null,
+    chromeTestTag: String? = null,
 ) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val foreground = chrome.actionButtonForeground.copy(alpha = chrome.actionButtonAlpha)
-    val borderStroke = when (chrome.actionButtonStyle) {
-        FloaterActionButtonStyle.BEVEL -> null
-
-        FloaterActionButtonStyle.PILL,
-        FloaterActionButtonStyle.OUTLINED,
-        -> if (chrome.actionButtonBorderWidth > 0.dp) {
-            look.borderStroke(color = foreground, width = chrome.actionButtonBorderWidth)
-        } else {
-            null
-        }
+    val minTouchTarget = look.densityTokens.minTouchTarget
+    val useBevel = chrome.actionButtonUseBevel ||
+        look.surfaceTreatment == SurfaceTreatment.BEVEL ||
+        chrome.isBevelFrame
+    val buttonBackground = if (useBevel && !chrome.actionButtonUseBevel) {
+        chrome.windowSurface
+    } else {
+        chrome.actionButtonBackground
     }
-    val useBevel = chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL || chrome.actionButtonUseBevel
-    val iconSize = if (chrome.actionButtonSize >= 28.dp) 18.dp else 16.dp
+    val buttonForeground = if (useBevel && !chrome.actionButtonUseBevel) {
+        ColorContrast.bestOnColor(
+            container = buttonBackground,
+            preferred = cs.onSurface,
+            alternate = cs.onBackground,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        chrome.actionButtonForeground
+    }
+    val buttonAlpha = if (useBevel) 1f else chrome.actionButtonAlpha
+    val visualBorder = when {
+        useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
+
+        chrome.actionButtonBorderWidth > 0.dp -> look.borderStroke(
+            color = buttonForeground,
+            width = chrome.actionButtonBorderWidth,
+        )
+
+        else -> null
+    }
+    val iconSize = if (useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
+        16.dp
+    } else {
+        14.dp
+    }
 
     Box(
         modifier = modifier
+            .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
+            .minimumInteractiveComponentSize()
             .then(
                 if (stateDescription != null) {
                     Modifier.semantics { this.stateDescription = stateDescription }
@@ -505,9 +529,10 @@ private fun FloaterTitlebarActionButton(
                     Modifier
                 },
             )
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .minimumInteractiveComponentSize()
-            .linkpointFocusRingIndicator(interactionSource, shape = chrome.actionButtonShape)
+            .linkpointFocusable(
+                shape = chrome.actionButtonShape,
+                interactionSource = interactionSource,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -519,33 +544,41 @@ private fun FloaterTitlebarActionButton(
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = chrome.actionButtonShape,
-            containerColor = chrome.actionButtonBackground,
-            contentColor = foreground,
-            border = borderStroke,
+            containerColor = buttonBackground,
+            contentColor = buttonForeground,
+            border = visualBorder,
+            borderColor = null,
             useDefaultBorder = false,
+            tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             applySurfaceTreatment = false,
             modifier = Modifier
                 .size(chrome.actionButtonSize)
+                .alpha(buttonAlpha)
                 .then(
-                    if (useBevel) {
-                        Modifier.bevel3DFrame(
-                            sunken = isPressed,
-                            doubleBevel = true,
-                        )
+                    if (chromeTestTag != null) {
+                        Modifier.testTag(chromeTestTag)
                     } else {
                         Modifier
                     },
                 ),
         ) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (useBevel) {
+                            Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
-                    tint = foreground,
+                    tint = buttonForeground,
                     modifier = Modifier.size(iconSize),
                 )
             }

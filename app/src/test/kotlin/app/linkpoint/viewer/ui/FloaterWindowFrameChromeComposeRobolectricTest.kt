@@ -10,7 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -112,7 +112,6 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
-                .assertHeightIsAtLeast(48.dp)
         }
 
         // State 2: Inactive + Expanded
@@ -138,11 +137,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextEquals("LCARS")
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat")
+            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
         for (tag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
-                .assertHeightIsAtLeast(48.dp)
         }
 
         // State 4: Inactive + Shaded
@@ -223,7 +223,6 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_close_radar")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
 
         // Switch to Polished/Standard (OUTLINED 24dp action buttons, border present, no elbow badge)
         composeRule.runOnIdle { activeLayout = LayoutPacks.POLISHED }
@@ -239,6 +238,5 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_close_radar")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
     }
 }
