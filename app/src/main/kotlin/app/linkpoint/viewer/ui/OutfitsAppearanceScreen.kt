@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -37,7 +35,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -95,11 +92,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
-import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -107,14 +102,11 @@ import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
-import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.ShapeSliderSpec
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableTextureSlotSpec
-import app.linkpoint.viewer.PendingWearableEditRequest
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -159,7 +151,6 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -173,1038 +164,6 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import androidx.compose.foundation.lazy.grid.items as gridItems
-
-/**
- * Resolve the worn attachment point label (e.g. `"Chest"` or `"HUD Top Right"`) for a COF
- * attachment item by correlating its inventory UUID against live scene objects via `AttachItemID`,
- * with an optional [resolveTrackedPointId] fallback backed by `WornAttachmentTracker`.
- * Falls back to [fallback] (`"Attachment"`) when neither source has a point ID yet.
- */
-internal fun resolveWornAttachmentLabel(
-    item: InventoryItem,
-    scene: SceneStore,
-    fallback: String,
-    resolveTrackedPointId: ((UUID) -> Int?)? = null,
-): String {
-    val targetId = item.assetId ?: item.id
-    val liveObj =
-        scene.findByAttachItemId(targetId)
-            ?: if (item.id != targetId) scene.findByAttachItemId(item.id) else null
-    val pt =
-        liveObj?.attachmentPoint?.takeIf { it > 0 }
-            ?: resolveTrackedPointId?.invoke(targetId)?.takeIf { it > 0 }
-            ?: (if (item.id != targetId) resolveTrackedPointId?.invoke(item.id)?.takeIf { it > 0 } else null)
-            ?: 0
-    return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
-}
-
-internal data class MergedWornAttachment(
-    val key: String,
-    val name: String,
-    val inventoryItem: InventoryItem? = null,
-    val detachItemId: UUID? = null,
-    val localId: Long? = null,
-    val attachmentPoint: Int = 0,
-    val testTagId: String,
-    val isTemporary: Boolean = false,
-)
-
-internal fun resolveLiveWornAttachmentLocalId(
-    entry: MergedWornAttachment,
-    scene: SceneStore,
-): Long? {
-    entry.localId?.let { id ->
-        if (scene.get(id) != null) return id
-    }
-    entry.detachItemId?.let { id ->
-        scene.findByAttachItemId(id)?.localId?.let { return it }
-    }
-    entry.inventoryItem?.let { item ->
-        val targetId = item.assetId ?: item.id
-        scene.findByAttachItemId(targetId)?.localId?.let { return it }
-        if (item.id != targetId) {
-            scene.findByAttachItemId(item.id)?.localId?.let { return it }
-        }
-    }
-    return null
-}
-
-internal fun resolveWornAttachmentRevealItemId(entry: MergedWornAttachment): UUID? {
-    if (entry.inventoryItem != null) return entry.inventoryItem.id
-    if (entry.isTemporary) return null
-    return entry.detachItemId
-}
-
-internal fun matchAttachmentComplexity(
-    entry: MergedWornAttachment,
-    report: AvatarComplexityReport?,
-): AttachmentComplexity? {
-    val attachments = report?.attachments
-    if (attachments.isNullOrEmpty()) return null
-    entry.localId?.let { localId ->
-        attachments.firstOrNull { it.localId == localId }?.let { return it }
-    }
-    entry.detachItemId?.let { detachId ->
-        attachments.firstOrNull { it.attachItemId == detachId }?.let { return it }
-    }
-    entry.inventoryItem?.let { item ->
-        val targetId = item.assetId ?: item.id
-        attachments.firstOrNull { it.attachItemId == targetId }?.let { return it }
-        if (item.id != targetId) {
-            attachments.firstOrNull { it.attachItemId == item.id }?.let { return it }
-        }
-    }
-    return null
-}
-
-internal fun sortMergedWornAttachmentsByArc(
-    attachments: List<MergedWornAttachment>,
-    report: AvatarComplexityReport?,
-): List<MergedWornAttachment> {
-    if (attachments.size <= 1 || report == null || report.attachments.isEmpty()) return attachments
-    return attachments
-        .withIndex()
-        .sortedWith(
-            compareByDescending<IndexedValue<MergedWornAttachment>> {
-                matchAttachmentComplexity(it.value, report)?.score ?: Int.MIN_VALUE
-            }.thenBy { it.index },
-        )
-        .map { it.value }
-}
-
-/**
- * Merge Current Outfit Folder attachments, live [wornAttachmentIds], and live self-avatar
- * [sceneObjects] into a deduplicated list for `OutfitsAndWornTab`, excluding wearables already
- * in [wornWearableItemIds] and falling back to live scene metadata when an attachment is missing
- * from inventory.
- */
-internal fun mergeWornAttachments(
-    cofItems: List<InventoryItem>,
-    inv: InventoryState,
-    wornWearableItemIds: Set<UUID>,
-    wornAttachmentIds: Set<UUID>,
-    sceneObjects: List<SimObject>,
-    objectProperties: Map<UUID, ObjectPropertiesInfo>,
-    selfLocalId: Long?,
-    attachmentFallbackLabel: String = "Attachment",
-    isWearableItem: (InventoryItem, InventoryState) -> Boolean = { _, _ -> false },
-    resolveTrackedPointId: ((UUID) -> Int?)? = null,
-): List<MergedWornAttachment> {
-    val sceneRoots =
-        if (selfLocalId != null) {
-            sceneObjects.filter { it.parentId == selfLocalId }
-        } else {
-            emptyList()
-        }
-    val sceneByAttachItemId = HashMap<UUID, MutableList<SimObject>>()
-    val sceneByLowerName = HashMap<String, MutableList<SimObject>>()
-    for (obj in sceneRoots) {
-        val attachId = obj.attachItemId
-        val propName = obj.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
-        if (attachId != null) {
-            val _ = sceneByAttachItemId.getOrPut(attachId) { ArrayList() }.add(obj)
-        } else if (propName != null) {
-            val _ = sceneByLowerName.getOrPut(propName.lowercase()) { ArrayList() }.add(obj)
-        }
-    }
-
-    val out = ArrayList<MergedWornAttachment>(cofItems.size + wornAttachmentIds.size + sceneRoots.size)
-    val seenItemIds = HashSet<UUID>()
-    val seenSceneLocalIds = HashSet<Long>()
-
-    fun matchSceneObject(
-        primaryId: UUID,
-        secondaryId: UUID?,
-        fallbackName: String?,
-    ): SimObject? {
-        val byPrimary = sceneByAttachItemId[primaryId]?.firstOrNull { it.localId !in seenSceneLocalIds }
-        if (byPrimary != null) return byPrimary
-        if (secondaryId != null && secondaryId != primaryId) {
-            val bySecondary = sceneByAttachItemId[secondaryId]?.firstOrNull { it.localId !in seenSceneLocalIds }
-            if (bySecondary != null) return bySecondary
-        }
-        if (!fallbackName.isNullOrBlank()) {
-            return sceneByLowerName[fallbackName.lowercase()]?.firstOrNull { it.localId !in seenSceneLocalIds }
-        }
-        return null
-    }
-
-    // 1. Current Outfit Folder attachments (preserving existing COF item keys, names, and test tags).
-    val cofAttachments =
-        InventoryActionLogic.filterCofWornAttachments(
-            state = inv,
-            cofItems = cofItems,
-            wornWearableItemIds = wornWearableItemIds,
-            isSessionWearable = { item -> isWearableItem(item, inv) },
-        )
-    for (item in cofAttachments) {
-        val targetId = inv.linkTargetId(item)
-        if (item.id in seenItemIds || targetId in seenItemIds) continue
-        val _ = seenItemIds.add(item.id)
-        val _ = seenItemIds.add(targetId)
-        val resolvedName = inv.resolveItem(item).name.ifBlank { item.name }
-        val matchedScene = matchSceneObject(targetId, item.id, resolvedName)
-        if (matchedScene != null) {
-            val _ = seenSceneLocalIds.add(matchedScene.localId)
-        }
-        val _ = out.add(
-            MergedWornAttachment(
-                key = "worn_${item.id}",
-                name = item.name,
-                inventoryItem = item,
-                detachItemId = targetId,
-                localId = matchedScene?.localId,
-                attachmentPoint = matchedScene?.attachmentPoint ?: 0,
-                testTagId = item.id.toString(),
-                isTemporary = matchedScene?.isTemporaryOnRez == true,
-            ),
-        )
-    }
-
-    // 2. Live attached items from ViewerSession.wornAttachmentIds not already represented in COF.
-    for (attachmentId in wornAttachmentIds) {
-        if (attachmentId in wornWearableItemIds || attachmentId in seenItemIds) continue
-        val raw = inv.findItem(attachmentId)
-        val resolved = raw?.let { inv.resolveItem(it) }
-        if (resolved != null) {
-            val targetId = inv.linkTargetId(resolved)
-            if (resolved.id in wornWearableItemIds ||
-                targetId in wornWearableItemIds ||
-                InventoryActionLogic.isWearable(inv, resolved) ||
-                isWearableItem(resolved, inv)
-            ) {
-                continue
-            }
-            if (resolved.id in seenItemIds || targetId in seenItemIds) continue
-            val _ = seenItemIds.add(attachmentId)
-            val _ = seenItemIds.add(resolved.id)
-            val _ = seenItemIds.add(targetId)
-            if (raw.id != resolved.id) {
-                val _ = seenItemIds.add(raw.id)
-            }
-            val matchedScene = matchSceneObject(targetId, attachmentId, resolved.name)
-            if (matchedScene != null) {
-                val _ = seenSceneLocalIds.add(matchedScene.localId)
-            }
-            val _ = out.add(
-                MergedWornAttachment(
-                    key = "worn_${resolved.id}",
-                    name = resolved.name.ifBlank { attachmentFallbackLabel },
-                    inventoryItem = resolved,
-                    detachItemId = targetId,
-                    localId = matchedScene?.localId,
-                    attachmentPoint = matchedScene?.attachmentPoint ?: 0,
-                    testTagId = resolved.id.toString(),
-                    isTemporary = matchedScene?.isTemporaryOnRez == true,
-                ),
-            )
-        } else {
-            val matchedScene = matchSceneObject(attachmentId, null, null)
-            if (matchedScene != null) {
-                val _ = seenSceneLocalIds.add(matchedScene.localId)
-            }
-            val _ = seenItemIds.add(attachmentId)
-            val pt =
-                matchedScene?.attachmentPoint?.takeIf { it > 0 }
-                    ?: resolveTrackedPointId?.invoke(attachmentId)?.takeIf { it > 0 }
-                    ?: 0
-            val propName =
-                matchedScene?.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
-            val displayName =
-                propName
-                    ?: if (pt > 0) "${AttachmentPoints.nameOf(pt)} $attachmentFallbackLabel" else attachmentFallbackLabel
-            val _ = out.add(
-                MergedWornAttachment(
-                    key = "worn_$attachmentId",
-                    name = displayName,
-                    inventoryItem = null,
-                    detachItemId = attachmentId,
-                    localId = matchedScene?.localId,
-                    attachmentPoint = pt,
-                    testTagId = attachmentId.toString(),
-                    isTemporary = matchedScene?.isTemporaryOnRez == true,
-                ),
-            )
-        }
-    }
-
-    // 3. Live self-avatar scene objects not matched by COF or wornAttachmentIds.
-    for (obj in sceneRoots) {
-        if (obj.localId in seenSceneLocalIds) continue
-        val attachId = obj.attachItemId
-        if (attachId != null && (attachId in seenItemIds || attachId in wornWearableItemIds)) {
-            val _ = seenSceneLocalIds.add(obj.localId)
-            continue
-        }
-        val resolved = attachId?.let { inv.findItem(it)?.let { item -> inv.resolveItem(item) } }
-        if (resolved != null) {
-            val targetId = inv.linkTargetId(resolved)
-            if (resolved.id in wornWearableItemIds ||
-                targetId in wornWearableItemIds ||
-                InventoryActionLogic.isWearable(inv, resolved) ||
-                isWearableItem(resolved, inv) ||
-                resolved.id in seenItemIds ||
-                targetId in seenItemIds
-            ) {
-                val _ = seenSceneLocalIds.add(obj.localId)
-                continue
-            }
-            val _ = seenItemIds.add(attachId)
-            val _ = seenItemIds.add(resolved.id)
-            val _ = seenItemIds.add(targetId)
-            val _ = seenSceneLocalIds.add(obj.localId)
-            val _ = out.add(
-                MergedWornAttachment(
-                    key = "worn_${resolved.id}",
-                    name = resolved.name.ifBlank { attachmentFallbackLabel },
-                    inventoryItem = resolved,
-                    detachItemId = targetId,
-                    localId = obj.localId,
-                    attachmentPoint = obj.attachmentPoint,
-                    testTagId = resolved.id.toString(),
-                    isTemporary = obj.isTemporaryOnRez,
-                ),
-            )
-            continue
-        }
-        val _ = seenSceneLocalIds.add(obj.localId)
-        if (attachId != null) {
-            val _ = seenItemIds.add(attachId)
-        }
-        val pt = obj.attachmentPoint
-        val propName = obj.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
-        val displayName =
-            propName
-                ?: if (pt > 0) "${AttachmentPoints.nameOf(pt)} $attachmentFallbackLabel" else attachmentFallbackLabel
-        val _ = out.add(
-            MergedWornAttachment(
-                key = "worn_scene_${obj.localId}",
-                name = displayName,
-                inventoryItem = null,
-                detachItemId = attachId,
-                localId = obj.localId,
-                attachmentPoint = pt,
-                testTagId = attachId?.toString() ?: "scene_${obj.localId}",
-                isTemporary = obj.isTemporaryOnRez,
-            ),
-        )
-    }
-
-    return out
-}
-
-internal fun resolveMergedWornAttachmentLabel(
-    entry: MergedWornAttachment,
-    scene: SceneStore,
-    fallback: String,
-    resolveTrackedPointId: ((UUID) -> Int?)? = null,
-): String {
-    if (entry.inventoryItem != null) {
-        return resolveWornAttachmentLabel(
-            item = entry.inventoryItem,
-            scene = scene,
-            fallback = fallback,
-            resolveTrackedPointId = resolveTrackedPointId,
-        )
-    }
-    val pt =
-        entry.attachmentPoint.takeIf { it > 0 }
-            ?: entry.detachItemId?.let { id ->
-                scene.findByAttachItemId(id)?.attachmentPoint?.takeIf { it > 0 }
-                    ?: resolveTrackedPointId?.invoke(id)?.takeIf { it > 0 }
-            }
-            ?: 0
-    return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
-}
-
-internal fun filterMergedWornAttachments(
-    attachments: List<MergedWornAttachment>,
-    query: String,
-    slotLabelFor: (MergedWornAttachment) -> String,
-): List<MergedWornAttachment> {
-    val needle = query.trim()
-    if (needle.isEmpty()) return attachments
-    return attachments.filter { entry ->
-        entry.name.contains(needle, ignoreCase = true) ||
-            slotLabelFor(entry).contains(needle, ignoreCase = true)
-    }
-}
-
-/**
- * Returns `true` when at least one worn attachment in [wornAttachments] or [wornAttachmentIds] is
- * not on a known HUD attachment point (`AttachmentPoints.isHud`). Attachments with an unknown
- * point (`0` or `null`, such as pending default-point attaches) count as detachable so users can
- * still clear pending body attachments.
- */
-internal fun hasDetachableBodyAttachments(
-    wornAttachments: List<MergedWornAttachment>,
-    wornAttachmentIds: Set<UUID> = emptySet(),
-    resolveTrackedPointId: ((UUID) -> Int?)? = null,
-): Boolean {
-    val representedIds = HashSet<UUID>(wornAttachments.size * 2)
-    for (entry in wornAttachments) {
-        entry.detachItemId?.let { val _ = representedIds.add(it) }
-        entry.inventoryItem?.let { item ->
-            val _ = representedIds.add(item.id)
-            item.assetId?.let { val _ = representedIds.add(it) }
-        }
-        val pt =
-            entry.attachmentPoint.takeIf { it > 0 }
-                ?: entry.detachItemId?.let { resolveTrackedPointId?.invoke(it)?.takeIf { p -> p > 0 } }
-                ?: entry.inventoryItem?.id?.let { id ->
-                    if (id != entry.detachItemId) resolveTrackedPointId?.invoke(id)?.takeIf { p -> p > 0 } else null
-                }
-                ?: 0
-        if (pt <= 0 || !AttachmentPoints.isHud(pt)) {
-            return true
-        }
-    }
-    for (attachmentId in wornAttachmentIds) {
-        if (attachmentId in representedIds) continue
-        val pt = resolveTrackedPointId?.invoke(attachmentId)?.takeIf { it > 0 } ?: 0
-        if (pt <= 0 || !AttachmentPoints.isHud(pt)) {
-            return true
-        }
-    }
-    return false
-}
-
-internal fun resolveActiveOutfitTitle(
-    activeBaseOutfitId: UUID?,
-    inv: InventoryState,
-    fallbackTitle: String,
-): String {
-    val folderName = activeBaseOutfitId?.let { inv.folders[it]?.name?.trim() }
-    return folderName?.takeIf { it.isNotEmpty() } ?: fallbackTitle
-}
-
-internal fun resolveWornAttachmentPointId(
-    entry: MergedWornAttachment,
-    scene: SceneStore? = null,
-    resolveTrackedPointId: ((UUID) -> Int?)? = null,
-): Int {
-    entry.attachmentPoint.takeIf { it > 0 }?.let { return it }
-    entry.inventoryItem?.let { item ->
-        val targetId = item.assetId ?: item.id
-        scene?.findByAttachItemId(targetId)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
-        if (item.id != targetId) {
-            scene?.findByAttachItemId(item.id)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
-        }
-        resolveTrackedPointId?.invoke(targetId)?.takeIf { it > 0 }?.let { return it }
-        if (item.id != targetId) {
-            resolveTrackedPointId?.invoke(item.id)?.takeIf { it > 0 }?.let { return it }
-        }
-    }
-    entry.detachItemId?.let { id ->
-        scene?.findByAttachItemId(id)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
-        resolveTrackedPointId?.invoke(id)?.takeIf { it > 0 }?.let { return it }
-    }
-    return 0
-}
-
-internal fun isWornHudAttachment(
-    entry: MergedWornAttachment,
-    scene: SceneStore? = null,
-    resolveTrackedPointId: ((UUID) -> Int?)? = null,
-): Boolean {
-    val pt = resolveWornAttachmentPointId(entry, scene, resolveTrackedPointId)
-    return pt > 0 && AttachmentPoints.isHud(pt)
-}
-
-internal fun countWornHudAttachments(
-    wornAttachments: List<MergedWornAttachment>,
-    scene: SceneStore? = null,
-    resolveTrackedPointId: ((UUID) -> Int?)? = null,
-): Int = wornAttachments.count { isWornHudAttachment(it, scene, resolveTrackedPointId) }
-
-internal data class WornItemGroups(
-    val bodyAndShape: List<WornWearable>,
-    val clothingAndLayers: List<WornWearable>,
-    val attachmentsAndHuds: List<MergedWornAttachment>,
-)
-
-internal fun partitionWornItems(
-    wearables: List<WornWearable>,
-    attachments: List<MergedWornAttachment>,
-): WornItemGroups {
-    val bodyAndShape = ArrayList<WornWearable>()
-    val clothingAndLayers = ArrayList<WornWearable>()
-    for (wearable in wearables) {
-        if (wearable.wearableType.isMandatoryBodyPart || wearable.wearableType == WearableType.PHYSICS) {
-            val _ = bodyAndShape.add(wearable)
-        } else {
-            val _ = clothingAndLayers.add(wearable)
-        }
-    }
-    return WornItemGroups(
-        bodyAndShape = bodyAndShape,
-        clothingAndLayers = clothingAndLayers,
-        attachmentsAndHuds = attachments,
-    )
-}
-
-/**
- * Structured status banner message for outfit actions, carrying semantic error classification so
- * failures render in `cs.error` with assertive alerts while confirmations render in `cs.primary`
- * with polite live-region announcements.
- */
-internal data class OutfitStatusMessage(
-    val text: String,
-    val isError: Boolean,
-)
-
-/**
- * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
- * failures surface a clean status message instead of crashing uncaught on the main thread.
- */
-internal suspend fun android.content.Context.executeOutfitWearAction(
-    folderName: String,
-    replace: Boolean,
-    action: suspend () -> Any,
-): OutfitStatusMessage = executeOutfitWearActionInternal(
-    context = this,
-    folderName = folderName,
-    replace = replace,
-    action = action,
-)
-
-internal suspend fun executeOutfitWearAction(
-    folderName: String,
-    replace: Boolean,
-    action: suspend () -> Any,
-): OutfitStatusMessage = executeOutfitWearActionInternal(
-    context = null,
-    folderName = folderName,
-    replace = replace,
-    action = action,
-)
-
-private suspend fun executeOutfitWearActionInternal(
-    context: android.content.Context?,
-    folderName: String,
-    replace: Boolean,
-    action: suspend () -> Any,
-): OutfitStatusMessage = try {
-    when (val res = action()) {
-        is OutfitActionResult -> {
-            val successText = if (context != null) {
-                context.getString(
-                    if (replace) R.string.outfits_item_wearing else R.string.outfits_item_added,
-                    folderName,
-                )
-            } else if (replace) {
-                "Wearing $folderName"
-            } else {
-                "Added $folderName"
-            }
-            val text = if (context != null) {
-                InventoryActionLogic.formatOutfitActionResult(context, res) { successText }
-            } else {
-                when (val fb = InventoryActionLogic.resolveOutfitActionResult(res) { OutfitActionFeedback.Text(successText) }) {
-                    is OutfitActionFeedback.Text -> fb.message
-                    is OutfitActionFeedback.Resource -> ""
-                }
-            }
-            OutfitStatusMessage(
-                text = text,
-                isError = !res.isSuccess,
-            )
-        }
-
-        true -> {
-            OutfitStatusMessage(
-                text = if (context != null) {
-                    context.getString(
-                        if (replace) R.string.outfits_item_wearing else R.string.outfits_item_added,
-                        folderName,
-                    )
-                } else if (replace) {
-                    "Wearing $folderName"
-                } else {
-                    "Added $folderName"
-                },
-                isError = false,
-            )
-        }
-
-        false -> {
-            OutfitStatusMessage(
-                text = context?.getString(R.string.outfits_action_blocked_by_rlva) ?: "Blocked by RLVa",
-                isError = true,
-            )
-        }
-
-        else -> {
-            OutfitStatusMessage(
-                text = if (context != null) {
-                    context.getString(
-                        if (replace) R.string.settings_outfits_error_wear_outfit else R.string.settings_outfits_error_add_outfit,
-                        folderName,
-                    )
-                } else if (replace) {
-                    "Could not wear $folderName"
-                } else {
-                    "Could not add $folderName"
-                },
-                isError = true,
-            )
-        }
-    }
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    OutfitStatusMessage(
-        text = context?.let {
-            e.toUserFacingError(
-                it,
-                fallbackMessage = it.getString(
-                    if (replace) R.string.settings_outfits_error_wear_outfit else R.string.settings_outfits_error_add_outfit,
-                    folderName,
-                ),
-            )
-        } ?: if (replace) "Could not wear $folderName" else "Could not add $folderName",
-        isError = true,
-    )
-}
-
-/**
- * Runs an outfit folder removal coroutine action at the UI boundary so recoverable inventory or
- * network failures surface a clean status message without crashing the main thread.
- */
-internal suspend fun android.content.Context.executeOutfitRemoveAction(
-    folderName: String,
-    fallbackSuccess: String = getString(R.string.settings_outfits_status_removed_outfit, folderName),
-    fallbackError: String = getString(R.string.settings_outfits_error_remove_outfit, folderName),
-    action: suspend () -> OutfitActionResult,
-): OutfitStatusMessage = executeOutfitRemoveActionInternal(
-    context = this,
-    fallbackSuccess = fallbackSuccess,
-    fallbackError = fallbackError,
-    action = action,
-)
-
-internal suspend fun executeOutfitRemoveAction(
-    folderName: String,
-    fallbackSuccess: String = "Removed $folderName",
-    fallbackError: String = "Could not remove $folderName",
-    action: suspend () -> OutfitActionResult,
-): OutfitStatusMessage = executeOutfitRemoveActionInternal(
-    context = null,
-    fallbackSuccess = fallbackSuccess,
-    fallbackError = fallbackError,
-    action = action,
-)
-
-private suspend fun executeOutfitRemoveActionInternal(
-    context: android.content.Context?,
-    fallbackSuccess: String,
-    fallbackError: String,
-    action: suspend () -> OutfitActionResult,
-): OutfitStatusMessage = try {
-    val res = action()
-    val text = if (context != null) {
-        InventoryActionLogic.formatOutfitActionResult(context, res) { ok ->
-            ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess
-        }
-    } else {
-        when (
-            val fb = InventoryActionLogic.resolveOutfitActionResult(res) { ok ->
-                OutfitActionFeedback.Text(ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess)
-            }
-        ) {
-            is OutfitActionFeedback.Text -> fb.message
-            is OutfitActionFeedback.Resource -> fallbackError
-        }
-    }
-    OutfitStatusMessage(
-        text = text,
-        isError = res !is OutfitActionResult.Success && res !is OutfitActionResult.NotWorn,
-    )
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    OutfitStatusMessage(
-        text = context?.let { e.toUserFacingError(it) } ?: fallbackError,
-        isError = true,
-    )
-}
-
-/**
- * Runs an inventory folder fetch at the UI boundary, rethrowing [CancellationException] and
- * returning a user-facing error message on failure (or `null` on success).
- */
-internal suspend fun executeInventoryFolderFetch(
-    fallbackError: String = "Could not load inventory folder.",
-    context: android.content.Context? = null,
-    fetch: suspend () -> Unit,
-): String? = try {
-    fetch()
-    null
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    context?.let { e.toUserFacingError(it) } ?: fallbackError
-}
-
-/**
- * Selects expanded outfit folders that are not yet loaded, not already in-flight, and not
- * suppressed by a prior failure so reactive reload effects deduplicate requests and avoid
- * infinite retry loops.
- */
-internal fun selectExpandedOutfitFoldersToReload(
-    expandedOutfitIds: Collection<UUID>,
-    loadedFolders: Set<UUID>,
-    loadingOutfitIds: Set<UUID>,
-    failedOutfitIds: Set<UUID> = emptySet(),
-): List<UUID> = buildList {
-    for (folderId in expandedOutfitIds) {
-        if (
-            folderId !in loadedFolders &&
-            folderId !in loadingOutfitIds &&
-            folderId !in failedOutfitIds &&
-            folderId !in this
-        ) {
-            add(folderId)
-        }
-    }
-}
-
-/**
- * Batches the Current Outfit, My Outfits, and optional expanded outfit folder fetches into a
- * single `FetchInventoryDescendents2` request. When [loadedFolders] is provided, already-loaded
- * folders are skipped; when `null`, all non-null folders are refreshed.
- */
-internal suspend fun fetchOutfitScreenFolders(
-    cofId: UUID?,
-    myOutfitsId: UUID?,
-    loadedFolders: Set<UUID>?,
-    expandedOutfitIds: Collection<UUID> = emptyList(),
-    fallbackError: String = "Could not load outfit folders.",
-    context: android.content.Context? = null,
-    fetchFolders: suspend (List<UUID>) -> Unit,
-): String? {
-    val folderIds =
-        buildList {
-            if (cofId != null && (loadedFolders == null || cofId !in loadedFolders)) add(cofId)
-            if (myOutfitsId != null && (loadedFolders == null || myOutfitsId !in loadedFolders)) add(myOutfitsId)
-            for (outfitId in expandedOutfitIds) {
-                if (outfitId !in this && (loadedFolders == null || outfitId !in loadedFolders)) {
-                    add(outfitId)
-                }
-            }
-        }
-    if (folderIds.isEmpty()) return null
-    return executeInventoryFolderFetch(fallbackError, context = context) {
-        fetchFolders(folderIds)
-    }
-}
-
-/**
- * Runs a Shape save-and-sync coroutine action at the UI boundary so disconnected states or
- * unexpected exceptions never crash the main thread while [CancellationException] still propagates.
- */
-internal suspend fun executeShapeSyncAction(
-    isConnected: Boolean,
-    disconnectedError: String = "Disconnected from grid. Reconnect to save and sync your shape.",
-    fallbackError: String = "Shape sync failed.",
-    context: android.content.Context? = null,
-    action: suspend () -> Boolean,
-): String? = if (!isConnected) {
-    disconnectedError
-} else {
-    try {
-        val _ = action()
-        null
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        context?.let { e.toUserFacingError(it, fallbackMessage = fallbackError) } ?: fallbackError
-    }
-}
-
-/**
- * Outcome of a Shape save-and-sync action at the UI boundary: [persisted] is true when the
- * wearable upload and equip completed, separately from [baked] and any rebake [errorMessage].
- */
-internal data class ShapeSyncUiOutcome(
-    val persisted: Boolean,
-    val baked: Boolean,
-    val errorMessage: String? = null,
-)
-
-/**
- * Runs a Shape save-and-sync action at the UI boundary, clearing stale sync status beforehand
- * and separating persistence success from post-upload rebake failures while propagating
- * [CancellationException].
- */
-internal suspend fun executeShapeSync(
-    isConnected: Boolean,
-    disconnectedError: String = "Disconnected from grid. Reconnect to save and sync your shape.",
-    clearSyncStatus: () -> Unit = {},
-    currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
-    fallbackError: String = "Shape sync failed.",
-    context: android.content.Context? = null,
-    action: suspend () -> Boolean,
-): ShapeSyncUiOutcome {
-    if (!isConnected) {
-        return ShapeSyncUiOutcome(persisted = false, baked = false, errorMessage = disconnectedError)
-    }
-    clearSyncStatus()
-    var syncedOk = false
-    val err = executeShapeSyncAction(
-        isConnected = true,
-        disconnectedError = disconnectedError,
-        fallbackError = fallbackError,
-        context = context,
-    ) {
-        syncedOk = action()
-        syncedOk
-    }
-    if (err != null) {
-        return ShapeSyncUiOutcome(persisted = false, baked = false, errorMessage = err)
-    }
-    if (syncedOk) {
-        return ShapeSyncUiOutcome(persisted = true, baked = true, errorMessage = null)
-    }
-    val failed = currentSyncState() as? AppearanceSyncState.Failed
-    return ShapeSyncUiOutcome(
-        persisted = failed?.persisted == true,
-        baked = false,
-        errorMessage = failed?.let { state -> context?.let { state.formatLocalized(it) } }
-            ?.takeIf { it.isNotBlank() }
-            ?: fallbackError,
-    )
-}
-
-/**
- * Outcome of an in-place wearable save action at the UI boundary: [saved] is true when
- * the wearable asset persisted and was equipped, separately from any [errorMessage]
- * (such as a post-upload [AppearanceSyncState.Failed] rebake error).
- */
-internal data class WearableSaveUiOutcome(
-    val saved: Boolean,
-    val errorMessage: String? = null,
-)
-
-/**
- * Runs an in-place wearable save action at the UI boundary so metadata hydration errors,
- * unconfirmed simulator updates, or failed appearance sync states surface an error banner
- * instead of a false "Saved" status while separating persistence from rebake failures and
- * propagating [CancellationException].
- */
-internal suspend fun executeWearableInPlaceSave(
-    isConnected: Boolean,
-    disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
-    clearSyncStatus: () -> Unit = {},
-    currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
-    fallbackError: String = "Could not save wearable",
-    context: android.content.Context? = null,
-    action: suspend () -> Unit,
-): WearableSaveUiOutcome {
-    if (!isConnected) {
-        return WearableSaveUiOutcome(saved = false, errorMessage = disconnectedError)
-    }
-    clearSyncStatus()
-    return try {
-        action()
-        val failed = currentSyncState() as? AppearanceSyncState.Failed
-        if (failed != null) {
-            WearableSaveUiOutcome(
-                saved = failed.persisted,
-                errorMessage = context?.let { failed.formatLocalized(it) }?.takeIf { it.isNotBlank() } ?: fallbackError,
-            )
-        } else {
-            WearableSaveUiOutcome(saved = true)
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        WearableSaveUiOutcome(
-            saved = false,
-            errorMessage = context?.let { e.toUserFacingError(it, fallbackMessage = fallbackError) } ?: fallbackError,
-        )
-    }
-}
-
-/**
- * Outcome of a wearable copy-save action at the UI boundary: [newWorn] carries the newly
- * persisted and equipped wearable copy separately from any [errorMessage] (such as an
- * [AppearanceSyncState.Failed] bake error after the copy was already worn).
- */
-internal data class WearableCopySaveUiOutcome(
-    val newWorn: WornWearable? = null,
-    val errorMessage: String? = null,
-)
-
-/**
- * Runs a wearable copy-save action at the UI boundary so disconnected sessions are rejected
- * before launching network work, stale sync status is cleared beforehand, bake failures are
- * surfaced alongside the persisted [WornWearable], and [CancellationException] propagates.
- */
-internal suspend fun executeWearableCopySave(
-    isConnected: Boolean,
-    disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
-    clearSyncStatus: () -> Unit = {},
-    currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
-    fallbackError: String = "Could not save wearable copy",
-    context: android.content.Context? = null,
-    action: suspend () -> WornWearable,
-): WearableCopySaveUiOutcome {
-    if (!isConnected) {
-        return WearableCopySaveUiOutcome(newWorn = null, errorMessage = disconnectedError)
-    }
-    clearSyncStatus()
-    return try {
-        val newWorn = action()
-        val latestSync = currentSyncState()
-        if (latestSync is AppearanceSyncState.Failed) {
-            WearableCopySaveUiOutcome(
-                newWorn = newWorn,
-                errorMessage = context?.let { latestSync.formatLocalized(it) }?.takeIf { it.isNotBlank() } ?: fallbackError,
-            )
-        } else {
-            WearableCopySaveUiOutcome(newWorn = newWorn)
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        WearableCopySaveUiOutcome(
-            newWorn = null,
-            errorMessage = context?.let { e.toUserFacingError(it, fallbackMessage = fallbackError) } ?: fallbackError,
-        )
-    }
-}
-
-/**
- * Runs a BoM / avatar rebake or wearable action safely at the UI boundary without throwing
- * uncaught exceptions when disconnected.
- */
-internal fun executeRebakeAction(
-    isConnected: Boolean,
-    disconnectedError: String = "Not connected to a grid.",
-    fallbackError: String = "Rebake unavailable.",
-    context: android.content.Context? = null,
-    action: () -> Unit,
-): String? = if (!isConnected) {
-    disconnectedError
-} else {
-    try {
-        action()
-        null
-    } catch (e: Exception) {
-        context?.let { e.toUserFacingError(it, fallbackMessage = fallbackError) } ?: fallbackError
-    }
-}
-
-internal sealed interface FailedWearableSaveIntent {
-    val slot: WearableType
-    val itemId: UUID?
-
-    data class InPlace(
-        override val slot: WearableType,
-        override val itemId: UUID?,
-    ) : FailedWearableSaveIntent
-
-    data class Copy(
-        override val slot: WearableType,
-        override val itemId: UUID?,
-        val chosenName: String,
-    ) : FailedWearableSaveIntent
-}
-
-internal sealed interface AppearanceEditorRetryAction {
-    data object Ignore : AppearanceEditorRetryAction
-
-    data object Rebake : AppearanceEditorRetryAction
-
-    data object RetryShapeInPlace : AppearanceEditorRetryAction
-
-    data class RetryShapeSaveAsNew(
-        val newShapeName: String?,
-    ) : AppearanceEditorRetryAction
-
-    data object RetryWearableInPlace : AppearanceEditorRetryAction
-
-    data class RetryWearableCopy(
-        val chosenName: String,
-    ) : AppearanceEditorRetryAction
-
-    data object OpenSaveCopyDialog : AppearanceEditorRetryAction
-}
-
-internal fun resolveAppearanceEditorRetryAction(
-    selectedSlot: WearableType,
-    wornItemId: UUID?,
-    syncState: AppearanceSyncState,
-    lastFailedWearableSave: FailedWearableSaveIntent?,
-    canModify: Boolean,
-    hasActiveWearable: Boolean,
-    savingWearable: Boolean,
-    isSyncActive: Boolean,
-    shapeSyncRetryRequest: ShapeSyncRetryRequest? = null,
-): AppearanceEditorRetryAction {
-    val rebakeOnly = (syncState as? AppearanceSyncState.Failed)?.persisted == true
-    if (rebakeOnly) {
-        return AppearanceEditorRetryAction.Rebake
-    }
-    if (selectedSlot == WearableType.SHAPE) {
-        return if (shapeSyncRetryRequest?.saveAsNew == true) {
-            AppearanceEditorRetryAction.RetryShapeSaveAsNew(shapeSyncRetryRequest.newShapeName)
-        } else {
-            AppearanceEditorRetryAction.RetryShapeInPlace
-        }
-    }
-    if (savingWearable || isSyncActive || !hasActiveWearable) {
-        return AppearanceEditorRetryAction.Ignore
-    }
-    val matchingIntent =
-        lastFailedWearableSave?.takeIf { intent ->
-            intent.slot == selectedSlot && intent.itemId == wornItemId
-        }
-    return when (matchingIntent) {
-        is FailedWearableSaveIntent.Copy -> {
-            AppearanceEditorRetryAction.RetryWearableCopy(matchingIntent.chosenName)
-        }
-
-        is FailedWearableSaveIntent.InPlace, null -> {
-            if (canModify) {
-                AppearanceEditorRetryAction.RetryWearableInPlace
-            } else {
-                AppearanceEditorRetryAction.OpenSaveCopyDialog
-            }
-        }
-    }
-}
-
-internal data class WearableEditTargetResolution(
-    val selectedSlot: WearableType,
-    val selectedLayerIds: Map<WearableType, UUID>,
-)
-
-internal fun resolvePendingWearableEditTarget(
-    request: PendingWearableEditRequest,
-    availableSlots: List<WearableType>,
-    wornWearables: Map<WearableType, List<WornWearable>>,
-    currentSelectedLayerIds: Map<WearableType, UUID>,
-): WearableEditTargetResolution {
-    val targetSlot = if (request.wearableType in availableSlots) {
-        request.wearableType
-    } else {
-        WearableType.SHAPE
-    }
-    val requestedItemId = request.itemId
-    val matchingLayer = requestedItemId != null &&
-        wornWearables[targetSlot].orEmpty().any { it.itemId == requestedItemId }
-    val nextLayerIds = if (matchingLayer) {
-        currentSelectedLayerIds + (targetSlot to requestedItemId)
-    } else {
-        currentSelectedLayerIds
-    }
-    return WearableEditTargetResolution(
-        selectedSlot = targetSlot,
-        selectedLayerIds = nextLayerIds,
-    )
-}
 
 /**
  * **Outfits & Appearance Editor**:
@@ -3728,9 +2687,11 @@ private fun launchAppearanceTabWearableCopySave(
 @Composable
 private fun AppearanceWearableFetchEffect(
     host: ViewerHost,
+    selfId: UUID?,
     selectedSlot: WearableType,
     wornItemId: UUID?,
     wornAssetId: UUID?,
+    layerOrder: List<UUID?>,
     loadRetryNonce: Int,
     onClearError: () -> Unit,
 ) {
@@ -3738,6 +2699,22 @@ private fun AppearanceWearableFetchEffect(
     LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
         val currentDraft = host.appearanceDraft.state.value
         if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
+            if (selectedSlot.allowsMultipleLayers) {
+                val prevParams = currentDraft.previewParams
+                val nextState = host.appearanceDraft.onActiveLayerSelected(
+                    slot = selectedSlot,
+                    itemId = wornItemId,
+                    layerOrder = layerOrder,
+                )
+                if (!nextState.previewParams.contentEquals(prevParams)) {
+                    applyShapePreviewToScene(
+                        host = host,
+                        selfId = selfId,
+                        nextParams = nextState.previewParams,
+                        authoritative = false,
+                    )
+                }
+            }
             return@LaunchedEffect
         }
         host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
@@ -3753,7 +2730,12 @@ private fun AppearanceWearableFetchEffect(
                 null
             }
         if (loaded != null) {
-            host.appearanceDraft.onWearableLoaded(selectedSlot, loaded, wornItemId)
+            host.appearanceDraft.onWearableLoaded(
+                slot = selectedSlot,
+                wearable = loaded,
+                itemId = wornItemId,
+                layerOrder = if (selectedSlot.allowsMultipleLayers) layerOrder else null,
+            )
         } else {
             host.appearanceDraft.onWearableLoadFailed(selectedSlot, failureReason, wornItemId)
         }
@@ -3893,6 +2875,7 @@ internal fun AppearanceEditorTab(
         host.consumeWearableEdit(request.requestId)
     }
     val slotLayers = wornWearables[selectedSlot].orEmpty()
+    val slotLayerIds = remember(slotLayers) { slotLayers.map { it.itemId } }
     val selectedLayerId = selectedLayerIds[selectedSlot]
     val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
     val wornItemId = wornEntry?.itemId
@@ -3900,12 +2883,34 @@ internal fun AppearanceEditorTab(
     LaunchedEffect(selectedSlot, wornItemId) {
         lastFailedWearableSave = null
     }
+    LaunchedEffect(selectedSlot, wornItemId, slotLayerIds) {
+        if (selectedSlot.allowsMultipleLayers) {
+            val prevParams = host.appearanceDraft.state.value.previewParams
+            val nextState = host.appearanceDraft.onActiveLayerSelected(
+                slot = selectedSlot,
+                itemId = wornItemId,
+                layerOrder = slotLayerIds,
+            )
+            if (nextState.activeWearableFor(selectedSlot, wornItemId) != null &&
+                !nextState.previewParams.contentEquals(prevParams)
+            ) {
+                applyShapePreviewToScene(
+                    host = host,
+                    selfId = selfId,
+                    nextParams = nextState.previewParams,
+                    authoritative = false,
+                )
+            }
+        }
+    }
 
     AppearanceWearableFetchEffect(
         host = host,
+        selfId = selfId,
         selectedSlot = selectedSlot,
         wornItemId = wornItemId,
         wornAssetId = wornAssetId,
+        layerOrder = slotLayerIds,
         loadRetryNonce = loadRetryNonce,
         onClearError = { errorMessage = null },
     )
@@ -4237,6 +3242,19 @@ internal fun AppearanceEditorTab(
                                     enabled = !savingWearable && !isSyncActive,
                                     onClick = {
                                         selectedLayerIds = selectedLayerIds + (selectedSlot to layer.itemId)
+                                        val nextState = host.appearanceDraft.onActiveLayerSelected(
+                                            slot = selectedSlot,
+                                            itemId = layer.itemId,
+                                            layerOrder = slotLayerIds,
+                                        )
+                                        if (nextState.activeWearableFor(selectedSlot, layer.itemId) != null) {
+                                            applyShapePreviewToScene(
+                                                host = host,
+                                                selfId = selfId,
+                                                nextParams = nextState.previewParams,
+                                                authoritative = false,
+                                            )
+                                        }
                                     },
                                     label = {
                                         Text(
@@ -4785,7 +3803,7 @@ internal fun AppearanceEditorTab(
                                 for (spec in visibleShapeSliders) {
                                     val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
                                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                                    val isModified = editorState.isSliderModifiedFromBaseline(spec)
+                                    val isModified = editorState.isSliderModifiedFromBaseline(spec, wornItemId)
                                     val baseLabel =
                                         if (isWearableHover) {
                                             stringResource(R.string.appearance_wearable_shape_hover_label)
@@ -5090,323 +4108,3 @@ internal fun AppearanceEditorTab(
         )
     }
 }
-
-internal fun recordAppearanceWearableSaved(
-    host: ViewerHost,
-    selfId: UUID?,
-    slot: WearableType,
-    savedWearable: LLWearable,
-    itemId: UUID?,
-    newItemId: UUID? = itemId,
-) {
-    host.appearanceDraft.onWearableSaved(
-        slot = slot,
-        savedWearable = savedWearable,
-        itemId = itemId,
-        newItemId = newItemId,
-    )
-    applyShapePreviewToScene(
-        host = host,
-        selfId = selfId,
-        nextParams = host.appearanceDraft.state.value.previewParams,
-        authoritative = false,
-    )
-}
-
-@Composable
-internal fun AppearanceTexturePickerDialog(
-    host: ViewerHost,
-    activeTextureSlot: WearableTextureSlotSpec,
-    canEditTextures: Boolean,
-    manualTextureUuid: String,
-    onManualTextureUuidChange: (String) -> Unit,
-    inventoryTextures: List<InventoryItem>,
-    onApplyTexture: (UUID) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedDialog(
-        title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
-        onDismissRequest = onDismiss,
-        scrollableBody = false,
-        confirmButton = {
-            ThemedButton(
-                enabled = canEditTextures && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
-                onClick = {
-                    val parsedUuid =
-                        runCatching { UUID.fromString(manualTextureUuid) }.getOrNull() ?: return@ThemedButton
-                    onApplyTexture(parsedUuid)
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text(stringResource(R.string.settings_outfits_appearance_apply_uuid))
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ThemedButton(
-                    variant = ThemedButtonVariant.TEXT,
-                    enabled = canEditTextures,
-                    onClick = { onApplyTexture(AvatarTextureSlots.IMG_DEFAULT_AVATAR) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_outfits_appearance_clear_texture))
-                }
-                ThemedButton(
-                    variant = ThemedButtonVariant.TEXT,
-                    onClick = onDismiss,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_cache_settings_cancel))
-                }
-            }
-        },
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-            if (inventoryTextures.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 220.dp)) {
-                    items(inventoryTextures, key = { it.id }) { texItem ->
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    texItem.name,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    texItem.assetId.toString().take(8),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            modifier =
-                            Modifier.themedEnabledState(canEditTextures).audioClickable(enabled = canEditTextures, role = Role.Button) {
-                                val chosenUuid = texItem.assetId ?: return@audioClickable
-                                onApplyTexture(chosenUuid)
-                            },
-                        )
-                    }
-                }
-            }
-            ThemedTextField(
-                value = manualTextureUuid,
-                onValueChange = { onManualTextureUuidChange(it.trim()) },
-                label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("appearance_texture_uuid_input"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AppearanceEditorSyncStatusBanner(
-    syncState: AppearanceSyncState,
-    errorMessage: String?,
-    isConnected: Boolean,
-    selectedSlot: WearableType,
-    onSaveAsNewShape: () -> Unit,
-    onRetry: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val activeSyncError = errorMessage ?: (syncState as? AppearanceSyncState.Failed)?.formatLocalized()
-    val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
-    if (!isConnected) {
-        SimulatorReconnectingBanner(testTag = "appearance_reconnecting_banner")
-    }
-    when {
-        syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
-            val activeSyncStatusMessage = syncState.formatLocalized()
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
-                modifier = Modifier.fillMaxWidth().testTag("shape_sync_progress_banner"),
-            ) {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .linkpointPoliteStatus(
-                            activeSyncStatusMessage,
-                            mergeDescendants = true,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    CrystalLoader(
-                        modifier = Modifier.size(16.dp),
-                        variant = CrystalLoaderVariant.Inline,
-                    )
-                    Text(
-                        text =
-                        if (syncState is AppearanceSyncState.Uploading) {
-                            stringResource(R.string.settings_outfits_appearance_shape_uploading)
-                        } else {
-                            stringResource(R.string.settings_outfits_appearance_shape_baking)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.primary,
-                    )
-                }
-            }
-        }
-
-        activeSyncError != null -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        Icons.Filled.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.error,
-                    )
-                    Text(
-                        text = activeSyncError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
-                    )
-                    if (requiresSaveAsNew && selectedSlot == WearableType.SHAPE) {
-                        ThemedButton(
-                            onClick = onSaveAsNewShape,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("shape_error_save_as_new"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(
-                                stringResource(R.string.settings_outfits_appearance_save_as_new_shape),
-                            )
-                        }
-                    } else {
-                        ThemedButton(
-                            onClick = onRetry,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("shape_sync_retry_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.settings_outfits_appearance_retry))
-                        }
-                    }
-                }
-            }
-        }
-
-        syncState is AppearanceSyncState.Succeeded -> {
-            val successMessage = syncState.formatLocalized()
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary.copy(alpha = 0.45f),
-                modifier = Modifier.fillMaxWidth().testTag("shape_sync_success_banner"),
-            ) {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .linkpointPoliteStatus(successMessage, mergeDescendants = true),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        Icons.Filled.CloudDone,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = cs.primary,
-                    )
-                    Text(
-                        text = successMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun LazyGridScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
-    if (!isConnected) {
-        item(key = "outfits_reconnecting_banner", span = { GridItemSpan(maxLineSpan) }) {
-            SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
-        }
-    }
-}
-
-private fun discardAppearanceEditorSlot(
-    host: ViewerHost,
-    context: Context,
-    selfId: UUID?,
-    slot: WearableType,
-    itemId: UUID?,
-    scope: CoroutineScope,
-    snack: SnackbarHostState,
-    onStatus: (String) -> Unit,
-    onClearError: () -> Unit,
-) {
-    val current = host.appearanceDraft.state.value
-    val previousWearable = current.activeWearableFor(slot, itemId)
-    val previousParams = current.params.copyOf()
-    val wasSlotDirty = current.isSlotDirty(slot, itemId)
-    val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
-    onStatus(context.getString(R.string.social_outfits_status_discarded))
-    onClearError()
-    applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
-    val slotLabel = context.getString(slot.labelRes())
-    val msg = context.getString(R.string.settings_outfits_discard_slot_undo, slotLabel)
-    val undoLabel = context.getString(R.string.shell_undo_action)
-    scope.launch {
-        val _ = showUndoSnackbar(snack, msg, undoLabel) {
-            val restored = host.appearanceDraft.restoreSlotSnapshot(
-                slot = slot,
-                previousWearable = previousWearable,
-                previousParams = previousParams,
-                wasSlotDirty = wasSlotDirty,
-                itemId = itemId,
-            )
-            onStatus(context.getString(R.string.settings_outfits_restored_slot_edits, slotLabel))
-            onClearError()
-            applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
-        }
-    }
-}
-
-private fun formatAttachToPointMessage(
-    ctx: android.content.Context,
-    add: Boolean,
-    itemName: String,
-    ptName: String,
-): String = ctx.getString(
-    if (add) R.string.social_info_notice_added_to_point else R.string.social_info_notice_attached_to_point,
-    itemName,
-    ptName,
-)

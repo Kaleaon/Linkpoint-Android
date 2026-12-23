@@ -345,8 +345,9 @@ class GlesSkyIblTest {
         }
 
         // Verify texture unit assignments stay disjoint and after spot projectors + projector shadow map.
-        assertEquals(8, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
-        assertEquals(9, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
+        // Lit occlusion sampler2D owns unit 8; the IBL samplerCube must not share it.
+        assertEquals(10, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
+        assertEquals(11, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
         assertEquals(9, GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT)
         assertEquals(10, GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT)
 
