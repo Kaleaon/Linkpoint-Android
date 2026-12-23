@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1681,6 +1682,7 @@ internal fun TeleportRallyDetailContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
     val spacing = look.densityTokens.listSpacing
     val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
     val pendingIds = rally.pendingOrDeclinedOnlineIds
@@ -1717,8 +1719,12 @@ internal fun TeleportRallyDetailContent(
                 modifier = Modifier.weight(1f),
             )
             ThemedIconButton(
-                onClick = onCloseSheet,
+                onClick = {
+                    emitModalCloseAudio?.invoke()
+                    onCloseSheet()
+                },
                 modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Close,
