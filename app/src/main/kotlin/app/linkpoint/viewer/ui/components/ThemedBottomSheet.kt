@@ -719,6 +719,7 @@ fun ThemedBottomSheet(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ThemedBottomSheetImpl(
@@ -744,6 +745,7 @@ fun ThemedBottomSheet(
         restoreFocusRequester = restoreFocusRequester,
         focusKey = focusKey,
         archetype = archetype,
+        footer = footer,
         content = content,
     )
 }
@@ -798,6 +800,7 @@ fun ThemedBottomSheet(
         restoreFocusRequester = restoreFocusRequester,
         focusKey = focusKey,
         archetype = archetype,
+        footer = null,
         content = content,
     )
 }
@@ -827,6 +830,7 @@ private fun ThemedBottomSheetImpl(
     restoreFocusRequester: FocusRequester?,
     focusKey: Any?,
     archetype: AdaptiveSheetArchetype,
+    footer: (@Composable ColumnScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -962,6 +966,7 @@ private fun ThemedBottomSheetImpl(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = false),
+                                footer = footer,
                                 content = content,
                             )
                         } else {

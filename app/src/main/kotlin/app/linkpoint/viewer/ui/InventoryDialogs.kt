@@ -287,6 +287,33 @@ internal fun ResidentPickerDialog(
         onDismissRequest = onDismiss,
         scrollableBody = false,
         modifier = Modifier.testTag("inventory_resident_picker_dialog"),
+        confirmButton = if (selectedTab == 2 && parsedFallbackUuid != null) {
+            {
+                val fallbackAllowed = canSelectRecipient?.invoke(parsedFallbackUuid) != false
+                val fallbackEnabled = canConfirmRecipient && fallbackAllowed
+                val fallbackName = knownNames[parsedFallbackUuid] ?: parsedFallbackUuid.toString().take(8)
+                ThemedButton(
+                    onClick = {
+                        selectRecipient(
+                            ShareRecipientOption(
+                                id = parsedFallbackUuid,
+                                displayName = fallbackName,
+                                subtitle = "UUID",
+                            ),
+                        )
+                    },
+                    enabled = fallbackEnabled,
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_share_uuid_confirm"),
+                ) {
+                    Text(stringResource(R.string.inventory_share_uuid_action))
+                }
+            }
+        } else {
+            null
+        },
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -298,7 +325,9 @@ internal fun ResidentPickerDialog(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (isVerifyingShare) {
@@ -418,6 +447,7 @@ internal fun ResidentPickerDialog(
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = if (selectedTab == 2) 190.dp else 260.dp),
                 ) {
                     items(activeList, key = { it.id }) { option ->
@@ -473,8 +503,6 @@ internal fun ResidentPickerDialog(
                 )
                 if (parsedFallbackUuid != null) {
                     val fallbackAllowed = canSelectRecipient?.invoke(parsedFallbackUuid) != false
-                    val fallbackEnabled = canConfirmRecipient && fallbackAllowed
-                    val fallbackName = knownNames[parsedFallbackUuid] ?: parsedFallbackUuid.toString().take(8)
                     if (!fallbackAllowed && !recipientBlockedLabel.isNullOrBlank()) {
                         Text(
                             text = recipientBlockedLabel,
@@ -486,25 +514,6 @@ internal fun ResidentPickerDialog(
                                 .testTag("inventory_share_uuid_blocked_error")
                                 .linkpointPoliteStatus(),
                         )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            selectRecipient(
-                                ShareRecipientOption(
-                                    id = parsedFallbackUuid,
-                                    displayName = fallbackName,
-                                    subtitle = "UUID",
-                                ),
-                            )
-                        },
-                        enabled = fallbackEnabled,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_share_uuid_confirm"),
-                    ) {
-                        Text(stringResource(R.string.inventory_share_uuid_action))
                     }
                 }
             }

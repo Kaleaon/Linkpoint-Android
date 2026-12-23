@@ -604,12 +604,33 @@ internal fun ConferenceConversationView(
             onClose = { showRoster = false },
             modifier = Modifier.testTag("conference_roster_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            footer = {
+                ThemedButton(
+                    onClick = {
+                        showRoster = false
+                        showAddParticipantsSheet = true
+                    },
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conference_roster_add_participant_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.AddFriend,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.chat_conference_add_participant))
+                }
+            },
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp),
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 if (participants.isEmpty()) {
@@ -620,7 +641,10 @@ internal fun ConferenceConversationView(
                     )
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         items(participants, key = { it.first }) { (pid, pname) ->
@@ -645,26 +669,6 @@ internal fun ConferenceConversationView(
                             )
                         }
                     }
-                }
-                ThemedHorizontalDivider()
-                ThemedButton(
-                    onClick = {
-                        showRoster = false
-                        showAddParticipantsSheet = true
-                    },
-                    enabled = isConnected,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("conference_roster_add_participant_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AddFriend,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.chat_conference_add_participant))
                 }
             }
         }

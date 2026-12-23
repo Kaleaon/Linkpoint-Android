@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,6 +77,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -1843,6 +1846,7 @@ fun ThemedToolPanel(
     weightBody: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1957,7 +1961,7 @@ fun ThemedToolPanel(
                         .then(
                             when {
                                 fillHeight -> Modifier.weight(1f)
-                                scrollableBody || embeddedInSheet || weightBody -> Modifier.weight(1f, fill = false)
+                                scrollableBody || embeddedInSheet || weightBody || footer != null -> Modifier.weight(1f, fill = false)
                                 else -> Modifier
                             },
                         ),
@@ -1973,6 +1977,33 @@ fun ThemedToolPanel(
                     ) {
                         CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
                             content()
+                        }
+                    }
+                }
+            }
+            if (effectiveShowBody && footer != null) {
+                val layoutDirection = LocalLayoutDirection.current
+                val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
+                val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                            .fillMaxWidth()
+                            .padding(
+                                start = effectivePadding.calculateStartPadding(layoutDirection),
+                                end = effectivePadding.calculateEndPadding(layoutDirection),
+                                top = effectiveSpacing,
+                                bottom = effectivePadding.calculateBottomPadding(),
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(effectiveSpacing),
+                    ) {
+                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            footer()
                         }
                     }
                 }
