@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
@@ -1016,7 +1017,9 @@ private fun Win95MenuBarStrip(
                     frameModifier = Modifier.bevel3DFrame(sunken = expanded, doubleBevel = false),
                     interactionSource = interactionSource,
                     labelStyle = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.testTag("win95_menu_${section.testTagKey}"),
+                    modifier = Modifier
+                        .linkpointBringIntoViewOnFocus()
+                        .testTag("win95_menu_${section.testTagKey}"),
                 )
 
                 ThemedDropdownMenu(

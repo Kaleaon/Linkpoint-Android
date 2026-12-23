@@ -179,6 +179,7 @@ import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -585,7 +586,9 @@ internal fun PeopleSubScreenFilterStrip(
                     }
                     val interactionSource = remember { MutableInteractionSource() }
                     val itemBaseModifier = if (useScroll) {
-                        Modifier.defaultMinSize(minWidth = 72.dp, minHeight = densityTokens.minTouchTarget)
+                        Modifier
+                            .defaultMinSize(minWidth = 72.dp, minHeight = densityTokens.minTouchTarget)
+                            .linkpointBringIntoViewOnFocus()
                     } else {
                         Modifier
                             .weight(1f)

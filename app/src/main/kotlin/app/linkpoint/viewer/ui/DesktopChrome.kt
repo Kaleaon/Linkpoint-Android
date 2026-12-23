@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
@@ -259,6 +260,7 @@ internal fun DesktopMenuButtonsRow(
                         }
                     },
                     modifier = Modifier
+                        .linkpointBringIntoViewOnFocus()
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
                 )
 
@@ -574,7 +576,9 @@ internal fun DesktopTaskbar(
                             null
                         },
                         sound = pillSound,
-                        modifier = Modifier.testTag("desktop_floater_pill_${floater.id}_$stateKey"),
+                        modifier = Modifier
+                            .linkpointBringIntoViewOnFocus()
+                            .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
                     )
                 }
             }
@@ -653,7 +657,9 @@ internal fun DesktopTaskbar(
                             null
                         },
                         sound = dockSound,
-                        modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
+                        modifier = Modifier
+                            .linkpointBringIntoViewOnFocus()
+                            .testTag("desktop_dock_btn_${btn.id.id}"),
                     ) { contentColor ->
                         Text(
                             text = stringResource(btn.id.labelRes),

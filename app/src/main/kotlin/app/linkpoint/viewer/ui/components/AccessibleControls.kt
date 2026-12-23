@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
@@ -72,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -99,6 +102,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
@@ -155,6 +159,7 @@ import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.subtleContainerTint
+import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -1497,6 +1502,37 @@ fun Modifier.linkpointFocusable(
             enabled = enabled,
             interactionSource = resolvedInteractionSource,
         )
+}
+
+/**
+ * Automatically scrolls this control into view within any enclosing scroll container (such as a
+ * `horizontalScroll` strip) whenever keyboard or D-pad focus enters it. Guards `bringIntoView()`
+ * on placement and catches [IllegalStateException] if the outer scroll parent is not yet placed.
+ */
+@Composable
+fun Modifier.linkpointBringIntoViewOnFocus(
+    enabled: Boolean = true,
+): Modifier {
+    if (!enabled) return this
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    var isPlaced by remember { mutableStateOf(false) }
+    return this
+        .onGloballyPositioned { coords ->
+            isPlaced = coords.isAttached && coords.size.width > 0 && coords.size.height > 0
+        }
+        .bringIntoViewRequester(bringIntoViewRequester)
+        .onFocusChanged { focusState ->
+            if (focusState.hasFocus && isPlaced) {
+                val _ = scope.launch {
+                    try {
+                        bringIntoViewRequester.bringIntoView()
+                    } catch (_: IllegalStateException) {
+                        // Outer scroll parent not yet placed in compact viewports.
+                    }
+                }
+            }
+        }
 }
 
 /**
