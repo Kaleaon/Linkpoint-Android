@@ -9,7 +9,63 @@ import kotlin.math.sqrt
 
 /** Decodes Second Life mesh assets (LLMesh): an LLSD header, then zlib-compressed LLSD blocks per level of detail. */
 object LlMesh {
-    private val LODS = listOf("high_lod", "medium_lod", "low_lod", "lowest_lod")
+    internal val LODS = listOf("high_lod", "medium_lod", "low_lod", "lowest_lod")
+
+    /** Byte range of a single compressed block relative to [Header.headerEnd]. */
+    data class BlockRange(
+        val offset: Int,
+        val size: Int,
+    ) {
+        init {
+            require(offset >= 0) { "BlockRange offset must be non-negative: $offset" }
+            require(size > 0) { "BlockRange size must be positive: $size" }
+        }
+
+        /** Absolute start byte offset within the `.llmesh` asset for a given [headerEnd]. */
+        fun fileStart(headerEnd: Int): Int = headerEnd + offset
+
+        /** Absolute inclusive end byte offset within the `.llmesh` asset for a given [headerEnd]. */
+        fun fileEndInclusive(headerEnd: Int): Int = headerEnd + offset + size - 1
+
+        /** Absolute exclusive end byte offset within the `.llmesh` asset for a given [headerEnd]. */
+        fun fileEndExclusive(headerEnd: Int): Int = headerEnd + offset + size
+    }
+
+    /**
+     * Parsed LLSD header of a `.llmesh` asset. Only geometry LODs (`high_lod`, `medium_lod`,
+     * `low_lod`, `lowest_lod`) and optional `skin` ranges are exposed; unrendered `physics_convex`
+     * and `physics_mesh` blocks are intentionally omitted so callers never fetch them over HTTP Range.
+     */
+    data class Header(
+        val headerEnd: Int,
+        val lodRanges: Map<String, BlockRange>,
+        val skinRange: BlockRange?,
+        val hasSkin: Boolean = skinRange != null,
+    ) {
+        /**
+         * Returns available LOD names ordered for [preferred]: step down to cheaper LODs first,
+         * then step up (matching [LlMesh.decode]).
+         */
+        fun lodFallbackOrder(preferred: String? = null): List<String> {
+            val order = if (preferred != null && preferred in LODS) {
+                val i = LODS.indexOf(preferred)
+                LODS.drop(i) + LODS.take(i).reversed()
+            } else if (preferred != null) {
+                listOf(preferred) + LODS
+            } else {
+                LODS
+            }
+            return order.filter { it in lodRanges }
+        }
+    }
+
+    /** Result of attempting to parse a potentially partial prefix of a `.llmesh` header. */
+    sealed class HeaderParseResult {
+        data class Complete(val header: Header) : HeaderParseResult()
+
+        /** The input buffer ended before the LLSD header terminated; caller should fetch more bytes. */
+        data object Truncated : HeaderParseResult()
+    }
 
     /** Default maximum inflated size per zlib mesh block (32 MiB) for standard devices. */
     const val DEFAULT_MAX_INFLATED_BYTES: Int = 32 * 1024 * 1024
@@ -101,6 +157,90 @@ object LlMesh {
         }
     }
 
+    /**
+     * Parses only the LLSD header at byte 0 of [asset], returning [Header.headerEnd] and validated
+     * byte ranges for geometry LODs (`high_lod`, `medium_lod`, `low_lod`, `lowest_lod`) and optional
+     * `skin`. Throws [IllegalArgumentException] on truncated or malformed headers.
+     */
+    fun parseHeader(asset: ByteArray): Header {
+        val parsed = LlsdBinary.parse(asset)
+        val map = parsed.value.asLlsdMap() ?: throw IllegalArgumentException("Mesh header is not a map")
+        fun extractRange(entry: Map<*, *>?): BlockRange? {
+            entry ?: return null
+            val offset = (entry["offset"] as? Number)?.toInt() ?: return null
+            val size = (entry["size"] as? Number)?.toInt() ?: return null
+            if (offset < 0 || size <= 0) return null
+            if (parsed.end.toLong() + offset.toLong() + size.toLong() > Int.MAX_VALUE.toLong()) return null
+            return BlockRange(offset = offset, size = size)
+        }
+        val lodRanges = LinkedHashMap<String, BlockRange>(LODS.size)
+        for (lod in LODS) {
+            extractRange(map[lod].asLlsdMap())?.let { lodRanges[lod] = it }
+        }
+        val skinMap = map["skin"].asLlsdMap()
+        val skinRange = extractRange(skinMap)
+        val declaredSkin = skinMap?.let { (it["size"] as? Number)?.toInt() ?: 0 }?.let { it > 0 } ?: false
+        return Header(
+            headerEnd = parsed.end,
+            lodRanges = lodRanges,
+            skinRange = skinRange,
+            hasSkin = declaredSkin || skinRange != null,
+        )
+    }
+
+    /**
+     * Attempts to parse the LLSD header from a potentially partial prefix [data] (e.g. an initial
+     * `Range: bytes=0-4095` HTTP 206 response). Returns [HeaderParseResult.Truncated] when the
+     * buffer ends before the LLSD header terminated, or throws [IllegalArgumentException] when the
+     * bytes are definitively malformed.
+     */
+    fun tryParseHeader(data: ByteArray): HeaderParseResult {
+        if (data.isEmpty()) return HeaderParseResult.Truncated
+        return try {
+            HeaderParseResult.Complete(parseHeader(data))
+        } catch (e: IllegalArgumentException) {
+            val msg = e.message.orEmpty()
+            if (msg.startsWith("Truncated") || msg == "Unterminated LLSD header") {
+                HeaderParseResult.Truncated
+            } else {
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Decodes a single pre-fetched zlib-compressed LOD slice [lodSliceBytes] and optional
+     * zlib-compressed [skinSliceBytes] without requiring the full `.llmesh` archive in memory.
+     * Enforces [maxInflatedBytes] on both LOD and skin zlib inflation.
+     */
+    fun decodeSlice(
+        lod: String,
+        lodSliceBytes: ByteArray,
+        skinSliceBytes: ByteArray? = null,
+        declaredSkin: Boolean = skinSliceBytes != null,
+        maxInflatedBytes: Int = DEFAULT_MAX_INFLATED_BYTES,
+    ): Decoded {
+        val safeMaxInflated = maxInflatedBytes.coerceAtLeast(1)
+        require(lodSliceBytes.isNotEmpty()) { "Mesh LOD slice is empty" }
+        val inflater = Inflater()
+        val scratch = ByteArray(INFLATE_SCRATCH_BYTES)
+        try {
+            val block = LlsdBinary.parse(inflate(lodSliceBytes, 0, lodSliceBytes.size, safeMaxInflated, inflater, scratch))
+            val skin = if (skinSliceBytes != null && skinSliceBytes.isNotEmpty()) {
+                decodeSkinSlice(skinSliceBytes, safeMaxInflated, inflater, scratch)
+            } else {
+                null
+            }
+            val faces = faces(
+                block.value.asLlsdList() ?: throw IllegalArgumentException("Mesh block is not an array"),
+                skin?.jointNames?.size ?: 0,
+            )
+            return Decoded(lod, faces, declaredSkin, skin)
+        } finally {
+            inflater.end()
+        }
+    }
+
     /** Decode the best available level of detail, or the one named by [preferred]. Throws on malformed assets. */
     fun decode(
         asset: ByteArray,
@@ -166,19 +306,35 @@ object LlMesh {
         val size = (entry["size"] as? Number)?.toInt() ?: return null
         val from = headerEnd + offset
         if (size <= 0 || offset < 0 || from + size > asset.size) return null
-        return try {
-            val m = LlsdBinary.parse(inflate(asset, from, size, maxInflatedBytes, inflater, scratch)).value.asLlsdMap() ?: return null
-            val names = m["joint_names"].asLlsdList()?.mapNotNull { it as? String } ?: return null
-            if (names.isEmpty() || names.size > 255) return null
-            fun matrix(v: Any?): FloatArray? = (v.asLlsdList()?.mapNotNull { (it as? Number)?.toFloat() })?.toFloatArray()?.takeIf { it.size == 16 }
-            val inverse = m["inverse_bind_matrix"].asLlsdList()?.map { matrix(it) ?: return null } ?: return null
-            if (inverse.size != names.size) return null
-            val altList = m["alt_inverse_bind_matrix"].asLlsdList()?.mapNotNull { matrix(it) }
-            val alt = altList?.takeIf { it.size == names.size }
-            MeshSkin(names, matrix(m["bind_shape_matrix"]) ?: IDENTITY, inverse, alt, (m["pelvis_offset"] as? Number)?.toFloat())
-        } catch (_: Exception) {
-            null
-        }
+        return decodeSkinBytes(asset, from, size, maxInflatedBytes, inflater, scratch)
+    }
+
+    private fun decodeSkinSlice(
+        skinSliceBytes: ByteArray,
+        maxInflatedBytes: Int,
+        inflater: Inflater,
+        scratch: ByteArray,
+    ): MeshSkin? = decodeSkinBytes(skinSliceBytes, 0, skinSliceBytes.size, maxInflatedBytes, inflater, scratch)
+
+    private fun decodeSkinBytes(
+        data: ByteArray,
+        off: Int,
+        len: Int,
+        maxInflatedBytes: Int,
+        inflater: Inflater,
+        scratch: ByteArray,
+    ): MeshSkin? = try {
+        val m = LlsdBinary.parse(inflate(data, off, len, maxInflatedBytes, inflater, scratch)).value.asLlsdMap() ?: return null
+        val names = m["joint_names"].asLlsdList()?.mapNotNull { it as? String } ?: return null
+        if (names.isEmpty() || names.size > 255) return null
+        fun matrix(v: Any?): FloatArray? = (v.asLlsdList()?.mapNotNull { (it as? Number)?.toFloat() })?.toFloatArray()?.takeIf { it.size == 16 }
+        val inverse = m["inverse_bind_matrix"].asLlsdList()?.map { matrix(it) ?: return null } ?: return null
+        if (inverse.size != names.size) return null
+        val altList = m["alt_inverse_bind_matrix"].asLlsdList()?.mapNotNull { matrix(it) }
+        val alt = altList?.takeIf { it.size == names.size }
+        MeshSkin(names, matrix(m["bind_shape_matrix"]) ?: IDENTITY, inverse, alt, (m["pelvis_offset"] as? Number)?.toFloat())
+    } catch (_: Exception) {
+        null
     }
 
     private val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
