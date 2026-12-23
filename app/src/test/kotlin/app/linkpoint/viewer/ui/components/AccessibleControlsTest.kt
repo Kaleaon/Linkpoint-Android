@@ -2976,8 +2976,8 @@ class AccessibleControlsTest {
 
         val texturePreview = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt").readText()
         assertTrue(
-            "texture_preview_surface must use linkpointFocusable",
-            texturePreview.contains(".linkpointFocusable(shape = MaterialTheme.shapes.medium)"),
+            "texture_preview_surface must use linkpointDpadCapture",
+            texturePreview.contains(".linkpointDpadCapture("),
         )
 
         val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
