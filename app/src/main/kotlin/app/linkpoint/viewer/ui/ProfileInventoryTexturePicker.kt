@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.DisplayNameValidationResult
@@ -202,8 +203,8 @@ internal fun InventoryTexturePickerDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val inventory by host.session.inventory.collectAsState()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var useLibrary by remember { mutableStateOf(false) }
     val effectiveUseLibrary = useLibrary && inventory.libraryRootId != null

@@ -1017,5 +1017,4 @@ internal fun wrapKeyInterceptingWindowCallback(
  * Builds categorized Android keyboard shortcut groups (`Meta + /`) for desktop menu commands,
  * build-mode tools, and floater window toggles dispatched by `Root.kt`.
  */
-internal fun buildDesktopKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> =
-    app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups(context)
+internal fun buildDesktopKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> = app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups(context)

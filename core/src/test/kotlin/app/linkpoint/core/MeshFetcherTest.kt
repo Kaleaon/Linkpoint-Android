@@ -132,8 +132,8 @@ class MeshFetcherTest {
             assertEquals(1, low.faces.single().indices.size / 3)
             assertSame("the per-LOD decode is cached", low, f.peek(id, "lowest_lod"))
             assertEquals("no second download for another LOD", 1, gets[0])
-            // A LOD the asset does not carry falls back to the highest available.
-            assertEquals("high_lod", f.peek(id, "medium_lod")!!.lod)
+            // A LOD the asset does not carry steps down to cheaper LODs first, then up.
+            assertEquals("lowest_lod", f.peek(id, "medium_lod")!!.lod)
             assertEquals(1, gets[0])
         } finally {
             scope.cancel()

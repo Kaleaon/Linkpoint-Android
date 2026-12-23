@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -30,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -57,7 +57,7 @@ fun ViewportHoverTooltipOverlay(
 ) {
     if (!visible) return
 
-    val target by hoveredTargetFlow.collectAsState()
+    val target by hoveredTargetFlow.collectAsStateWithLifecycle()
     val label = target?.label?.takeIf { it.isNotBlank() } ?: return
     val cursorX = target?.screenX ?: return
     val cursorY = target?.screenY ?: return
