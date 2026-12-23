@@ -164,23 +164,6 @@ internal data class DesktopChromeState(
     val onDockButtonClick: (DesktopDockButtonId) -> Unit = {},
 )
 
-private val FLOATER_SHORTCUT_LABELS: Map<String, String> = mapOf(
-    "chat" to "Ctrl+H",
-    "radar" to "Ctrl+Shift+R",
-    "map" to "Ctrl+M",
-    "teleport" to "Ctrl+T",
-    "parcel" to "Ctrl+Alt+P",
-    "objects" to "Ctrl+Shift+O",
-    "friends" to "Ctrl+Shift+F",
-    "groups" to "Ctrl+Shift+G",
-    "inventory" to "Ctrl+I",
-    "outfits" to "Ctrl+O",
-    "profile" to "Ctrl+Shift+P",
-    "search" to "Ctrl+F",
-    "settings" to "Ctrl+P",
-    "diagnostics" to "Ctrl+Shift+1",
-)
-
 private fun formatFloaterTitle(rawTitle: String): String = rawTitle
     .lowercase()
     .split(' ')
@@ -204,7 +187,7 @@ internal fun buildDesktopFloatersFromLayout(
         DesktopFloaterEntry(
             id = def.id,
             title = formatFloaterTitle(def.title),
-            shortcutLabel = FLOATER_SHORTCUT_LABELS[def.id],
+            shortcutLabel = DesktopShortcutCatalog.floaterShortcutLabel(def.id),
             isOpen = isOpen,
             isMinimized = isMinimized,
             isFocused = isOpen && !isMinimized && focusedFloaterId == def.id,
@@ -231,77 +214,23 @@ internal fun buildDesktopMenuItems(
     floaters: List<DesktopFloaterEntry>,
 ): List<DesktopMenuItemSpec> = when (menuId) {
     DesktopMenuId.FILE -> listOf(
-        DesktopMenuItemSpec(
-            id = "file_upload",
-            label = "Upload Asset...",
-            shortcutLabel = "Ctrl+U",
-            action = DesktopMenuAction.UploadAsset,
-        ),
-        DesktopMenuItemSpec(
-            id = "file_snapshot",
-            label = "Take Snapshot",
-            shortcutLabel = "Ctrl+Shift+S",
-            action = DesktopMenuAction.TakeSnapshot,
-        ),
+        desktopMenuItem(id = "file_upload", label = "Upload Asset...", action = DesktopMenuAction.UploadAsset),
+        desktopMenuItem(id = "file_snapshot", label = "Take Snapshot", action = DesktopMenuAction.TakeSnapshot),
         DesktopMenuItemSpec(id = "file_sep_1", label = "", isSeparator = true),
-        DesktopMenuItemSpec(
-            id = "file_preferences",
-            label = "Preferences...",
-            shortcutLabel = "Ctrl+P",
-            action = DesktopMenuAction.OpenPreferences,
-        ),
-        DesktopMenuItemSpec(
-            id = "file_appearance",
-            label = "Theme Studio...",
-            shortcutLabel = "Ctrl+Shift+T",
-            action = DesktopMenuAction.OpenAppearance,
-        ),
+        desktopMenuItem(id = "file_preferences", label = "Preferences...", action = DesktopMenuAction.OpenPreferences),
+        desktopMenuItem(id = "file_appearance", label = "Theme Studio...", action = DesktopMenuAction.OpenAppearance),
         DesktopMenuItemSpec(id = "file_sep_2", label = "", isSeparator = true),
-        DesktopMenuItemSpec(
-            id = "file_logout",
-            label = "Log Out",
-            shortcutLabel = "Ctrl+Q",
-            action = DesktopMenuAction.Logout,
-        ),
+        desktopMenuItem(id = "file_logout", label = "Log Out", action = DesktopMenuAction.Logout),
     )
 
     DesktopMenuId.EDIT -> listOf(
-        DesktopMenuItemSpec(
-            id = "edit_undo",
-            label = "Undo",
-            shortcutLabel = "Ctrl+Z",
-            action = DesktopMenuAction.Undo,
-        ),
-        DesktopMenuItemSpec(
-            id = "edit_redo",
-            label = "Redo",
-            shortcutLabel = "Ctrl+Y",
-            action = DesktopMenuAction.Redo,
-        ),
+        desktopMenuItem(id = "edit_undo", label = "Undo", action = DesktopMenuAction.Undo),
+        desktopMenuItem(id = "edit_redo", label = "Redo", action = DesktopMenuAction.Redo),
         DesktopMenuItemSpec(id = "edit_sep_1", label = "", isSeparator = true),
-        DesktopMenuItemSpec(
-            id = "edit_profile",
-            label = "My Profile",
-            shortcutLabel = "Ctrl+Shift+P",
-            action = DesktopMenuAction.OpenMyProfile,
-        ),
-        DesktopMenuItemSpec(
-            id = "edit_outfits",
-            label = "Outfits & Appearance",
-            shortcutLabel = "Ctrl+O",
-            action = DesktopMenuAction.OpenOutfits,
-        ),
-        DesktopMenuItemSpec(
-            id = "edit_ao",
-            label = "Animation Override (AO)",
-            action = DesktopMenuAction.OpenAo,
-        ),
-        DesktopMenuItemSpec(
-            id = "edit_gestures",
-            label = "Gestures",
-            shortcutLabel = "Ctrl+G",
-            action = DesktopMenuAction.OpenGestures,
-        ),
+        desktopMenuItem(id = "edit_profile", label = "My Profile", action = DesktopMenuAction.OpenMyProfile),
+        desktopMenuItem(id = "edit_outfits", label = "Outfits & Appearance", action = DesktopMenuAction.OpenOutfits),
+        desktopMenuItem(id = "edit_ao", label = "Animation Override (AO)", action = DesktopMenuAction.OpenAo),
+        desktopMenuItem(id = "edit_gestures", label = "Gestures", action = DesktopMenuAction.OpenGestures),
     )
 
     DesktopMenuId.VIEW -> floaters.map { floater ->
@@ -315,133 +244,50 @@ internal fun buildDesktopMenuItems(
     }
 
     DesktopMenuId.WORLD -> listOf(
-        DesktopMenuItemSpec(
-            id = "world_teleport_home",
-            label = "Teleport Home",
-            shortcutLabel = "Ctrl+Shift+H",
-            action = DesktopMenuAction.TeleportHome,
-        ),
-        DesktopMenuItemSpec(
-            id = "world_map",
-            label = "World Map",
-            shortcutLabel = "Ctrl+M",
-            action = DesktopMenuAction.ToggleWorldMap,
-        ),
-        DesktopMenuItemSpec(
-            id = "world_minimap",
-            label = "Mini-Map",
-            shortcutLabel = "Ctrl+Shift+M",
-            action = DesktopMenuAction.ToggleMiniMap,
-        ),
-        DesktopMenuItemSpec(
-            id = "world_places",
-            label = "Places & Landmarks",
-            shortcutLabel = "Ctrl+L",
-            action = DesktopMenuAction.OpenPlaces,
-        ),
+        desktopMenuItem(id = "world_teleport_home", label = "Teleport Home", action = DesktopMenuAction.TeleportHome),
+        desktopMenuItem(id = "world_map", label = "World Map", action = DesktopMenuAction.ToggleWorldMap),
+        desktopMenuItem(id = "world_minimap", label = "Mini-Map", action = DesktopMenuAction.ToggleMiniMap),
+        desktopMenuItem(id = "world_places", label = "Places & Landmarks", action = DesktopMenuAction.OpenPlaces),
         DesktopMenuItemSpec(id = "world_sep_1", label = "", isSeparator = true),
-        DesktopMenuItemSpec(
-            id = "world_fly",
-            label = "Fly / Stop Flying",
-            shortcutLabel = "Home",
-            action = DesktopMenuAction.ToggleFly,
-        ),
-        DesktopMenuItemSpec(
-            id = "world_sit",
-            label = "Sit / Stand",
-            shortcutLabel = "Alt+Shift+S",
-            action = DesktopMenuAction.ToggleSit,
-        ),
+        desktopMenuItem(id = "world_fly", label = "Fly / Stop Flying", action = DesktopMenuAction.ToggleFly),
+        desktopMenuItem(id = "world_sit", label = "Sit / Stand", action = DesktopMenuAction.ToggleSit),
         DesktopMenuItemSpec(id = "world_sep_2", label = "", isSeparator = true),
-        DesktopMenuItemSpec(
-            id = "world_environment",
-            label = "Environment (EEP)",
-            action = DesktopMenuAction.OpenEnvironment,
-        ),
-        DesktopMenuItemSpec(
-            id = "world_parcel",
-            label = "About Land / Parcel",
-            shortcutLabel = "Ctrl+Alt+P",
-            action = DesktopMenuAction.OpenParcel,
-        ),
+        desktopMenuItem(id = "world_environment", label = "Environment (EEP)", action = DesktopMenuAction.OpenEnvironment),
+        desktopMenuItem(id = "world_parcel", label = "About Land / Parcel", action = DesktopMenuAction.OpenParcel),
     )
 
     DesktopMenuId.BUILD -> listOf(
-        DesktopMenuItemSpec(
-            id = "build_tools",
-            label = "Build Tools",
-            shortcutLabel = "Ctrl+B",
-            action = DesktopMenuAction.ToggleBuildTools,
-        ),
+        desktopMenuItem(id = "build_tools", label = "Build Tools", action = DesktopMenuAction.ToggleBuildTools),
         DesktopMenuItemSpec(id = "build_sep_1", label = "", isSeparator = true),
-        DesktopMenuItemSpec(
-            id = "build_focus",
-            label = "Focus / Select",
-            shortcutLabel = "Ctrl+1",
-            action = DesktopMenuAction.BuildModeFocus,
-        ),
-        DesktopMenuItemSpec(
-            id = "build_move",
-            label = "Move",
-            shortcutLabel = "Ctrl+2",
-            action = DesktopMenuAction.BuildModeMove,
-        ),
-        DesktopMenuItemSpec(
-            id = "build_rotate",
-            label = "Rotate",
-            shortcutLabel = "Ctrl+3",
-            action = DesktopMenuAction.BuildModeRotate,
-        ),
-        DesktopMenuItemSpec(
-            id = "build_stretch",
-            label = "Stretch",
-            shortcutLabel = "Ctrl+4",
-            action = DesktopMenuAction.BuildModeStretch,
-        ),
+        desktopMenuItem(id = "build_focus", label = "Focus / Select", action = DesktopMenuAction.BuildModeFocus),
+        desktopMenuItem(id = "build_move", label = "Move", action = DesktopMenuAction.BuildModeMove),
+        desktopMenuItem(id = "build_rotate", label = "Rotate", action = DesktopMenuAction.BuildModeRotate),
+        desktopMenuItem(id = "build_stretch", label = "Stretch", action = DesktopMenuAction.BuildModeStretch),
         DesktopMenuItemSpec(id = "build_sep_2", label = "", isSeparator = true),
-        DesktopMenuItemSpec(
-            id = "build_script_debug",
-            label = "Script Debug Console",
-            action = DesktopMenuAction.OpenScriptDebug,
-        ),
-        DesktopMenuItemSpec(
-            id = "build_area_search",
-            label = "Area Search",
-            action = DesktopMenuAction.OpenAreaSearch,
-        ),
+        desktopMenuItem(id = "build_script_debug", label = "Script Debug Console", action = DesktopMenuAction.OpenScriptDebug),
+        desktopMenuItem(id = "build_area_search", label = "Area Search", action = DesktopMenuAction.OpenAreaSearch),
     )
 
     DesktopMenuId.HELP -> listOf(
-        DesktopMenuItemSpec(
-            id = "help_shortcuts",
-            label = "Keyboard Shortcuts",
-            shortcutLabel = "Meta+/",
-            action = DesktopMenuAction.ShowKeyboardShortcuts,
-        ),
-        DesktopMenuItemSpec(
-            id = "help_diagnostics",
-            label = "Diagnostics & Stats",
-            shortcutLabel = "Ctrl+Shift+1",
-            action = DesktopMenuAction.OpenDiagnostics,
-        ),
-        DesktopMenuItemSpec(
-            id = "help_avatar_health",
-            label = "Avatar Health",
-            action = DesktopMenuAction.OpenAvatarHealth,
-        ),
-        DesktopMenuItemSpec(
-            id = "help_cache",
-            label = "Cache & Storage",
-            action = DesktopMenuAction.OpenCache,
-        ),
+        desktopMenuItem(id = "help_shortcuts", label = "Keyboard Shortcuts", action = DesktopMenuAction.ShowKeyboardShortcuts),
+        desktopMenuItem(id = "help_diagnostics", label = "Diagnostics & Stats", action = DesktopMenuAction.OpenDiagnostics),
+        desktopMenuItem(id = "help_avatar_health", label = "Avatar Health", action = DesktopMenuAction.OpenAvatarHealth),
+        desktopMenuItem(id = "help_cache", label = "Cache & Storage", action = DesktopMenuAction.OpenCache),
         DesktopMenuItemSpec(id = "help_sep_1", label = "", isSeparator = true),
-        DesktopMenuItemSpec(
-            id = "help_about",
-            label = "About Linkpoint",
-            action = DesktopMenuAction.OpenAbout,
-        ),
+        desktopMenuItem(id = "help_about", label = "About Linkpoint", action = DesktopMenuAction.OpenAbout),
     )
 }
+
+private fun desktopMenuItem(
+    id: String,
+    label: String,
+    action: DesktopMenuAction,
+): DesktopMenuItemSpec = DesktopMenuItemSpec(
+    id = id,
+    label = label,
+    shortcutLabel = DesktopShortcutCatalog.shortcutLabelFor(action),
+    action = action,
+)
 
 /**
  * Pure-Kotlin WAI-ARIA menubar navigation state aligned with
@@ -669,55 +515,10 @@ internal fun resolveDesktopShortcutAction(
     hasOpenModal: Boolean,
 ): DesktopMenuAction? {
     if (type != KeyEventType.KeyDown || textInputFocused || hasOpenModal) return null
-    if (isAltPressed && isShiftPressed && !isCtrlPressed && key == Key.S) {
-        return DesktopMenuAction.ToggleSit
-    }
-    if (!isCtrlPressed) return null
-
-    if (isAltPressed && !isShiftPressed) {
-        return when (key) {
-            Key.P -> DesktopMenuAction.OpenParcel
-            else -> null
-        }
-    }
-
-    if (isShiftPressed && !isAltPressed) {
-        return when (key) {
-            Key.S -> DesktopMenuAction.TakeSnapshot
-            Key.H -> DesktopMenuAction.TeleportHome
-            Key.M -> DesktopMenuAction.ToggleMiniMap
-            Key.T -> DesktopMenuAction.OpenAppearance
-            Key.P -> DesktopMenuAction.OpenMyProfile
-            Key.F -> DesktopMenuAction.ToggleFloater("friends")
-            Key.G -> DesktopMenuAction.ToggleFloater("groups")
-            Key.R -> DesktopMenuAction.ToggleFloater("radar")
-            Key.O -> DesktopMenuAction.ToggleFloater("objects")
-            Key.One -> DesktopMenuAction.OpenDiagnostics
-            else -> null
-        }
-    }
-
-    if (!isShiftPressed && !isAltPressed) {
-        return when (key) {
-            Key.U -> DesktopMenuAction.UploadAsset
-            Key.P -> DesktopMenuAction.OpenPreferences
-            Key.Q -> DesktopMenuAction.Logout
-            Key.B -> DesktopMenuAction.ToggleBuildTools
-            Key.One -> DesktopMenuAction.BuildModeFocus
-            Key.Two -> DesktopMenuAction.BuildModeMove
-            Key.Three -> DesktopMenuAction.BuildModeRotate
-            Key.Four -> DesktopMenuAction.BuildModeStretch
-            Key.H -> DesktopMenuAction.ToggleFloater("chat")
-            Key.I -> DesktopMenuAction.ToggleFloater("inventory")
-            Key.F -> DesktopMenuAction.ToggleFloater("search")
-            Key.M -> DesktopMenuAction.ToggleWorldMap
-            Key.O -> DesktopMenuAction.OpenOutfits
-            Key.T -> DesktopMenuAction.ToggleFloater("teleport")
-            Key.L -> DesktopMenuAction.OpenPlaces
-            Key.G -> DesktopMenuAction.OpenGestures
-            else -> null
-        }
-    }
-
-    return null
+    return DesktopShortcutCatalog.resolveComposeAction(
+        key = key,
+        isCtrlPressed = isCtrlPressed,
+        isShiftPressed = isShiftPressed,
+        isAltPressed = isAltPressed,
+    )
 }

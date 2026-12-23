@@ -361,10 +361,8 @@ class BuildStudioTextureLogicTest {
         val rootDir = listOf(File("."), File("app")).first {
             File(it, "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt").exists()
         }
-        val buildSrc = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
-        ).joinToString("\n") { File(rootDir, it).readText() }
+        val buildSrc = listOf("BuildStudioSheet.kt", "BuildStudioPbrSection.kt", "BuildStudioTextureTab.kt")
+            .joinToString("\n") { File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         val pickerSrc = File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt").readText()
 
         // Batched PBR commits and snapshot rollback

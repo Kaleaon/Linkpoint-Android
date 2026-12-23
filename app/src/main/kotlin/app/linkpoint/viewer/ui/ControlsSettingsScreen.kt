@@ -118,7 +118,8 @@ private sealed class CaptureTarget {
 private data class PendingConflict(
     val target: CaptureTarget,
     val captured: CapturedInput,
-    val conflictingAction: WorldAction,
+    val conflictingAction: WorldAction? = null,
+    val conflictingDesktopShortcut: DesktopShortcutEntry? = null,
 )
 
 /**
@@ -157,8 +158,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         chord: KeyChord,
     ) {
         val existing = config.findKeyConflict(target.action, chord)
-        if (existing != null) {
-            conflict = PendingConflict(target, CapturedInput.Keyboard(chord), existing)
+        val desktopConflict = DesktopShortcutCatalog.findConflict(target.action, chord)
+        if (existing != null || desktopConflict != null) {
+            conflict = PendingConflict(
+                target = target,
+                captured = CapturedInput.Keyboard(chord),
+                conflictingAction = existing,
+                conflictingDesktopShortcut = desktopConflict,
+            )
         } else {
             host.updateInputConfig(config.withKeyBinding(target.action, chord, target.slot))
         }
@@ -171,7 +178,11 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     ) {
         val existing = config.findGamepadConflict(target.action, buttonCode)
         if (existing != null) {
-            conflict = PendingConflict(target, CapturedInput.Gamepad(buttonCode), existing)
+            conflict = PendingConflict(
+                target = target,
+                captured = CapturedInput.Gamepad(buttonCode),
+                conflictingAction = existing,
+            )
         } else {
             host.updateInputConfig(config.withGamepadBinding(target.action, buttonCode))
         }
@@ -744,14 +755,32 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.settings_controls_settings_overwrite)) }
             },
         ) {
-            Text(
-                stringResource(
-                    R.string.settings_controls_settings_is_already_assigned_to_reassign,
-                    inputDesc,
-                    stringResource(activeConflict.conflictingAction.labelRes),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val conflictingAction = activeConflict.conflictingAction
+                if (conflictingAction != null) {
+                    Text(
+                        stringResource(
+                            R.string.settings_controls_settings_is_already_assigned_to_reassign,
+                            inputDesc,
+                            stringResource(conflictingAction.labelRes),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                val conflictingDesktop = activeConflict.conflictingDesktopShortcut
+                if (conflictingDesktop != null) {
+                    Text(
+                        stringResource(
+                            R.string.settings_controls_settings_desktop_shortcut_conflict,
+                            inputDesc,
+                            conflictingDesktop.label,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.error,
+                        modifier = Modifier.testTag("controls_desktop_conflict_warning"),
+                    )
+                }
+            }
         }
     }
 }
@@ -868,6 +897,23 @@ private fun BindingRow(
                                 }
                             }.testTag("bind_gamepad_${action.name.lowercase()}")
                     },
+                )
+            }
+            val desktopConflictPair = listOfNotNull(primaryKey, secondaryKey)
+                .firstNotNullOfOrNull { chord ->
+                    DesktopShortcutCatalog.findConflict(action, chord)?.let { entry -> chord to entry }
+                }
+            if (desktopConflictPair != null) {
+                val (conflictChord, conflictEntry) = desktopConflictPair
+                Text(
+                    text = stringResource(
+                        R.string.settings_controls_settings_desktop_shortcut_conflict_inline,
+                        conflictChord.displayLabel(),
+                        conflictEntry.label,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("bind_desktop_conflict_${action.name.lowercase()}"),
                 )
             }
         }

@@ -2941,6 +2941,7 @@ class ViewerHost(
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    val vipFriendIds = MutableStateFlow(prefs.loadVipFriendIds(activeAccountKey()))
     val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
     private val recentPeoplePersistenceLock = Any()
     private var recentPeopleBoundAccountScope: String? = null
@@ -3276,7 +3277,9 @@ class ViewerHost(
 
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
+    val syncAndroidDndToBusy = MutableStateFlow(prefs.syncAndroidDndToBusy)
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
+    val notifyVipFriendIm = MutableStateFlow(prefs.notifyVipFriendIm)
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
@@ -3822,6 +3825,18 @@ class ViewerHost(
         canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
         canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
         beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
+        notifyVipFriendIm = notifyVipFriendIm,
+        isVipFriend = { it in vipFriendIds.value },
+    )
+
+    /** Syncs Android OS Do Not Disturb state to Second Life Busy presence when opted in. */
+    val dndPresenceSyncController = DndPresenceSyncController(
+        scope = scope,
+        osDndActive = systemAudioPolicyGate.isDoNotDisturbActive,
+        syncEnabled = syncAndroidDndToBusy,
+        currentStatus = { session.presenceConfig.value.status },
+        isAutoAwayActive = { session.autoAwayActive.value },
+        onApplyOsDndPresence = { status -> session.setPresenceFromOsDnd(status) },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -4292,6 +4307,7 @@ class ViewerHost(
         val legacyAccount = legacyActiveAccountKey()
         refreshOutfitLookbookState()
         reloadContactSets()
+        reloadVipFriendIds()
         reloadRecentPeople()
         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
         assetBlacklistStore.loadPermanent(
@@ -5014,9 +5030,10 @@ class ViewerHost(
     private fun syncSystemAudioPolicyObservation(
         uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
+        dndPresenceSyncEnabled: Boolean = syncAndroidDndToBusy.value,
     ) {
         if (resourcesReleased.get()) return
-        if (uiAudioSurfaceActive || spokenReadoutEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -5093,6 +5110,7 @@ class ViewerHost(
         val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
+        val _ = runCatching { dndPresenceSyncController.stop() }
         val _ = runCatching { systemAudioPolicyGate.stopObserving() }
         val _ = runCatching { soundController.release() }
         val _ = runCatching { uiSounds.release() }
@@ -5175,6 +5193,7 @@ class ViewerHost(
         bluetoothAudioMonitor.start()
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
+        dndPresenceSyncController.start()
         val _ = scope.launch(Dispatchers.IO) {
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
@@ -5687,6 +5706,9 @@ class ViewerHost(
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
+                        val loadedVipIds = prefs.loadVipFriendIds(accountKey)
+                        vipFriendIds.value = loadedVipIds
+                        session.setVipFriendIds(loadedVipIds)
                         hydrateRecentPeopleForAccount(accountKey)
                         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                         assetBlacklistStore.loadPermanent(
@@ -5916,8 +5938,10 @@ class ViewerHost(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
+        session.setVipFriendIds(vipFriendIds.value)
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
         syncTypingSettingsToSession()
         session.typingAnimationOverrideProvider = {
@@ -10958,6 +10982,10 @@ class ViewerHost(
         prefs.notifyPrivateIm = on
         notifyPrivateIm.value = on
     }
+    fun setNotifyVipFriendIm(on: Boolean) {
+        prefs.notifyVipFriendIm = on
+        notifyVipFriendIm.value = on
+    }
     fun setNotifyGroupChat(on: Boolean) {
         prefs.notifyGroupChat = on
         notifyGroupChat.value = on
@@ -13680,7 +13708,33 @@ class ViewerHost(
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
 
     fun setPresenceStatus(status: PresenceStatus) {
+        dndPresenceSyncController.onManualPresenceSelected(status)
         session.setPresence(status)
+    }
+
+    fun setSyncAndroidDndToBusy(enabled: Boolean) {
+        prefs.syncAndroidDndToBusy = enabled
+        syncAndroidDndToBusy.value = enabled
+        syncSystemAudioPolicyObservation(dndPresenceSyncEnabled = enabled)
+    }
+
+    fun reloadVipFriendIds() {
+        val loaded = prefs.loadVipFriendIds(activeAccountKey())
+        vipFriendIds.value = loaded
+        session.setVipFriendIds(loaded)
+    }
+
+    fun setVipFriend(friendId: UUID, isVip: Boolean) {
+        val current = vipFriendIds.value
+        val updated = if (isVip) current + friendId else current - friendId
+        if (updated == current) return
+        vipFriendIds.value = updated
+        prefs.saveVipFriendIds(activeAccountKey(), updated)
+        session.setVipFriendIds(updated)
+    }
+
+    fun toggleVipFriend(friendId: UUID) {
+        setVipFriend(friendId, friendId !in vipFriendIds.value)
     }
 
     fun recordUserActivity() {
@@ -13738,6 +13792,8 @@ class ViewerHost(
         autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
         autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
         busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
+        syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusy,
+        vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReply,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
@@ -13753,6 +13809,8 @@ class ViewerHost(
         prefs.autoResponseNonFriendsMessage = autoResponseNonFriendsMessage
         prefs.autoResponseMutedEnabled = autoResponseMutedEnabled
         prefs.autoResponseMutedMessage = autoResponseMutedMessage
+        prefs.vipFriendsSkipAutoReply = vipFriendsSkipAutoReply
+        setSyncAndroidDndToBusy(syncAndroidDndToBusy)
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
@@ -13769,6 +13827,7 @@ class ViewerHost(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
     }
