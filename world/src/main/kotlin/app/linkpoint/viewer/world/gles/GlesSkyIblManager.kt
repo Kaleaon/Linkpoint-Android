@@ -908,7 +908,7 @@ class GlesSkyIblManager internal constructor(
     dynamicGenerator: ((Sky, SkyState) -> DynamicCubemap.Cubemap)? = null,
     bootstrapGenerator: (() -> GlesSkyIblWorker.ReadyBootstrap)? = null,
     executorFactory: () -> ExecutorService = GlesSkyIblWorker.DEFAULT_EXECUTOR_FACTORY,
-    private val staticIblCache: GlesStaticIblCache? = null,
+    internal val staticIblCache: GlesStaticIblCache? = null,
 ) {
     constructor(
         workerExecutor: ExecutorService? = null,
@@ -920,7 +920,7 @@ class GlesSkyIblManager internal constructor(
         dynamicGenerator = null,
         bootstrapGenerator = null,
         executorFactory = GlesSkyIblWorker.DEFAULT_EXECUTOR_FACTORY,
-        staticIblCache = null,
+        staticIblCache = sharedStaticIblCache,
     )
 
     private val worker = GlesSkyIblWorker(
@@ -1732,6 +1732,9 @@ class GlesSkyIblManager internal constructor(
             )
         }
 
+        /** Process-wide static IBL cache shared across GL contexts and [GlesSkyIblManager] instances. */
+        internal val sharedStaticIblCache: GlesStaticIblCache = GlesStaticIblCache()
+
         internal fun getOrCreateCachedNeutralPackedCubemap(): GlesCubemapPacker.PackedCubemap = cachedNeutralPackedCubemap
 
         /**
@@ -1934,6 +1937,23 @@ internal object GlesSkyIblShaderSnippets {
                     float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
                     vec3 mirrorSpec = mirrorRefl * Fenv * mirrorStrength * ao;
                     envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
+                }
+            }
+            """,
+        indent,
+    )
+
+    fun legacyPlanarMirrorCompositeSnippet(indent: String): String = indentBlock(
+        """
+            if (uMirrorParams.x > 0.5) {
+                highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
+                if (mirrorClip.w > 0.0) {
+                    vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
+                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+                    vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, 0.0).rgb;
+                    float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
+                    float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
+                    shaded = mix(shaded, mirrorRefl * base.rgb * mirrorStrength, mirrorBlend);
                 }
             }
             """,

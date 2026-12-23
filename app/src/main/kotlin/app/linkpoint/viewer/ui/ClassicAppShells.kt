@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
@@ -297,11 +298,15 @@ internal fun WinampClassicShell(
                     }
 
                     if (state.isDesktopMode) {
+                        val winampMenuHeight = app.linkpoint.viewer.theme.LookResolver.resolveDesktopMenuBarChrome(
+                            desktopAdaptation = state.look.desktopAdaptation,
+                            isSharpBevel = true,
+                        ).height
                         Row(
                             modifier = Modifier
                                 .testTag("shell_winamp_desktop_menu_bar")
                                 .fillMaxWidth()
-                                .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
+                                .heightIn(min = winampMenuHeight)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -518,7 +523,7 @@ internal fun Win95ClassicShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail
+    val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail && !state.isDesktopMode
 
     Row(
         modifier = Modifier
@@ -536,18 +541,24 @@ internal fun Win95ClassicShell(
                     .bevel3DFrame(sunken = false)
                     .testTag("shell_win95_compact_rail"),
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(4.dp, 8.dp)),
-                verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(2.dp, 6.dp)),
+                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                baseItemHeight = 48.dp,
+                baseHeaderHeight = if (compactPolicy.mergeHeaderIntoRail) 48.dp else 0.dp,
+                extraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) 4.dp else 0.dp,
+                overflowFadeColor = cs.surface,
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.dp))
                 }
+                val isCompressed = fitMetrics.compressionPass > 0
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp)
+                            .railItemModifier(selected = active)
                             .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
                             .bevel3DFrame(sunken = active)
@@ -557,7 +568,7 @@ internal fun Win95ClassicShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                            .padding(horizontal = 6.dp, vertical = if (isCompressed) 2.dp else 6.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -590,6 +601,7 @@ internal fun Win95ClassicShell(
             containerColor = cs.background,
             hideBottomBarOnWide = false,
             hideBottomBarOnIme = !state.isDesktopMode,
+            hideTopBarWhenHeaderMerged = !state.isDesktopMode,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -688,7 +700,11 @@ internal fun Win95ClassicShell(
                                     .background(cs.surface)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = if (state.isDesktopMode) {
+                                    Arrangement.spacedBy(state.look.densityTokens.listSpacing)
+                                } else {
+                                    Arrangement.SpaceBetween
+                                },
                             ) {
                                 if (state.isDesktopMode) {
                                     DesktopMenuButtonsRow(
@@ -697,14 +713,19 @@ internal fun Win95ClassicShell(
                                             .weight(1f)
                                             .heightIn(min = 28.dp),
                                     )
+                                    DesktopMenuTelemetryStrip(state = state)
+                                    HeaderActionIcons(
+                                        state = state.copy(isUltraCompactWidth = true),
+                                        forceCollapseSecondary = true,
+                                    )
                                 } else {
                                     Win95MenuBarStrip(
                                         state = state,
                                         itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
                                         modifier = Modifier.weight(1f),
                                     )
+                                    HeaderActionIcons(state)
                                 }
-                                HeaderActionIcons(state)
                             }
                         }
                     }
@@ -879,6 +900,7 @@ internal fun FrutigerAeroStartOrb(
     rimWidth: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -894,11 +916,12 @@ internal fun FrutigerAeroStartOrb(
     val orbRimColor = resolveFrutigerAeroOuterRimColor(orbCoreColor, cs.primary)
     val orbHighlight = lp.specularHighlight
     val iconTint = if (selected) cs.onPrimary else cs.onPrimaryContainer
+    val iconSize = if (size < 40.dp) 16.dp else 18.dp
 
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .size(48.dp)
+            .defaultMinSize(minWidth = size, minHeight = size)
+            .size(size)
             .semantics {
                 contentDescription = startMenuCd
                 this.selected = selected
@@ -912,8 +935,8 @@ internal fun FrutigerAeroStartOrb(
                 onClick = onClick,
             )
             .drawBehind {
-                val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                val fullRadius = size.minDimension * 0.5f
+                val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                val fullRadius = this.size.minDimension * 0.5f
                 val orbRadius = (fullRadius - 4.dp.toPx()).coerceAtLeast(14.dp.toPx())
                 if (selected || glassEnabled) {
                     val haloAlpha = when {
@@ -968,7 +991,7 @@ internal fun FrutigerAeroStartOrb(
             imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -1018,7 +1041,9 @@ private fun Win95MenuBarStrip(
                     frameModifier = Modifier.bevel3DFrame(sunken = expanded, doubleBevel = false),
                     interactionSource = interactionSource,
                     labelStyle = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.testTag("win95_menu_${section.testTagKey}"),
+                    modifier = Modifier
+                        .linkpointBringIntoViewOnFocus()
+                        .testTag("win95_menu_${section.testTagKey}"),
                 )
 
                 ThemedDropdownMenu(
@@ -1305,12 +1330,17 @@ internal fun FrutigerAeroShell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     overflowFadeColor = cs.surfaceContainerHigh,
                 ) {
-                    val isCompressed = fitMetrics.compressionPass >= 2
+                    val isCompressed = fitMetrics.compressionPass >= 1
+                    val startOrbSelected = state.isDestinationActive(NavDestination.MORE)
                     FrutigerAeroStartOrb(
-                        selected = state.isDestinationActive(NavDestination.MORE),
+                        selected = startOrbSelected,
                         glassEnabled = glassEnabled,
                         rimWidth = chromeRuleWidth,
                         onClick = { state.onSelectDestination(NavDestination.MORE) },
+                        modifier = Modifier.railItemModifier(
+                            selected = startOrbSelected,
+                            applyMinHeight = false,
+                        ),
                     )
                     NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }.forEach { dest ->
                         val active = state.isDestinationActive(dest)
@@ -1337,7 +1367,7 @@ internal fun FrutigerAeroShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(vertical = if (isCompressed) 2.dp else 4.dp, horizontal = 4.dp)
+                            .padding(vertical = 2.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
                             Row(
@@ -1377,12 +1407,12 @@ internal fun FrutigerAeroShell(
                                     badgeCount = state.badgeCount(dest),
                                     tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                     modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
-                                    iconSize = 20.dp,
+                                    iconSize = 18.dp,
                                     active = active,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                     textAlign = TextAlign.Center,
@@ -1615,8 +1645,8 @@ internal fun PspXmbShell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     baseGap = panelGap.coerceIn(6.dp, 12.dp),
                     baseItemHeight = 71.dp,
-                    primaryItemMinHeight = 52.dp,
-                    secondaryItemMinHeight = 52.dp,
+                    primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
@@ -1629,7 +1659,7 @@ internal fun PspXmbShell(
                         val itemModifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                            .defaultMinSize(minWidth = 48.dp)
                             .railItemModifier(selected = active)
                             .clip(navShape)
                             .shellTabSelectable(
@@ -1915,6 +1945,7 @@ internal data class MacAquaTabGelStyle(
     val base: Color,
     val highlight: Color,
     val cornerRadius: Dp,
+    val activeDotColor: Color,
 )
 
 internal fun resolveMacAquaTabGelStyle(
@@ -1940,10 +1971,16 @@ internal fun resolveMacAquaTabGelStyle(
     } else {
         groundedBase
     }
+    val activeDotColor = ColorContrast.ensureMinContrast(
+        fg = primary,
+        bg = groundedBase,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     return MacAquaTabGelStyle(
         base = resolvedBase,
         highlight = adjustedHighlight,
         cornerRadius = layout.navIndicatorRadius.topStart,
+        activeDotColor = activeDotColor,
     )
 }
 
@@ -2052,6 +2089,15 @@ internal fun MacAquaShell(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                             ) {
+                                if (active) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(look.badgeShape)
+                                            .background(railTabGelStyle.activeDotColor)
+                                            .testTag("mac_aqua_active_dot_${dest.testTagKey}"),
+                                    )
+                                }
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
@@ -2096,7 +2142,14 @@ internal fun MacAquaShell(
                                     modifier = Modifier
                                         .size(if (active) 5.dp else 0.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) railTabGelStyle.activeDotColor else Color.Transparent)
+                                        .then(
+                                            if (active) {
+                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }
@@ -2214,7 +2267,14 @@ internal fun MacAquaShell(
                                     modifier = Modifier
                                         .size(if (active) 4.dp else 0.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) dockTabGelStyle.activeDotColor else Color.Transparent)
+                                        .then(
+                                            if (active) {
+                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }

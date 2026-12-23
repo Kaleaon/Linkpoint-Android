@@ -7,16 +7,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +50,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -473,7 +467,7 @@ fun ChatScreen(host: ViewerHost) {
                                 add(
                                     OverflowMenuAction(
                                         label = autoTranslateLabel,
-                                        icon = Icons.Filled.Translate,
+                                        icon = LinkpointIcons.System.Locale,
                                         onClick = { host.setChatTranslationLocalAuto(!localAuto) },
                                         testTag = "local_chat_auto_translate_chip",
                                     ),
@@ -482,7 +476,7 @@ fun ChatScreen(host: ViewerHost) {
                             add(
                                 OverflowMenuAction(
                                     label = stringResource(R.string.social_chat_logs_chip),
-                                    icon = Icons.Filled.History,
+                                    icon = LinkpointIcons.Nav.History,
                                     onClick = { openLogsSheet() },
                                     testTag = "chat_open_logs_chip",
                                 ),
@@ -1130,6 +1124,7 @@ private fun LocalChatComposerSection(
     onSlashStatusAnnouncement: (String) -> Unit,
     onSlashErrorAnnouncement: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val text by remember(host) {
         host.chatDrafts.draftFlow(ChatDraftKey.Local)
@@ -1354,13 +1349,14 @@ private fun LocalChatComposerSection(
                 return@Composer
             }
         }
-        when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
+        when (val result = dispatchChatOrSlashCommand(host, payload, range, scope, context = context)) {
             SlashCommandDispatchResult.Ignored -> {
                 onCommandErrorChange(
                     validateSlashCommandError(
                         raw = outgoingText,
                         range = range,
                         commandLineEnabled = chatBarCommandLineEnabled,
+                        context = context,
                     ),
                 )
             }
@@ -1724,7 +1720,7 @@ private fun Messages(
                                             .testTag("im_thread_close_chip_${thread.peerId}"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Close,
+                                            imageVector = LinkpointIcons.Action.Close,
                                             contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(thread.peerName)),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp),
@@ -1868,7 +1864,7 @@ private fun Messages(
                             .testTag("im_inbox_new_message_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            imageVector = LinkpointIcons.Action.Add,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1921,8 +1917,8 @@ private fun Messages(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
                         ConferenceInvitationBanner(
@@ -2049,7 +2045,7 @@ private fun Messages(
                                             .testTag("im_thread_close_row_${thread.peerId}"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Close,
+                                            imageVector = LinkpointIcons.Action.Close,
                                             contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(displayName)),
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -2169,7 +2165,7 @@ private fun Messages(
                     add(
                         AdaptiveActionItem(
                             label = imOpenProfileLabel,
-                            icon = Icons.Filled.Person,
+                            icon = LinkpointIcons.Avatar.Profile,
                             onClick = { host.openProfile(id, openName) },
                             testTag = "im_open_profile_button",
                         ),
@@ -2183,7 +2179,7 @@ private fun Messages(
                             onClick = { chatNavigationState.clearActiveImPeer() },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+                            Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
                         }
                     },
                     title = {
@@ -2466,9 +2462,8 @@ private fun Messages(
                             if (ran) {
                                 val newConfId = createdConfId
                                 if (newConfId != null) {
-                                    val title = host.session.conferenceSessions.value[newConfId]?.title
-                                        ?: openName
-                                    host.conferenceTarget.value = newConfId to title
+                                    endedConferenceId = null
+                                    chatNavigationState.openConference(newConfId)
                                 } else {
                                     imShareFeedback = AsyncActionFeedback.Error(escalateStartFailedMsg)
                                 }
@@ -2566,7 +2561,7 @@ private fun ImChatComposerSection(
                         R.string.inventory_share_picker_open_cd,
                         LocaleFormatters.isolateBidi(openName),
                     ),
-                    icon = Icons.Filled.Share,
+                    icon = LinkpointIcons.Action.Share,
                     enabled = isConnected,
                     onClick = { host.openInventorySharePicker(id, openName) },
                     testTag = "im_share_inventory_button",
@@ -2585,7 +2580,7 @@ private fun ImChatComposerSection(
                         .testTag("im_share_inventory_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Share,
+                        imageVector = LinkpointIcons.Action.Share,
                         contentDescription = stringResource(
                             R.string.inventory_share_picker_open_cd,
                             LocaleFormatters.isolateBidi(openName),

@@ -13,13 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -42,21 +36,27 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 
@@ -127,7 +127,7 @@ internal fun applyDesktopCameraHudAction(
 }
 
 /**
- * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow],
+ * Resolves the shadow elevation for [DesktopCameraHud] from its legacy [DesktopCameraHudTokens.shadow],
  * suppressing drop shadow to `0.dp` for flat wireframe packs when [flatOverlayChrome] is true.
  */
 internal fun resolveDesktopCameraHudShadowElevation(
@@ -142,6 +142,11 @@ internal fun resolveDesktopCameraHudShadowElevation(
         ShadowPolicy.ELEVATED -> 6.dp
     }
 }
+
+/**
+ * Resolves the shadow elevation for [DesktopCameraHud] from [DesktopAdaptationCameraHudTokens.shadow].
+ */
+internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopAdaptationCameraHudTokens): Dp = LookResolver.resolveDesktopShadowElevation(tokens.shadow, maxElevation = 12.dp)
 
 /**
  * Resolves the outer [BorderStroke] for [DesktopCameraHud]. Omits the flat border under
@@ -172,8 +177,8 @@ internal fun resolveDesktopCameraHudMinWidth(gridSpacing: Dp): Dp = maxOf(
 
 /**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
- * taskbar. Uses [LayoutPack.cameraHud] tokens (`panelRadius`, `buttonRadius`, `shadow`) and
- * renders a 3x2 grid:
+ * taskbar. Uses `LocalLinkpointLook.current.desktopAdaptation.cameraHud` tokens (`panelRadius`,
+ * `buttonRadius`, `shadow`) and renders a 3x2 grid:
  * - Row 1: Orbit Up, `ORB`/`LOOK` mode toggle, Orbit Down
  * - Row 2: Orbit Left, Reset View, Orbit Right
  */
@@ -183,10 +188,18 @@ internal fun DesktopCameraHud(
     onAction: (DesktopCameraHudAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
-    val buttonShape: Shape = layout.cameraHudButtonShape()
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
+        desktopAdaptation = look.desktopAdaptation,
+        isBevel = isBevel,
+        flatOverlayChrome = look.flatOverlayChrome,
+    )
+    val buttonShape: Shape = hudChrome.buttonShape
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
     val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
@@ -195,9 +208,8 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
-    val density = LocalDensity.current
     val minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
-    val panelWidthModifier = if (density.fontScale > 1.0f) {
+    val panelWidthModifier = if (currentEffectiveFontScale() > 1.0f) {
         Modifier
             .widthIn(min = minHudWidth)
             .width(IntrinsicSize.Max)
@@ -206,11 +218,29 @@ internal fun DesktopCameraHud(
     }
     val panelModifier = modifier
         .then(panelWidthModifier)
+        .then(
+            if (onSizeMeasured != null) {
+                Modifier.onSizeChanged { size ->
+                    onSizeMeasured(size.width, size.height)
+                }
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (isBevel || look.flatOverlayChrome) {
+                Modifier
+            } else {
+                Modifier.desktopShadow(spec = hudChrome.shadow, shape = hudChrome.panelShape)
+            },
+        )
         .semantics { paneTitle = hudTitle }
         .testTag("desktop_camera_hud")
 
     ThemedHudSurface(
         modifier = panelModifier,
+        shapeOverride = hudChrome.panelShape,
+        shadowElevationOverride = if (isBevel) null else hudChrome.shadowElevation,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -253,7 +283,7 @@ internal fun DesktopCameraHud(
                         .testTag("desktop_camera_hud_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
                         modifier = Modifier.size(16.dp),
                     )
@@ -284,7 +314,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_orbit_up"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
                         )
                     }
@@ -329,7 +359,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_orbit_down"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
                         )
                     }
@@ -353,7 +383,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_orbit_left"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            imageVector = LinkpointIcons.Nav.ChevronLeft,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
                         )
                     }
@@ -387,7 +417,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_orbit_right"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            imageVector = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
                         )
                     }
@@ -407,40 +437,28 @@ internal fun DesktopCameraHudTaskbarToggle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     testTag: String = "desktop_taskbar_cam_hud_toggle",
+    onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
-    val layout = LocalLinkpointLayout.current
-    val performHaptic = rememberHapticPerformer()
-    val buttonShape = layout.cameraHudButtonShape()
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 
-    ThemedChip(
+    ThemedHudChip(
+        label = label,
+        onClick = onToggle,
+        icon = LinkpointIcons.Media.Video,
         selected = visible,
-        onClick = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            onToggle()
-        },
-        shape = buttonShape,
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Filled.Videocam,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-        },
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        },
+        contentDescription = toggleCd,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-            .semantics { contentDescription = toggleCd }
+            .then(
+                if (onSizeMeasured != null) {
+                    Modifier.onSizeChanged { size ->
+                        onSizeMeasured(size.width, size.height)
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .testTag(testTag),
     )
 }

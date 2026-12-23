@@ -277,11 +277,19 @@
         <item quantity="other">%1$d worn items or folders containing worn items will be skipped.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Move demos to Trash?</string>
+    <string name="inventory_filter_date_days">Days</string>
+    <string name="inventory_filter_date_hours">Hours</string>
+    <string name="inventory_filter_date_newer_than">Newer than</string>
+    <string name="inventory_filter_date_older_than">Older than</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
+    <string name="inventory_filter_section_date">Date</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
     <string name="inventory_filter_section_permissions">Permissions (multi-select)</string>
     <string name="inventory_filter_section_scope">Scope</string>
+    <string name="inventory_filter_since_logoff">Since logoff</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">No prior logoff yet; using current login time.</string>
+    <string name="inventory_filter_since_logoff_summary">Since previous session ended</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filters, %1$d active</item>
         <item quantity="other">Filters, %1$d active</item>
@@ -428,6 +436,10 @@
         <item quantity="one">%1$d unread notification</item>
         <item quantity="other">%1$d unread notifications</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Do Not Disturb override is enabled in Android channel settings.</string>
+    <string name="notif_vip_dnd_override_open_settings">Open channel settings</string>
+    <string name="notif_vip_dnd_override_required_body">VIP friend IMs bypass in-world Busy mode, but Android requires enabling Override Do Not Disturb in system channel settings to break through device Do Not Disturb.</string>
+    <string name="notif_vip_dnd_override_required_title">Android Do Not Disturb override is off</string>
     <string name="notif_world_alert_fallback">World alert</string>
     <string name="outfits_attachment_actions_cd">Attachment options</string>
     <string name="outfits_worn_attachment_attach_to">Attach To…</string>

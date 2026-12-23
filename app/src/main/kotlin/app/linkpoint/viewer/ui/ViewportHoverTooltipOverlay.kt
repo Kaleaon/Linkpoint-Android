@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -200,7 +201,19 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         textColor = look.cardContentColor,
     )
 
-    layout.isSharpCorners -> ViewportHoverTooltipFrameStyle(
+    layout.look.card == CardStyle.BEVEL -> {
+        val isSharpBevel = LookResolver.isSharpBevel(layout)
+        ViewportHoverTooltipFrameStyle(
+            cornerStyle = if (isSharpBevel) HudOverlayCornerStyle.SHARP else HudOverlayCornerStyle.ROUNDED,
+            fillColor = look.cardSurface.copy(alpha = 1f),
+            borderColor = look.controlBorder,
+            borderWidthDp = look.controlBorderWidth,
+            cornerSizeDp = if (isSharpBevel) 0.dp else resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
+            textColor = look.cardContentColor,
+        )
+    }
+
+    layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.hudOverlaySurface(look),
         borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),

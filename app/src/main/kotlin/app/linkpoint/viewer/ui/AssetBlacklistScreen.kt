@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -250,7 +250,10 @@ internal fun AssetBlacklistScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                ) {
                     items(
                         filtered,
                         key = { row -> "${if (row.isPermanent) "perm" else "temp"}:${row.entry.id}" },
@@ -324,7 +327,7 @@ internal fun AssetBlacklistScreen(
                                                 if (isPreviewing) {
                                                     Icons.Filled.Stop
                                                 } else {
-                                                    Icons.Filled.PlayArrow
+                                                    LinkpointIcons.Media.Play
                                                 },
                                                 contentDescription = null,
                                             )

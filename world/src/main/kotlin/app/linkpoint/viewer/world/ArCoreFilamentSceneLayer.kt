@@ -1,8 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
-import android.opengl.GLES11Ext
-import android.opengl.GLES30
+import android.hardware.HardwareBuffer
 import android.util.Log
 import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.Box
@@ -13,11 +12,15 @@ import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
+import com.google.android.filament.Stream
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import com.google.android.filament.VertexBuffer
+import com.google.android.filament.android.StreamHelper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.Executor
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -43,6 +46,10 @@ internal class ArCoreFilamentSceneLayer(
     private var attachedToScene = false
     private var activeShadowOpacity = DEFAULT_SHADOW_OPACITY
 
+    /** True when ARCore camera quad, shadow catcher, and placement ring are attached to [scene]. */
+    val isVisible: Boolean
+        get() = attachedToScene
+
     private var cameraBgMaterial: Material? = null
     private var cameraBgInstance: MaterialInstance? = null
     private var cameraBgVertexBuffer: VertexBuffer? = null
@@ -50,6 +57,9 @@ internal class ArCoreFilamentSceneLayer(
     private var cameraBgEntity: Int = 0
     private var cameraExternalTextureId: Int = 0
     private var cameraFilamentTexture: Texture? = null
+    private var cameraFilamentStream: Stream? = null
+    private var streamWidth: Int = 0
+    private var streamHeight: Int = 0
 
     private var shadowCatcherMaterial: Material? = null
     private var shadowCatcherInstance: MaterialInstance? = null
@@ -63,43 +73,79 @@ internal class ArCoreFilamentSceneLayer(
     private var reticleEntity: Int = 0
 
     private val lastUvs = FloatArray(8)
+    private val videoUvsScratch = FloatArray(8)
+    private val displayUvBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(8 * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+    private val videoUvBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(8 * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
     private var hasUploadedUvs = false
     private val transformBuf = FloatArray(16)
 
-    /** OpenGL external OES texture ID bound to Filament's [Stream] and passed to ARCore `Session.setCameraTextureName`. */
+    /** Validated OpenGL external OES texture ID owned by [ArCoreEglFrameBridge]. */
     val cameraTextureId: Int
         get() = cameraExternalTextureId
 
-    /** Lazily compile/load ARCore Filament materials and create GPU buffers. Returns true when ready. */
-    fun ensureInitialized(): Boolean {
-        if (initialized) return true
+    /**
+     * Lazily load ARCore Filament materials and create GPU buffers + Filament [Stream] for
+     * backend-safe [HardwareBuffer] import on both Vulkan and OpenGL ES.
+     *
+     * Rejects invalid [cameraTextureId] (`<= 0`) immediately instead of reporting success with an
+     * unbound texture, and never calls `GLES30` on the Android main thread.
+     */
+    fun ensureInitialized(
+        cameraTextureId: Int,
+        initialWidth: Int = ArCoreEglFrameBridge.DEFAULT_STREAM_WIDTH,
+        initialHeight: Int = ArCoreEglFrameBridge.DEFAULT_STREAM_HEIGHT,
+    ): Boolean {
+        if (!isValidCameraTextureId(cameraTextureId)) {
+            if (initialized) {
+                destroy()
+            }
+            return false
+        }
+        if (initialized) {
+            cameraExternalTextureId = cameraTextureId
+            return true
+        }
         return runCatching {
             val bgMat = loadPrecompiledMaterial("materials/ar_camera_bg.filamat") ?: return false
-            val shadowMat = loadPrecompiledMaterial("materials/ar_shadow_catcher.filamat") ?: return false
+            val shadowMat = loadPrecompiledMaterial("materials/ar_shadow_catcher.filamat") ?: run {
+                engine.destroyMaterial(bgMat)
+                return false
+            }
 
             cameraBgMaterial = bgMat
             shadowCatcherMaterial = shadowMat
 
-            // Allocate an OES external texture ID for ARCore camera frames and wrap in Filament Stream + Texture.
-            val texIds = IntArray(1)
-            GLES30.glGenTextures(1, texIds, 0)
-            val oesId = texIds[0]
-            if (oesId != 0) {
-                GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesId)
-                GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-                GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-                GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-                GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-                GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
-            }
-            cameraExternalTextureId = oesId
+            val safeWidth = ArCoreEglFrameBridge.normalizeRingDimension(
+                initialWidth,
+                ArCoreEglFrameBridge.DEFAULT_STREAM_WIDTH,
+            )
+            val safeHeight = ArCoreEglFrameBridge.normalizeRingDimension(
+                initialHeight,
+                ArCoreEglFrameBridge.DEFAULT_STREAM_HEIGHT,
+            )
+            val stream = Stream.Builder()
+                .width(safeWidth)
+                .height(safeHeight)
+                .name("arcore_camera_stream")
+                .build(engine)
+            cameraFilamentStream = stream
+            streamWidth = safeWidth
+            streamHeight = safeHeight
 
             val filamentTex = Texture.Builder()
                 .sampler(Texture.Sampler.SAMPLER_EXTERNAL)
-                .format(Texture.InternalFormat.RGB8)
+                .format(Texture.InternalFormat.RGBA8)
+                .external()
                 .build(engine)
-            filamentTex.setExternalImage(engine, oesId.toLong())
+            filamentTex.setExternalStream(engine, stream)
             cameraFilamentTexture = filamentTex
+            cameraExternalTextureId = cameraTextureId
 
             val bgInst = bgMat.createInstance()
             val sampler = TextureSampler(
@@ -125,9 +171,41 @@ internal class ArCoreFilamentSceneLayer(
         }
     }
 
+    /**
+     * Submit an acquired GPU [HardwareBuffer] from [ArCoreEglFrameBridge] into the Filament
+     * external [Stream] (backend-safe on both Vulkan and OpenGL ES). Filament invokes [onReleased]
+     * on [releaseExecutor] once the frame is no longer sampled.
+     */
+    fun submitCameraHardwareBuffer(
+        hardwareBuffer: HardwareBuffer,
+        width: Int,
+        height: Int,
+        releaseExecutor: Executor,
+        onReleased: Runnable,
+    ): Boolean {
+        val stream = cameraFilamentStream
+        if (!initialized || stream == null) {
+            onReleased.run()
+            return false
+        }
+        return runCatching {
+            if (width > 0 && height > 0 && (width != streamWidth || height != streamHeight)) {
+                stream.setDimensions(width, height)
+                streamWidth = width
+                streamHeight = height
+            }
+            StreamHelper.setAcquiredImage(stream, hardwareBuffer, releaseExecutor, onReleased)
+            true
+        }.getOrElse { err ->
+            Log.w(TAG, "Failed to bind ARCore HardwareBuffer to Filament stream", err)
+            onReleased.run()
+            false
+        }
+    }
+
     /** Attach or detach the ARCore background quad, shadow catcher, and placement ring from the Filament scene. */
     fun setVisible(visible: Boolean) {
-        if (visible && !initialized && !ensureInitialized()) return
+        if (visible && !initialized) return
         if (visible == attachedToScene) return
         if (visible) {
             if (cameraBgEntity != 0) scene.addEntity(cameraBgEntity)
@@ -149,10 +227,45 @@ internal class ArCoreFilamentSceneLayer(
         if (hasUploadedUvs && uvs.contentEquals(lastUvs)) return
         uvs.copyInto(lastUvs, 0, 0, 8)
         hasUploadedUvs = true
-        val uvBuf = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        uvBuf.put(lastUvs)
-        uvBuf.position(0)
-        vb.setBufferAt(engine, 1, uvBuf)
+        displayUvBuffer.clear()
+        displayUvBuffer.put(lastUvs)
+        displayUvBuffer.position(0)
+        vb.setBufferAt(engine, 1, displayUvBuffer)
+    }
+
+    /**
+     * Temporarily apply aspect-adjusted camera quad UVs matching [videoAspect] while rendering
+     * an offscreen MP4 video frame, reusing pre-allocated buffers without allocating GPU buffers.
+     * Returns `true` if UVs were updated and must later be restored via [restoreDisplayAspectUvs].
+     */
+    fun applyVideoRecordingAspectUvs(
+        displayAspect: Double,
+        videoAspect: Double,
+    ): Boolean {
+        val vb = cameraBgVertexBuffer ?: return false
+        if (!initialized || !attachedToScene || !hasUploadedUvs) return false
+        val _ = ArCoreCoordinateBridge.adaptCameraQuadUvsForAspect(
+            displayUvs = lastUvs,
+            displayAspect = displayAspect,
+            targetAspect = videoAspect,
+            out = videoUvsScratch,
+        )
+        if (videoUvsScratch.contentEquals(lastUvs)) return false
+        videoUvBuffer.clear()
+        videoUvBuffer.put(videoUvsScratch)
+        videoUvBuffer.position(0)
+        vb.setBufferAt(engine, 1, videoUvBuffer)
+        return true
+    }
+
+    /** Restore display-aspect camera quad UVs after an offscreen MP4 video frame render. */
+    fun restoreDisplayAspectUvs() {
+        val vb = cameraBgVertexBuffer ?: return
+        if (!initialized || !hasUploadedUvs) return
+        displayUvBuffer.clear()
+        displayUvBuffer.put(lastUvs)
+        displayUvBuffer.position(0)
+        vb.setBufferAt(engine, 1, displayUvBuffer)
     }
 
     /**
@@ -259,14 +372,13 @@ internal class ArCoreFilamentSceneLayer(
         cameraFilamentTexture?.let { engine.destroyTexture(it) }
         cameraFilamentTexture = null
 
-        if (cameraExternalTextureId != 0) {
-            try {
-                GLES30.glDeleteTextures(1, intArrayOf(cameraExternalTextureId), 0)
-            } catch (_: Throwable) {
-                // GL context may already be torn down on destroy.
-            }
-            cameraExternalTextureId = 0
-        }
+        cameraFilamentStream?.let { engine.destroyStream(it) }
+        cameraFilamentStream = null
+        streamWidth = 0
+        streamHeight = 0
+        cameraExternalTextureId = 0
+
+        activeShadowOpacity = DEFAULT_SHADOW_OPACITY
         hasUploadedUvs = false
         initialized = false
     }
@@ -503,5 +615,8 @@ internal class ArCoreFilamentSceneLayer(
         private const val UNANCHORED_SHADOW_OPACITY = 0.35f
         private const val SHADOW_PLANE_BASE_SIZE_METERS = 4.5f
         private const val RETICLE_BASE_RADIUS_METERS = 0.72f
+
+        /** Pure-JVM validation helper rejecting unbound (`<= 0`) camera texture IDs. */
+        internal fun isValidCameraTextureId(textureId: Int): Boolean = textureId > 0
     }
 }

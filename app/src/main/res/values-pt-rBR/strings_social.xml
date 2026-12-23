@@ -291,11 +291,19 @@
         <item quantity="other">%1$d itens vestidos ou pastas contendo itens vestidos serão ignorados.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Mover demos para a lixeira?</string>
+    <string name="inventory_filter_date_days">Dias</string>
+    <string name="inventory_filter_date_hours">Horas</string>
+    <string name="inventory_filter_date_newer_than">Mais recente que</string>
+    <string name="inventory_filter_date_older_than">Mais antigo que</string>
     <string name="inventory_filter_more_types_helper">Selecionar um tipo extra limpa o filtro de categoria.</string>
     <string name="inventory_filter_section_category">Categoria (seleção única)</string>
+    <string name="inventory_filter_section_date">Data</string>
     <string name="inventory_filter_section_more_types">Mais tipos (seleção múltipla)</string>
     <string name="inventory_filter_section_permissions">Permissões (seleção múltipla)</string>
     <string name="inventory_filter_section_scope">Escopo</string>
+    <string name="inventory_filter_since_logoff">Desde a desconexão</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Sem desconexão anterior; usando o horário de login atual.</string>
+    <string name="inventory_filter_since_logoff_summary">Desde o fim da sessão anterior</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtros, %1$d ativo</item>
         <item quantity="many">Filtros, %1$d ativos</item>
@@ -450,6 +458,10 @@
         <item quantity="many">%1$d notificações não lidas</item>
         <item quantity="other">%1$d notificações não lidas</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">A exceção de Não Perturbe está ativada nas configurações do canal do Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">Abrir configurações do canal</string>
+    <string name="notif_vip_dnd_override_required_body">As IMs de amigos VIP ignoram o modo Ocupado no mundo, mas o Android exige ativar Ignorar Não Perturbe nas configurações do canal do sistema.</string>
+    <string name="notif_vip_dnd_override_required_title">A exceção de Não Perturbe do Android está desativada</string>
     <string name="notif_world_alert_fallback">Alerta do mundo</string>
     <string name="outfits_attachment_actions_cd">Opções do anexo</string>
     <string name="outfits_worn_attachment_attach_to">Anexar a…</string>

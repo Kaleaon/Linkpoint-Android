@@ -1688,6 +1688,57 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 )
                 self.assertLessEqual(phase_cfg["pacingRatio"], ceiling)
 
+    def test_fail_on_new_promotes_unbaselined_metrics_to_blocking_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = verifier.load_baseline(
+                os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+            )
+            assert baseline is not None
+            baseline = json.loads(json.dumps(baseline))
+            del baseline["backends"]["gles"]
+            baseline_path = os.path.join(tmp, "baseline.json")
+            Path(baseline_path).write_text(json.dumps(baseline), encoding="utf-8")
+
+            report_dir = Path(tmp) / "reports"
+            report_dir.mkdir()
+            (report_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (report_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (report_dir / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            # Without --fail-on-new, unbaselined metrics are reported as STATUS_NEW and exit 0.
+            summary_no_flag = Path(tmp) / "summary_no_flag.md"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_default = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--summary-file", str(summary_no_flag),
+                ])
+            self.assertEqual(rc_default, 0)
+            self.assertIn("**NEW**", summary_no_flag.read_text(encoding="utf-8"))
+
+            # With --fail-on-new, unbaselined metrics become STATUS_FAIL and exit 1 (even with --no-fail-on-regression).
+            summary_fail_new = Path(tmp) / "summary_fail_new.md"
+            err_buf = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err_buf):
+                rc_fail_new = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--no-fail-on-regression",
+                    "--summary-file", str(summary_fail_new),
+                ])
+            self.assertEqual(rc_fail_new, 1)
+            self.assertIn("::error::Unbaselined thermal stability metric gles::nominal::finalEmaFrameTimeMs", err_buf.getvalue())
+            summary_text = summary_fail_new.read_text(encoding="utf-8")
+            self.assertIn("**FAIL**", summary_text)
+            self.assertNotIn("**NEW**", summary_text)
+
 
 if __name__ == "__main__":
     unittest.main()

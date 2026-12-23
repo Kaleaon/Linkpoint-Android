@@ -1,7 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,18 +14,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -29,6 +48,9 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -40,6 +62,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -403,5 +426,434 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, shadeClicks)
         assertEquals(1, closeClicks)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun floaterEscapeCloseAndTitlebarDoubleTapEmitExpectedAudioCues() {
+        var canClose by mutableStateOf(true)
+        var shadeCalls = 0
+        var closeCalls = 0
+        val sounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "audio_test",
+                            title = "Audio Test",
+                            rect = LpRect(40, 40, 420, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = canClose,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shadeCalls++ },
+                            onMinimise = {},
+                            onClose = { closeCalls++ },
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("audio_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Escape close emits DRAWER_CLOSE when canClose is true.
+        val floaterNode = composeRule.onNodeWithTag("desktop_floater_audio_test")
+        val _ = floaterNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+
+        // Escape stays silent when canClose is false.
+        sounds.clear()
+        composeRule.runOnIdle { canClose = false }
+        composeRule.waitForIdle()
+        val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+        assertTrue(sounds.isEmpty())
+
+        // Titlebar double-tap emits SELECTION_TICK and toggles shade.
+        val _ = composeRule.onNodeWithTag("floater_titlebar_audio_test").performTouchInput {
+            doubleClick(position = Offset(24f, centerY))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, shadeCalls)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun geometryPopoverDismissalEmitsDrawerCloseOnceAcrossDoneAndEscapePaths() {
+        val sounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "geo_audio",
+                            title = "Geometry Audio",
+                            rect = LpRect(40, 40, 420, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open geometry popover and dismiss via Done button: only DRAWER_CLOSE (no BUTTON_TAP).
+        val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+
+        sounds.clear()
+        val _ = composeRule.onNodeWithTag("floater_geometry_done_geo_audio").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+
+        // Reopen geometry popover and dismiss via Escape: single DRAWER_CLOSE.
+        val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+
+        sounds.clear()
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun geometryPopoverOneShotDismissGuardPreventsDuplicateDrawerClose() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        var dismissCalls = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        DesktopWindowGeometryPopover(
+                            panelId = "oneshot",
+                            windowTitle = "One Shot",
+                            rect = LpRect(40, 40, 360, 280),
+                            viewport = LpViewport(1280, 800),
+                            onFocus = {},
+                            onRectChange = {},
+                            onReset = {},
+                            onDismiss = { dismissCalls++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Trigger Escape followed by Done while popover remains composed: DRAWER_CLOSE fires once.
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_oneshot").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        val _ = composeRule.onNodeWithTag("floater_geometry_done_oneshot").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, dismissCalls)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+    }
+
+    @Test
+    fun pressFloaterRendersEditorialQuietChromeWithoutElbowBadgeAcrossAllFourStates() {
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var shadeClicks = 0
+        var minimiseClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_dark"),
+                layout = LayoutPacks.PRESS,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = isFocused,
+                    isShaded = isShaded,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "press_notes",
+                        title = "Notecard",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shadeClicks++ },
+                        onMinimise = { minimiseClicks++ },
+                        onClose = { closeClicks++ },
+                    ) {
+                        Text(text = "Editorial body", modifier = Modifier.testTag("press_notes_body_text"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val actionTags = listOf("floater_shade_press_notes", "floater_minimise_press_notes", "floater_close_press_notes")
+
+        fun assertPressEditorialInvariants(chrome: ResolvedFloaterChrome, shaded: Boolean) {
+            assertEquals(DesktopHeaderStyle.EDITORIAL, chrome.headerStyle)
+            assertEquals(DesktopCornerStyle.QUIET, chrome.cornerStyle)
+            assertFalse(chrome.isSweepDesk)
+            assertFalse(chrome.isGlassChrome)
+            assertFalse(chrome.showElbowBar)
+            assertFalse(chrome.elbowBadge.visible)
+            assertEquals(3.dp, chrome.panelRadius)
+            assertEquals(2.dp, chrome.controlRadius)
+            assertEquals(1.dp, chrome.borderWidth)
+            assertEquals(RoundedCornerShape(if (shaded) 2.25.dp else 3.dp), chrome.shape)
+            assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)
+            assertNotNull(chrome.border)
+            composeRule.onNodeWithTag("floater_elbow_badge_press_notes").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("desktop_floater_press_notes").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_press_notes").assertIsDisplayed()
+            for (tag in actionTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+            }
+        }
+
+        // State 1: Active + Expanded
+        assertPressEditorialInvariants(requireNotNull(capturedChrome), shaded = false)
+        val _ = composeRule.onNodeWithTag("floater_body_press_notes").assertIsDisplayed()
+
+        // State 2: Inactive + Expanded
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        assertPressEditorialInvariants(requireNotNull(capturedChrome), shaded = false)
+        val _ = composeRule.onNodeWithTag("floater_body_press_notes").assertIsDisplayed()
+
+        // State 3: Active + Shaded
+        composeRule.runOnIdle {
+            isFocused = true
+            isShaded = true
+        }
+        composeRule.waitForIdle()
+        val activeShaded = requireNotNull(capturedChrome)
+        assertPressEditorialInvariants(activeShaded, shaded = true)
+        composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floater_press_notes")
+            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+
+        // State 4: Inactive + Shaded
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        val inactiveShaded = requireNotNull(capturedChrome)
+        assertPressEditorialInvariants(inactiveShaded, shaded = true)
+        composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
+
+        // Interactive caption controls remain wired in shaded state
+        val _ = composeRule.onNodeWithTag("floater_shade_press_notes").performClick()
+        val _ = composeRule.onNodeWithTag("floater_minimise_press_notes").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_press_notes").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, shadeClicks)
+        assertEquals(1, minimiseClicks)
+        assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun win95FloaterDrawsHardOffsetBevelShadowBehindSurfaceWithoutAffectingElevatedOrNonePacks() {
+        var activeLayout by mutableStateOf(LayoutPacks.WIN95)
+        var isFocused by mutableStateOf(true)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("win95_classic"),
+                    layout = activeLayout,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = false,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 480.dp, height = 340.dp)
+                            .background(Color.White)
+                            .testTag("floater_shadow_canvas"),
+                    ) {
+                        FloaterWindowFrame(
+                            panelId = "win95_shadow",
+                            title = "Inventory",
+                            rect = LpRect(40, 40, 320, 200),
+                            viewport = LpViewport(480, 340),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Win95 Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasBounds = composeRule.onNodeWithTag("floater_shadow_canvas").fetchSemanticsNode().boundsInRoot
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_win95_shadow").fetchSemanticsNode().boundsInRoot
+        val floaterRight = (floaterBounds.right - canvasBounds.left).roundToInt()
+        val floaterBottom = (floaterBounds.bottom - canvasBounds.top).roundToInt()
+        val midY = ((floaterBounds.top + floaterBounds.bottom) / 2f - canvasBounds.top).roundToInt()
+        val midX = ((floaterBounds.left + floaterBounds.right) / 2f - canvasBounds.left).roundToInt()
+
+        // Active Win95 floater: 0dp elevation + hard-offset bevel shadow drawn outside floater bounds
+        val activeWin95 = requireNotNull(capturedChrome)
+        assertEquals(0.dp, activeWin95.elevation)
+        assertTrue(activeWin95.shadow.enabled)
+        assertEquals(3.dp, activeWin95.shadow.offsetX)
+        assertTrue(
+            "Active Win95 shadow offsetY must be at least 3.dp (got ${activeWin95.shadow.offsetY})",
+            activeWin95.shadow.offsetY >= 3.dp,
+        )
+        assertEquals(0.dp, activeWin95.shadow.blurRadius)
+
+        val activeOffsetXPx = activeWin95.shadow.offsetX.value.roundToInt()
+        val activeOffsetYPx = activeWin95.shadow.offsetY.value.roundToInt()
+        val activeBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
+        val activeRightShadowPx = activeBitmap.getPixel(floaterRight + activeOffsetXPx - 1, midY)
+        val activeBottomShadowPx = activeBitmap.getPixel(midX, floaterBottom + activeOffsetYPx - 1)
+        val activeOutsidePx = activeBitmap.getPixel(floaterRight + activeOffsetXPx + 2, midY)
+        assertTrue(
+            "Active Win95 floater must render right hard-offset shadow (got 0x${activeRightShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(activeRightShadowPx) < 220,
+        )
+        assertTrue(
+            "Active Win95 floater must render bottom hard-offset shadow (got 0x${activeBottomShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(activeBottomShadowPx) < 220,
+        )
+        assertEquals(
+            "Pixels beyond the active Win95 shadow offset must remain white",
+            android.graphics.Color.WHITE,
+            activeOutsidePx,
+        )
+
+        // Inactive Win95 floater: reduced hard-offset shadow (1dp X, 2dp Y)
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        val inactiveWin95 = requireNotNull(capturedChrome)
+        assertEquals(0.dp, inactiveWin95.elevation)
+        assertTrue(inactiveWin95.shadow.enabled)
+        assertEquals(1.dp, inactiveWin95.shadow.offsetX)
+        assertEquals(2.dp, inactiveWin95.shadow.offsetY)
+        assertEquals(0.dp, inactiveWin95.shadow.blurRadius)
+
+        val inactiveBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
+        val inactiveRightShadowPx = inactiveBitmap.getPixel(floaterRight, midY)
+        val inactiveBottomShadowPx = inactiveBitmap.getPixel(midX, floaterBottom + 1)
+        val inactiveBeyondOneDpPx = inactiveBitmap.getPixel(floaterRight + 2, midY)
+        assertTrue(
+            "Inactive Win95 floater must render 1dp right hard-offset shadow (got 0x${inactiveRightShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(inactiveRightShadowPx) < 220,
+        )
+        assertTrue(
+            "Inactive Win95 floater must render 2dp bottom hard-offset shadow (got 0x${inactiveBottomShadowPx.toUInt().toString(16)})",
+            android.graphics.Color.red(inactiveBottomShadowPx) < 220,
+        )
+        assertEquals(
+            "Pixels beyond the 1dp inactive Win95 right shadow offset must remain white",
+            android.graphics.Color.WHITE,
+            inactiveBeyondOneDpPx,
+        )
+
+        // ShadowPolicy.NONE (Brutalist): renders no hard-offset shadow
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.BRUTALIST
+            isFocused = true
+        }
+        composeRule.waitForIdle()
+        val brutalistChrome = requireNotNull(capturedChrome)
+        assertEquals(0.dp, brutalistChrome.elevation)
+        assertFalse(brutalistChrome.shadow.enabled)
+        val noneBitmap = captureNodeBitmap(rootView, "floater_shadow_canvas")
+        assertEquals(android.graphics.Color.WHITE, noneBitmap.getPixel(floaterRight + 1, midY))
+        assertEquals(android.graphics.Color.WHITE, noneBitmap.getPixel(midX, floaterBottom + 1))
+
+        // ShadowPolicy.ELEVATED (Default): retains elevation-driven shadow without 0dp hard-offset path
+        composeRule.runOnIdle { activeLayout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+        val elevatedChrome = requireNotNull(capturedChrome)
+        assertTrue(
+            "Elevated Default floater must retain positive elevation (got ${elevatedChrome.elevation})",
+            elevatedChrome.elevation > 0.dp,
+        )
+        assertTrue(elevatedChrome.shadow.blurRadius > 0.dp)
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 }

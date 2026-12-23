@@ -210,7 +210,7 @@ internal fun WorldQuickTouchBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.surface.copy(alpha = look.hudBannerSurfaceAlpha),
+        containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
         modifier = modifier.testTag("world_quick_touch_banner"),
