@@ -1188,6 +1188,9 @@
     <string name="inventory_multi_select_done">Exit selection mode</string>
     <string name="inventory_multi_select_select_all">Select All</string>
     <string name="inventory_multi_select_toggle">Select items</string>
+    <string name="inventory_nav_back_cd">Back</string>
+    <string name="inventory_nav_forward_cd">Forward</string>
+    <string name="inventory_nav_target_missing">Previous folder is no longer available.</string>
     <string name="inventory_open_folder_action">Open folder</string>
     <string name="inventory_open_item_action">Open item</string>
     <string name="inventory_picker_root_my_inventory">My Inventory</string>
@@ -1241,6 +1244,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Unprotect %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
     <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
+    <string name="inventory_redo_applied">Redid %1$s</string>
+    <string name="inventory_redo_target_missing">Cannot redo: item or folder no longer exists.</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
     <string name="inventory_section_library">Library</string>
     <string name="inventory_section_marketplace">Marketplace Listings</string>
@@ -1319,6 +1324,14 @@
     <string name="inventory_tab_recent">Recent</string>
     <string name="inventory_tab_worn">Worn</string>
     <string name="inventory_takeoff_failed">Could not take off %1$s. Please try again.</string>
+    <string name="inventory_undo_action_move">move</string>
+    <string name="inventory_undo_action_rename">rename</string>
+    <string name="inventory_undo_action_trash">move to Trash</string>
+    <string name="inventory_undo_applied">Undid %1$s</string>
+    <string name="inventory_undo_moved">Moved %1$s</string>
+    <string name="inventory_undo_renamed">Renamed to %1$s</string>
+    <string name="inventory_undo_target_missing">Cannot undo: item or folder no longer exists.</string>
+    <string name="inventory_undo_trashed">Moved %1$s to Trash</string>
     <string name="inventory_unprotect_folder">Unprotect folder</string>
     <string name="link_manager_action_clean_up">Clean Up</string>
     <string name="link_manager_affected_folders">Affected outfits &amp; folders (%1$d)</string>

@@ -289,6 +289,7 @@ class DeveloperSettingsTest {
         val worldSrc = readAppSources(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
         )
 
         // Material 3 palette discipline: zero hardcoded Color(...) literals

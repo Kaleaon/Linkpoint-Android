@@ -138,6 +138,9 @@ internal val LocalLinkpointShapes = staticCompositionLocalOf<Shapes> { LayoutPac
 /** Semantic resolved look tokens for the active palette × layout pack, memoized per pair. */
 val LocalLinkpointLook = staticCompositionLocalOf { LookResolver.default() }
 
+/** Resolved density and spacing tokens for the active layout pack, synchronized with [LocalLinkpointLook]. */
+val LocalLinkpointDensity = staticCompositionLocalOf { LookResolver.default().densityTokens }
+
 /** Resolved motion tokens for the active layout pack, power/hardware policy, and reduced-motion state. */
 val LocalLinkpointMotion = staticCompositionLocalOf { MotionResolver.default() }
 
@@ -1587,6 +1590,7 @@ fun LinkpointTheme(
         LocalLinkpointLayout provides layout,
         LocalLinkpointPackGeometry provides packGeometry,
         LocalLinkpointLook provides resolvedLook,
+        LocalLinkpointDensity provides resolvedLook.densityTokens,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,

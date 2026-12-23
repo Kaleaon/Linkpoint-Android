@@ -291,7 +291,7 @@ class UiSemanticTokenGuardrailTest {
     private val literalSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?\d+(?:\.\d+)?\.dp\b""")
     private val inlineLiteralSpacingExemptionRegex = Regex("""//\s*guardrail-allow-literal-spacing:\s*\S+""")
     private val densityTokenRefRegex = Regex(
-        """\b(?:densityTokens|microSpacing|compactSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
+        """\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
     )
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
@@ -456,6 +456,9 @@ class UiSemanticTokenGuardrailTest {
      * - Skin-native circular controls & shells (`components/LiquidGlassShaders.kt`,
      *   `components/SkinNativeControls.kt`, `ClassicAppShells.kt`, `FloaterWindowFrame.kt`,
      *   `components/DesktopChromeControls.kt`, `WorldChatBarSupport.kt`)
+     *
+     * No structural `ThemedClickableSurface`, `Surface`, or `ThemedSurface` CircleShape
+     * exemptions remain.
      */
     private val circularClickableSurfaceAllowlist = emptySet<String>()
     private val circularSurfaceAllowlist = emptySet<String>()
@@ -480,7 +483,7 @@ class UiSemanticTokenGuardrailTest {
     /**
      * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
      * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and 7 shell / skin-native / core control files.
+     * to the 3 geometric optics files and 7 shell / skin-native / core shape-inspection files.
      */
     private val circleShapeExpressionAllowlist = setOf(
         // Geometric viewport optics
@@ -2907,6 +2910,15 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected file referencing densityTokens to pass",
             findDensityAdoptionViolation("MigratedScreen.kt", migratedDensityTokens) == null,
+        )
+
+        val migratedLocalDensity = listOf(
+            "val density = LocalLinkpointDensity.current",
+            "Column(verticalArrangement = Arrangement.spacedBy(density.itemSpacing)) {}",
+        )
+        assertTrue(
+            "Expected file referencing LocalLinkpointDensity to pass",
+            findDensityAdoptionViolation("LocalDensityScreen.kt", migratedLocalDensity) == null,
         )
 
         val migratedLookGap = listOf(
