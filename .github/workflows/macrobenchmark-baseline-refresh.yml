@@ -144,9 +144,16 @@ jobs:
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --p95-soft-threshold-pct "${P95_SOFT_THRESHOLD_PCT}" \
             --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
+            --max-p95-to-median-ratio 4.0 \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
             --no-fail-on-regression
           python3 tools/ci/report_benchmarks.py \
-            --validate-baseline build/reports/macrobenchmark_baseline_candidate.json
+            --validate-baseline build/reports/macrobenchmark_baseline_candidate.json \
+            --require-commit \
+            --require-run-provenance \
+            --require-max-spread \
+            --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
 
       - name: Upload candidate macrobenchmark baseline and raw reports
         if: ${{ !cancelled() }}

@@ -41,6 +41,7 @@ FIXTURE_FILES = (
     "README.md",
     "app/build.gradle.kts",
     "app/src/main/AndroidManifest.xml",
+    "app/src/main/baseline-prof.txt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -187,10 +188,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             os.chmod(dest, dest.stat().st_mode | stat.S_IWUSR)
         return tmpdir
 
-    def _run_guardrails(self, root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    def _run_guardrails(
+        self,
+        root: Path,
+        *args: str,
+        env_overrides: dict[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        env = os.environ.copy()
+        if env_overrides:
+            env.update(env_overrides)
         return subprocess.run(
             [str(root / "tools/ci/check_repo_guardrails.sh"), *args],
             cwd=root,
+            env=env,
             capture_output=True,
             text=True,
             check=False,
@@ -4406,6 +4416,75 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Duplicate JSON key", result.stderr)
+
+    def test_fails_when_macrobenchmark_baseline_missing_commit_or_spread_or_drifted(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        macro_path = fixture / "tools/ci/macrobenchmark_baseline.json"
+        original = json.loads(macro_path.read_text(encoding="utf-8"))
+
+        # 1) Missing commit.sha
+        no_commit = json.loads(json.dumps(original))
+        del no_commit["commit"]
+        macro_path.write_text(json.dumps(no_commit, indent=2) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("commit", res.stderr + res.stdout)
+
+        # 2) Missing maxP95ToMedianRatio
+        no_spread = json.loads(json.dumps(original))
+        del no_spread["defaults"]["maxP95ToMedianRatio"]
+        macro_path.write_text(json.dumps(no_spread, indent=2) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("maxP95ToMedianRatio", res.stderr + res.stdout)
+
+        # 3) Drifted defaults vs macrobenchmark-baseline-refresh.yml
+        drifted = json.loads(json.dumps(original))
+        drifted["defaults"]["hardThresholdPct"] = 999.0
+        macro_path.write_text(json.dumps(drifted, indent=2) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("hardThresholdPct", res.stderr + res.stdout)
+
+    def test_fails_when_avatar_prefetch_baseline_has_copied_placeholder_metrics(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        bench_path = fixture / "tools/ci/benchmark_baseline.json"
+        doc = json.loads(bench_path.read_text(encoding="utf-8"))
+        dense = doc["benchmarks"]["AvatarPrefetchBenchmarkTest::dense_15k_prefetch_pass"]
+        sparse = doc["benchmarks"]["AvatarPrefetchBenchmarkTest::sparse_prefetch_pass"]
+        sparse["median"] = dense["median"]
+        sparse["p95"] = dense["p95"]
+        bench_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("identical copied (median, p95)", res.stderr + res.stdout)
+
+    def test_baseline_profile_anti_placeholder_and_wildcard_ratchet(self) -> None:
+        fixture = self._create_repo_fixture()
+        prof_path = fixture / "app/src/main/baseline-prof.txt"
+
+        # 1) Wildcard-only profile must fail.
+        prof_path.write_text("HSPLapp/linkpoint/viewer/Foo;->**(**)**\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("wildcard-only", res.stderr + res.stdout)
+
+        # 2) Exceeding the wildcard ratchet ceiling (36) must fail.
+        lines = [f"HSPLapp/linkpoint/viewer/Class{i};->**(**)**" for i in range(37)]
+        lines.append("Lapp/linkpoint/viewer/ConcreteClass;")
+        prof_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("exceeding limit 36", res.stderr + res.stdout)
+
+        # 3) Strict mode rejects any wildcard rule.
+        prof_path.write_text(
+            "HSPLapp/linkpoint/viewer/Class0;->**(**)**\nLapp/linkpoint/viewer/ConcreteClass;\n",
+            encoding="utf-8",
+        )
+        res = self._run_guardrails(fixture, env_overrides={"STRICT_BASELINE_PROFILE": "1"})
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("exceeding limit 0", res.stderr + res.stdout)
 
 
 class _SynchronizedTestResult:

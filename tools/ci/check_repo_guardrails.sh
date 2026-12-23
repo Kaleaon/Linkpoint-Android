@@ -636,12 +636,72 @@ PY
 python3 ./tools/ci/sort_string_catalogs.py --check
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/benchmark_baseline.json \
+  --require-commit \
+  --require-max-spread \
   --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
-python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
-python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/macrobenchmark_baseline.json
+python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json --require-commit
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/macrobenchmark_baseline.json \
+  --require-commit \
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
 python3 ./tools/ci/report_pss_soak.py --validate-baseline tools/ci/pss_soak_baseline.json
 python3 ./tools/ci/verify_thermal_stability_report.py --validate-baseline tools/ci/thermal_stability_baseline.json
 python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
+
+# Verify app/src/main/baseline-prof.txt anti-placeholder guardrails:
+# - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
+# - Ratchet wildcard '->**(**)**' rules so no new wildcard rules can be added (strict mode
+#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules once trace-captured rules are promoted).
+python3 - "$REPO_ROOT" <<'PY'
+import os
+import sys
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+profile_path = repo_root / "app" / "src" / "main" / "baseline-prof.txt"
+if not profile_path.is_file():
+    print("check_repo_guardrails error: required ART baseline profile 'app/src/main/baseline-prof.txt' is missing.", file=sys.stderr)
+    sys.exit(1)
+
+rule_lines = []
+for raw in profile_path.read_text(encoding="utf-8").splitlines():
+    stripped = raw.strip()
+    if not stripped or stripped.startswith("#"):
+        continue
+    rule_lines.append(stripped)
+
+if not rule_lines:
+    print("check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains no ART profile rules.", file=sys.stderr)
+    sys.exit(1)
+
+wildcard_lines = [line for line in rule_lines if "->**(**)**" in line]
+non_wildcard_lines = [line for line in rule_lines if "->**(**)**" not in line]
+strict_mode = os.environ.get("STRICT_BASELINE_PROFILE", "").strip().lower() in ("1", "true", "yes")
+max_wildcards = 0 if strict_mode else 36
+
+if not non_wildcard_lines:
+    print(
+        f"check_repo_guardrails error: 'app/src/main/baseline-prof.txt' is a wildcard-only placeholder "
+        f"({len(wildcard_lines)} '->**(**)**' rule(s), 0 concrete rules).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+if len(wildcard_lines) > max_wildcards:
+    print(
+        f"check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains {len(wildcard_lines)} "
+        f"wildcard '->**(**)**' rule(s), exceeding limit {max_wildcards}; "
+        f"refresh trace-captured ART rules via .github/workflows/baseline-profile-refresh.yml.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+print(
+    f"[check_repo_guardrails] OK: app/src/main/baseline-prof.txt validated "
+    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards})."
+)
+PY
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys

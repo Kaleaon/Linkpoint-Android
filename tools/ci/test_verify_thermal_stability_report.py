@@ -805,6 +805,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 str(root),
                 "--write-baseline",
                 str(out_path),
+                "--provenance-commit-sha",
+                "0123456789abcdef0123456789abcdef01234567",
             ])
             self.assertEqual(rc, 0)
             self.assertTrue(out_path.is_file())
@@ -1281,6 +1283,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 str(root),
                 "--write-baseline",
                 str(out_path),
+                "--provenance-commit-sha",
+                "0123456789abcdef0123456789abcdef01234567",
             ])
             self.assertEqual(rc, 0)
             self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
@@ -1292,6 +1296,56 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(nominal["pacingRatio"], 0.75)
             self.assertEqual(nominal["jankPercent"], 4.5)
             self.assertEqual(nominal["p95Ms"], 19.25)
+
+    def test_validate_baseline_rejects_non_40_char_sha_and_enforces_run_provenance(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        valid_doc = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+
+        bad_sha = json.loads(json.dumps(valid_doc))
+        bad_sha["provenance"]["commitSha"] = "deadbeef"
+        with self.assertRaisesRegex(ValueError, "40-character hexadecimal"):
+            verifier.validate_baseline_document(bad_sha)
+
+        with self.assertRaisesRegex(ValueError, "workflow"):
+            verifier.validate_baseline_document(valid_doc, require_run_provenance=True)
+
+        bad_run_id = json.loads(json.dumps(valid_doc))
+        bad_run_id["provenance"]["workflow"] = "Thermal Stability Baseline Refresh"
+        bad_run_id["provenance"]["runId"] = "0"
+        with self.assertRaisesRegex(ValueError, "provenance.runId"):
+            verifier.validate_baseline_document(bad_run_id)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            out_path = root / "candidate.json"
+            rc = verifier.main([
+                "--results-dir",
+                str(root),
+                "--write-baseline",
+                str(out_path),
+                "--provenance-commit-sha",
+                "abcdef0123456789abcdef0123456789abcdef01",
+                "--provenance-workflow",
+                "Thermal Stability Baseline Refresh",
+                "--provenance-run-id",
+                "987654321",
+            ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                verifier.main([
+                    "--validate-baseline",
+                    str(out_path),
+                    "--require-run-provenance",
+                ]),
+                0,
+            )
+            parsed = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["provenance"]["workflow"], "Thermal Stability Baseline Refresh")
+            self.assertEqual(parsed["provenance"]["runId"], "987654321")
 
 
 if __name__ == "__main__":

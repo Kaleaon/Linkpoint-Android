@@ -3055,6 +3055,162 @@ jobs:
         self.assertEqual([f["kind"] for f in comparison["failures"]], ["unbaselined"])
         self.assertEqual([w["kind"] for w in comparison["warnings"]], ["insufficient_samples"])
 
+    def test_run_provenance_recording_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            _write_json(
+                os.path.join(results_dir, "SampleSuite.json"),
+                _suite_envelope(
+                    "SampleSuite",
+                    [
+                        {
+                            "metric": "metric_a",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 15,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        }
+                    ],
+                ),
+            )
+            out_path = os.path.join(tmp, "candidate.json")
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                clear=False,
+            ), mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--write-baseline", out_path,
+                    "--provenance-workflow", "Benchmark Baseline Refresh",
+                    "--provenance-run-id", "24681012",
+                    "--max-p95-to-median-ratio", "4.0",
+                ])
+            self.assertEqual(rc, 0)
+            with open(out_path, encoding="utf-8") as fh:
+                doc = json.load(fh)
+            self.assertEqual(doc["commit"]["sha"], "0123456789abcdef0123456789abcdef01234567")
+            self.assertEqual(doc["commit"]["workflow"], "Benchmark Baseline Refresh")
+            self.assertEqual(doc["commit"]["runId"], "24681012")
+
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(
+                    report_benchmarks.main([
+                        "--validate-baseline", out_path,
+                        "--require-commit",
+                        "--require-run-provenance",
+                        "--require-max-spread",
+                    ]),
+                    0,
+                )
+
+            # Missing workflow fails --require-run-provenance.
+            no_wf = json.loads(json.dumps(doc))
+            del no_wf["commit"]["workflow"]
+            no_wf_path = os.path.join(tmp, "no_wf.json")
+            _write_json(no_wf_path, no_wf)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                self.assertEqual(
+                    report_benchmarks.main([
+                        "--validate-baseline", no_wf_path,
+                        "--require-commit",
+                        "--require-run-provenance",
+                    ]),
+                    1,
+                )
+            self.assertIn("commit.workflow", stderr_buf.getvalue())
+
+            # Invalid runId fails validation even without --require-run-provenance.
+            bad_run = json.loads(json.dumps(doc))
+            bad_run["commit"]["runId"] = "abc"
+            bad_run_path = os.path.join(tmp, "bad_run.json")
+            _write_json(bad_run_path, bad_run)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                self.assertEqual(
+                    report_benchmarks.main(["--validate-baseline", bad_run_path]),
+                    1,
+                )
+            self.assertIn("commit.runId", stderr_buf.getvalue())
+
+    def test_committed_macrobenchmark_baseline_validates_with_strict_spread_and_workflow_alignment(self) -> None:
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        macro_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json")
+        macro_workflow = os.path.join(
+            repo_root, ".github", "workflows", "macrobenchmark-baseline-refresh.yml"
+        )
+        with mock.patch.object(sys, "stdout", io.StringIO()):
+            rc = report_benchmarks.main([
+                "--validate-baseline", macro_baseline,
+                "--require-commit",
+                "--require-max-spread",
+                "--check-refresh-workflow", macro_workflow,
+            ])
+        self.assertEqual(rc, 0)
+
+        # Drift in defaults is rejected.
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(macro_baseline, encoding="utf-8") as fh:
+                drifted = json.load(fh)
+            drifted["defaults"]["hardThresholdPct"] = 999.0
+            drifted_path = os.path.join(tmp, "drifted_macro.json")
+            _write_json(drifted_path, drifted)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_drift = report_benchmarks.main([
+                    "--validate-baseline", drifted_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--check-refresh-workflow", macro_workflow,
+                ])
+            self.assertEqual(rc_drift, 1)
+            self.assertIn("defaults.hardThresholdPct", stderr_buf.getvalue())
+
+    def test_validate_baseline_rejects_copied_avatar_prefetch_placeholder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = {
+                "schemaVersion": 1,
+                "commit": {
+                    "sha": "0123456789abcdef0123456789abcdef01234567",
+                },
+                "defaults": {
+                    "softThresholdPct": 15.0,
+                    "hardThresholdPct": 40.0,
+                    "minDeltaAbs": 0.1,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": {
+                    "AvatarPrefetchBenchmarkTest::dense_15k_prefetch_pass": {
+                        "suite": "AvatarPrefetchBenchmarkTest",
+                        "metric": "dense_15k_prefetch_pass",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 15,
+                        "median": 12.34,
+                        "p95": 15.67,
+                    },
+                    "AvatarPrefetchBenchmarkTest::sparse_prefetch_pass": {
+                        "suite": "AvatarPrefetchBenchmarkTest",
+                        "metric": "sparse_prefetch_pass",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 15,
+                        "median": 12.34,
+                        "p95": 15.67,
+                    },
+                },
+            }
+            bad_path = os.path.join(tmp, "copied_prefetch.json")
+            _write_json(bad_path, baseline)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", bad_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("identical copied (median, p95)", stderr_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
