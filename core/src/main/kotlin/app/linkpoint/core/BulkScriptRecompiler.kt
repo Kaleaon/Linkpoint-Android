@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.lsl.LslUnprocessedBlockCodec
 import app.linkpoint.core.model.BulkScriptRecompileItemResult
 import app.linkpoint.core.model.BulkScriptRecompileItemState
 import app.linkpoint.core.model.BulkScriptRecompileProgress
@@ -7,6 +8,7 @@ import app.linkpoint.core.model.BulkScriptRecompileSkipReason
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.core.model.ScriptLanguageDetector
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
@@ -153,8 +155,13 @@ internal object BulkScriptRecompiler {
                 }
 
                 currentCoroutineContext().ensureActive()
+                val effectiveSource = if (target.language == ScriptLanguage.LSL) {
+                    LslUnprocessedBlockCodec.decode(source).unprocessedSource
+                } else {
+                    source
+                }
                 val detectedLanguage = ScriptLanguageDetector.detectSourceLanguage(
-                    source = source,
+                    source = effectiveSource,
                     scriptName = script.name,
                 )
                 if (detectedLanguage != target.language) {
@@ -175,9 +182,11 @@ internal object BulkScriptRecompiler {
                     val compileResult = session.saveTaskScript(
                         taskId = taskId,
                         itemId = script.itemId,
-                        source = source,
+                        source = effectiveSource,
                         target = target,
                         running = preserveRunning,
+                        scriptName = script.name,
+                        preprocess = target.language == ScriptLanguage.LSL,
                     )
                     results[index] = if (compileResult.compiled) {
                         BulkScriptRecompileItemResult(

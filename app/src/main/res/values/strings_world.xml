@@ -149,6 +149,8 @@
     <string name="automation_trigger_battery_thermal">Battery / Thermal</string>
     <string name="automation_trigger_bt_connected">Bluetooth Connected</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth Disconnected</string>
+    <string name="automation_trigger_car_connected">Android Auto Connected</string>
+    <string name="automation_trigger_car_disconnected">Android Auto Disconnected</string>
     <string name="automation_trigger_cat_device">Device</string>
     <string name="automation_trigger_cat_location">Location</string>
     <string name="automation_trigger_cat_schedule">Schedule</string>
@@ -164,6 +166,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Trigger: When Bluetooth audio connects (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Trigger: When Bluetooth audio disconnects</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Trigger: When Bluetooth audio disconnects (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">When Android Auto connects</string>
+    <string name="automation_trigger_desc_car_disconnected">When Android Auto disconnects</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Crowd reaches %1$d+ avatars</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Trigger: Crowd drops to %1$d or fewer avatars</string>
     <string name="automation_trigger_desc_friend_nearby_any">Trigger: When any friend arrives nearby</string>
@@ -1331,6 +1335,22 @@
     <string name="world_build_rez_studio_plan_capacity_unknown" tools:ignore="PluralsCandidate">Prim capacity: %1$d required / — remaining</string>
     <string name="world_build_rez_studio_plan_change_file">Change Plan</string>
     <string name="world_build_rez_studio_plan_close_button">Close</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d prim has hover text, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d prim has a particle system, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d prim has texture animation, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have texture animations, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Rezzed and linked %1$d prim.</item>
         <item quantity="other">Rezzed and linked %1$d prims.</item>
@@ -1342,6 +1362,12 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="one">Rezzed %1$d prim.</item>
         <item quantity="other">Rezzed %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Overwrite Remote</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Skip Conflicts</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d prim was edited in-world since the last sync. Choose how to proceed.</item>
+        <item quantity="other">%1$d prims were edited in-world since the last sync. Choose how to proceed.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Advisory estimate (~%1$d LI) exceeds remaining parcel capacity (%2$d). Verify authoritative GetObjectCost after rezzing.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
@@ -1365,6 +1391,7 @@
         <item quantity="one">Disconnected before linking %1$d rezzed prim.</item>
         <item quantity="other">Disconnected before linking %1$d rezzed prims.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnected before PBR material upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnected before texture upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connection lost during rez.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1378,6 +1405,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcel: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Studio plan file is empty.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Invalid .pfs studio plan JSON.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A local texture entry is missing a valid localTextureId UUID.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1385,21 +1413,33 @@
         <item quantity="other">Root prim index %1$d is out of range for %2$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Unsupported .pfs schema version %1$d (expected %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d PBR material</item>
+        <item quantity="other">%1$d PBR materials</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Object creation: Allowed</string>
     <string name="world_build_rez_studio_plan_permission_denied">Object creation: Denied</string>
     <string name="world_build_rez_studio_plan_phase_linking">Linking linkset: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Rezzing prim %1$d of %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Updating prim %1$d of %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Uploading texture %1$d of %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Uploading PBR material %1$d of %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Choose .pfs Plan</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Step %1$d of %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Queue for Sync</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">Queued \"%1$s\" in Offline Outbox for sync on reconnect.</string>
     <string name="world_build_rez_studio_plan_quote_button">Quote Upload Fees</string>
     <string name="world_build_rez_studio_plan_quote_error">Could not quote upload fees: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Estimated upload fee: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Quoting texture upload fees…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">Synced %1$d prim (%2$d updated, %3$d skipped).</item>
+        <item quantity="other">Synced %1$d prims (%2$d updated, %3$d skipped).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rez Plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Selected Plan</string>
     <string name="world_build_rez_studio_plan_section_preflight">Parcel Preflight</string>
@@ -2565,6 +2605,27 @@
     <string name="world_live_face_paused_battery">Live face camera paused while Battery Saver is active. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_privacy">Live face camera paused while Privacy Shield is active. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_thermal">Live face camera paused due to device heat. Voice lip-sync remains active.</string>
+    <string name="world_lsl_preproc_button">Preprocessor</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Lazy lists</string>
+    <string name="world_lsl_preproc_chip_optimizer">Optimizer</string>
+    <string name="world_lsl_preproc_chip_switch" translatable="false">switch()</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d include resolved</item>
+        <item quantity="other">%1$d includes resolved</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">Enable LSL preprocessor</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Hide options bar</string>
+    <string name="world_lsl_preproc_menu_show_bar">Show options bar</string>
+    <string name="world_lsl_preproc_read_only_short" translatable="false">RO</string>
+    <string name="world_lsl_preproc_running">Preprocessing script…</string>
+    <string name="world_lsl_preproc_status_clean">Preprocessed cleanly · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Preprocessor disabled</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d preprocessor error</item>
+        <item quantity="other">%1$d preprocessor errors</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Preprocessed</string>
+    <string name="world_lsl_preproc_tab_source">Source</string>
     <string name="world_lsl_script_editor_close">Close script editor</string>
     <string name="world_lsl_script_editor_close_search">Close Find and Replace</string>
     <string name="world_lsl_script_editor_dictate_listening">Listening for script dictation…</string>
@@ -3005,11 +3066,11 @@
     <string name="world_oxp_backup_badge_partial">Partial Export (Restricted Excluded)</string>
     <string name="world_oxp_backup_blocked_banner">No prims in this linkset pass grid export permission rules.</string>
     <string name="world_oxp_backup_cancel_button">Cancel</string>
-    <string name="world_oxp_backup_cancelled_summary">Export cancelled (%1$d of %2$d assets downloaded).</string>
+    <string name="world_oxp_backup_cancelled_summary" tools:ignore="PluralsCandidate">Export cancelled (%1$d of %2$d assets downloaded).</string>
     <string name="world_oxp_backup_checklist_section">Permission Audit</string>
     <string name="world_oxp_backup_close_button">Close</string>
-    <string name="world_oxp_backup_completed_summary">Saved %1$d prims, %2$d assets, and %3$d contents to .oxp archive.</string>
-    <string name="world_oxp_backup_completed_with_skips">Excluded %1$d restricted assets and %2$d restricted content items.</string>
+    <string name="world_oxp_backup_completed_summary" tools:ignore="PluralsCandidate">Saved %1$d prims, %2$d assets, and %3$d contents to .oxp archive.</string>
+    <string name="world_oxp_backup_completed_with_skips" tools:ignore="PluralsCandidate">Excluded %1$d restricted assets and %2$d restricted content items.</string>
     <string name="world_oxp_backup_deny_missing_export_perm">Missing OpenSim Export permission</string>
     <string name="world_oxp_backup_deny_missing_full_perms">Missing full Modify/Copy/Transfer permissions</string>
     <string name="world_oxp_backup_deny_missing_metadata">Object permissions not loaded</string>
@@ -3017,10 +3078,10 @@
     <string name="world_oxp_backup_deny_not_owner">Not owned by you</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
-    <string name="world_oxp_backup_failed_summary">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
+    <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Bundle permitted scripts, notecards, sounds, and animations</string>
     <string name="world_oxp_backup_include_contents_title">Include object contents</string>
-    <string name="world_oxp_backup_interrupted_summary">Disconnected during export (%1$d of %2$d assets downloaded).</string>
+    <string name="world_oxp_backup_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during export (%1$d of %2$d assets downloaded).</string>
     <string name="world_oxp_backup_item_permitted">Permitted</string>
     <string name="world_oxp_backup_open_output_error">Could not open destination file for writing.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecting prims: %1$s</string>
@@ -3029,7 +3090,7 @@
     <string name="world_oxp_backup_phase_writing">Compressing .oxp v2 archive…</string>
     <string name="world_oxp_backup_restricted_section">Excluded Restricted Items</string>
     <string name="world_oxp_backup_subtitle">Export permitted linkset prims, assets, and contents to Firestorm .oxp v2</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d prims · %3$d/%4$d assets · %5$d/%6$d contents permitted</string>
+    <string name="world_oxp_backup_summary_counts" tools:ignore="PluralsCandidate">%1$d/%2$d prims · %3$d/%4$d assets · %5$d/%6$d contents permitted</string>
     <string name="world_oxp_backup_title">Backup Object (.oxp)</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d PBR Material</item>
@@ -3058,18 +3119,18 @@
     <string name="world_oxp_import_archive_section">Archive Summary</string>
     <string name="world_oxp_import_badge_full_permitted">Full Export Permitted</string>
     <string name="world_oxp_import_cancel_button">Cancel</string>
-    <string name="world_oxp_import_cancelled_summary">Import cancelled after %1$d prims, %2$d uploads, and %3$d items.</string>
+    <string name="world_oxp_import_cancelled_summary" tools:ignore="PluralsCandidate">Import cancelled after %1$d prims, %2$d uploads, and %3$d items.</string>
     <string name="world_oxp_import_capacity_label">Prim capacity:</string>
-    <string name="world_oxp_import_capacity_needed">%1$d needed</string>
-    <string name="world_oxp_import_capacity_remaining"> / %1$d remaining</string>
+    <string name="world_oxp_import_capacity_needed" tools:ignore="PluralsCandidate">%1$d needed</string>
+    <string name="world_oxp_import_capacity_remaining" tools:ignore="PluralsCandidate"> / %1$d remaining</string>
     <string name="world_oxp_import_capacity_remaining_unknown"> / — remaining</string>
     <string name="world_oxp_import_change_file">Change File</string>
     <string name="world_oxp_import_close_button">Close</string>
-    <string name="world_oxp_import_completed_linked">Imported %1$d linked prims (%2$d assets uploaded, %3$d items restored).</string>
-    <string name="world_oxp_import_completed_unlinked">Imported %1$d prims (%2$d assets uploaded, %3$d items restored).</string>
+    <string name="world_oxp_import_completed_linked" tools:ignore="PluralsCandidate">Imported %1$d linked prims (%2$d assets uploaded, %3$d items restored).</string>
+    <string name="world_oxp_import_completed_unlinked" tools:ignore="PluralsCandidate">Imported %1$d prims (%2$d assets uploaded, %3$d items restored).</string>
     <string name="world_oxp_import_confirm_fee_accept">Confirm L$ %1$d &amp; Import</string>
     <string name="world_oxp_import_confirm_fee_cancel">Back</string>
-    <string name="world_oxp_import_confirm_fee_message">Uploading %1$d bundled assets to this grid is quoted at L$ %2$d. Confirm to begin uploading assets and rezzing %3$d prims.</string>
+    <string name="world_oxp_import_confirm_fee_message" tools:ignore="PluralsCandidate">Uploading %1$d bundled assets to this grid is quoted at L$ %2$d. Confirm to begin uploading assets and rezzing %3$d prims.</string>
     <string name="world_oxp_import_confirm_fee_title">Confirm Upload Fee</string>
     <string name="world_oxp_import_cross_grid_section">Cross-Grid Assets</string>
     <string name="world_oxp_import_empty_hint">Select a Firestorm .oxp v2 linkset archive to preview prims, assets, and upload fees.</string>
@@ -3083,8 +3144,11 @@
     <string name="world_oxp_import_estimated_fee_label">Estimated upload fee:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Not quoted</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Import failed after %1$d prims: %2$s</string>
-    <string name="world_oxp_import_interrupted_summary">Disconnected after %1$d prims, %2$d uploads, and %3$d items.</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Import failed after %1$d prim: %2$s</item>
+        <item quantity="other">Import failed after %1$d prims: %2$s</item>
+    </plurals>
+    <string name="world_oxp_import_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected after %1$d prims, %2$d uploads, and %3$d items.</string>
     <string name="world_oxp_import_load_error">Could not load .oxp archive: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcel: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Object creation: Allowed</string>
@@ -3695,6 +3759,8 @@
     <string name="world_snapshot_360_saved">Saved 360° panorama: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360° stitch failed</string>
     <string name="world_snapshot_360_stitching">Stitching 360° panorama…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Move</string>
     <string name="world_sound_3d_ambient_summary">Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.</string>
     <string name="world_sound_3d_volume_label">3D object and ambient sound volume</string>
     <string name="world_sound_bookmark_delete_cd">Delete %1$s</string>

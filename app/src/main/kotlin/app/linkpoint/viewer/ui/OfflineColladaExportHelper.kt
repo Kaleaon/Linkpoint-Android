@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.SimObject
 import java.io.BufferedOutputStream
 import java.io.BufferedWriter
 import java.io.File
+import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.nio.file.Files
@@ -32,6 +33,27 @@ internal data class OfflineColladaExportSummary(
     val fileCount: Int,
     val warnings: List<String>,
 )
+
+/** Staged COLLADA export file and summary held in app cache until SAF write completes. */
+internal data class OfflineStagedColladaExport(
+    val file: File,
+    val summary: OfflineColladaExportSummary,
+)
+
+/**
+ * [FilterOutputStream] wrapper that flushes the underlying stream on [close] without closing it,
+ * allowing outer wrappers such as [ZipOutputStream] to be closed cleanly (releasing native
+ * `Deflater` resources) while callers retain ownership of the wrapped stream lifecycle.
+ */
+private class NonClosingOutputStream(out: OutputStream) : FilterOutputStream(out) {
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        out.write(b, off, len)
+    }
+
+    override fun close() {
+        out.flush()
+    }
+}
 
 /**
  * Pure-Kotlin helper bridging [OfflineBuildStudioState] snapshots to [PrimToColladaExporter].
@@ -135,8 +157,9 @@ internal object OfflineColladaExportHelper {
      * [cacheDir], zips all 5 `.dae` files into [output], and deletes the temporary directory in
      * `finally`.
      *
-     * Finishes and flushes the ZIP stream without closing [output] so callers such as
-     * `SafDocumentWriter` can flush and close the underlying stream cleanly.
+     * Closes the [ZipOutputStream] (releasing its native `Deflater` on both success and failure)
+     * through a non-closing [FilterOutputStream] wrapper so callers such as `SafDocumentWriter`
+     * can flush and close the underlying [output] stream cleanly.
      */
     fun exportLodZipToStream(
         prims: List<SimObject>,
@@ -144,6 +167,7 @@ internal object OfflineColladaExportHelper {
         cacheDir: File,
         faceLimitPolicy: PrimToColladaExporter.FaceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
         assetName: String = DEFAULT_ASSET_NAME,
+        zipStreamFactory: (OutputStream) -> ZipOutputStream = ::ZipOutputStream,
     ): OfflineColladaExportSummary {
         require(prims.isNotEmpty()) { "No prims to export" }
         val _ = cacheDir.mkdirs()
@@ -158,16 +182,16 @@ internal object OfflineColladaExportHelper {
                 ),
             )
             val entries = lodPackage.entriesByName()
-            val zos = ZipOutputStream(BufferedOutputStream(output))
-            for ((_, fileResult) in entries) {
-                zos.putNextEntry(ZipEntry(fileResult.file.name))
-                fileResult.file.inputStream().use { input ->
-                    val _ = input.copyTo(zos)
+            val nonClosingOutput = NonClosingOutputStream(output)
+            zipStreamFactory(BufferedOutputStream(nonClosingOutput)).use { zos ->
+                for ((_, fileResult) in entries) {
+                    zos.putNextEntry(ZipEntry(fileResult.file.name))
+                    fileResult.file.inputStream().use { input ->
+                        val _ = input.copyTo(zos)
+                    }
+                    zos.closeEntry()
                 }
-                zos.closeEntry()
             }
-            zos.finish()
-            zos.flush()
 
             val allWarnings = entries.values
                 .flatMap { it.summary.warnings }
@@ -182,6 +206,51 @@ internal object OfflineColladaExportHelper {
             )
         } finally {
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    /**
+     * Stages a COLLADA export (`.dae` or 4-LOD `.zip`) into a temporary file under [cacheDir].
+     *
+     * Deletes the temporary file if staging throws so no orphaned partial files remain in cache.
+     */
+    fun stageExportToCacheFile(
+        prims: List<SimObject>,
+        format: OfflineColladaExportFormat,
+        cacheDir: File,
+        faceLimitPolicy: PrimToColladaExporter.FaceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
+        assetName: String = DEFAULT_ASSET_NAME,
+    ): OfflineStagedColladaExport {
+        require(prims.isNotEmpty()) { "No prims to export" }
+        val _ = cacheDir.mkdirs()
+        val suffix = when (format) {
+            OfflineColladaExportFormat.SINGLE_DAE -> ".dae"
+            OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> ".zip"
+        }
+        val stagedFile = File.createTempFile("collada_export_stage_", suffix, cacheDir)
+        try {
+            val summary = stagedFile.outputStream().use { out ->
+                when (format) {
+                    OfflineColladaExportFormat.SINGLE_DAE -> exportSingleDaeToStream(
+                        prims = prims,
+                        output = out,
+                        faceLimitPolicy = faceLimitPolicy,
+                        assetName = assetName,
+                    )
+
+                    OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> exportLodZipToStream(
+                        prims = prims,
+                        output = out,
+                        cacheDir = cacheDir,
+                        faceLimitPolicy = faceLimitPolicy,
+                        assetName = assetName,
+                    )
+                }
+            }
+            return OfflineStagedColladaExport(file = stagedFile, summary = summary)
+        } catch (t: Throwable) {
+            val _ = stagedFile.delete()
+            throw t
         }
     }
 }

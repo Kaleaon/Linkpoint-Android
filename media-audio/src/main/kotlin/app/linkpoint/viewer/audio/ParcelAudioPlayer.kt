@@ -178,6 +178,10 @@ data class ParcelAudioBrowseSnapshot(
     val isMusicPlaying: Boolean,
     val isMediaPlaying: Boolean,
     val bookmarks: List<StreamBookmark> = emptyList(),
+    val briefingDigestCount: Int = 0,
+    val briefingPlaying: Boolean = false,
+    val briefingActiveSubtitle: String? = null,
+    val privacyShieldActive: Boolean = false,
 )
 
 /**
@@ -581,7 +585,12 @@ class ParcelAudioPlayer(
     /** Attaches the authoritative `MediaLibrarySession` owned by [ParcelAudioMediaLibraryService]. */
     internal fun attachLibrarySession(
         librarySession: MediaSession,
-        onStateSync: (active: Boolean, isPlaying: Boolean, metadata: androidx.media3.common.MediaMetadata?) -> Unit,
+        onStateSync: (
+            active: Boolean,
+            isPlaying: Boolean,
+            metadata: androidx.media3.common.MediaMetadata?,
+            standby: Boolean,
+        ) -> Unit,
     ) {
         mediaSessionController.attachExternalSession(librarySession, onStateSync)
         syncMediaSession()

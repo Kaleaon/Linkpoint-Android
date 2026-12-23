@@ -166,7 +166,23 @@
     <string name="event_action_remind_me">Remind Me</string>
     <string name="event_action_reminder_set">Reminder Set</string>
     <string name="event_action_save_to_calendar">Save to Calendar</string>
+    <string name="event_calendar_default_event_summary">Second Life Event</string>
+    <string name="event_calendar_fallback_event_title">Event #%1$s</string>
+    <string name="event_calendar_meta_category">Category: %1$s</string>
+    <string name="event_calendar_meta_cover">Cover: %1$s</string>
+    <string name="event_calendar_meta_host">Host: %1$s</string>
+    <string name="event_calendar_rent_due_title">Rent Due: %1$s</string>
+    <string name="event_calendar_rent_lease_fallback">Rent Lease</string>
+    <string name="event_calendar_rent_meta_cycle">Cycle: %1$dd</string>
+    <string name="event_calendar_rent_meta_landlord">Landlord: %1$s</string>
+    <string name="event_calendar_rent_meta_parcel">Parcel: %1$s</string>
+    <string name="event_calendar_rent_meta_rent">Rent: %1$s</string>
     <string name="event_error_share_failed">Unable to share calendar event on this device.</string>
+    <string name="event_ics_default_summary">Second Life notice</string>
+    <string name="event_ics_from_header">From: %1$s</string>
+    <string name="event_ics_group_header">Group: %1$s</string>
+    <string name="event_ics_group_notice_default_summary">Second Life group notice</string>
+    <string name="event_ics_valarm_description">Reminder</string>
     <string name="event_planner_new_event_action">New Event</string>
     <string name="event_planner_new_event_title">New Event</string>
     <string name="event_planner_reminder_meta">%1$s · Alert %2$d min before</string>
@@ -436,6 +452,8 @@
     <string name="offline_build_shape_sphere">Sphere</string>
     <string name="offline_build_shape_torus">Torus</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Blank</string>
+    <string name="offline_build_studio_clear_texture">Clear</string>
     <string name="offline_build_studio_create_prim">Create Prim</string>
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
@@ -446,6 +464,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
+    <string name="offline_build_studio_texture_label">Texture: %1$s</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_build_studio_viewport_cd">Offline Build Studio 3D viewport</string>
     <string name="offline_build_studio_viewport_fallback_body">3D preview is paused or unavailable on this device. Numeric Object, Texture, and Align controls remain fully active.</string>
@@ -594,6 +613,10 @@
         <item quantity="other">%1$d queued items ready to review</item>
     </plurals>
     <string name="offline_outbox_banner_title">Outbox Ready</string>
+    <string name="offline_outbox_build_dialog_edit_title">Edit queued studio build</string>
+    <string name="offline_outbox_build_fee_cap_label">Approved upload fee cap (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">Overwrite remote in-world edits on conflict</string>
+    <string name="offline_outbox_build_upload_assets_label">Upload bundled textures and PBR materials</string>
     <string name="offline_outbox_compose_notecard">New Notecard Draft</string>
     <string name="offline_outbox_discard_confirm_body">This queued item will be permanently removed from your offline outbox.</string>
     <string name="offline_outbox_discard_confirm_title">Discard queued item?</string>
@@ -607,6 +630,10 @@
     <string name="offline_outbox_im_dialog_recipient">Recipient: %1$s</string>
     <string name="offline_outbox_im_dialog_title">Queue IM Reply</string>
     <string name="offline_outbox_im_queued_status">Queued IM reply to %1$s.</string>
+    <string name="offline_outbox_item_build_any_region">Current region</string>
+    <string name="offline_outbox_item_build_subtitle">Region: %1$s · Fee cap: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">Region: %1$s · Free uploads only</string>
+    <string name="offline_outbox_item_build_title">Build · %1$s</string>
     <string name="offline_outbox_item_im_title">IM to %1$s</string>
     <string name="offline_outbox_item_notecard_title">Notecard · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Wear outfit (add)</string>
@@ -638,6 +665,12 @@
     <string name="offline_outbox_status_failed">Failed</string>
     <string name="offline_outbox_status_pending">Pending</string>
     <string name="offline_outbox_status_syncing">Syncing…</string>
+    <string name="offline_outbox_sync_error_build_conflict">Remote in-world edits conflicted with this build. Edit the item or reconcile manually.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">Upload fees exceed your approved L$ cap. Edit the queued item to approve.</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
+    <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
     <string name="offline_outbox_sync_error_generic">Sync failed. Try again when your connection stabilizes.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">This outfit folder is no longer valid.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">This queued message has an invalid recipient.</string>
@@ -1269,6 +1302,19 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_world">World</string>
     <string name="shell_desktop_nearby_chat_label">Nearby chat message</string>
     <string name="shell_desktop_nearby_chat_placeholder">Nearby Chat…</string>
+    <string name="shell_desktop_panel_animation_override">Animation Override</string>
+    <string name="shell_desktop_panel_area_search">Area Search</string>
+    <string name="shell_desktop_panel_automation">Automation</string>
+    <string name="shell_desktop_panel_blacklist">Blacklist</string>
+    <string name="shell_desktop_panel_camera">Camera</string>
+    <string name="shell_desktop_panel_diagnostics">Diagnostics</string>
+    <string name="shell_desktop_panel_material_editor">Material Editor</string>
+    <string name="shell_desktop_panel_offers">Offers</string>
+    <string name="shell_desktop_panel_offline_grid">Offline Grid</string>
+    <string name="shell_desktop_panel_photo_tools">Photo Tools</string>
+    <string name="shell_desktop_panel_poser">Poser</string>
+    <string name="shell_desktop_panel_profile">Profile</string>
+    <string name="shell_desktop_panel_text_mode">Text Mode</string>
     <string name="shell_desktop_say_button">SAY</string>
     <string name="shell_desktop_send_nearby_chat_cd">Send nearby chat</string>
     <string name="shell_desktop_shortcut_build_focus">Focus / Select</string>
