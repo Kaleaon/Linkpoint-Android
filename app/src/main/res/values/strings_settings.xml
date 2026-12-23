@@ -1062,6 +1062,10 @@
         <item quantity="other">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials via ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW terrain file is too large. Expected %1$d byte for a 256×256 region.</item>
+        <item quantity="other">RAW terrain file is too large. Expected %1$d bytes for a 256×256 region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW terrain upload failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Uploaded RAW terrain (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Uploading RAW terrain (%1$d%%)…</string>

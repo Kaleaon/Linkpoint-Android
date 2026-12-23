@@ -1008,6 +1008,9 @@
         <item quantity="other">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 地形ファイルが大きすぎます。256×256 リージョンでは %1$d バイトが必要です。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW 地形をアップロード中 (%1$d%%)…</string>
