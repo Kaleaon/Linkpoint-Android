@@ -675,7 +675,7 @@ internal fun Win95ClassicShell(
                                         Text(
                                             text = state.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onPrimary.copy(alpha = 0.85f),
+                                            color = cs.onPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )

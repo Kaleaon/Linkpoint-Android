@@ -492,12 +492,68 @@ class BannerAndForegroundContrastGuardrailTest {
     }
 
     @Test
+    fun scannerDetectsAliasedForegroundDimmingIfAssignmentsAndSecondarySubColorWhenBlocks() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun HardenedSample(cs: ColorScheme, range: Int, isInverted: Boolean, pressed: Boolean, enabled: Boolean) {
+                val rangeOnAccent = when (range) {
+                    0 -> cs.onPrimaryContainer
+                    1 -> cs.onTertiaryContainer
+                    else -> cs.onSecondaryContainer
+                }
+                Text(
+                    text = "Local",
+                    color = rangeOnAccent.copy(alpha = 0.85f),
+                )
+                val secondaryColor = if (isInverted) cs.onPrimary.copy(alpha = 0.88f) else cs.onSurfaceVariant
+                val secondaryWhenColor = when {
+                    isInverted -> cs.onPrimary.copy(alpha = 0.88f)
+                    else -> cs.onSurfaceVariant
+                }
+                val subColor = when {
+                    pressed -> cs.onPrimary.copy(alpha = 0.92f)
+                    else -> cs.onSurfaceVariant
+                }
+                val multilineIfColor = if (isInverted) {
+                    cs.onPrimary.copy(alpha = 0.85f)
+                } else {
+                    cs.onSurfaceVariant
+                }
+                // Good: disabled if-assignment remains permitted
+                val disabledSecondaryColor = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.38f)
+                // Good: non-foreground background tint on alias remains permitted
+                Box(modifier = Modifier.background(rangeOnAccent.copy(alpha = 0.15f)))
+            }
+            """.trimIndent()
+
+        // Rename secondaryWhenColor/multilineIfColor to secondaryColor in separate functions to match exact variable names
+        val normalizedSample = sample
+            .replace("val secondaryWhenColor =", "val secondaryColor =")
+            .replace("val multilineIfColor =", "val secondaryColor =")
+            .replace("val disabledSecondaryColor =", "val secondaryColor =")
+
+        val violations = ActiveForegroundAlphaScanner.scanSource("HardenedSample.kt", normalizedSample)
+        assertEquals(
+            "Expected exactly 5 active foreground alpha violations, got: $violations",
+            5,
+            violations.size,
+        )
+        assertEquals(11, violations[0].lineNumber)
+        assertEquals(13, violations[1].lineNumber)
+        assertEquals(15, violations[2].lineNumber)
+        assertEquals(19, violations[3].lineNumber)
+        assertEquals(23, violations[4].lineNumber)
+    }
+
+    @Test
     fun scannerRejectsNewForegroundAlphaAddedToAllowlistedFile() {
         val tempRoot = File.createTempFile("fg_alpha_scanner_", "")
         assertTrue(tempRoot.delete())
         assertTrue(tempRoot.mkdirs())
         try {
-            val target = File(tempRoot, "ClassicAppShells.kt")
+            val target = File(tempRoot, "ChatComposer.kt")
             target.writeText(
                 """
                 package app.linkpoint.viewer.ui

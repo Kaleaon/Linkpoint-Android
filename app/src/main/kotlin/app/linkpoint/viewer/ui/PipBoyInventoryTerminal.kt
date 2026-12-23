@@ -2202,7 +2202,7 @@ internal fun PipBoyFolderRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
-    val secondaryColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.88f) else cs.onSurfaceVariant
+    val secondaryColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurfaceVariant
     SafeListItem(
         headlineContent = {
             Text(
@@ -2288,7 +2288,7 @@ internal fun PipBoyItemRow(
     val cs = MaterialTheme.colorScheme
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
     val secondaryColor = when {
-        isPipBoyInverted -> cs.onPrimary.copy(alpha = 0.88f)
+        isPipBoyInverted -> cs.onPrimary
         isWorn -> cs.primary
         else -> cs.onSurfaceVariant
     }
