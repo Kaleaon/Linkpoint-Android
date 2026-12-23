@@ -276,4 +276,339 @@ class MacAquaGelTest {
         assertTrue(ColorContrast.relativeLuminance(pressed.base) < ColorContrast.relativeLuminance(unpressed.base))
         assertTrue(pressed.highlight.alpha < unpressed.highlight.alpha)
     }
+
+    @Test
+    fun aquaGelNativeControlsMeetWcagChromeContrastAndOpaqueFallbacksAcrossAll64Palettes() {
+        val aqua = LayoutPacks.MAC_AQUA
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aqua)
+            val lp = buildLinkpointExtraColors(palette, aqua)
+            val look = LookResolver.resolve(aqua, cs, lp)
+            val stateTokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+
+            for (glassEnabled in listOf(true, false)) {
+                for (checked in listOf(true, false)) {
+                    val sw = resolveMacAquaSwitchColors(
+                        resolved = look,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
+                        checked = checked,
+                        glassEnabled = glassEnabled,
+                    )
+                    val trackBase = if (checked) sw.checkedTrackGel.base.copy(alpha = 1f) else sw.uncheckedTrackFill.copy(alpha = 1f)
+                    val trackPeak = if (checked && glassEnabled) sw.checkedTrackGel.specularPeakSurface else trackBase
+
+                    assertTrue(
+                        "Switch thumb top contrast < 3.0 on ${palette.key} (checked=$checked, glass=$glassEnabled)",
+                        ColorContrast.contrastRatio(sw.thumbTopFill, trackBase) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "Switch thumb top peak contrast < 3.0 on ${palette.key} (checked=$checked, glass=$glassEnabled)",
+                        ColorContrast.contrastRatio(sw.thumbTopFill, trackPeak) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "Switch thumb bottom contrast < 3.0 on ${palette.key} (checked=$checked, glass=$glassEnabled)",
+                        ColorContrast.contrastRatio(sw.thumbBottomFill, trackBase) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "Switch thumb bottom peak contrast < 3.0 on ${palette.key} (checked=$checked, glass=$glassEnabled)",
+                        ColorContrast.contrastRatio(sw.thumbBottomFill, trackPeak) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "Switch thumb border contrast < 3.0 on ${palette.key} (checked=$checked, glass=$glassEnabled)",
+                        ColorContrast.contrastRatio(sw.thumbBorder, trackBase) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "Switch unchecked border contrast < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                        ColorContrast.contrastRatio(sw.uncheckedTrackBorder, sw.uncheckedTrackFill.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    if (!glassEnabled) {
+                        assertEquals("Switch unchecked fill must be opaque (${palette.key})", 1f, sw.uncheckedTrackFill.alpha, 1e-6f)
+                        assertEquals("Switch unchecked border must be opaque (${palette.key})", 1f, sw.uncheckedTrackBorder.alpha, 1e-6f)
+                        assertEquals("Switch thumb top must be opaque (${palette.key})", 1f, sw.thumbTopFill.alpha, 1e-6f)
+                        assertEquals("Switch thumb bottom must be opaque (${palette.key})", 1f, sw.thumbBottomFill.alpha, 1e-6f)
+                        assertEquals("Switch thumb border must be opaque (${palette.key})", 1f, sw.thumbBorder.alpha, 1e-6f)
+                        val flatTrack = macAquaGelColorStops(sw.checkedTrackGel.base, sw.checkedTrackGel.highlight, glassEnabled = false)
+                        assertEquals(1f, flatTrack.flatFillColor!!.alpha, 1e-6f)
+                        assertTrue(flatTrack.specularStops.isEmpty())
+                    }
+                }
+
+                val cb = resolveMacAquaCheckboxColors(
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    glassEnabled = glassEnabled,
+                )
+                val cbPeak = if (glassEnabled) cb.checkedGel.specularPeakSurface else cb.checkedGel.base.copy(alpha = 1f)
+                assertTrue(
+                    "Checkbox check contrast vs base < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                    ColorContrast.contrastRatio(cb.checkTint, cb.checkedGel.base) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Checkbox check contrast vs specular peak < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                    ColorContrast.contrastRatio(cb.checkTint, cbPeak) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Checkbox unchecked border contrast < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                    ColorContrast.contrastRatio(cb.uncheckedBorder, cb.uncheckedFill.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                if (!glassEnabled) {
+                    assertEquals("Checkbox unchecked fill must be opaque (${palette.key})", 1f, cb.uncheckedFill.alpha, 1e-6f)
+                    assertEquals("Checkbox unchecked border must be opaque (${palette.key})", 1f, cb.uncheckedBorder.alpha, 1e-6f)
+                }
+
+                val radio = resolveMacAquaRadioColors(
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    glassEnabled = glassEnabled,
+                )
+                val radioPeak = if (glassEnabled) radio.selectedGel.specularPeakSurface else radio.selectedGel.base.copy(alpha = 1f)
+                assertTrue(
+                    "Radio dot contrast vs base < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                    ColorContrast.contrastRatio(radio.dotColor, radio.selectedGel.base) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Radio dot contrast vs specular peak < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                    ColorContrast.contrastRatio(radio.dotColor, radioPeak) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Radio unselected border contrast < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                    ColorContrast.contrastRatio(radio.unselectedBorder, radio.unselectedFill.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                if (!glassEnabled) {
+                    assertEquals("Radio unselected fill must be opaque (${palette.key})", 1f, radio.unselectedFill.alpha, 1e-6f)
+                    assertEquals("Radio unselected border must be opaque (${palette.key})", 1f, radio.unselectedBorder.alpha, 1e-6f)
+                }
+
+                val orb = resolveMacAquaSliderOrbColors(
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    glassEnabled = glassEnabled,
+                )
+                val orbPeak = if (glassEnabled) orb.orbGel.specularPeakSurface else orb.orbGel.base.copy(alpha = 1f)
+                assertTrue(
+                    "Slider orb border contrast vs base < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                    ColorContrast.contrastRatio(orb.border, orb.orbGel.base) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Slider orb border contrast vs specular peak < 3.0 on ${palette.key} (glass=$glassEnabled)",
+                    ColorContrast.contrastRatio(orb.border, orbPeak) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                if (!glassEnabled) {
+                    assertEquals("Slider orb base must be opaque (${palette.key})", 1f, orb.orbGel.base.alpha, 1e-6f)
+                    assertEquals("Slider orb border must be opaque (${palette.key})", 1f, orb.border.alpha, 1e-6f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aquaGelSegmentedTabsAndHudChipsMeetWcagTextContrastAndPreserveDisabledAlphaAcrossAll64Palettes() {
+        val aqua = LayoutPacks.MAC_AQUA
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aqua)
+            val lp = buildLinkpointExtraColors(palette, aqua)
+            val look = LookResolver.resolve(aqua, cs, lp)
+
+            val enabledTab = resolveMacAquaSegmentedTabGel(
+                containerColor = look.segActiveContainer,
+                contentColor = look.segActiveContent,
+                primary = cs.primary,
+                scrim = cs.scrim,
+                onSurface = cs.onSurface,
+                specularHighlight = lp.specularHighlight,
+                enabled = true,
+            )
+            val tabFg = enabledTab.contentColor!!
+            assertTrue(
+                "Segmented tab text contrast vs base < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(tabFg, enabledTab.base) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "Segmented tab text contrast vs specular peak < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(tabFg, enabledTab.specularPeakSurface) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val disabledTab = resolveMacAquaSegmentedTabGel(
+                containerColor = look.segActiveContainer,
+                contentColor = look.segActiveContent,
+                primary = cs.primary,
+                scrim = cs.scrim,
+                onSurface = cs.onSurface,
+                specularHighlight = lp.specularHighlight,
+                enabled = false,
+            )
+            assertEquals(0.38f, disabledTab.base.alpha, alphaTolerance)
+            assertEquals(0.38f, disabledTab.contentColor!!.alpha, alphaTolerance)
+
+            val (chipFg, _) = hudChipColors(
+                active = true,
+                accent = cs.primary,
+                navChrome = aqua.navChrome,
+                colorScheme = cs,
+                extra = lp,
+            )
+            val enabledChip = resolveMacAquaHudChipGel(
+                accent = cs.primary,
+                preferredForeground = chipFg,
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                enabled = true,
+            )
+            val resolvedChipFg = enabledChip.contentColor!!
+            assertTrue(
+                "HUD chip text contrast vs base < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(resolvedChipFg, enabledChip.base) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "HUD chip text contrast vs specular peak < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(resolvedChipFg, enabledChip.specularPeakSurface) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val disabledChip = resolveMacAquaHudChipGel(
+                accent = cs.primary,
+                preferredForeground = chipFg,
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                enabled = false,
+            )
+            assertEquals(0.38f, disabledChip.base.alpha, alphaTolerance)
+            assertEquals(0.38f, disabledChip.contentColor!!.alpha, alphaTolerance)
+
+            val flatChip = macAquaGelColorStops(enabledChip.base, enabledChip.highlight, glassEnabled = false)
+            assertEquals(enabledChip.base, flatChip.flatFillColor)
+            assertEquals(1f, flatChip.flatFillColor!!.alpha, 1e-6f)
+            assertTrue(flatChip.specularStops.isEmpty())
+        }
+    }
+
+    @Test
+    fun resolveMacAquaButtonGelStyleCoversChipsTabsAndTonalIconButtonsAcrossAllPalettes() {
+        val aqua = LayoutPacks.MAC_AQUA
+        var sawLightContainer = false
+        var sawDarkContainer = false
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aqua)
+            val lp = buildLinkpointExtraColors(palette, aqua)
+            val look = LookResolver.resolve(aqua, cs, lp)
+            val tabRowStyle = resolveThemedTabRowStyle(look)
+
+            val controls = listOf(
+                Triple("CHIP_ACTIVE", look.chipActiveContainer, look.chipActiveContent) to 999.dp,
+                Triple("TONAL_ICON_BUTTON", cs.secondaryContainer, cs.onSecondaryContainer) to 999.dp,
+                Triple("TAB_SELECTED", cs.primaryContainer, tabRowStyle.contentColor) to aqua.navIndicatorRadius.topStart,
+            )
+
+            for ((triple, expectedRadius) in controls) {
+                val (label, containerColor, preferredContent) = triple
+                val unpressed = resolveMacAquaButtonGelStyle(
+                    containerColor = containerColor,
+                    primary = cs.primary,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                    pressed = false,
+                    cornerRadius = expectedRadius,
+                )
+                val pressed = resolveMacAquaButtonGelStyle(
+                    containerColor = containerColor,
+                    primary = cs.primary,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                    pressed = true,
+                    cornerRadius = expectedRadius,
+                )
+
+                assertEquals(
+                    "$label (${palette.key}) unpressed cornerRadius must match $expectedRadius",
+                    expectedRadius,
+                    unpressed.cornerRadius,
+                )
+                assertEquals(
+                    "$label (${palette.key}) pressed cornerRadius must match $expectedRadius",
+                    expectedRadius,
+                    pressed.cornerRadius,
+                )
+
+                val containerLum = ColorContrast.relativeLuminance(containerColor)
+                if (containerLum >= 0.45) {
+                    sawLightContainer = true
+                    assertTrue(
+                        "Light $label (${palette.key}) must attenuate specular highlight alpha",
+                        unpressed.highlight.alpha < lp.specularHighlight.alpha,
+                    )
+                    assertNotEquals(
+                        "Light $label (${palette.key}) must ground gel base",
+                        containerColor,
+                        unpressed.base,
+                    )
+                    assertTrue(
+                        "Grounded light $label (${palette.key}) must lower luminance",
+                        ColorContrast.relativeLuminance(unpressed.base) < containerLum,
+                    )
+                } else {
+                    sawDarkContainer = true
+                    assertEquals(
+                        "Non-light $label (${palette.key}) preserves unpressed specular highlight",
+                        lp.specularHighlight.alpha,
+                        unpressed.highlight.alpha,
+                        alphaTolerance,
+                    )
+                    assertEquals(
+                        "Non-light $label (${palette.key}) preserves unpressed gel base",
+                        containerColor,
+                        unpressed.base,
+                    )
+                }
+
+                assertTrue(
+                    "Pressed $label (${palette.key}) must soften specular highlight alpha",
+                    pressed.highlight.alpha < unpressed.highlight.alpha,
+                )
+                if (ColorContrast.relativeLuminance(unpressed.base) > 0.001) {
+                    assertTrue(
+                        "Pressed $label (${palette.key}) must deepen gel base luminance",
+                        ColorContrast.relativeLuminance(pressed.base) < ColorContrast.relativeLuminance(unpressed.base),
+                    )
+                }
+
+                val unpressedFg = ColorContrast.bestOnColor(
+                    container = unpressed.base.copy(alpha = 1f),
+                    preferred = preferredContent,
+                    alternate = cs.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                val pressedFg = ColorContrast.bestOnColor(
+                    container = pressed.base.copy(alpha = 1f),
+                    preferred = preferredContent,
+                    alternate = cs.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
+                    ColorContrast.contrastRatio(unpressedFg, unpressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
+                    ColorContrast.contrastRatio(pressedFg, pressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val flatPalette = macAquaGelColorStops(
+                    base = unpressed.base,
+                    highlight = unpressed.highlight,
+                    glassEnabled = false,
+                )
+                assertEquals(unpressed.base, flatPalette.flatFillColor)
+                assertTrue(flatPalette.bodyStops.isEmpty())
+                assertTrue(flatPalette.specularStops.isEmpty())
+                assertTrue(flatPalette.bottomBounceStops.isEmpty())
+            }
+        }
+
+        assertTrue("Expected at least one light control container in Palettes.ALL", sawLightContainer)
+        assertTrue("Expected at least one dark control container in Palettes.ALL", sawDarkContainer)
+    }
 }

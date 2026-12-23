@@ -17,6 +17,9 @@ object LlMesh {
     /** Reduced maximum inflated size per zlib mesh block (16 MiB) for constrained devices. */
     const val CONSTRAINED_MAX_INFLATED_BYTES: Int = 16 * 1024 * 1024
 
+    private const val INFLATE_SCRATCH_BYTES: Int = 8192
+    private const val MIN_INFLATE_BUFFER_BYTES: Int = 4096
+
     /**
      * Minimum share of total vertex skinning weight on head-region joints (`mHead` and descendants)
      * required to classify a decoded rigged mesh as a head-region attachment.
@@ -119,39 +122,52 @@ object LlMesh {
         }
         // A level whose block is cut off or corrupt (seen in real archives) is skipped in favour of the next one.
         var failure: Exception? = null
-        for (lod in order) {
-            val entry = map[lod].asLlsdMap() ?: continue
-            val offset = (entry["offset"] as? Number)?.toInt() ?: continue
-            val size = (entry["size"] as? Number)?.toInt() ?: continue
-            if (size <= 0) continue
-            val from = header.end + offset
-            if (offset < 0 || from + size > asset.size) {
-                failure = failure ?: IllegalArgumentException("Mesh block is outside the asset")
-                continue
+        val inflater = Inflater()
+        val scratch = ByteArray(INFLATE_SCRATCH_BYTES)
+        try {
+            for (lod in order) {
+                val entry = map[lod].asLlsdMap() ?: continue
+                val offset = (entry["offset"] as? Number)?.toInt() ?: continue
+                val size = (entry["size"] as? Number)?.toInt() ?: continue
+                if (size <= 0) continue
+                val from = header.end + offset
+                if (offset < 0 || from + size > asset.size) {
+                    failure = failure ?: IllegalArgumentException("Mesh block is outside the asset")
+                    continue
+                }
+                try {
+                    val block = LlsdBinary.parse(inflate(asset, from, size, safeMaxInflated, inflater, scratch))
+                    val skin = decodeSkin(asset, header.end, map["skin"].asLlsdMap(), safeMaxInflated, inflater, scratch)
+                    val faces = faces(block.value.asLlsdList() ?: throw IllegalArgumentException("Mesh block is not an array"), skin?.jointNames?.size ?: 0)
+                    val declared = map["skin"].asLlsdMap()?.let { (it["size"] as? Number)?.toInt() ?: 0 }?.let { it > 0 } ?: false
+                    return Decoded(lod, faces, declared, skin)
+                } catch (e: Exception) {
+                    failure = failure ?: e
+                }
             }
-            try {
-                val block = LlsdBinary.parse(inflate(asset, from, size, safeMaxInflated))
-                val skin = decodeSkin(asset, header.end, map["skin"].asLlsdMap(), safeMaxInflated)
-                val faces = faces(block.value.asLlsdList() ?: throw IllegalArgumentException("Mesh block is not an array"), skin?.jointNames?.size ?: 0)
-                val declared = map["skin"].asLlsdMap()?.let { (it["size"] as? Number)?.toInt() ?: 0 }?.let { it > 0 } ?: false
-                return Decoded(lod, faces, declared, skin)
-            } catch (e: Exception) {
-                failure = failure ?: e
-            }
+        } finally {
+            inflater.end()
         }
         failure?.let { throw it }
         throw IllegalArgumentException("Mesh has no geometry")
     }
 
     /** The rig, or null when the mesh has none or its skin block is unusable (the geometry still loads, unskinned). */
-    private fun decodeSkin(asset: ByteArray, headerEnd: Int, entry: Map<*, *>?, maxInflatedBytes: Int): MeshSkin? {
+    private fun decodeSkin(
+        asset: ByteArray,
+        headerEnd: Int,
+        entry: Map<*, *>?,
+        maxInflatedBytes: Int,
+        inflater: Inflater,
+        scratch: ByteArray,
+    ): MeshSkin? {
         entry ?: return null
         val offset = (entry["offset"] as? Number)?.toInt() ?: return null
         val size = (entry["size"] as? Number)?.toInt() ?: return null
         val from = headerEnd + offset
         if (size <= 0 || offset < 0 || from + size > asset.size) return null
         return try {
-            val m = LlsdBinary.parse(inflate(asset, from, size, maxInflatedBytes)).value.asLlsdMap() ?: return null
+            val m = LlsdBinary.parse(inflate(asset, from, size, maxInflatedBytes, inflater, scratch)).value.asLlsdMap() ?: return null
             val names = m["joint_names"].asLlsdList()?.mapNotNull { it as? String } ?: return null
             if (names.isEmpty() || names.size > 255) return null
             fun matrix(v: Any?): FloatArray? = (v.asLlsdList()?.mapNotNull { (it as? Number)?.toFloat() })?.toFloatArray()?.takeIf { it.size == 16 }
@@ -200,22 +216,27 @@ object LlMesh {
         return joints to w
     }
 
-    private fun inflate(data: ByteArray, off: Int, len: Int, maxInflatedBytes: Int = DEFAULT_MAX_INFLATED_BYTES): ByteArray {
-        val inf = Inflater()
-        try {
-            inf.setInput(data, off, len)
-            val out = ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            while (!inf.finished()) {
-                val n = inf.inflate(buf)
-                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break
-                out.write(buf, 0, n)
-                require(out.size() <= maxInflatedBytes) { "Mesh block is too large" }
-            }
-            return out.toByteArray()
-        } finally {
-            inf.end()
+    private fun inflate(
+        data: ByteArray,
+        off: Int,
+        len: Int,
+        maxInflatedBytes: Int,
+        inflater: Inflater,
+        scratch: ByteArray,
+    ): ByteArray {
+        inflater.reset()
+        inflater.setInput(data, off, len)
+        val initialCapacity = (len.toLong() * 4L)
+            .coerceIn(minOf(MIN_INFLATE_BUFFER_BYTES, maxInflatedBytes).toLong(), maxInflatedBytes.toLong())
+            .toInt()
+        val out = ByteArrayOutputStream(initialCapacity)
+        while (!inflater.finished()) {
+            val n = inflater.inflate(scratch)
+            if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
+            out.write(scratch, 0, n)
+            require(out.size() <= maxInflatedBytes) { "Mesh block is too large" }
         }
+        return out.toByteArray()
     }
 
     private fun floats(v: Any?): FloatArray? = (v.asLlsdList()?.mapNotNull { (it as? Number)?.toFloat() })?.toFloatArray()?.takeIf { it.size >= 3 }
@@ -238,20 +259,22 @@ object LlMesh {
             for (i in 0 until n) for (a in 0..2) pos[i * 3 + a] = min[a] + u16(posBytes, i * 6 + a * 2) / 65535f * (max[a] - min[a])
 
             val u16Count = tris.size / 2
-            val validIndices = ArrayList<Int>((u16Count / 3) * 3)
+            val rawIndices = IntArray((u16Count / 3) * 3)
+            var validCount = 0
             var t = 0
             while (t + 2 < u16Count) {
                 val i0 = u16(tris, t * 2)
                 val i1 = u16(tris, (t + 1) * 2)
                 val i2 = u16(tris, (t + 2) * 2)
                 if (i0 < n && i1 < n && i2 < n) {
-                    validIndices += i0
-                    validIndices += i1
-                    validIndices += i2
+                    rawIndices[validCount] = i0
+                    rawIndices[validCount + 1] = i1
+                    rawIndices[validCount + 2] = i2
+                    validCount += 3
                 }
                 t += 3
             }
-            val idx = validIndices.toIntArray()
+            val idx = if (validCount == rawIndices.size) rawIndices else rawIndices.copyOf(validCount)
 
             val nb = m["Normal"] as? ByteArray
             val normals = if (nb != null && nb.size >= n * 6) {

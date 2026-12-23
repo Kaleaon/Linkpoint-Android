@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -563,7 +562,7 @@ private fun AutoReplaceListCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         border = if (isSelected) {
-            BorderStroke(maxOf(look.controlBorderWidth, 1.5.dp), cs.primary)
+            LocalLinkpointLook.current.borderStroke(color = cs.primary, width = maxOf(look.controlBorderWidth, 1.5.dp))
         } else {
             null
         },
@@ -578,7 +577,7 @@ private fun AutoReplaceListCard(
                 .fillMaxWidth()
                 .padding(start = densityTokens.cardPadding, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -682,7 +681,7 @@ private fun AutoReplaceEntriesCard(
                             .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                             .testTag("auto_replace_entry_row_$keyword"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = keyword,
@@ -856,7 +855,7 @@ private fun AutoReplaceEntryEditorDialog(
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = keyword,

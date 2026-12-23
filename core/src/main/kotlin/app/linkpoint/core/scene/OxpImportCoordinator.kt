@@ -9,19 +9,17 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -108,21 +106,17 @@ sealed interface OxpImportOutcome {
  * Minimal session contract required by [OxpImportCoordinator], backed directly by
  * [ViewerSession]'s existing upload, prim editing, task inventory, and linking APIs.
  */
-interface OxpImportSession {
-    val state: StateFlow<ConnectionState>
+interface OxpImportSession : PrimRezSession {
     val parcel: StateFlow<ParcelInfo?>
     val regionSizeX: Float
         get() = RegionInfo.DEFAULT_REGION_SIZE_METERS
     val regionSizeY: Float
         get() = RegionInfo.DEFAULT_REGION_SIZE_METERS
     val agentPosition: StateFlow<Vec3?>
-    val selfId: UUID?
     val activeGroupId: StateFlow<UUID?>
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
-    val scene: SceneStore
     val inventory: StateFlow<InventoryState>
-    val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>>
 
     suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote
     suspend fun requestMaterialUploadQuote(name: String, description: String): AssetUploadQuote
@@ -138,9 +132,6 @@ interface OxpImportSession {
     suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote? = null): UploadedAssetResult
     suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote? = null): UploadedAssetResult
 
-    fun rezPrim(preset: PrimPreset, addFlags: Long = 0L): Vec3?
-    fun inspectObject(localId: Long)
-    fun deselectObject(localId: Long)
     fun updateObjectShape(localId: Long, params: PrimParams)
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null)
     fun renameObject(localId: Long, name: String, description: String)
@@ -175,7 +166,7 @@ class ViewerSessionOxpImportAdapter(
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
     override val scene: SceneStore get() = session.scene
     override val inventory: StateFlow<InventoryState> get() = session.inventory
-    override val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>> get() = session.objectProperties
+    override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
 
     override suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote = session.requestTextureUploadQuote(name = name, description = description)
 
@@ -284,8 +275,22 @@ class ViewerSessionOxpImportAdapter(
  */
 class OxpImportCoordinator(
     private val session: OxpImportSession,
-    private val rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    private val rezObjectTimeoutMs: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    private val primCorrelator = RezzedPrimCorrelator(
+        session = session,
+        rezObjectTimeoutMs = rezObjectTimeoutMs,
+    )
+
+    init {
+        require(assetBatchConcurrency >= 1) {
+            "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
+        }
+    }
+
+    private class PhaseDisconnectedException(val reason: String) : RuntimeException(reason)
+
     /** Evaluate current parcel eligibility and remaining prim capacity for [archive]. */
     fun evaluatePreflight(archive: OxpArchive): StudioPlanPreflightResult = evaluateOxpImportPreflight(
         connectionState = session.state.value,
@@ -314,12 +319,12 @@ class OxpImportCoordinator(
             )
         }
         val candidates = selectAssetsForUpload(archive, restoreScriptsAndNotecards)
-        val quotes = LinkedHashMap<UUID, AssetUploadQuote>()
-        var totalPrice = 0
-        var skipped = 0
         val description = "Imported from ${archive.name}"
 
-        for (asset in candidates) {
+        val quotedPairs = mapBoundedParallel(
+            items = candidates,
+            maxConcurrency = assetBatchConcurrency,
+        ) { _, asset ->
             currentCoroutineContext().ensureActive()
             val name = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
             val quote = when (asset.assetType) {
@@ -337,7 +342,6 @@ class OxpImportCoordinator(
                 -> if (isUploadableOggSound(asset.bytes)) {
                     session.requestSoundUploadQuote(name, description)
                 } else {
-                    skipped++
                     null
                 }
 
@@ -347,14 +351,20 @@ class OxpImportCoordinator(
 
                 OxpArchiveCodec.ASSET_TYPE_LSL_TEXT -> session.requestScriptUploadQuote(name, description)
 
-                else -> {
-                    skipped++
-                    null
-                }
+                else -> null
             }
+            asset.assetId to quote
+        }
+
+        val quotes = LinkedHashMap<UUID, AssetUploadQuote>()
+        var totalPrice = 0
+        var skipped = 0
+        for ((assetId, quote) in quotedPairs) {
             if (quote != null) {
-                quotes[asset.assetId] = quote
+                quotes[assetId] = quote
                 totalPrice += quote.uploadPrice
+            } else {
+                skipped++
             }
         }
 
@@ -410,7 +420,9 @@ class OxpImportCoordinator(
         val linkStep = if (archive.linkset.size >= 2) 1 else 0
         val totalSteps = (uploadQueue.size + archive.linkset.size + totalContentItems + linkStep).coerceAtLeast(1)
 
+        val stateLock = Any()
         var completedSteps = 0
+        var lastReportedStep = 0
         var uploadedAssetsCount = 0
         var restoredItemsCount = 0
         var skippedItemsCount = 0
@@ -421,93 +433,121 @@ class OxpImportCoordinator(
         val rezzedLocalIds = ArrayList<Long>(archive.linkset.size)
         val deferredFlagFinalizations = ArrayList<Pair<Long, StudioPlanFlags>>()
 
+        fun emitUploadProgressLocked(activeLabel: String, forCompletion: Boolean = false) {
+            val rawStep = if (forCompletion) completedSteps else completedSteps + 1
+            val step = rawStep.coerceAtLeast(lastReportedStep).coerceIn(1, totalSteps)
+            lastReportedStep = step
+            onProgress(
+                OxpImportProgress(
+                    phase = OxpImportPhase.UPLOADING_ASSETS,
+                    currentStep = step,
+                    totalSteps = totalSteps,
+                    uploadedAssetsCount = uploadedAssetsCount,
+                    totalAssetsCount = uploadQueue.size,
+                    rezzedPrimsCount = rezzedLocalIds.size,
+                    totalPrimsCount = archive.linkset.size,
+                    restoredItemsCount = restoredItemsCount,
+                    totalItemsCount = totalContentItems,
+                    activeLabel = activeLabel,
+                ),
+            )
+        }
+
         return try {
-            // Phase 1: Upload bundled assets for cross-grid use (textures before PBR materials).
+            // Phase 1: Upload bundled assets for cross-grid use with bounded concurrency per dependency tier
+            // (Tier 0 textures -> Tier 1 PBR materials referencing remapped textures -> Tier 2 remaining assets).
             val uploadDesc = "Imported from ${archive.name}"
-            for (asset in uploadQueue) {
-                currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
-                    return OxpImportOutcome.Interrupted(
-                        rezzedPrimsCount = rezzedLocalIds.size,
-                        uploadedAssetsCount = uploadedAssetsCount,
-                        restoredItemsCount = restoredItemsCount,
-                        localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected before uploading ${asset.name.ifBlank { asset.assetId.toString() }}",
-                        skippedItemsCount = skippedItemsCount,
+            val tieredUploadQueues = uploadQueue.groupBy { uploadOrderTier(it.assetType) }
+            for (tier in listOf(0, 1, 2)) {
+                val tierAssets = tieredUploadQueues[tier].orEmpty()
+                if (tierAssets.isEmpty()) continue
+                val remappedTexturesSnapshot = if (tier == 1) remappedAssetIds.toMap() else emptyMap()
+                val uploadResults = mapBoundedParallel(
+                    items = tierAssets,
+                    maxConcurrency = assetBatchConcurrency,
+                ) { _, asset ->
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        throw PhaseDisconnectedException(
+                            "Disconnected before uploading ${asset.name.ifBlank { asset.assetId.toString() }}",
+                        )
+                    }
+                    val assetName = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
+                    synchronized(stateLock) {
+                        emitUploadProgressLocked(assetName)
+                    }
+                    val quote = if (isSupportedUploadAsset(asset)) {
+                        prequotedUploads[asset.assetId]
+                            ?: throw IllegalStateException(
+                                "Missing confirmed upload quote for asset $assetName (${asset.assetId})",
+                            )
+                    } else {
+                        null
+                    }
+                    var skippedUnsupported = false
+                    var warning: String? = null
+                    val result = when (asset.assetType) {
+                        OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                        OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
+                        OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
+                        OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
+                        OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
+                        -> session.uploadTexture(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_MATERIAL -> {
+                            val preparedBytes = rewriteMaterialAssetTextureUuids(asset.bytes, remappedTexturesSnapshot)
+                            session.uploadMaterialAsset(assetName, preparedBytes, uploadDesc, quote)
+                        }
+
+                        OxpArchiveCodec.ASSET_TYPE_SOUND,
+                        OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
+                        -> if (isUploadableOggSound(asset.bytes)) {
+                            session.uploadSoundAsset(assetName, asset.bytes, uploadDesc, quote)
+                        } else {
+                            skippedUnsupported = true
+                            warning = "Skipped unsupported audio asset '$assetName' (requires 44.1 kHz Ogg Vorbis <= 30s)."
+                            null
+                        }
+
+                        OxpArchiveCodec.ASSET_TYPE_ANIMATION ->
+                            session.uploadAnimationAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_NOTECARD ->
+                            session.uploadNotecardAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_LSL_TEXT ->
+                            session.uploadScriptAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        else -> {
+                            skippedUnsupported = true
+                            null
+                        }
+                    }
+                    synchronized(stateLock) {
+                        if (result != null) {
+                            uploadedAssetsCount++
+                        }
+                        completedSteps++
+                        emitUploadProgressLocked(assetName, forCompletion = true)
+                    }
+                    PhaseUploadOutcome(
+                        originalAssetId = asset.assetId,
+                        result = result,
+                        skippedUnsupported = skippedUnsupported,
+                        warning = warning,
                     )
                 }
-                val assetName = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
-                onProgress(
-                    OxpImportProgress(
-                        phase = OxpImportPhase.UPLOADING_ASSETS,
-                        currentStep = completedSteps + 1,
-                        totalSteps = totalSteps,
-                        uploadedAssetsCount = uploadedAssetsCount,
-                        totalAssetsCount = uploadQueue.size,
-                        rezzedPrimsCount = rezzedLocalIds.size,
-                        totalPrimsCount = archive.linkset.size,
-                        restoredItemsCount = restoredItemsCount,
-                        totalItemsCount = totalContentItems,
-                        activeLabel = assetName,
-                    ),
-                )
-                val quote = if (isSupportedUploadAsset(asset)) {
-                    prequotedUploads[asset.assetId]
-                        ?: return OxpImportOutcome.Failed(
-                            rezzedPrimsCount = rezzedLocalIds.size,
-                            uploadedAssetsCount = uploadedAssetsCount,
-                            restoredItemsCount = restoredItemsCount,
-                            localIds = rezzedLocalIds.toList(),
-                            cause = IllegalStateException(
-                                "Missing confirmed upload quote for asset $assetName (${asset.assetId})",
-                            ),
-                        )
-                } else {
-                    null
-                }
-                val result = when (asset.assetType) {
-                    OxpArchiveCodec.ASSET_TYPE_TEXTURE,
-                    OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
-                    OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
-                    OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
-                    OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
-                    -> session.uploadTexture(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_MATERIAL -> {
-                        val preparedBytes = rewriteMaterialAssetTextureUuids(asset.bytes, remappedAssetIds)
-                        session.uploadMaterialAsset(assetName, preparedBytes, uploadDesc, quote)
+                for (entry in uploadResults) {
+                    val result = entry.result
+                    if (result != null) {
+                        uploadedByOriginalId[entry.originalAssetId] = result
+                        remappedAssetIds[entry.originalAssetId] = result.assetId
                     }
-
-                    OxpArchiveCodec.ASSET_TYPE_SOUND,
-                    OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
-                    -> if (isUploadableOggSound(asset.bytes)) {
-                        session.uploadSoundAsset(assetName, asset.bytes, uploadDesc, quote)
-                    } else {
+                    if (entry.skippedUnsupported) {
                         skippedUnsupportedAssetsCount++
-                        warnings += "Skipped unsupported audio asset '$assetName' (requires 44.1 kHz Ogg Vorbis <= 30s)."
-                        null
                     }
-
-                    OxpArchiveCodec.ASSET_TYPE_ANIMATION ->
-                        session.uploadAnimationAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_NOTECARD ->
-                        session.uploadNotecardAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_LSL_TEXT ->
-                        session.uploadScriptAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    else -> {
-                        skippedUnsupportedAssetsCount++
-                        null
-                    }
+                    entry.warning?.let { warnings += it }
                 }
-                if (result != null) {
-                    uploadedByOriginalId[asset.assetId] = result
-                    remappedAssetIds[asset.assetId] = result.assetId
-                    uploadedAssetsCount++
-                }
-                completedSteps++
             }
 
             // Phase 2: Sequential prim rezzing and property/texture/material application.
@@ -554,7 +594,7 @@ class OxpImportCoordinator(
                 )
 
                 val preset = inferPrimPreset(prim.params)
-                val rezTarget = session.rezPrim(
+                val rezTarget = primCorrelator.rezPrim(
                     preset = preset,
                     addFlags = SimObject.FLAGS_CREATE_SELECTED,
                 ) ?: return OxpImportOutcome.Failed(
@@ -565,7 +605,7 @@ class OxpImportCoordinator(
                     cause = IllegalStateException("Session blocked rezzing prim ${prim.name}"),
                 )
 
-                val matched = awaitNextRezzedPrim(
+                val matched = primCorrelator.awaitNextRezzedPrim(
                     knownLocalIds = knownLocalIds,
                     rezTarget = rezTarget,
                     preset = preset,
@@ -683,10 +723,7 @@ class OxpImportCoordinator(
                     }
                 }
 
-                if (matched.needsDeselect) {
-                    session.deselectObject(assignedLocalId)
-                }
-
+                primCorrelator.deselectIfNeeded(matched)
                 completedSteps++
 
                 // Phase 3 (per prim): Restore exported object contents via copyInventoryToTask.
@@ -829,6 +866,15 @@ class OxpImportCoordinator(
                 skippedUnsupportedAssetsCount = skippedUnsupportedAssetsCount,
                 warnings = warnings.toList(),
             )
+        } catch (e: PhaseDisconnectedException) {
+            OxpImportOutcome.Interrupted(
+                rezzedPrimsCount = rezzedLocalIds.size,
+                uploadedAssetsCount = uploadedAssetsCount,
+                restoredItemsCount = restoredItemsCount,
+                localIds = rezzedLocalIds.toList(),
+                reason = e.reason,
+                skippedItemsCount = skippedItemsCount,
+            )
         } catch (_: CancellationException) {
             OxpImportOutcome.Cancelled(
                 rezzedPrimsCount = rezzedLocalIds.size,
@@ -959,177 +1005,12 @@ class OxpImportCoordinator(
         }
     }
 
-    private data class MatchedRezzedPrim(
-        val localId: Long,
-        val needsDeselect: Boolean,
+    private data class PhaseUploadOutcome(
+        val originalAssetId: UUID,
+        val result: UploadedAssetResult?,
+        val skippedUnsupported: Boolean,
+        val warning: String?,
     )
-
-    private suspend fun awaitNextRezzedPrim(
-        knownLocalIds: Set<Long>,
-        rezTarget: Vec3,
-        preset: PrimPreset,
-    ): MatchedRezzedPrim? {
-        val inspectedLocalIds = HashSet<Long>()
-        findMatchingRezzedPrim(
-            knownLocalIds = knownLocalIds,
-            rezTarget = rezTarget,
-            preset = preset,
-            objectProperties = session.objectProperties.value,
-            inspectedLocalIds = inspectedLocalIds,
-        )?.let { return it }
-        return try {
-            withTimeout(rezObjectTimeoutMs) {
-                var matched: MatchedRezzedPrim? = null
-                val _ = combine(
-                    session.state,
-                    session.scene.structuralRevision,
-                    session.objectProperties,
-                ) { connState, _, props ->
-                    connState to props
-                }.first { (connState, props) ->
-                    if (connState != ConnectionState.CONNECTED) {
-                        true
-                    } else {
-                        matched = findMatchingRezzedPrim(
-                            knownLocalIds = knownLocalIds,
-                            rezTarget = rezTarget,
-                            preset = preset,
-                            objectProperties = props,
-                            inspectedLocalIds = inspectedLocalIds,
-                        )
-                        matched != null
-                    }
-                }
-                matched
-            }
-        } catch (_: TimeoutCancellationException) {
-            null
-        }
-    }
-
-    private fun findMatchingRezzedPrim(
-        knownLocalIds: Set<Long>,
-        rezTarget: Vec3,
-        preset: PrimPreset,
-        objectProperties: Map<UUID, ObjectInspectInfo>,
-        inspectedLocalIds: MutableSet<Long>,
-    ): MatchedRezzedPrim? {
-        val selfId = session.selfId
-        val maxDistSq = StudioPlanRezCoordinator.REZ_MATCH_RADIUS_METERS * StudioPlanRezCoordinator.REZ_MATCH_RADIUS_METERS
-
-        var bestCreateSelected: SimObject? = null
-        var bestCreateSelectedDistSq = Float.POSITIVE_INFINITY
-        val nearbyUnknownOwner = ArrayList<SimObject>()
-        var bestFallback: SimObject? = null
-        var bestFallbackDistSq = Float.POSITIVE_INFINITY
-
-        session.scene.forEachObject { obj ->
-            if (
-                obj.pcode != PCode.PRIM ||
-                obj.parentId != 0L ||
-                obj.attachmentPoint != 0 ||
-                obj.localId in knownLocalIds
-            ) {
-                return@forEachObject
-            }
-            val distSq = distanceSquared(obj.position, rezTarget)
-            if (distSq > maxDistSq) return@forEachObject
-
-            val knownOwner = resolveKnownOwner(obj, objectProperties)
-            if (knownOwner != null && knownOwner != selfId) return@forEachObject
-
-            if ((obj.updateFlags and SimObject.FLAGS_CREATE_SELECTED) != 0L) {
-                if (distSq < bestCreateSelectedDistSq) {
-                    bestCreateSelected = obj
-                    bestCreateSelectedDistSq = distSq
-                }
-                return@forEachObject
-            }
-
-            if (knownOwner == null) {
-                val _ = nearbyUnknownOwner.add(obj)
-            } else if (selfId != null && knownOwner == selfId && matchesPresetShapeCurve(obj.params, preset)) {
-                if (distSq < bestFallbackDistSq) {
-                    bestFallback = obj
-                    bestFallbackDistSq = distSq
-                }
-            }
-        }
-
-        bestCreateSelected?.let { matched ->
-            return MatchedRezzedPrim(localId = matched.localId, needsDeselect = true)
-        }
-        bestFallback?.let { matched ->
-            return MatchedRezzedPrim(
-                localId = matched.localId,
-                needsDeselect = matched.localId in inspectedLocalIds,
-            )
-        }
-
-        if (selfId != null && nearbyUnknownOwner.isNotEmpty()) {
-            var inspectedAny = false
-            for (candidate in nearbyUnknownOwner) {
-                if (inspectedLocalIds.add(candidate.localId)) {
-                    session.inspectObject(candidate.localId)
-                    inspectedAny = true
-                }
-            }
-            if (inspectedAny) {
-                val updatedProps = session.objectProperties.value
-                var bestAfterInspect: SimObject? = null
-                var bestAfterInspectDistSq = Float.POSITIVE_INFINITY
-                for (candidate in nearbyUnknownOwner) {
-                    val refreshed = session.scene.get(candidate.localId) ?: candidate
-                    if (
-                        refreshed.pcode != PCode.PRIM ||
-                        refreshed.parentId != 0L ||
-                        refreshed.attachmentPoint != 0 ||
-                        refreshed.localId in knownLocalIds
-                    ) {
-                        continue
-                    }
-                    val distSq = distanceSquared(refreshed.position, rezTarget)
-                    if (distSq > maxDistSq) continue
-                    val knownOwner = resolveKnownOwner(refreshed, updatedProps)
-                    if (knownOwner == selfId && matchesPresetShapeCurve(refreshed.params, preset)) {
-                        if (distSq < bestAfterInspectDistSq) {
-                            bestAfterInspect = refreshed
-                            bestAfterInspectDistSq = distSq
-                        }
-                    }
-                }
-                bestAfterInspect?.let { matched ->
-                    return MatchedRezzedPrim(
-                        localId = matched.localId,
-                        needsDeselect = matched.localId in inspectedLocalIds,
-                    )
-                }
-            }
-        }
-        return null
-    }
-
-    private fun resolveKnownOwner(
-        obj: SimObject,
-        objectProperties: Map<UUID, ObjectInspectInfo>,
-    ): UUID? {
-        val propsOwner = obj.fullId?.let { objectProperties[it]?.ownerId }
-            ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-        val sceneOwner = obj.ownerId
-            ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-        return propsOwner ?: sceneOwner
-    }
-
-    private fun matchesPresetShapeCurve(params: PrimParams, preset: PrimPreset): Boolean = params.pathCurve == preset.pathCurve &&
-        (params.profileCurve and 0x0F) == (preset.profileCurve and 0x0F)
-
-    private fun distanceSquared(a: Vec3, b: Vec3): Float {
-        val dx = a.x - b.x
-        val dy = a.y - b.y
-        val dz = a.z - b.z
-        return dx * dx + dy * dy + dz * dz
-    }
-
     private fun remapTextureEntry(entry: TextureEntry, remapped: Map<UUID, UUID>): TextureEntry {
         if (remapped.isEmpty()) return entry
         val nextDefaultTex = remapped[entry.default.textureId] ?: entry.default.textureId

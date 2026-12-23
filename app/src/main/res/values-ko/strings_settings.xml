@@ -274,6 +274,7 @@
     <string name="enum_palette_family_all">전체</string>
     <string name="enum_palette_family_console_amber">콘솔 및 앰버</string>
     <string name="enum_palette_family_daylight">주광</string>
+    <string name="enum_palette_family_dynamic">다이내믹</string>
     <string name="enum_palette_family_metal_jewel">메탈 및 주얼</string>
     <string name="enum_palette_family_terminal_neon">터미널 및 네온</string>
     <string name="enum_parcel_admin_tab_access">접근 및 반환</string>
@@ -637,6 +638,7 @@
     <string name="settings_cache_shared_bug_reports_label">진단 버그 리포트</string>
     <string name="settings_cache_shared_build_studio_projects_label">빌드 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
+    <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
@@ -652,7 +654,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">빌드 스튜디오 로컬 텍스처</string>
     <string name="settings_cache_shared_track_journal_label">트랙 저널</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI 사운드 캐시</string>
     <string name="settings_cache_shared_unknown_contributor_label">기타 앱 저장 공간</string>
+    <string name="settings_cache_shared_update_apks_label">앱 업데이트 패키지</string>
     <string name="settings_cache_shared_webview_overhead_label">공유 WebView 오버헤드</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -2249,6 +2253,7 @@
     <string name="settings_settings_theme_style_tagline_all">모든 프리셋 그룹의 엄선된 색상 팩</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS, 따뜻한 앰버, 크림슨 및 전술 지휘 팔레트</string>
     <string name="settings_settings_theme_style_tagline_daylight">가독성 높은 페이퍼, 에어로, 시빅 및 빙하 라이트 테마</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">기기 배경화면에서 추출한 적응형 Material You 색상</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">골드, 실버, 브론즈, 플래티넘과 어우러진 깊은 보석 톤</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">고대비 텔레메트리, 형광체 및 네온 다크 테마</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>

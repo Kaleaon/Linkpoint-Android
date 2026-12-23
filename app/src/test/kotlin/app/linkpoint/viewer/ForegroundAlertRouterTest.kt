@@ -46,6 +46,7 @@ class ForegroundAlertRouterTest {
         val effect: UiSoundEffect,
         val senderId: UUID?,
         val respectDoNotDisturb: Boolean,
+        val bypassSystemDnd: Boolean = false,
     )
 
     private class RouterFixture(
@@ -101,7 +102,7 @@ class ForegroundAlertRouterTest {
             radarPresenceEvents = radarPresenceEvents,
             shouldPlayRadarPresenceSound = shouldPlayRadarPresenceSound,
             scriptTeleportRequests = scriptTeleportRequests,
-            playSound = { effect, senderId, respectDnd, channel, cooldownBucket ->
+            playSound = { effect, senderId, respectDnd, bypassSystemDnd, channel, cooldownBucket ->
                 val allowed = policy?.shouldPlay(
                     effect = effect,
                     settings = settings.value,
@@ -112,7 +113,7 @@ class ForegroundAlertRouterTest {
                     cooldownBucket = cooldownBucket,
                 ) ?: true
                 if (allowed) {
-                    played += SoundCall(effect, senderId, respectDnd)
+                    played += SoundCall(effect, senderId, respectDnd, bypassSystemDnd)
                     playedChannels += channel
                 }
             },
@@ -914,7 +915,7 @@ class ForegroundAlertRouterTest {
             scriptPermissions = MutableStateFlow(emptyList()),
             paymentNotices = MutableStateFlow(emptyList()),
             groupNotices = MutableStateFlow(emptyList()),
-            playSound = { effect, _, _, _, _ -> chimes += effect },
+            playSound = { effect, _, _, _, _, _ -> chimes += effect },
             radarPresenceEvents = radar,
             shouldPlayRadarPresenceSound = { true },
             onSpokenAlert = { spokenEvents += it },
