@@ -132,7 +132,11 @@ internal fun BackupRestoreResetSection(
                         statusIsError = true
                         statusBanner = ctx.getString(
                             R.string.settings_backup_export_failed,
-                            err.message ?: err::class.simpleName.orEmpty(),
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.core_error_generic,
+                                logTag = "BackupRestore",
+                            ),
                         )
                     },
                 )
