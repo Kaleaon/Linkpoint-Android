@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
@@ -597,6 +598,7 @@ fun QuickPrefsDrawer(
             // Compact HUD Overlay Layout deep-link row + direct 2D editor launch
             QuickPrefsHudLayoutSection(
                 hudOverlayLayout = hudOverlayLayout,
+                onOneHandedModeChange = host::setHudOneHandedMode,
                 onOpenSettings = {
                     onClose()
                     onOpenHudLayoutSettings()
@@ -613,10 +615,28 @@ fun QuickPrefsDrawer(
 @Composable
 private fun QuickPrefsHudLayoutSection(
     hudOverlayLayout: app.linkpoint.viewer.data.HudOverlayLayoutSettings,
+    onOneHandedModeChange: (OneHandedHudMode) -> Unit,
     onOpenSettings: () -> Unit,
     onEdit2dLayout: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.hud_layout_one_handed_label))
+    val oneHandedEntries = OneHandedHudMode.entries.map { mode ->
+        SubViewEntry(
+            id = mode.key,
+            label = stringResource(oneHandedModeLabelRes(mode)),
+        )
+    }
+    ThemedSegmentedSubViewBar(
+        entries = oneHandedEntries,
+        selectedId = hudOverlayLayout.oneHandedMode.key,
+        onSelect = { id ->
+            OneHandedHudMode.entries.firstOrNull { it.key == id }?.let(onOneHandedModeChange)
+        },
+        compact = true,
+        hideOnLcars = false,
+        testTagProvider = { entry -> "quick_prefs_one_handed_${entry.id}" },
+    )
     ThemedClickableSurface(
         onClick = onOpenSettings,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),

@@ -515,6 +515,7 @@
     <string name="upload_bulk_edit_done">Concluído</string>
     <string name="upload_bulk_edit_name_label">Nome do ativo</string>
     <string name="upload_bulk_empty_queue">Nenhum ativo na fila de envio</string>
+    <string name="upload_bulk_error_spool_missing">Os dados em cache do envio estão ausentes. Adicione o arquivo novamente.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d item · Saldo %2$s</item>
         <item quantity="many">%1$d itens · Saldo %2$s</item>
@@ -529,6 +530,7 @@
     <string name="upload_bulk_mesh_not_supported">Malhas 3D devem ser enviadas individualmente</string>
     <string name="upload_bulk_next_owner_label">Próximo proprietário</string>
     <string name="upload_bulk_preparing">Preparando…</string>
+    <string name="upload_bulk_queue_limit_reached">Limite da fila atingido (máx. %1$d)</string>
     <string name="upload_bulk_queue_subtitle">Fila de envio em lote</string>
     <string name="upload_bulk_queue_summary">Fila de envio · %1$d compatíveis, %2$d ignorados</string>
     <string name="upload_bulk_queue_summary_compatible_only">Fila de envio · %1$d compatíveis</string>
@@ -546,6 +548,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">Ignorar</string>
     <string name="upload_bulk_skipped_prefix">Ignorado · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Limite de cache do lote excedido (máx. %1$s)</string>
+    <string name="upload_bulk_spool_low_storage">Armazenamento livre insuficiente para preparar o arquivo</string>
     <string name="upload_bulk_status_failed">Falha · %1$s</string>
     <string name="upload_bulk_status_uploaded">Enviado</string>
     <string name="upload_bulk_status_uploading">Enviando…</string>
