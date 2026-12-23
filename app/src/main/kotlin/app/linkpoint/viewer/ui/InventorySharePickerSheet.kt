@@ -249,8 +249,13 @@ internal object InventorySharePickerLogic {
     fun evaluateGroupNoticeAttachment(
         state: InventoryState,
         item: InventoryItem,
+        rlvaAllowsShare: Boolean = true,
     ): GroupNoticeAttachmentEvaluation {
-        val blockedReason = InventoryActionLogic.groupNoticeAttachmentValidationError(state, item)
+        val blockedReason = InventoryActionLogic.groupNoticeAttachmentValidationError(
+            state = state,
+            item = item,
+            rlvaAllowsShare = rlvaAllowsShare,
+        )
         return GroupNoticeAttachmentEvaluation(
             canAttach = blockedReason == null,
             blockedReason = blockedReason,
@@ -407,6 +412,9 @@ internal fun GroupNoticeAttachmentPickerSheet(
     val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !session.rlva.canOpenInventory()
     }
+    val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || session.rlva.canShare()
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = stringResource(R.string.group_notice_attachment_picker_title)
     val closeCd = stringResource(R.string.group_notice_attachment_picker_close_cd)
@@ -429,6 +437,7 @@ internal fun GroupNoticeAttachmentPickerSheet(
             onDismiss = onDismiss,
             searchFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
             isCrawling = crawlProgress.isCrawling,
+            rlvaAllowsShare = rlvaAllowsShare,
             rlvaInventoryLocked = rlvaInventoryLocked,
             onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
             onRlvaDisable = { host.setRlvaEnabled(false) },
@@ -447,6 +456,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
     modifier: Modifier = Modifier,
     searchFieldModifier: Modifier = Modifier,
     isCrawling: Boolean = false,
+    rlvaAllowsShare: Boolean = true,
     rlvaInventoryLocked: Boolean = false,
     onRlvaEmergencyClear: () -> Unit = {},
     onRlvaDisable: () -> Unit = {},
@@ -456,6 +466,8 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
     val title = stringResource(R.string.group_notice_attachment_picker_title)
     val closeCd = stringResource(R.string.group_notice_attachment_picker_close_cd)
     val copyTransferRequiredMsg = stringResource(R.string.inventory_share_group_notice_copy_transfer_required)
+    val rlvaBlockedMsg = stringResource(R.string.core_notice_rlva_share_restricted)
+    val guardMessage = if (!rlvaAllowsShare) rlvaBlockedMsg else null
 
     InventoryPickerBrowserContent(
         inv = inv,
@@ -465,28 +477,40 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
         closeContentDescription = closeCd,
         testTagPrefix = "group_notice_attachment_picker",
         showHeader = showHeader,
-        guardMessage = null,
+        guardMessage = guardMessage,
         inlineFeedback = inlineFeedback,
         onDismissInlineFeedback = { inlineFeedback = AsyncActionFeedback.Idle },
         onFetchFolder = onFetchFolder,
         onDismiss = onDismiss,
-        itemActionEnabled = true,
+        itemActionEnabled = rlvaAllowsShare,
         evaluateItem = { item ->
-            val eval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(inv, item)
+            val eval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(
+                state = inv,
+                item = item,
+                rlvaAllowsShare = rlvaAllowsShare,
+            )
             InventoryPickerItemPresentation(
                 isEligible = eval.canAttach,
-                blockedReason = eval.blockedReason,
+                blockedReason = if (!rlvaAllowsShare) rlvaBlockedMsg else eval.blockedReason,
             )
         },
         onItemClick = { item ->
-            val eval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(inv, item)
+            val eval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(
+                state = inv,
+                item = item,
+                rlvaAllowsShare = rlvaAllowsShare,
+            )
             if (eval.canAttach) {
                 inlineFeedback = AsyncActionFeedback.Idle
                 onSelectItem(item)
                 onDismiss()
             } else {
                 inlineFeedback = AsyncActionFeedback.Error(
-                    eval.blockedReason ?: copyTransferRequiredMsg,
+                    if (!rlvaAllowsShare) {
+                        rlvaBlockedMsg
+                    } else {
+                        eval.blockedReason ?: copyTransferRequiredMsg
+                    },
                 )
             }
         },

@@ -64,12 +64,15 @@ fragment {
         prepareMaterial(material);
         // Texture-entry transform followed by glTF KHR_texture_transform (matching pbr_lit_base_sample.glsl).
         vec2 uv = teUv(getUV0(), materialParams.uUvXform.xy, materialParams.uUvXform.zw, materialParams.uRotation);
-        vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
-        vec4 tex = texture(materialParams_uTexture, baseUv);
-        if (materialParams.uUseTexture > 1.5) {
-            tex.rgb = srgbToLinear(tex.rgb);
+        vec4 base = vec4(1.0);
+        if (materialParams.uUseTexture > 0.5) {
+            vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
+            vec4 tex = texture(materialParams_uTexture, baseUv);
+            if (materialParams.uUseTexture > 1.5) {
+                tex.rgb = srgbToLinear(tex.rgb);
+            }
+            base = tex;
         }
-        vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         vec4 c = base * vec4(srgbToLinear(materialParams.uColor.rgb), materialParams.uColor.a);
         c *= materialParams.uBaseColorFactor;
         vec3 n = normalize(variable_worldNrm.xyz);

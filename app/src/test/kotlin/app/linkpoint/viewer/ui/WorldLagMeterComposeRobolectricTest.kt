@@ -24,6 +24,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -306,7 +309,7 @@ class WorldLagMeterComposeRobolectricTest {
                     regionName = "Sandbox",
                     vramBudgetMb = 512,
                     onDisableOverlay = {},
-                    initialExpanded = false,
+                    initialExpanded = true,
                     nowMsOverride = nowMs,
                     circuitPingRttMs = 450L,
                     circuitPacketLossRatio = 0.08f,
@@ -318,6 +321,43 @@ class WorldLagMeterComposeRobolectricTest {
         val criticalLabel = context.getString(R.string.world_lag_meter_severity_critical)
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, criticalLabel))
+            .assertTextContains("450 ms", substring = true)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_section").assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasAnyAncestor(hasTestTag("world_lag_meter_network_section")) and
+                hasText("450 ms", substring = true) and
+                hasText("8.0%", substring = true),
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun missingSimAndCircuitNetworkMetricsRenderDashPlaceholders() {
+        val nowMs = 60_000L
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldLagMeterOverlay(
+                    worldStats = sampleWorldStats(),
+                    simTelemetry = SimTelemetry(),
+                    regionName = "Sandbox",
+                    vramBudgetMb = 512,
+                    onDisableOverlay = {},
+                    initialExpanded = true,
+                    nowMsOverride = nowMs,
+                    circuitPingRttMs = null,
+                    circuitPacketLossRatio = null,
+                )
+            }
+        }
+
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedSummary = context.getString(R.string.world_lag_meter_network_summary, "—", "—")
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_section").assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasAnyAncestor(hasTestTag("world_lag_meter_network_section")) and
+                hasText(expectedSummary),
+        ).assertIsDisplayed()
     }
 
     private fun hasAncestorWithId(node: SemanticsNode, targetId: Int): Boolean {

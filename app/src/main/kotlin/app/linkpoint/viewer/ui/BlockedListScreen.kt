@@ -384,7 +384,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
         modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
         contentModifier = Modifier.testTag("blocked_list_screen_content"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner LazyColumn owns scroll contentPadding
     ) {
         LazyColumn(
             modifier = Modifier
@@ -711,7 +711,7 @@ private fun CopyableUuidButton(
 }
 
 @Composable
-private fun MuteEntryCard(
+internal fun MuteEntryCard(
     entry: MuteEntry,
     displayName: String,
     onCopyUuid: (UUID) -> Unit,
