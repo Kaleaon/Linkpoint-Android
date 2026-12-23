@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.ActiveGesture
@@ -75,10 +76,10 @@ import java.util.UUID
  */
 @Composable
 fun GesturesScreen(host: ViewerHost) {
-    val activeGestures by host.session.activeGestures.collectAsState()
-    val inv by host.session.inventory.collectAsState()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
-    val gesturesEnabled by host.gesturesEnabled.collectAsState()
+    val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
     val targetGestureFolderId = remember(inv) { GestureEditorLogic.resolveTargetGestureFolderId(inv) }
 
     var creatingGestureFolderId by remember { mutableStateOf<UUID?>(null) }

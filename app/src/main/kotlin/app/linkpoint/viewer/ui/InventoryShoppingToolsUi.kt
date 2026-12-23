@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
@@ -529,7 +530,7 @@ fun InventoryTexturePreviewDialog(
     val downloadFailedError = stringResource(R.string.commerce_inv_texture_download_failed)
     val bufferEmptyError = stringResource(R.string.commerce_inv_texture_buffer_empty)
     val loadFailedError = stringResource(R.string.commerce_inv_texture_load_failed)
-    val inv by host.session.inventory.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
     val resolved = inv.resolveItem(item)
     val assetId = resolved.assetId.takeUnless { resolved.assetType == InventoryActionLogic.ASSET_LINK }
     LaunchedEffect(assetId, reloadNonce) {
@@ -918,7 +919,7 @@ fun NotecardEditorDialog(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val isCreate = mode is NotecardEditMode.Create
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val defaultNewTitle = stringResource(R.string.commerce_notecard_new_title)
     val saveFailedFallback = stringResource(R.string.commerce_notecard_save_failed)
@@ -1453,7 +1454,7 @@ fun InventoryUnpackStatusBanner(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val state by host.unpackProgress.collectAsState()
+    val state by host.unpackProgress.collectAsStateWithLifecycle()
     if (state is UnpackProgressState.Idle) return
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
