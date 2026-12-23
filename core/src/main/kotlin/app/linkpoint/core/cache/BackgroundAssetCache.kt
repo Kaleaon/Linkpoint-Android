@@ -186,12 +186,12 @@ class BackgroundAssetCacheEngine(
             try {
                 // Index any lazily-initialized buckets on IO before running the first sweep.
                 cacheManager.ensureIndexed()
+                // Initial startup sweep clears stale assets or low-disk overflow from previous sessions
+                // and emits an updated CacheOverview once indexed usage is known.
+                runSweepWithOptionalLock(force = false)
             } finally {
-                signal.complete(Unit)
+                val _ = signal.complete(Unit)
             }
-            // Initial startup sweep clears stale assets or low-disk overflow from previous sessions
-            // and emits an updated CacheOverview once indexed usage is known.
-            runSweepWithOptionalLock(force = false)
             while (isActive) {
                 var force = false
                 val signaled = kotlinx.coroutines.withTimeoutOrNull(sweepIntervalMs) {

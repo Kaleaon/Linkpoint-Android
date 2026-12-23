@@ -24,10 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +31,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +65,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -308,13 +304,13 @@ fun SnapshotPreviewSheet(
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
 
-    val connState by host.session.state.collectAsState()
-    val caps by host.session.capabilities.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val caps by host.session.capabilities.collectAsStateWithLifecycle()
     val hasProfileFeedCreds by host.session.hasProfileFeedSupport.collectAsStateWithLifecycle()
-    val inventory by host.session.inventory.collectAsState()
-    val deviceTier by host.deviceTierState.collectAsState()
-    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
-    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
         batterySaverEnabled = batterySaverEnabled,
         telemetry = powerTelemetry,
@@ -1416,7 +1412,7 @@ private fun SnapshotPreviewDeviceSection(
             enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && !isBusySubmitting,
         ) {
             Icon(
-                imageVector = Icons.Filled.Share,
+                imageVector = LinkpointIcons.Action.Share,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -1782,7 +1778,7 @@ private fun SnapshotPreviewHeader(
             ),
         ) {
             Icon(
-                imageVector = Icons.Filled.Refresh,
+                imageVector = LinkpointIcons.Action.Refresh,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = cs.primary,
@@ -1799,7 +1795,7 @@ private fun SnapshotPreviewHeader(
             playInteractionSound = false,
         ) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.snapshot_preview_close_cd),
                 tint = cs.onSurfaceVariant,
             )

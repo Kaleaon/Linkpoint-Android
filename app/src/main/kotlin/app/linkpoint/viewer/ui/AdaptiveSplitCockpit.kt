@@ -41,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,11 +57,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -256,7 +257,7 @@ fun AdaptiveSplitCockpitPane(
     val cs = MaterialTheme.colorScheme
     val windowPosture = LocalWindowPosture.current
     val performUiAudio = rememberUiAudioPerformer()
-    val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
+    val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
         pane = selected,
         activePeopleHubTab = activePeopleHubTab,
@@ -330,6 +331,7 @@ fun AdaptiveSplitCockpitPane(
                             fontWeight = FontWeight.SemiBold,
                             color = headerContentTint,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -420,6 +422,7 @@ fun AdaptiveSplitCockpitPane(
                                                 color = if (isSelected) cs.primary else cs.onSurface,
                                                 modifier = Modifier.weight(1f),
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                             if (isSelected) {
                                                 Icon(

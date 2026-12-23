@@ -1,8 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +26,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -27,6 +42,7 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.TerrainRawXferManager
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -41,7 +57,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.io.FileNotFoundException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -54,7 +73,7 @@ class EstateTerrainTabComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private var activeCircuit: Circuit? = null
     private var receiverSocket: DatagramSocket? = null
 
@@ -294,5 +313,230 @@ class EstateTerrainTabComposeRobolectricTest {
         assertEquals(1, bakePackets.size)
         assertEquals("terrain", bakePackets[0].method)
         assertEquals(listOf("bake"), bakePackets[0].params)
+    }
+
+    private class FakeTerrainSafProvider : ContentProvider() {
+        var openFileCount: Int = 0
+        var queryBehavior: (Uri) -> Cursor? = { null }
+        var openFileBehavior: (Uri, String) -> ParcelFileDescriptor? = { _, _ -> null }
+
+        override fun onCreate(): Boolean = true
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+            openFileCount++
+            return openFileBehavior(uri, mode)
+        }
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = queryBehavior(uri)
+
+        override fun getType(uri: Uri): String? = "application/octet-stream"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    }
+
+    private fun fakeOpenDocumentRegistryOwner(uriToReturn: Uri): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                val _ = dispatchResult(requestCode, uriToReturn)
+            }
+        }
+    }
+
+    @Test
+    fun uploadRawRejectsOversizedReportedFileWithoutOpeningStream() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(session = app.host.session, connected = true, isEstateManager = true)
+        val authority = "app.linkpoint.test.terrain.oversized.reported"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeTerrainSafProvider::class.java)
+            .create(info)
+            .get()
+        val oversizedBytes = TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES + 1024L
+        provider.queryBehavior = {
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any?>("huge.raw", oversizedBytes))
+            }
+        }
+        val uri = "content://$authority/huge.raw".toUri()
+        val statuses = mutableListOf<String>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeOpenDocumentRegistryOwner(uri)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        EstateTerrainTabContent(
+                            host = app.host,
+                            isConnected = true,
+                            canEdit = true,
+                            disconnectedMsg = "Disconnected",
+                            onStatus = { msg -> val _ = statuses.add(msg) },
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_terrain_upload_raw_btn").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) { statuses.isNotEmpty() }
+        assertTrue(
+            "Expected size mismatch status, got $statuses",
+            statuses.last().contains(TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES.toString()),
+        )
+        assertEquals(0, provider.openFileCount)
+    }
+
+    @Test
+    fun uploadRawRejectsOversizedUnknownSizeStreamWithoutNullQuantityCrash() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(session = app.host.session, connected = true, isEstateManager = true)
+        val authority = "app.linkpoint.test.terrain.oversized.unknown"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeTerrainSafProvider::class.java)
+            .create(info)
+            .get()
+        val backingFile = File.createTempFile("terrain_oversized_unknown_", ".raw", app.cacheDir)
+        try {
+            backingFile.writeBytes(ByteArray(TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES + 16_384))
+            provider.queryBehavior = {
+                MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                    addRow(arrayOf<Any?>("stream.raw", null))
+                }
+            }
+            provider.openFileBehavior = { _, _ ->
+                ParcelFileDescriptor.open(backingFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+            val uri = "content://$authority/stream.raw".toUri()
+            val statuses = mutableListOf<String>()
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeOpenDocumentRegistryOwner(uri)) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            EstateTerrainTabContent(
+                                host = app.host,
+                                isConnected = true,
+                                canEdit = true,
+                                disconnectedMsg = "Disconnected",
+                                onStatus = { msg -> val _ = statuses.add(msg) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("estate_terrain_upload_raw_btn").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 3_000L) { statuses.isNotEmpty() }
+            assertTrue(
+                "Expected too-large status mentioning expected byte count, got $statuses",
+                statuses.last().contains(TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES.toString()),
+            )
+            assertEquals(1, provider.openFileCount)
+        } finally {
+            val _ = backingFile.delete()
+        }
+    }
+
+    @Test
+    fun uploadRawReportsUnreadableUriViaOnStatus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(session = app.host.session, connected = true, isEstateManager = true)
+        val authority = "app.linkpoint.test.terrain.unreadable"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeTerrainSafProvider::class.java)
+            .create(info)
+            .get()
+        provider.queryBehavior = {
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any?>("offline.raw", TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES.toLong()))
+            }
+        }
+        provider.openFileBehavior = { _, _ -> throw FileNotFoundException("offline terrain") }
+        val uri = "content://$authority/offline.raw".toUri()
+        val statuses = mutableListOf<String>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeOpenDocumentRegistryOwner(uri)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        EstateTerrainTabContent(
+                            host = app.host,
+                            isConnected = true,
+                            canEdit = true,
+                            disconnectedMsg = "Disconnected",
+                            onStatus = { msg -> val _ = statuses.add(msg) },
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_terrain_upload_raw_btn").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) { statuses.isNotEmpty() }
+        assertTrue(
+            "Expected RAW upload failure status, got $statuses",
+            statuses.last().contains("RAW terrain upload failed"),
+        )
+    }
+
+    @Test
+    fun uploadRawOpensConfirmationDialogForValid851968ByteFile() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(session = app.host.session, connected = true, isEstateManager = true)
+        val authority = "app.linkpoint.test.terrain.valid"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeTerrainSafProvider::class.java)
+            .create(info)
+            .get()
+        val backingFile = File.createTempFile("terrain_valid_", ".raw", app.cacheDir)
+        try {
+            backingFile.writeBytes(ByteArray(TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES))
+            provider.queryBehavior = {
+                MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                    addRow(arrayOf<Any?>("valid.raw", TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES.toLong()))
+                }
+            }
+            provider.openFileBehavior = { _, _ ->
+                ParcelFileDescriptor.open(backingFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+            val uri = "content://$authority/valid.raw".toUri()
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeOpenDocumentRegistryOwner(uri)) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            EstateTerrainTabContent(
+                                host = app.host,
+                                isConnected = true,
+                                canEdit = true,
+                                disconnectedMsg = "Disconnected",
+                                onStatus = {},
+                            )
+                        }
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("estate_terrain_upload_raw_btn").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 3_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("estate_terrain_upload_confirm_btn").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+        } finally {
+            val _ = backingFile.delete()
+        }
     }
 }

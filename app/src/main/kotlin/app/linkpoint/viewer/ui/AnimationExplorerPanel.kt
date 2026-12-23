@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +39,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -76,13 +76,13 @@ fun AnimationExplorerPanel(
     onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val connState by host.session.state.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val objectProperties by host.session.objectProperties.collectAsState()
-    val objectOwners by host.session.objectOwners.collectAsState()
-    val avatarNames by host.session.avatarNames.collectAsState()
-    val blacklistSnapshot by host.assetBlacklist.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
+    val objectOwners by host.session.objectOwners.collectAsStateWithLifecycle()
+    val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
+    val blacklistSnapshot by host.assetBlacklist.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableStateOf(AnimationExplorerTab.ACTIVE) }
     var hideOwned by rememberSaveable { mutableStateOf(false) }
@@ -297,6 +297,7 @@ internal fun AnimationExplorerPanelContent(
         showBody = !collapsed,
         scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
+        weightBody = true,
         bodyPaddingOverride = PaddingValues(0.dp),
         bodySpacingOverride = 0.dp,
         headerActions = {
@@ -308,62 +309,71 @@ internal fun AnimationExplorerPanelContent(
         },
         modifier = modifier.testTag("animation_explorer_panel"),
     ) {
-        // Segmented Active/Recent tabs + dedicated Hide owned switch row so narrow screens never clip
-        Box(
+        // Scrollable body folding tabs + toggle + animation rows so compact landscape heights stay usable
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp)
-                .testTag("animation_explorer_tabs"),
+                .weight(1f, fill = false)
+                .heightIn(max = 420.dp)
+                .testTag("animation_explorer_list"),
         ) {
-            ThemedSegmentedSubViewBar(
-                entries = tabs,
-                selectedId = selectedTabId,
-                onSelect = { id ->
-                    onSelectTab(
-                        if (id == TAB_RECENT_ID) {
-                            AnimationExplorerTab.RECENT
-                        } else {
-                            AnimationExplorerTab.ACTIVE
+            item(key = "animation_explorer_tabs_header") {
+                // Segmented Active/Recent tabs + dedicated Hide owned switch row so narrow screens never clip
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .testTag("animation_explorer_tabs"),
+                ) {
+                    ThemedSegmentedSubViewBar(
+                        entries = tabs,
+                        selectedId = selectedTabId,
+                        onSelect = { id ->
+                            onSelectTab(
+                                if (id == TAB_RECENT_ID) {
+                                    AnimationExplorerTab.RECENT
+                                } else {
+                                    AnimationExplorerTab.ACTIVE
+                                },
+                            )
                         },
+                        hideOnLcars = false,
+                        scrollable = false,
+                        testTagProvider = { "animation_explorer_tab_${it.id}" },
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                },
-                hideOnLcars = false,
-                scrollable = false,
-                testTagProvider = { "animation_explorer_tab_${it.id}" },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+                }
+            }
 
-        ThemedSwitchRow(
-            title = stringResource(R.string.world_animation_explorer_hide_owned),
-            checked = hideOwned,
-            onCheckedChange = onToggleHideOwned,
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .testTag("animation_explorer_hide_owned_toggle"),
-        )
+            item(key = "animation_explorer_hide_owned_header") {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.world_animation_explorer_hide_owned),
+                    checked = hideOwned,
+                    onCheckedChange = onToggleHideOwned,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .testTag("animation_explorer_hide_owned_toggle"),
+                )
+            }
 
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            item(key = "animation_explorer_header_divider") {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            }
 
-        // Scrollable list of animation rows
-        if (visibleRows.isEmpty()) {
-            LinkpointStateBlock(
-                message = if (selectedTab == AnimationExplorerTab.ACTIVE) {
-                    stringResource(R.string.world_animation_explorer_empty_active)
-                } else {
-                    stringResource(R.string.world_animation_explorer_empty_recent)
-                },
-                kind = StateBlockKind.EMPTY,
-                scrollable = false,
-                modifier = Modifier.testTag("animation_explorer_empty"),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .testTag("animation_explorer_list"),
-            ) {
+            if (visibleRows.isEmpty()) {
+                item(key = "animation_explorer_empty_state") {
+                    LinkpointStateBlock(
+                        message = if (selectedTab == AnimationExplorerTab.ACTIVE) {
+                            stringResource(R.string.world_animation_explorer_empty_active)
+                        } else {
+                            stringResource(R.string.world_animation_explorer_empty_recent)
+                        },
+                        kind = StateBlockKind.EMPTY,
+                        scrollable = false,
+                        modifier = Modifier.testTag("animation_explorer_empty"),
+                    )
+                }
+            } else {
                 items(items = visibleRows, key = { it.key }) { row ->
                     val isExpanded = expandedRowKey == row.key
                     AnimationExplorerRowItem(

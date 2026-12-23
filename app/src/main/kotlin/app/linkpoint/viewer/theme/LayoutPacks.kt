@@ -19,85 +19,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 
 /**
- * Structural navigation chrome for each of Linkpoint's orthogonal layout packs
- * (docs/NEW-VERSION-DESIGN.md §7: Geometry ⊥ colour).
- */
-enum class NavChrome {
-    /** Floating rounded glass/pill bottom dock (swaps to side rail on wide screens). */
-    BOTTOM_DOCK,
-
-    /** 1dp wireframe monospace terminal command bar (swaps to wireframe rail on wide screens). */
-    BOTTOM_TERMINAL,
-
-    /** Authentic LCARS split-frame elbow spine on a pure-black void. */
-    LCARS_SPLIT_FRAME,
-
-    /** Bold oversized flat header + horizontally scrollable Metro top pivot bar. */
-    TOP_PIVOT,
-
-    /** Persistent architectural left rail with crisp hairline vertical/horizontal rules. */
-    LEFT_RAIL,
-
-    /** Serif masthead top bar with editorial rules + ruled bottom index strip. */
-    BOTTOM_EDITORIAL,
-
-    /** Floating translucent canopy + glowing capsule dock tailored for 3D cockpit immersion. */
-    ORBITAL_HUD,
-
-    /** Ultra-slim spatial dock/rail with compact spacing to maximize 3D viewport space. */
-    COMPACT_DOCK,
-
-    /** Retro-futuristic Pip-Boy CRT wrist console with notched top tabs, monospace telemetry, and optional scanlines. */
-    PIP_BOY,
-
-    /** Stargate Command chevron console with 7-chevron telemetry strip and angular tactical framing. */
-    STARGATE_COMMAND,
-
-    /** Translucent floating Liquid Glass capsule dock with AGSL refractive shaders and frosted panels. */
-    LIQUID_GLASS,
-
-    /** Bold Material Design 3 Expressive geometry with high-contrast pill indicators and expressive typography. */
-    M3_EXPRESSIVE,
-
-    /** Classic Winamp beveled gunmetal player with sunken LED readout, live spectrum EQ, and transport dock. */
-    WINAMP_CLASSIC,
-
-    /** Authentic Windows 95/98 chiseled 3D beveled desktop chrome with titlebars and bottom Start taskbar. */
-    WIN95_CLASSIC,
-
-    /** Late-2000s Frutiger Aero glossy wet-glass panels, 48% specular horizon reflection, and glowing orb taskbar. */
-    FRUTIGER_AERO,
-
-    /** PlayStation PSP XMB minimalist cross-media bar floating over animated undulating silk wave ribbons. */
-    PSP_XMB,
-
-    /** Classic Mac OS X Aqua brushed pinstripe chrome, left traffic-light gel controls, and floating glass dock. */
-    MAC_AQUA,
-
-    /** International Typographic Style strict column grid on a left rail with hairline rules and 0dp corners. */
-    SWISS_GRID,
-
-    /** Raw web brutalism with hard 1dp sharp boxes, 0dp corners, and exposed monospace headers. */
-    BRUTALIST,
-
-    /** Pre-flat tactile mobile chrome with soft rounded panels and filled segmented controls. */
-    SKEUOMORPH,
-
-    /** High-tech cyberpunk HUD with chamfered cuts, wireframe borders, and left telemetry rail. */
-    CYBERPUNK,
-}
-
-/** True when this layout pack utilizes frosted backdrop blur, refractive AGSL shaders, or animated glass atmosphere. */
-fun NavChrome.supportsGlassEffects(): Boolean = this in setOf(
-    NavChrome.LIQUID_GLASS,
-    NavChrome.FRUTIGER_AERO,
-    NavChrome.MAC_AQUA,
-    NavChrome.ORBITAL_HUD,
-    NavChrome.BOTTOM_DOCK,
-    NavChrome.PSP_XMB,
-)
-
-/**
  * Semantic header layout style from linkpoint-design `layouts.js`.
  */
 enum class HeadStyle {
@@ -621,7 +542,59 @@ object LayoutPacks {
         desktopAdaptation = LCARS_DESKTOP_ADAPTATION,
     )
     val METRO: LayoutPack = CanonicalLayoutPacks.METRO
-    val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO
+    private val FRUTIGER_AERO_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.GLASS,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
+            panelRadius = 18.dp,
+            controlRadius = 12.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 12.dp,
+                blurRadius = 32.dp,
+                color = Color(0x3800508C),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.06f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 12.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 10.dp,
+                blurRadius = 28.dp,
+                color = Color(0x40003C78),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 12.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 12.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 16.dp,
+            buttonRadius = 12.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x33003C78),
+            ),
+        ),
+        sweep = DesktopAdaptation.DEFAULT.sweep,
+    )
+
+    val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO.copy(
+        desktopAdaptation = FRUTIGER_AERO_DESKTOP_ADAPTATION,
+    )
     val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
     val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS
@@ -632,7 +605,11 @@ object LayoutPacks {
 
     /** All 21 canonical layout packs from linkpoint-design. */
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
-        if (pack.key == LCARS.key) LCARS else pack
+        when (pack.key) {
+            LCARS.key -> LCARS
+            FRUTIGER_AERO.key -> FRUTIGER_AERO
+            else -> pack
+        }
     }
     val DEFAULT: LayoutPack = M3_EXPRESSIVE
 
@@ -658,6 +635,13 @@ object LayoutPacks {
 
     /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
+        FeaturedDesignCombo(
+            id = "m3_expressive_dark",
+            label = "M3 Expressive",
+            layoutKey = M3_EXPRESSIVE.key,
+            paletteKey = "material_design_dark",
+            labelRes = R.string.settings_theme_combo_m3_expressive_dark_label,
+        ),
         FeaturedDesignCombo(
             id = "terminal_ink",
             label = "Ink Terminal",
@@ -743,11 +727,11 @@ object LayoutPacks {
             labelRes = R.string.settings_theme_combo_stargate_atlantis_label,
         ),
         FeaturedDesignCombo(
-            id = "m3_expressive_dark",
-            label = "M3 Expressive",
+            id = "m3_material_you",
+            label = "Material You",
             layoutKey = M3_EXPRESSIVE.key,
-            paletteKey = "material_design_dark",
-            labelRes = R.string.settings_theme_combo_m3_expressive_dark_label,
+            paletteKey = Palettes.MATERIAL_YOU_KEY,
+            labelRes = R.string.settings_theme_combo_material_you_label,
         ),
         FeaturedDesignCombo(
             id = "lcars_tng",

@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -248,10 +247,11 @@ private fun MuteFlagChipsRow(
     onToggleFlag: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalLinkpointLook.current.densityTokens
     FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
     ) {
         for (spec in MUTE_FLAG_SPECS) {
             val muted = (flags and spec.flag) == 0L
@@ -267,8 +267,8 @@ private fun MuteFlagChipsRow(
 
 @Composable
 internal fun BlockedListScreen(host: ViewerHost) {
-    val entries by host.session.muteList.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val entries by host.session.muteList.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val blacklistSnapshot by host.assetBlacklist.collectAsStateWithLifecycle()
     val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
     ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
@@ -380,6 +380,8 @@ internal fun BlockedListScreen(host: ViewerHost) {
         BlockFilter.ALL, BlockFilter.RESIDENTS -> R.string.shell_more_block_cta_resident
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
+
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
@@ -390,8 +392,8 @@ internal fun BlockedListScreen(host: ViewerHost) {
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("blocked_list_lazy_column"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             item(key = "blocked_summary_card") {
                 BlockedSummaryCard(
@@ -574,6 +576,7 @@ private fun BlockedSummaryCard(
 ) {
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier.fillMaxWidth().testTag("blocked_summary_card"),
         accentBarColor = lp.warn,
@@ -581,12 +584,12 @@ private fun BlockedSummaryCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 BlockedTypeBadge(
                     icon = Icons.Filled.Block,
@@ -594,7 +597,7 @@ private fun BlockedSummaryCard(
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
                         text = stringResource(R.string.shell_more_block_manager_title),
@@ -691,7 +694,7 @@ private fun CopyableUuidButton(
             .padding(vertical = 4.dp)
             .testTag("blocked_copy_uuid_$uuidText"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = uuidText,
@@ -740,14 +743,15 @@ internal fun MuteEntryCard(
             )
             .testTag("blocked_mute_card_${entry.id}_${entry.name}"),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 BlockedTypeBadge(
                     icon = typeIcon,
@@ -755,7 +759,7 @@ internal fun MuteEntryCard(
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
                         text = displayName,
@@ -846,14 +850,15 @@ private fun BlockedSoundCard(
             )
             .testTag("blocked_sound_card_${entry.id}"),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 BlockedTypeBadge(
                     icon = Icons.AutoMirrored.Filled.VolumeUp,
@@ -861,7 +866,7 @@ private fun BlockedSoundCard(
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
                         text = displayName,
@@ -941,10 +946,10 @@ private fun AddBlockDialog(
     onAddSound: (uuid: UUID, name: String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val nearbyAvatars by host.session.nearby.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val gridSearch by host.session.gridSearch.collectAsState()
+    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
 
     var selectedMode by remember(initialMode) { mutableStateOf(initialMode) }
     var query by remember { mutableStateOf("") }
@@ -1068,8 +1073,8 @@ private fun AddBlockDialog(
     ) {
         FlowRow(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
         ) {
             val modeOptions = listOf(
                 AddBlockMode.RESIDENT to Pair(MuteType.AGENT.labelRes(), "agent"),

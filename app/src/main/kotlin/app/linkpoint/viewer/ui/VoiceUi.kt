@@ -62,10 +62,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,6 +82,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -111,7 +115,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
-import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -136,6 +139,21 @@ internal fun shouldUseDirectHoldToTalkPill(
     !listenOnly &&
     !moderatorMuted &&
     !audioFocusSuspended
+
+internal fun voiceControlLabelStyle(
+    baseStyle: TextStyle,
+    pack: LayoutPack,
+    fontWeight: FontWeight,
+    fallbackLetterSpacing: TextUnit,
+): TextStyle = baseStyle.copy(
+    fontFamily = if (pack.uppercaseHeaders) pack.displayFontFamily else baseStyle.fontFamily,
+    fontWeight = fontWeight,
+    letterSpacing = if (pack.uppercaseHeaders) {
+        pack.headerLetterSpacing.coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING).sp
+    } else {
+        fallbackLetterSpacing
+    },
+)
 
 /**
  * Compact theme-adapted WebRTC voice pill for the 3D HUD cockpit.
@@ -290,7 +308,7 @@ fun VoiceCockpitPill(
             val containerColor = if (pttActive) {
                 baseBg
             } else {
-                resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
+                resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
             }
             val border = if (pttActive) {
                 resolvedLook.borderStroke(
@@ -300,7 +318,7 @@ fun VoiceCockpitPill(
                         colorScheme = cs,
                         extra = lp,
                     ),
-                    width = hudChipActiveCueThickness(pack.navChrome),
+                    width = resolvedLook.hudChipActiveBorderWidth,
                 )
             } else {
                 resolvedLook.borderStroke(
@@ -342,12 +360,13 @@ fun VoiceCockpitPill(
                     Text(
                         text = displayLabel,
                         style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = resolvedLook.hudChipLabelFontFamily,
                             fontWeight = if (pttActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
                                 FontWeight.Bold
                             } else {
                                 FontWeight.SemiBold
                             },
-                            letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
+                            letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
                         ),
                         color = fg,
                         maxLines = 1,
@@ -2269,9 +2288,11 @@ fun ChatVoiceBar(
                         )
                         Text(
                             text = modeLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = voiceControlLabelStyle(
+                                baseStyle = MaterialTheme.typography.labelSmall,
+                                pack = pack,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                                fallbackLetterSpacing = 0.4.sp,
                             ),
                             color = modeContentColor,
                             maxLines = 1,
@@ -2342,9 +2363,11 @@ fun ChatVoiceBar(
                     ) {
                         Text(
                             text = holdLabel.uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = voiceControlLabelStyle(
+                                baseStyle = MaterialTheme.typography.labelSmall,
+                                pack = pack,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                                fallbackLetterSpacing = 0.4.sp,
                             ),
                             color = holdContentColor,
                             maxLines = 1,
@@ -2420,9 +2443,11 @@ fun ChatVoiceBar(
                         ) {
                             Text(
                                 text = rawActionLabel.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(
+                                style = voiceControlLabelStyle(
+                                    baseStyle = MaterialTheme.typography.labelSmall,
+                                    pack = pack,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                                    fallbackLetterSpacing = 0.4.sp,
                                 ),
                                 color = actionContentColor,
                                 maxLines = 1,

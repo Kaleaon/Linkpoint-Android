@@ -460,7 +460,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">تدوير الكاميرا لأعلى</string>
     <string name="desktop_camera_hud_reset_cd">إعادة تعيين الكاميرا إلى العرض الافتراضي</string>
     <string name="desktop_camera_hud_title">عناصر تحكم الكاميرا</string>
-    <string name="desktop_floater_resize_handle_cd">تغيير حجم النافذة العائمة</string>
     <string name="desktop_taskbar_cam_hud">الكاميرا</string>
     <string name="desktop_taskbar_cam_hud_cd">إظهار أو إخفاء لوحة تحكم الكاميرا العائمة</string>
     <string name="diagnostics_active_agents_label">الوكلاء النشطون</string>
@@ -1815,8 +1814,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · حدّ الحرارة</string>
     <string name="phototools_camera_rail_clear">مسح</string>
     <string name="phototools_camera_rail_delete">حذف مسار الكاميرا</string>
+    <string name="phototools_camera_rail_direction_ccw">عكس عقارب الساعة</string>
+    <string name="phototools_camera_rail_direction_cw">مع عقارب الساعة</string>
     <string name="phototools_camera_rail_duration">مدة المسار</string>
     <string name="phototools_camera_rail_hint">اختر 2–8 إعدادات محفوظة لبناء حركة كاميرا سلسة</string>
+    <string name="phototools_camera_rail_preset_arc_180">قوس 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">تقريب دوللي</string>
+    <string name="phototools_camera_rail_preset_orbit_360">دوران 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">رفع عمودي</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">حركات سريعة مسبقة</string>
     <string name="phototools_camera_rail_preview">معاينة</string>
     <string name="phototools_camera_rail_record">تسجيل المسار</string>
     <string name="phototools_camera_rail_save">حفظ المسار</string>

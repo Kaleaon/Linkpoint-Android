@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,6 +39,7 @@ import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -459,7 +456,7 @@ private fun GroupAccountingCard(
                 title = stringResource(R.string.group_land_accounting_no_permission_title),
                 message = stringResource(R.string.group_land_accounting_no_permission_body),
                 kind = StateBlockKind.EMPTY,
-                icon = Icons.Filled.Lock,
+                icon = LinkpointIcons.System.Locked,
                 scrollable = false,
                 modifier = Modifier.testTag("group_land_accounting_permission_notice"),
             )
@@ -525,7 +522,7 @@ private fun GroupAccountingCard(
                         .testTag("group_accounting_prev_period"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        imageVector = LinkpointIcons.Nav.ChevronLeft,
                         contentDescription = stringResource(R.string.group_land_accounting_prev_period_cd),
                     )
                 }
@@ -546,7 +543,7 @@ private fun GroupAccountingCard(
                         .testTag("group_accounting_next_period"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
                         contentDescription = stringResource(R.string.group_land_accounting_next_period_cd),
                     )
                 }

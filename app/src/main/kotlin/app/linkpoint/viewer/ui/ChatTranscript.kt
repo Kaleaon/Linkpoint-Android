@@ -149,6 +149,31 @@ internal fun openDirectImThread(
     host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
 }
 
+internal object ChatDraftRecompositionHooks {
+    @Volatile
+    var onTranscriptListComposed: (() -> Unit)? = null
+
+    @Volatile
+    var onTranscriptSearchMatchesEvaluated: (() -> Unit)? = null
+
+    @Volatile
+    var onConferencePaneComposed: (() -> Unit)? = null
+
+    @Volatile
+    var onOutgoingTranslationEffectLaunched: (() -> Unit)? = null
+
+    @Volatile
+    var onQuickReplyToastHostComposed: (() -> Unit)? = null
+
+    fun reset() {
+        onTranscriptListComposed = null
+        onTranscriptSearchMatchesEvaluated = null
+        onConferencePaneComposed = null
+        onOutgoingTranslationEffectLaunched = null
+        onQuickReplyToastHostComposed = null
+    }
+}
+
 @Composable
 internal fun rememberTranscriptSearchMatchesForMessages(
     messages: List<TranscriptMessage>,
@@ -158,6 +183,7 @@ internal fun rememberTranscriptSearchMatchesForMessages(
     searchState: TranscriptSearchState,
     listState: LazyListState,
 ): List<TranscriptSearchMatch> {
+    ChatDraftRecompositionHooks.onTranscriptSearchMatchesEvaluated?.invoke()
     val reducedMotion = rememberReducedMotionEnabled()
     val searchableItems = remember(messages, translationStates, mutedIds, resolveContactSet) {
         messages.mapIndexed { idx, msg ->

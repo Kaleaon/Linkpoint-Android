@@ -15,10 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +44,7 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -131,11 +127,11 @@ internal fun ChatTranslationSettingsPanel(
     val lp = LocalLinkpoint.current
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val followsAppLanguage by host.chatTranslationFollowsAppLanguage.collectAsStateWithLifecycle()
-    val targetLang by host.chatTranslationTargetLanguage.collectAsState()
-    val localAuto by host.chatTranslationLocalAuto.collectAsState()
-    val wifiOnly by host.chatTranslationWifiOnly.collectAsState()
-    val downloadedModels by host.chatTranslationController.downloadedModels.collectAsState()
-    val packStates by host.chatTranslationController.packDownloadStates.collectAsState()
+    val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+    val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+    val wifiOnly by host.chatTranslationWifiOnly.collectAsStateWithLifecycle()
+    val downloadedModels by host.chatTranslationController.downloadedModels.collectAsStateWithLifecycle()
+    val packStates by host.chatTranslationController.packDownloadStates.collectAsStateWithLifecycle()
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
     var showPackManager by rememberSaveable { mutableStateOf(false) }
 
@@ -175,7 +171,7 @@ internal fun ChatTranslationSettingsPanel(
                 .testTag("settings_chat_translation_target_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Translate,
+                imageVector = LinkpointIcons.System.Locale,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -240,7 +236,7 @@ internal fun ChatTranslationSettingsPanel(
                 .testTag("settings_chat_translation_manage_packs_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Download,
+                imageVector = LinkpointIcons.Action.Download,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -508,7 +504,7 @@ private fun OfflineLanguagePacksSheet(
                                         .testTag("offline_pack_delete_${lang.code}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Delete,
+                                        imageVector = LinkpointIcons.Action.Trash,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -526,7 +522,7 @@ private fun OfflineLanguagePacksSheet(
                                         .testTag("offline_pack_download_${lang.code}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Download,
+                                        imageVector = LinkpointIcons.Action.Download,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )

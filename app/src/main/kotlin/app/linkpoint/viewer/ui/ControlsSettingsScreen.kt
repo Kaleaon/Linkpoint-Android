@@ -9,7 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -33,7 +32,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +67,7 @@ import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -125,13 +124,13 @@ private data class PendingConflict(
  */
 @Composable
 fun ControlsSettingsScreen(host: ViewerHost) {
-    val config by host.worldInput.config.collectAsState()
-    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
-    val gamepads by host.worldInput.connectedGamepads.collectAsState()
-    val gamepadLive by host.worldInput.gamepadLive.collectAsState()
-    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
+    val config by host.worldInput.config.collectAsStateWithLifecycle()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val gamepads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
+    val gamepadLive by host.worldInput.gamepadLive.collectAsStateWithLifecycle()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
-    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
@@ -225,6 +224,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     }
 
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val showController = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.CONTROLLER
     val showTuning = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.TUNING
     val showBindings = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.BINDINGS
@@ -233,8 +233,6 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "controls_section_filter") {
                 ThemedFlowActionRow(
@@ -368,7 +366,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 item(key = "controls_tuning") {
                     ThemedToolPanel(title = stringResource(R.string.settings_controls_sensitivity_axes_title)) {
                         val deadzonePct = (config.stickDeadzone * 100f).roundToInt()
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
                                 stringResource(R.string.settings_controls_settings_stick_deadzone, deadzonePct),
                                 style = MaterialTheme.typography.labelMedium,
@@ -386,7 +384,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         }
 
                         val sensitivityFormatted = stringResource(R.string.settings_controls_unit_multiplier, LocaleFormatters.formatDecimal(config.lookSensitivity, decimals = 2))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
                                 stringResource(
                                     R.string.settings_controls_settings_camera_look_sensitivity,
@@ -407,7 +405,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         }
 
                         val turnSpeedFormatted = stringResource(R.string.settings_controls_unit_rad_per_sec, LocaleFormatters.formatDecimal(config.turnSpeedRadPerSec, decimals = 1))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
                                 stringResource(
                                     R.string.settings_controls_settings_keyboard_stick_turn_speed,
@@ -660,7 +658,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                 Text(prompt, style = MaterialTheme.typography.bodyMedium)
                 Text(
                     stringResource(R.string.settings_controls_settings_listening_for_hardware_input),
@@ -669,7 +667,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 )
                 if (activeCapture is CaptureTarget.KeyboardSlot) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
@@ -752,7 +750,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.settings_controls_settings_overwrite)) }
             },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                 val conflictingAction = activeConflict.conflictingAction
                 if (conflictingAction != null) {
                     Text(
@@ -793,6 +791,7 @@ private fun BindingRow(
     onEditGamepad: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val unboundLabel = stringResource(R.string.settings_controls_binding_unbound)
     val boundLabel = stringResource(R.string.settings_controls_binding_bound)
     val primaryVisibleLabel = primaryKey?.displayLabel() ?: unboundLabel
@@ -809,8 +808,8 @@ private fun BindingRow(
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val actionText = stringResource(action.labelRes)
             Text(
@@ -826,7 +825,7 @@ private fun BindingRow(
             val gamepadButtonCd = stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel, actionText)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
@@ -924,6 +923,7 @@ internal fun MouselookVisibilitySelector(
     testTagPrefix: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val summaryRes = when (selected) {
         MouselookSelfVisibility.HIDE_ALL -> R.string.settings_mouselook_self_visibility_summary_hide_all
         MouselookSelfVisibility.HIDE_HEAD_ONLY -> R.string.settings_mouselook_self_visibility_summary_hide_head_only
@@ -933,7 +933,7 @@ internal fun MouselookVisibilitySelector(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTagPrefix),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Text(
             text = stringResource(R.string.settings_mouselook_self_visibility_title),

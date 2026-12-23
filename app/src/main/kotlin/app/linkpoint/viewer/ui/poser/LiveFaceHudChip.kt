@@ -10,7 +10,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.VoiceLipSyncMapper
@@ -78,11 +78,11 @@ fun rememberWorldLiveFacePuppeteerBinding(
             sessionFactory = CameraXLiveFaceSessionFactory(context, lifecycleOwner),
         )
     }
-    val liveFaceState by controller.state.collectAsState()
-    val liveFaceOverrides by controller.liveFaceOverrides.collectAsState()
-    val voiceParticipants by host.session.voice.participants.collectAsState()
-    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
+    val liveFaceState by controller.state.collectAsStateWithLifecycle()
+    val liveFaceOverrides by controller.liveFaceOverrides.collectAsStateWithLifecycle()
+    val voiceParticipants by host.session.voice.participants.collectAsStateWithLifecycle()
+    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
 
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,

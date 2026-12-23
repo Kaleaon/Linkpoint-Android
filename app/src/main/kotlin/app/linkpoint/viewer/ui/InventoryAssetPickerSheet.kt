@@ -9,14 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -76,8 +68,8 @@ internal fun InventoryAssetPickerSheet(
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
-    val inv by session.inventory.collectAsState()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
+    val inv by session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
@@ -219,7 +211,7 @@ internal fun InventoryAssetPickerSheet(
                         .testTag("inventory_picker_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_build_studio_close),
                         tint = cs.onSurfaceVariant,
                     )
@@ -241,7 +233,7 @@ internal fun InventoryAssetPickerSheet(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.world_build_studio_picker_search_hint)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,7 +296,7 @@ internal fun InventoryAssetPickerSheet(
                                 .testTag("inventory_picker_up"),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = LinkpointIcons.Nav.Back,
                                 contentDescription = stringResource(R.string.world_build_studio_picker_up),
                                 tint = cs.primary,
                             )
@@ -327,7 +319,7 @@ internal fun InventoryAssetPickerSheet(
                             .testTag("inventory_picker_refresh"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.world_build_studio_picker_refresh),
                             tint = cs.primary,
                         )
@@ -387,7 +379,7 @@ internal fun InventoryAssetPickerSheet(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Folder,
+                                    imageVector = LinkpointIcons.Inventory.Folder,
                                     contentDescription = null,
                                     tint = cs.primary,
                                 )
@@ -429,9 +421,9 @@ internal fun InventoryAssetPickerSheet(
                                 ) {
                                     Icon(
                                         imageVector = if (assetType == InventoryActionLogic.ASSET_MATERIAL) {
-                                            Icons.Filled.Layers
+                                            LinkpointIcons.Layout.Layers
                                         } else {
-                                            Icons.Filled.Image
+                                            LinkpointIcons.Inventory.Texture
                                         },
                                         contentDescription = null,
                                         tint = cs.primary,
