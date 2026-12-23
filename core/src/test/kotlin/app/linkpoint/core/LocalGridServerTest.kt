@@ -682,6 +682,127 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun multiColliderImpactAlongXPreservesTravelVelocityInBothOrders() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT
+        val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = z, yaw = 0f)
+
+        // +X travel: wallInFront spans X [128.30, 129.30]; overlappingTrim spans X [127.75, 128.20]
+        // (midpoint 127.975 < start.x = 128.0, so a zeroed vx fallback would snap to +X inside wallInFront).
+        val posWall = LocalSimPhysics.PrimCollider(localId = 201L, x = 128.80f, y = 128.0f, z = terrain + 1.5f, sx = 1.0f, sy = 4.0f, sz = 3.0f)
+        val posTrim = LocalSimPhysics.PrimCollider(localId = 202L, x = 127.975f, y = 128.0f, z = terrain + 1.5f, sx = 0.45f, sy = 4.0f, sz = 3.0f)
+        val walkPosX = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.AT_POS)
+        val expectedPosX = posTrim.minX - LocalSimPhysics.AVATAR_RADIUS
+
+        for (colliders in listOf(listOf(posWall, posTrim), listOf(posTrim, posWall))) {
+            val stepped = LocalSimPhysics.step(start, walkPosX, colliders, terrain)
+            assertEquals(expectedPosX, stepped.x, 1e-4f)
+            assertEquals(0f, stepped.vx, 1e-4f)
+            assertFalse(
+                "Avatar walking +X into overlapping prims must remain outside all colliders",
+                LocalSimPhysics.intersectsAnyCollider(stepped.x, stepped.y, stepped.z, stepped.halfHeight, colliders),
+            )
+        }
+
+        // -X travel: mirror geometry. wallInFront spans X [126.70, 127.70]; overlappingTrim spans X [127.80, 128.25]
+        // (midpoint 128.025 > start.x = 128.0, so a zeroed vx fallback would snap to -X inside wallInFront).
+        val negWall = LocalSimPhysics.PrimCollider(localId = 203L, x = 127.20f, y = 128.0f, z = terrain + 1.5f, sx = 1.0f, sy = 4.0f, sz = 3.0f)
+        val negTrim = LocalSimPhysics.PrimCollider(localId = 204L, x = 128.025f, y = 128.0f, z = terrain + 1.5f, sx = 0.45f, sy = 4.0f, sz = 3.0f)
+        val walkNegX = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG)
+        val expectedNegX = negTrim.maxX + LocalSimPhysics.AVATAR_RADIUS
+
+        for (colliders in listOf(listOf(negWall, negTrim), listOf(negTrim, negWall))) {
+            val stepped = LocalSimPhysics.step(start, walkNegX, colliders, terrain)
+            assertEquals(expectedNegX, stepped.x, 1e-4f)
+            assertEquals(0f, stepped.vx, 1e-4f)
+            assertFalse(
+                "Avatar walking -X into overlapping prims must remain outside all colliders",
+                LocalSimPhysics.intersectsAnyCollider(stepped.x, stepped.y, stepped.z, stepped.halfHeight, colliders),
+            )
+        }
+
+        // Multi-tick walk starting clear of two overlapping/adjacent prims along +X in both orders.
+        val nearPrim = LocalSimPhysics.PrimCollider(localId = 205L, x = 129.50f, y = 128.0f, z = terrain + 1.5f, sx = 1.0f, sy = 4.0f, sz = 3.0f)
+        val farPrim = LocalSimPhysics.PrimCollider(localId = 206L, x = 130.10f, y = 128.0f, z = terrain + 1.5f, sx = 1.0f, sy = 4.0f, sz = 3.0f)
+        val expectedWalkStopX = nearPrim.minX - LocalSimPhysics.AVATAR_RADIUS
+
+        for (colliders in listOf(listOf(farPrim, nearPrim), listOf(nearPrim, farPrim))) {
+            var state = start
+            repeat(20) {
+                state = LocalSimPhysics.step(state, walkPosX, colliders, terrain)
+            }
+            assertEquals(expectedWalkStopX, state.x, 1e-4f)
+            assertEquals(0f, state.vx, 1e-4f)
+            assertFalse(
+                "Avatar walking into adjacent prims along X must remain outside both faces",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+    }
+
+    @Test
+    fun multiColliderImpactAlongYPreservesTravelVelocityInBothOrders() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT
+        val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = z, yaw = 0f)
+
+        // +Y travel (LEFT_POS with yaw = 0): both prims start clear of start.y = 128.0 (minY > 128.35)
+        // and both overlap the single-tick destination y = 128.16 (avatar maxY = 128.51).
+        val posWall = LocalSimPhysics.PrimCollider(localId = 211L, x = 128.0f, y = 128.95f, z = terrain + 1.5f, sx = 4.0f, sy = 1.0f, sz = 3.0f)
+        val posTrim = LocalSimPhysics.PrimCollider(localId = 212L, x = 128.0f, y = 128.88f, z = terrain + 1.5f, sx = 4.0f, sy = 1.0f, sz = 3.0f)
+        val walkPosY = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.LEFT_POS)
+        val expectedPosY = posTrim.minY - LocalSimPhysics.AVATAR_RADIUS
+
+        for (colliders in listOf(listOf(posWall, posTrim), listOf(posTrim, posWall))) {
+            val stepped = LocalSimPhysics.step(start, walkPosY, colliders, terrain)
+            assertEquals(start.x, stepped.x, 1e-4f)
+            assertEquals(expectedPosY, stepped.y, 1e-4f)
+            assertEquals(0f, stepped.vy, 1e-4f)
+            assertFalse(
+                "Avatar walking +Y into overlapping prims must remain outside all colliders",
+                LocalSimPhysics.intersectsAnyCollider(stepped.x, stepped.y, stepped.z, stepped.halfHeight, colliders),
+            )
+        }
+
+        // -Y travel (LEFT_NEG with yaw = 0): mirror geometry with both prims clear of start.y = 128.0 (maxY < 127.65)
+        // and overlapping the single-tick destination y = 127.84 (avatar minY = 127.49).
+        val negWall = LocalSimPhysics.PrimCollider(localId = 213L, x = 128.0f, y = 127.05f, z = terrain + 1.5f, sx = 4.0f, sy = 1.0f, sz = 3.0f)
+        val negTrim = LocalSimPhysics.PrimCollider(localId = 214L, x = 128.0f, y = 127.12f, z = terrain + 1.5f, sx = 4.0f, sy = 1.0f, sz = 3.0f)
+        val walkNegY = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.LEFT_NEG)
+        val expectedNegY = negTrim.maxY + LocalSimPhysics.AVATAR_RADIUS
+
+        for (colliders in listOf(listOf(negWall, negTrim), listOf(negTrim, negWall))) {
+            val stepped = LocalSimPhysics.step(start, walkNegY, colliders, terrain)
+            assertEquals(start.x, stepped.x, 1e-4f)
+            assertEquals(expectedNegY, stepped.y, 1e-4f)
+            assertEquals(0f, stepped.vy, 1e-4f)
+            assertFalse(
+                "Avatar walking -Y into overlapping prims must remain outside all colliders",
+                LocalSimPhysics.intersectsAnyCollider(stepped.x, stepped.y, stepped.z, stepped.halfHeight, colliders),
+            )
+        }
+
+        // Multi-tick walk starting clear of two overlapping/adjacent prims along +Y in both orders.
+        val nearPrim = LocalSimPhysics.PrimCollider(localId = 215L, x = 128.0f, y = 129.50f, z = terrain + 1.5f, sx = 4.0f, sy = 1.0f, sz = 3.0f)
+        val farPrim = LocalSimPhysics.PrimCollider(localId = 216L, x = 128.0f, y = 130.10f, z = terrain + 1.5f, sx = 4.0f, sy = 1.0f, sz = 3.0f)
+        val expectedWalkStopY = nearPrim.minY - LocalSimPhysics.AVATAR_RADIUS
+
+        for (colliders in listOf(listOf(farPrim, nearPrim), listOf(nearPrim, farPrim))) {
+            var state = start
+            repeat(20) {
+                state = LocalSimPhysics.step(state, walkPosY, colliders, terrain)
+            }
+            assertEquals(start.x, state.x, 1e-4f)
+            assertEquals(expectedWalkStopY, state.y, 1e-4f)
+            assertEquals(0f, state.vy, 1e-4f)
+            assertFalse(
+                "Avatar walking into adjacent prims along Y must remain outside both faces",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+    }
+
+    @Test
     fun gravityDescendsSmoothlyWhenFlyTurnsOffMidAir() {
         val startZ = LocalGridServer.TERRAIN_HEIGHT + 11f
         var state = LocalSimPhysics.AvatarPhysicsState(
