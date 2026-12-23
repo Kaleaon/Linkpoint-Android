@@ -2579,6 +2579,7 @@
     <string name="world_hud_panel_title">HUD portés</string>
     <string name="world_hud_quick_chip">Rapide</string>
     <string name="world_hud_quick_prefs_restore_cd">Ouvrir les réglages rapides et la visibilité du HUD</string>
+    <string name="world_hud_reattach_loading">Vérification de l\'inventaire…</string>
     <string name="world_hud_reattach_unavailable">Réattachement indisponible (absent de l\'inventaire)</string>
     <string name="world_hud_recenter_xr_chip">Recentrer XR</string>
     <string name="world_hud_restore_chip">Afficher HUD</string>

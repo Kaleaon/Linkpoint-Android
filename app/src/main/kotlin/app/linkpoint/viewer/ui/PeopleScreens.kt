@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -189,6 +188,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
@@ -2291,6 +2291,7 @@ internal fun RadarScreenContent(
                     }
                 } else {
                     val isCompactHeight = availH < 460.dp
+                    val portraitFontScale = LocalDensity.current.fontScale
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2299,10 +2300,23 @@ internal fun RadarScreenContent(
                     )
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (showPortraitPlot) {
-                            val plotHeight = if (isCompactHeight) {
-                                minOf(availH, 160.dp)
+                            val maxPortraitPlotHeight = if (portraitFontScale > 1.25f) {
+                                160.dp * portraitFontScale.coerceIn(1f, 1.48f)
                             } else {
-                                minOf(availH * 0.26f, 160.dp)
+                                160.dp
+                            }
+                            val portraitHeightFraction = if (portraitFontScale > 1.25f) 0.44f else 0.26f
+                            val plotHeight = if (isCompactHeight) {
+                                minOf(availH, maxPortraitPlotHeight)
+                            } else if (portraitFontScale > 1.25f) {
+                                minOf(
+                                    availW,
+                                    availH * portraitHeightFraction,
+                                    maxPortraitPlotHeight,
+                                    (availH - 76.dp).coerceAtLeast(120.dp),
+                                )
+                            } else {
+                                minOf(availH * portraitHeightFraction, maxPortraitPlotHeight)
                             }
                             val plotModifier = Modifier.fillMaxWidth().height(plotHeight)
                             Box(
@@ -2579,11 +2593,14 @@ private fun RadarPlotPanel(
         }
 
         BoxWithConstraints(modifier = mod) {
+            val fontScale = LocalDensity.current.fontScale
             val hPad = if (compactLayout) 8.dp else 10.dp
             val vPad = if (compactLayout) 4.dp else 6.dp
             val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
             val innerH = (maxHeight - vPad * 2).coerceAtLeast(0.dp)
-            val useSidecarRow = compactLayout || maxWidth >= maxHeight * 1.1f
+            val useSidecarRow = compactLayout ||
+                maxWidth >= maxHeight * 1.1f ||
+                maxHeight < (220.dp * fontScale.coerceAtLeast(1f))
             val panelGap = if (useSidecarRow) minOf(listSpacing, 6.dp) else listSpacing
             val metadataGap = minOf(listSpacing, 4.dp)
 
@@ -3137,6 +3154,13 @@ private fun RadarPlotCanvas(
         RadarElevationTagCache<TextLayoutResult>()
     }
     val radarShape = LocalLinkpointLook.current.cardShape
+    val pipBoyTokens = remember(cs, lp) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
 
     val activateRegionCenter: () -> Unit = {
         val safeZ = host.session.agentPosition.value?.z ?: 30f
@@ -3319,6 +3343,7 @@ private fun RadarPlotCanvas(
             specularHighlight = specularHighlight,
             radarSurfaceColor = radarSurfaceColor,
             cyberpunkRadarColors = cyberpunkRadarColors,
+            pipBoyTokens = pipBoyTokens,
         )
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
@@ -4731,7 +4756,7 @@ private fun RadarAvatarCard(
                         } else {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                shape = CircleShape,
+                                shape = LocalLinkpointLook.current.badgeShape,
                                 containerColor = markerTint.copy(alpha = 0.14f),
                                 borderColor = markerTint.copy(alpha = 0.45f),
                                 modifier = Modifier.size(36.dp),
