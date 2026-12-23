@@ -2859,7 +2859,7 @@ class AccessibleControlsTest {
                 "onAccessibleActivate = { voice.toggleUserPttState() }",
                 "R.string.social_voice_pill_ptt",
                 "R.string.social_voice_ptt_transmitting",
-                "Icons.Filled.Mic",
+                "LinkpointIcons.Media.VoiceMic",
                 "voice_cockpit_pill",
                 "voice_mixer_open",
             )

@@ -14,32 +14,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusWeak
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -361,14 +349,14 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_snapshot),
-                    icon = Icons.Filled.PhotoCamera,
+                    icon = LinkpointIcons.Media.Camera,
                     selected = false,
                     onClick = onCaptureSnapshot,
                     modifier = Modifier.testTag("world_snapshot_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_camera_presets),
-                    icon = Icons.Filled.Videocam,
+                    icon = LinkpointIcons.Media.Video,
                     selected = false,
                     onClick = onOpenCameraPresets,
                     modifier = Modifier.testTag("world_camera_presets_chip"),
@@ -396,7 +384,7 @@ internal fun WorldToolsMenuSheetContent(
                             R.string.world_tools_poser
                         },
                     ),
-                    icon = Icons.Filled.AccessibilityNew,
+                    icon = LinkpointIcons.Avatar.Stand,
                     selected = avatarPoseEnabled,
                     onClick = { onSelectTool(ActiveWorldTool.POSER) },
                     modifier = Modifier.testTag("world_poser_chip"),
@@ -414,14 +402,14 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.settings_outfits_appearance_outfits),
-                    icon = Icons.Filled.Checkroom,
+                    icon = LinkpointIcons.Avatar.Outfit,
                     selected = activeTool == ActiveWorldTool.OUTFITS,
                     onClick = { onSelectTool(ActiveWorldTool.OUTFITS) },
                     modifier = Modifier.testTag("world_outfits_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.settings_outfits_appearance_body_shape),
-                    icon = Icons.Filled.Tune,
+                    icon = LinkpointIcons.System.Sliders,
                     selected = activeTool == ActiveWorldTool.BODY_SHAPE,
                     onClick = { onSelectTool(ActiveWorldTool.BODY_SHAPE) },
                     modifier = Modifier.testTag("world_body_shape_chip"),
@@ -441,7 +429,7 @@ internal fun WorldToolsMenuSheetContent(
                             R.string.world_hud_live_face
                         },
                     ),
-                    icon = if (liveFaceStreaming) Icons.Filled.Videocam else Icons.Filled.Face,
+                    icon = if (liveFaceStreaming) LinkpointIcons.Media.Video else Icons.Filled.Face,
                     selected = liveFaceStreaming,
                     onClick = onToggleLiveFace,
                     modifier = Modifier.testTag("world_tools_live_face_chip"),
@@ -464,7 +452,7 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_teleports),
-                    icon = Icons.Filled.Explore,
+                    icon = LinkpointIcons.World.Compass,
                     selected = false,
                     onClick = {
                         onHapticChipTap()
@@ -480,7 +468,7 @@ internal fun WorldToolsMenuSheetContent(
                             R.string.world_tools_minimap
                         },
                     ),
-                    icon = Icons.Filled.Map,
+                    icon = LinkpointIcons.Nav.WorldMap,
                     selected = miniMapVisible,
                     onClick = onToggleMiniMap,
                     modifier = Modifier.testTag("world_minimap_chip"),
@@ -514,7 +502,7 @@ internal fun WorldToolsMenuSheetContent(
                 add(
                     WorldToolChipSpec(
                         label = stringResource(R.string.world_tools_quick_routines),
-                        icon = Icons.Filled.AutoAwesome,
+                        icon = LinkpointIcons.System.EffectsSparkle,
                         selected = activeTool == ActiveWorldTool.QUICK_PREFS,
                         onClick = { onSelectTool(ActiveWorldTool.QUICK_PREFS) },
                         modifier = Modifier.testTag("world_quick_routines_chip"),
@@ -546,7 +534,7 @@ internal fun WorldToolsMenuSheetContent(
                                 R.string.world_tools_stats
                             },
                         ),
-                        icon = Icons.Filled.Speed,
+                        icon = LinkpointIcons.System.PerformanceFps,
                         selected = statsVisible,
                         onClick = onToggleStats,
                         modifier = Modifier
@@ -557,7 +545,7 @@ internal fun WorldToolsMenuSheetContent(
                 add(
                     WorldToolChipSpec(
                         label = stringResource(R.string.world_tools_cache_assets),
-                        icon = Icons.Filled.Storage,
+                        icon = LinkpointIcons.System.StorageCache,
                         selected = false,
                         onClick = { onOpenMoreDestination("CACHE") },
                         modifier = Modifier.testTag("world_cache_assets_chip"),
@@ -694,7 +682,7 @@ internal fun WorldToolsMenuSheetContent(
                                         R.string.world_tools_grief_panic_shield
                                     },
                                 ),
-                                icon = Icons.Filled.Shield,
+                                icon = LinkpointIcons.System.PermissionsShield,
                                 isDestructive = true,
                                 onClick = onToggleGriefPanicShield,
                                 modifier = Modifier
@@ -711,7 +699,7 @@ internal fun WorldToolsMenuSheetContent(
                                     } else {
                                         stringResource(R.string.world_tools_grief_quarantine_tray)
                                     },
-                                    icon = Icons.Filled.Shield,
+                                    icon = LinkpointIcons.System.PermissionsShield,
                                     isDestructive = false,
                                     onClick = { onSelectTool(ActiveWorldTool.GRIEF_GUARD_TRAY) },
                                     modifier = Modifier
@@ -726,7 +714,7 @@ internal fun WorldToolsMenuSheetContent(
                                     } else {
                                         stringResource(R.string.world_tools_rlva_count, rlvaRestrictionsCount)
                                     },
-                                    icon = Icons.Filled.Shield,
+                                    icon = LinkpointIcons.System.PermissionsShield,
                                     isDestructive = false,
                                     onClick = { onSelectTool(ActiveWorldTool.RLVA_AUDIT) },
                                     modifier = Modifier
@@ -763,7 +751,7 @@ internal fun WorldToolsMenuSheetContent(
                             if (mcpActiveOrKilled) {
                                 WorldToolSafetyPill(
                                     label = stringResource(R.string.world_tools_kill_switch),
-                                    icon = Icons.Filled.PowerSettingsNew,
+                                    icon = LinkpointIcons.System.PowerDisconnect,
                                     isDestructive = true,
                                     onClick = onTriggerMcpKillSwitch,
                                     modifier = Modifier

@@ -11,10 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.*
@@ -467,7 +464,7 @@ internal fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_move"),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.DriveFileMove,
+                            LinkpointIcons.Inventory.FolderImport,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
