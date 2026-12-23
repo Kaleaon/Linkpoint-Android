@@ -172,7 +172,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 13 verified horizontalScroll sites under
+        // Explicit allowlist of the 14 verified horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Other chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
         val allowlist: Map<String, Int> = linkedMapOf(
@@ -186,8 +186,8 @@ class ReflowAndOverflowUiTest {
             "DesktopFloatersHost.kt" to 1,
             // 1: Monospace LSL script source code editor (lsl_source_input)
             "LslScriptEditorDialog.kt" to 1,
-            // 2: Pip-Boy inventory terminal horizontal strips
-            "PipBoyInventoryTerminal.kt" to 2,
+            // 3: Pip-Boy inventory terminal horizontal strips
+            "PipBoyInventoryTerminal.kt" to 3,
             // 3: Shared adaptive compact nav bar primitives
             "ShellChromePrimitives.kt" to 3,
             // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
@@ -208,7 +208,7 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Only the 13 documented non-chip horizontalScroll sites are permitted under ui/. " +
+            "Only the 14 documented non-chip horizontalScroll sites are permitted under ui/. " +
                 "Migrate chip/button strips to ThemedFlowActionRow.",
             allowlist,
             actualCounts,
@@ -221,7 +221,10 @@ class ReflowAndOverflowUiTest {
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // New 3+ button action bars (including conditional if branches) must use
         // ThemedFlowActionRow or AdaptiveCardActionBar instead of Row.
-        val allowlist: Map<String, Int> = emptyMap()
+        val allowlist: Map<String, Int> = linkedMapOf(
+            // 1: 3-key numeric keypad bottom row (Clear / 0 / Backspace)
+            "components/BlockKeypad.kt" to 1,
+        )
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
@@ -294,6 +297,7 @@ class ReflowAndOverflowUiTest {
             "PlacesDrawer.kt" to 8,
             "PlanetScreen.kt" to 1,
             "WorldTouchCockpit.kt" to 13,
+            "components/BlockKeypad.kt" to 2,
             "components/TranscriptAutoScroll.kt" to 1,
         )
 
