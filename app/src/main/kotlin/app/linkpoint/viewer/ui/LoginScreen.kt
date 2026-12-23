@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Add
@@ -125,12 +124,10 @@ import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
-import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
-import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -171,7 +168,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
+internal enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 private enum class LoginCredentialFocusField { NAME, PASSWORD }
 
@@ -300,6 +297,31 @@ fun LoginScreen(host: ViewerHost) {
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
+    val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
+    val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = if (startupOverlay == StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginOptionsSoftKeyLabel,
+                onInvoke = { showAppearance = true },
+            )
+        } else {
+            null
+        },
+        center = SoftKeyAction(
+            label = loginSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = if (startupOverlay != StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginBackSoftKeyLabel,
+                onInvoke = { startupOverlay = StartupOverlay.NONE },
+            )
+        } else {
+            null
+        },
+    )
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
     LoginStartupOverlayNavigationEffect(host, startupOverlay) { target ->
@@ -889,101 +911,6 @@ private fun LoginAutoPromptAndDeepLinkEffects(
             passwordEditedManually = passwordEditedManually,
             unlockedAccountKey = unlockedAccountKey,
         )
-    }
-}
-
-@Composable
-private fun LoginStartupOverlay(
-    host: ViewerHost,
-    startupOverlay: StartupOverlay,
-    gridKey: String,
-    name: String,
-    onBack: () -> Unit,
-    onNavigateOverlay: (StartupOverlay) -> Unit,
-    onOpenDiagnosticsFromDev: () -> Unit,
-    onOpenMcpFromDev: () -> Unit,
-    onConnectAndTeleport: (OfflineHubAccountOption, OfflineLandmarkItem) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val navigateStartupOverlayBack = onBack
-    val overlayTitle = when (startupOverlay) {
-        StartupOverlay.SOUND -> stringResource(R.string.shell_login_overlay_sound)
-        StartupOverlay.SETTINGS -> stringResource(R.string.shell_login_overlay_settings)
-        StartupOverlay.CONTROLS -> stringResource(R.string.shell_login_overlay_controls)
-        StartupOverlay.DEVELOPER_SETTINGS -> stringResource(R.string.shell_login_overlay_developer_settings)
-        StartupOverlay.DIAGNOSTICS -> stringResource(R.string.shell_login_overlay_diagnostics)
-        StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
-        StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> stringResource(R.string.shell_login_overlay_offline_hub)
-        StartupOverlay.NONE -> ""
-    }
-    PredictiveBackContentHost(
-        enabled = true,
-        onBack = navigateStartupOverlayBack,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .safeAreaChromePadding(),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedIconButton(
-                    onClick = navigateStartupOverlayBack,
-                    playInteractionSound = false,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("startup_settings_back"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.shell_login_back_cd))
-                }
-                Text(
-                    text = overlayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.linkpointHeading(),
-                )
-            }
-            ThemedHorizontalDivider()
-            when (startupOverlay) {
-                StartupOverlay.SOUND -> SoundScreen(host)
-
-                StartupOverlay.SETTINGS -> SettingsScreen(
-                    host = host,
-                    onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
-                    onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
-                    onEdit2dHudLayout = null,
-                )
-
-                StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
-
-                StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = onOpenDiagnosticsFromDev,
-                    onOpenMcpAgent = onOpenMcpFromDev,
-                )
-
-                StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
-
-                StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
-
-                StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
-                    host = host,
-                    currentGridKey = gridKey,
-                    currentResidentName = name,
-                    onConnectAndTeleport = onConnectAndTeleport,
-                    initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
-                        OfflineHubTab.BUILD_STUDIO
-                    } else {
-                        OfflineHubTab.CHAT_LOGS
-                    },
-                )
-
-                StartupOverlay.NONE -> Unit
-            }
-        }
     }
 }
 
@@ -3015,106 +2942,6 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         color = cs.onSurfaceVariant,
         modifier = Modifier.testTag("login_linden_disclosure"),
     )
-}
-
-@Composable
-private fun LoginModalDialogs(
-    host: ViewerHost,
-    pendingCrash: BugReport?,
-    working: Boolean,
-    startupOverlay: StartupOverlay,
-    showAppearance: Boolean,
-    onDismissAppearance: () -> Unit,
-    showLanguagePicker: Boolean,
-    onDismissLanguagePicker: () -> Unit,
-    showAddGridDialog: Boolean,
-    scannedCustomGridUri: String,
-    scannedCustomGridLabel: String,
-    onApplyScannedInviteCode: (String) -> Unit,
-    onDismissAddGrid: () -> Unit,
-    onAddGrid: suspend (String, String) -> Unit,
-    onAddGridWithTransport: (suspend (String, String, Boolean, Boolean) -> Unit)? = null,
-    pendingRemoveAccount: Pair<SavedAccountProfile, String>?,
-    onConfirmRemoveAccount: (SavedAccountProfile) -> Unit,
-    onDismissRemoveAccount: () -> Unit,
-    pendingDeleteGrid: Grid?,
-    customGrids: List<Grid>,
-    savedAccounts: List<SavedAccountProfile>,
-    onConfirmDeleteCustomGrid: (String) -> Unit,
-    onDismissDeleteCustomGrid: () -> Unit,
-) {
-    if (
-        LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash = pendingCrash,
-            isLoginWorking = working,
-            isOverlayOpen = startupOverlay != StartupOverlay.NONE,
-        )
-    ) {
-        CrashDetectedDialog(host = host, reportOverride = pendingCrash)
-    }
-
-    if (showAppearance) {
-        AppearanceBottomSheet(host = host, onDismiss = onDismissAppearance)
-    }
-
-    if (showLanguagePicker) {
-        LanguagePickerSheet(host = host, onDismiss = onDismissLanguagePicker)
-    }
-
-    if (showAddGridDialog) {
-        AddCustomGridDialog(
-            initialUri = scannedCustomGridUri,
-            initialLabel = scannedCustomGridLabel,
-            onApplyScannedInviteCode = onApplyScannedInviteCode,
-            onDismiss = onDismissAddGrid,
-            onAddGrid = onAddGrid,
-            onAddGridWithTransport = onAddGridWithTransport,
-        )
-    }
-
-    pendingRemoveAccount?.let { (profile, gridLabel) ->
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.social_confirm_remove_account_title),
-            message = stringResource(
-                R.string.social_confirm_remove_account_message,
-                profile.residentName,
-                gridLabel,
-            ),
-            confirmLabel = stringResource(R.string.social_confirm_remove_account_action),
-            onConfirm = { onConfirmRemoveAccount(profile) },
-            onDismiss = onDismissRemoveAccount,
-            confirmTestTag = "login_remove_account_confirm",
-            dismissTestTag = "login_remove_account_dismiss",
-        )
-    }
-
-    pendingDeleteGrid?.let { targetGrid ->
-        val affectedAccountCount = remember(targetGrid, customGrids, savedAccounts) {
-            countAffectedSavedAccountsForCustomGrid(targetGrid, customGrids, savedAccounts)
-        }
-        val message = if (affectedAccountCount > 0) {
-            pluralStringResource(
-                R.plurals.shell_login_confirm_delete_grid_message_with_accounts,
-                affectedAccountCount,
-                targetGrid.label,
-                affectedAccountCount,
-            )
-        } else {
-            stringResource(
-                R.string.shell_login_confirm_delete_grid_message_no_accounts,
-                targetGrid.label,
-            )
-        }
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.shell_login_confirm_delete_grid_title),
-            message = message,
-            confirmLabel = stringResource(R.string.shell_login_confirm_delete_grid_action),
-            onConfirm = { onConfirmDeleteCustomGrid(targetGrid.key) },
-            onDismiss = onDismissDeleteCustomGrid,
-            confirmTestTag = "login_delete_grid_confirm",
-            dismissTestTag = "login_delete_grid_dismiss",
-        )
-    }
 }
 
 internal fun countAffectedSavedAccountsForCustomGrid(

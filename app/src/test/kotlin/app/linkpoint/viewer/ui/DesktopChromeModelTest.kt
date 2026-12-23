@@ -33,7 +33,7 @@ class DesktopChromeModelTest {
         val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
         assertEquals(20, viewItems.size)
         assertTrue(viewItems.all { it.action is DesktopMenuAction.ToggleFloater })
-        assertTrue(viewItems.all { it.labelRes != 0 && it.label.isEmpty() })
+        assertTrue(viewItems.all { it.labelRes != null && it.labelRes != 0 })
     }
 
     @Test
@@ -159,9 +159,8 @@ class DesktopChromeModelTest {
             ),
             staticItems.filter { !it.isSeparator }.associate { it.id to it.labelRes },
         )
-        assertTrue(staticItems.filter { !it.isSeparator }.all { it.label.isEmpty() })
         assertTrue(
-            staticItems.filter { it.isSeparator }.all { it.label.isEmpty() && it.labelRes == 0 },
+            staticItems.filter { it.isSeparator }.all { it.labelRes == null },
         )
         val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
         assertEquals(
@@ -189,7 +188,10 @@ class DesktopChromeModelTest {
             ),
             viewItems.associate { it.id to it.labelRes },
         )
-        assertTrue(viewItems.all { it.label.isEmpty() })
+        assertEquals(
+            floaters.map { it.titleRes },
+            viewItems.map { it.labelRes },
+        )
         assertTrue(floaters.all { it.titleRes != 0 })
     }
 
@@ -448,22 +450,22 @@ class DesktopChromeModelTest {
         val sitStandChord = DesktopShortcutCatalog.SIT_OR_STAND_CHORD
         assertNull(DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND, sitStandChord))
         assertEquals(
-            "Sit / Stand",
-            DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND, sitStandChord)?.label,
+            R.string.shell_desktop_menu_item_world_sit,
+            DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND, sitStandChord)?.labelRes,
         )
         assertEquals(
-            "Take Snapshot",
+            R.string.shell_desktop_menu_item_file_snapshot,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_S, shift = true, ctrl = true),
-            )?.label,
+            )?.labelRes,
         )
         assertEquals(
-            "Search",
+            R.string.shell_split_cockpit_pane_search,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_F, ctrl = true),
-            )?.label,
+            )?.labelRes,
         )
     }
 }

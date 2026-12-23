@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -38,6 +37,7 @@ import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -201,7 +201,7 @@ fun LandExperiencesPanel(
                 .testTag("${scopeTag}_experiences_add_btn"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Add,
+                imageVector = LinkpointIcons.Action.Add,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )
