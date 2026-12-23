@@ -481,7 +481,10 @@ class GuardedModalDismissalAudioComposeTest {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                 CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
                     if (modalOpen) {
-                        ThemedModalDialog(onDismissRequest = { modalOpen = false }) { dismiss ->
+                        ThemedModalDialog(
+                            onDismissRequest = { modalOpen = false },
+                            paneTitle = "Auto-Replace Settings",
+                        ) { dismiss ->
                             AutoReplaceSettingsScreen(
                                 host = host,
                                 onBack = dismiss,
