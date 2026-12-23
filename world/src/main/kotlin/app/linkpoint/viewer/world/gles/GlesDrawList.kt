@@ -247,6 +247,8 @@ data class GlesDrawItem<T>(
     val diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
     /** True when an avatar body face is currently tinted with the skin placeholder color until its baked texture arrives. */
     val usesAvatarPlaceholderTint: Boolean = false,
+    /** True when this face belongs to a Second Life planar mirror prim (`reflectionProbe.isMirror`). */
+    val isMirror: Boolean = false,
 )
 
 internal const val DRAW_UV_REPEAT_U = 0
@@ -575,7 +577,13 @@ object GlesDrawListPlanner {
      * animated-UV faces so they continue through the existing single-item draw path.
      */
     fun <T> isEligibleForStaticInstancing(item: GlesDrawItem<T>): Boolean {
-        if (item.isTransparent || item.isRigged || item.boneMatrices != null || item.isSilhouette || item.textureAnim != null) {
+        if (item.isTransparent ||
+            item.isRigged ||
+            item.boneMatrices != null ||
+            item.isSilhouette ||
+            item.textureAnim != null ||
+            item.isMirror
+        ) {
             return false
         }
         val progId = resolveProgramId(item)

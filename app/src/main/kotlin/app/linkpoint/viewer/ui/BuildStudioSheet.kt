@@ -1455,6 +1455,7 @@ fun BuildStudioSheet(
                         colorSampler = rememberBuildStudioColorSamplerState(
                             onCaptureViewportBitmap = onCaptureViewportBitmap,
                             onStatus = { msg, isError -> setStatus(msg, isError) },
+                            host = host,
                         ),
                     )
                 }
@@ -1495,6 +1496,7 @@ fun BuildStudioSheet(
                             colorSampler = rememberBuildStudioColorSamplerState(
                                 onCaptureViewportBitmap = onCaptureViewportBitmap,
                                 onStatus = { msg, isError -> setStatus(msg, isError) },
+                                host = host,
                             ),
                         )
                     }

@@ -292,6 +292,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
@@ -357,6 +358,7 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.BuildStudioTab
+import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
@@ -1736,28 +1738,28 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
                 purgePriority = 5,
+                bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
+                reclaimer = { bytesToFree ->
+                    AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                purgePriority = 6,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
                 reclaimer = bugReporter::reclaimBytes,
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
-                purgePriority = 6,
+                purgePriority = 7,
                 bytesUsedProvider = { chatLogStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     chatLogStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
-                purgePriority = 7,
-                bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
-                reclaimer = { bytesToFree ->
-                    AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
@@ -2097,6 +2099,18 @@ class ViewerHost(
      * [activeRenderEngineRegistry].
      */
     internal val dressingRoomTrimEvent: StateFlow<MemoryTrimEvent> = _dressingRoomTrimEvent.asStateFlow()
+
+    private val _bulkUploadTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active bulk upload queues can
+     * recycle thumbnails while preserving spooled payload files on disk.
+     */
+    internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    /** Active session spool directory protected from background stale-file sweeps. */
+    @Volatile
+    internal var activeBulkUploadSpoolDirPath: String? = null
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
@@ -3914,6 +3928,7 @@ class ViewerHost(
         currentStatus = { session.presenceConfig.value.status },
         isAutoAwayActive = { session.autoAwayActive.value },
         onApplyOsDndPresence = { status -> session.setPresenceFromOsDnd(status) },
+        isSessionConnected = session.state.map { it == ConnectionState.CONNECTED },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -5312,6 +5327,10 @@ class ViewerHost(
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
             )
+            val _ = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = activeBulkUploadSpoolDirPath,
+            )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
         McpRuntime.quickRoutineRunner = quickRoutineRunner
@@ -5592,6 +5611,22 @@ class ViewerHost(
                 }
                 btState to effectiveTransport
             }
+            val localClockFlow = kotlinx.coroutines.flow.flow {
+                while (true) {
+                    val now = java.time.ZonedDateTime.now()
+                    emit((now.hour * 60 + now.minute) to now.dayOfWeek.value)
+                    val delayMs = ((60 - now.second) * 1_000L - (now.nano / 1_000_000L)).coerceAtLeast(1_000L)
+                    kotlinx.coroutines.delay(delayMs)
+                }
+            }.distinctUntilChanged()
+            val socialContextFlow = kotlinx.coroutines.flow.combine(
+                session.nearby,
+                session.friends,
+                contactSetState,
+                localClockFlow,
+            ) { nearbyAvatars, friendsList, contactSets, (minuteOfDay, dayOfWeek) ->
+                Triple(nearbyAvatars to friendsList, contactSets, minuteOfDay to dayOfWeek)
+            }
             val sessionContextFlow = kotlinx.coroutines.flow.combine(
                 session.region,
                 session.parcel,
@@ -5602,6 +5637,7 @@ class ViewerHost(
                 buildAutomationContextSnapshot(
                     regionName = region?.name,
                     regionHandle = region?.handle,
+                    regionAccess = region?.access,
                     parcelLocalId = parcel?.localId,
                     parcelName = parcel?.name,
                     powerState = telemetry.powerState,
@@ -5609,11 +5645,40 @@ class ViewerHost(
                     gridScope = gridScope,
                 )
             }
-            kotlinx.coroutines.flow.combine(sessionContextFlow, deviceContextFlow) { base, (btState, transport) ->
+            kotlinx.coroutines.flow.combine(
+                sessionContextFlow,
+                socialContextFlow,
+                deviceContextFlow,
+            ) { base, (socialPair, contactSets, clockPair), (btState, transport) ->
+                val (nearbyAvatars, friendsList) = socialPair
+                val (minuteOfDay, dayOfWeek) = clockPair
+                val enriched = buildAutomationContextSnapshot(
+                    regionName = base.regionName,
+                    regionHandle = base.regionHandle,
+                    regionAccess = null,
+                    parcelLocalId = base.parcelLocalId,
+                    parcelName = base.parcelName,
+                    appInForeground = base.appInForeground,
+                    gridScope = base.gridScope,
+                    nearbyAvatars = nearbyAvatars,
+                    friends = friendsList,
+                    contactSetState = contactSets,
+                    localMinuteOfDay = minuteOfDay,
+                    localDayOfWeek = dayOfWeek,
+                )
                 base.copy(
                     bluetoothAudioConnected = btState.connected,
                     bluetoothAudioDeviceLabel = btState.deviceLabel,
                     networkTransport = transport,
+                    nearbyAvatarCount = enriched.nearbyAvatarCount,
+                    nearbyFriendIds = enriched.nearbyFriendIds,
+                    nearbyFriendNames = enriched.nearbyFriendNames,
+                    onlineFriendIds = enriched.onlineFriendIds,
+                    onlineFriendNames = enriched.onlineFriendNames,
+                    nearbyContactSetIds = enriched.nearbyContactSetIds,
+                    onlineContactSetIds = enriched.onlineContactSetIds,
+                    localMinuteOfDay = enriched.localMinuteOfDay,
+                    localDayOfWeek = enriched.localDayOfWeek,
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
@@ -13902,6 +13967,10 @@ class ViewerHost(
             sequence = _dressingRoomTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _bulkUploadTrimEvent.value = MemoryTrimEvent(
+            sequence = _bulkUploadTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
@@ -13920,6 +13989,10 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
+            )
+            val _ = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = activeBulkUploadSpoolDirPath,
             )
         }
         if (aggressive) {
@@ -14161,6 +14234,14 @@ class ViewerHost(
 
     fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
         updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun setHudOneHandedMode(mode: OneHandedHudMode) {
+        updateHudOverlayLayoutSettings { it.withOneHandedMode(mode) }
+    }
+
+    fun swapHudOneHandedSide() {
+        updateHudOverlayLayoutSettings { it.withSwappedOneHandedHand() }
     }
 
     fun setHud2dClusterPosition(
