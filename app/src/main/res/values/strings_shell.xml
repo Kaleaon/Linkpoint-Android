@@ -1316,6 +1316,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_keypad_mode_active_subtitle">Forcing compact bottom-tab navigation and SoftKeyBar</string>
     <string name="shell_dev_keypad_mode_disabled_summary">Disabled — follows hardware touchscreen, D-pad, and 12-key configuration automatically.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">Enabled — simulates a non-touch flip phone with forced compact bottom tabs and bottom soft-key hints.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">Hardware keypad detected — compact bottom-tab navigation and SoftKeyBar active</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">Hardware keypad active — compact bottom tabs and soft-key hints stay enabled even with the preview override off.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">Automatic hardware detection</string>
     <string name="shell_dev_keypad_mode_switch_title">Force Keypad / Flip-Phone Mode</string>
     <string name="shell_dev_keypad_mode_title">Keypad / Flip-Phone Preview</string>
