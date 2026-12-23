@@ -375,16 +375,16 @@ internal fun ProfileExtrasDialog(
         val classifiedsLoadFailedMsg = stringResource(R.string.profile_classifieds_load_failed)
         val notesLoadFailedMsg = stringResource(R.string.profile_notes_load_failed)
 
-        val knownNames by host.session.knownNames.collectAsState()
-        val avatarNames by host.session.avatarNames.collectAsState()
-        val avatarGroupsMap by host.session.avatarGroups.collectAsState()
-        val friends by host.session.friends.collectAsState()
+        val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+        val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
+        val avatarGroupsMap by host.session.avatarGroups.collectAsStateWithLifecycle()
+        val friends by host.session.friends.collectAsStateWithLifecycle()
         val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
-        val mutedIds by host.session.mutedIds.collectAsState()
-        val currentRegion by host.session.region.collectAsState()
-        val sessionState by host.session.state.collectAsState()
+        val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+        val currentRegion by host.session.region.collectAsStateWithLifecycle()
+        val sessionState by host.session.state.collectAsStateWithLifecycle()
         val isConnected = sessionState == ConnectionState.CONNECTED
-        val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
+        val shareFeedbackEvent by host.inventoryShareFeedback.collectAsStateWithLifecycle()
         var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
         val friendRecord = remember(friends, id) { friends.firstOrNull { it.id == id } }
         val isFriendOfferSent = remember(outgoingFriendRequests, id) { id in outgoingFriendRequests }
