@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -188,6 +189,7 @@ internal fun ContactsScreen(
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
+    val density = LocalLinkpointLook.current.densityTokens
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
 
@@ -278,12 +280,12 @@ internal fun ContactsScreen(
                                                 .fillMaxSize()
                                                 .testTag("contacts_groups_list"),
                                             contentPadding = PaddingValues(
-                                                start = 16.dp,
-                                                top = 10.dp,
-                                                end = 16.dp,
-                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + 12.dp,
+                                                start = density.screenPadding,
+                                                top = density.listSpacing,
+                                                end = density.screenPadding,
+                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                                         ) {
                                             items(filteredGroups, key = { "contacts_group_${it.id}" }) { g ->
                                                 val isTagActive = g.id == activeGroupId
@@ -379,12 +381,12 @@ internal fun ContactsScreen(
                                                 .fillMaxSize()
                                                 .testTag("contacts_blocked_list"),
                                             contentPadding = PaddingValues(
-                                                start = 16.dp,
-                                                top = 10.dp,
-                                                end = 16.dp,
-                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + 12.dp,
+                                                start = density.screenPadding,
+                                                top = density.listSpacing,
+                                                end = density.screenPadding,
+                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                                         ) {
                                             items(
                                                 filteredMutes,
@@ -475,7 +477,7 @@ internal fun ContactsScreen(
                                                         Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     },
                                                     supportingContent = {
-                                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                                                             Text(
                                                                 text = listOf(
                                                                     if (resolvedSet.hasAlias) c.name else null,
@@ -489,8 +491,8 @@ internal fun ContactsScreen(
                                                             )
                                                             if (!blocked && resolvedSet.sets.isNotEmpty()) {
                                                                 FlowRow(
-                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                                                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                                                                 ) {
                                                                     for (set in resolvedSet.sets.take(3)) {
                                                                         ContactSetBadge(
@@ -580,9 +582,13 @@ internal fun ContactsScreen(
                                                     modifier = Modifier.audioClickable(role = Role.Button) { editing = c },
                                                 )
                                                 ThemedFlowActionRow(
-                                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                                                    horizontalSpacing = 8.dp,
-                                                    verticalSpacing = 6.dp,
+                                                    modifier = Modifier.padding(
+                                                        start = density.screenPadding,
+                                                        end = density.screenPadding,
+                                                        bottom = density.listSpacing,
+                                                    ),
+                                                    horizontalSpacing = density.listSpacing,
+                                                    verticalSpacing = density.listSpacing,
                                                 ) {
                                                     for (l in c.links.filter { it.url != null }) {
                                                         ThemedChip(
@@ -925,9 +931,10 @@ private fun ContactEditor(
     var service by remember { mutableStateOf(LinkService.TELEGRAM) }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val density = LocalLinkpointLook.current.densityTokens
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(density.screenPadding),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Text(c.name, style = MaterialTheme.typography.titleLarge)
         ThemedTextField(
@@ -994,7 +1001,7 @@ private fun ContactEditor(
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) { Text(stringResource(R.string.shell_more_add_link)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             ThemedButton(
                 onClick = {
                     onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis()))
