@@ -98,6 +98,7 @@ object LiquidGlassShaderSources {
         uniform float2 uResolution;
         uniform float uCornerRadius;
         uniform float uBottomCornerRadius;
+        uniform float4 uCornerRadii;
         uniform float4 uTint;
         uniform float4 uAccent;
         uniform float4 uHighlight;
@@ -115,13 +116,19 @@ object LiquidGlassShaderSources {
             float2 halfSize = res * 0.5;
             float2 p = fragCoord - halfSize;
             float maxR = min(halfSize.x, halfSize.y);
-            float rTop = clamp(uCornerRadius, 0.0, maxR);
-            float rBottom = clamp(uBottomCornerRadius, 0.0, maxR);
+            float rTopLeft = clamp(uCornerRadii.x, 0.0, maxR);
+            float rTopRight = clamp(uCornerRadii.y, 0.0, maxR);
+            float rBottomRight = clamp(uCornerRadii.z, 0.0, maxR);
+            float rBottomLeft = clamp(uCornerRadii.w, 0.0, maxR);
+            float rTop = (p.x < 0.0) ? rTopLeft : rTopRight;
+            float rBottom = (p.x < 0.0) ? rBottomLeft : rBottomRight;
             float r = (p.y < 0.0) ? rTop : rBottom;
             float d = sdRoundBox(p, halfSize, r);
 
             // Edge Fresnel refraction factor strongest within outer 14px rim
-            float rRim = mix(rTop, rBottom, smoothstep(-14.0, 14.0, p.y));
+            float rTopSmooth = mix(rTopLeft, rTopRight, smoothstep(-14.0, 14.0, p.x));
+            float rBottomSmooth = mix(rBottomLeft, rBottomRight, smoothstep(-14.0, 14.0, p.x));
+            float rRim = mix(rTopSmooth, rBottomSmooth, smoothstep(-14.0, 14.0, p.y));
             float edgeDist = clamp(-d / max(14.0, rRim * 0.65), 0.0, 1.0);
             float fresnel = pow(1.0 - edgeDist, 2.2) * uRefraction;
 
@@ -202,6 +209,61 @@ object LiquidGlassShaderSources {
 internal const val LIQUID_GLASS_MAX_CORNER_RADIUS_PX: Float = 128f
 
 /**
+ * Logical four-corner radius specification for surface shaders and chrome decorations.
+ * Resolves to physical left/right corners according to [LayoutDirection] without allocations.
+ */
+@Immutable
+data class SurfaceCornerRadii(
+    val topStart: Dp,
+    val topEnd: Dp,
+    val bottomEnd: Dp,
+    val bottomStart: Dp,
+) {
+    fun topLeft(layoutDirection: LayoutDirection): Dp = if (layoutDirection == LayoutDirection.Rtl) topEnd else topStart
+
+    fun topRight(layoutDirection: LayoutDirection): Dp = if (layoutDirection == LayoutDirection.Rtl) topStart else topEnd
+
+    fun bottomRight(layoutDirection: LayoutDirection): Dp = if (layoutDirection == LayoutDirection.Rtl) bottomStart else bottomEnd
+
+    fun bottomLeft(layoutDirection: LayoutDirection): Dp = if (layoutDirection == LayoutDirection.Rtl) bottomEnd else bottomStart
+
+    companion object {
+        val Zero: SurfaceCornerRadii = SurfaceCornerRadii(
+            topStart = 0.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+        )
+
+        fun all(radius: Dp): SurfaceCornerRadii = SurfaceCornerRadii(
+            topStart = radius,
+            topEnd = radius,
+            bottomEnd = radius,
+            bottomStart = radius,
+        )
+
+        fun topBottom(
+            top: Dp,
+            bottom: Dp,
+        ): SurfaceCornerRadii = SurfaceCornerRadii(
+            topStart = top,
+            topEnd = top,
+            bottomEnd = bottom,
+            bottomStart = bottom,
+        )
+    }
+}
+
+private fun hasAsymmetricCorners(
+    topLeftRadiusPx: Float,
+    topRightRadiusPx: Float,
+    bottomRightRadiusPx: Float,
+    bottomLeftRadiusPx: Float,
+): Boolean = topLeftRadiusPx != topRightRadiusPx ||
+    topLeftRadiusPx != bottomRightRadiusPx ||
+    topLeftRadiusPx != bottomLeftRadiusPx
+
+/**
  * Clamps a Liquid Glass AGSL shader corner radius in pixels to `[0, min(min(w, h) * 0.5, 128)]`
  * so pill call sites (e.g. `999.dp`) stay within the `skin-contracts.v1.json` 128px uniform bound
  * and degenerate zero/negative dimensions never produce `NaN` in `sdRoundBox`.
@@ -251,8 +313,10 @@ internal class LiquidGlassDrawCache {
     private var cachedSpecularIsLight: Boolean = false
 
     private var cachedPathSize: Size = Size.Unspecified
-    private var cachedTopRadiusPx: Float = Float.NaN
-    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedTopLeftRadiusPx: Float = Float.NaN
+    private var cachedTopRightRadiusPx: Float = Float.NaN
+    private var cachedBottomRightRadiusPx: Float = Float.NaN
+    private var cachedBottomLeftRadiusPx: Float = Float.NaN
     private var cachedAsymmetricPath: Path? = null
 
     fun rimStroke(strokeWidthPx: Float): Stroke {
@@ -381,25 +445,67 @@ internal class LiquidGlassDrawCache {
         size: Size,
         topRadiusPx: Float,
         bottomRadiusPx: Float,
+    ): Path? = asymmetricPath(
+        size = size,
+        topLeftRadiusPx = topRadiusPx,
+        topRightRadiusPx = topRadiusPx,
+        bottomRightRadiusPx = bottomRadiusPx,
+        bottomLeftRadiusPx = bottomRadiusPx,
+    )
+
+    fun asymmetricPath(
+        size: Size,
+        cornerRadii: SurfaceCornerRadii,
+        layoutDirection: LayoutDirection,
+        density: Density,
     ): Path? {
-        if (bottomRadiusPx == topRadiusPx) return null
+        val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+        val topLeftRadiusPx = with(density) { cornerRadii.topLeft(layoutDirection).toPx() }.coerceIn(0f, maxRadiusPx)
+        val topRightRadiusPx = with(density) { cornerRadii.topRight(layoutDirection).toPx() }.coerceIn(0f, maxRadiusPx)
+        val bottomRightRadiusPx = with(density) { cornerRadii.bottomRight(layoutDirection).toPx() }.coerceIn(0f, maxRadiusPx)
+        val bottomLeftRadiusPx = with(density) { cornerRadii.bottomLeft(layoutDirection).toPx() }.coerceIn(0f, maxRadiusPx)
+        return asymmetricPath(
+            size = size,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
+        )
+    }
+
+    fun asymmetricPath(
+        size: Size,
+        topLeftRadiusPx: Float,
+        topRightRadiusPx: Float,
+        bottomRightRadiusPx: Float,
+        bottomLeftRadiusPx: Float,
+    ): Path? {
+        if (!hasAsymmetricCorners(topLeftRadiusPx, topRightRadiusPx, bottomRightRadiusPx, bottomLeftRadiusPx)) {
+            return null
+        }
         val existing = cachedAsymmetricPath
         if (existing != null &&
             cachedPathSize == size &&
-            cachedTopRadiusPx == topRadiusPx &&
-            cachedBottomRadiusPx == bottomRadiusPx
+            cachedTopLeftRadiusPx == topLeftRadiusPx &&
+            cachedTopRightRadiusPx == topRightRadiusPx &&
+            cachedBottomRightRadiusPx == bottomRightRadiusPx &&
+            cachedBottomLeftRadiusPx == bottomLeftRadiusPx
         ) {
             return existing
         }
         return asymmetricRoundRectPath(
             size = size,
-            topRadiusPx = topRadiusPx,
-            bottomRadiusPx = bottomRadiusPx,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
         ).also {
             cachedAsymmetricPath = it
             cachedPathSize = size
-            cachedTopRadiusPx = topRadiusPx
-            cachedBottomRadiusPx = bottomRadiusPx
+            cachedTopLeftRadiusPx = topLeftRadiusPx
+            cachedTopRightRadiusPx = topRightRadiusPx
+            cachedBottomRightRadiusPx = bottomRightRadiusPx
+            cachedBottomLeftRadiusPx = bottomLeftRadiusPx
         }
     }
 }
@@ -561,6 +667,7 @@ fun Modifier.liquidGlassSurface(
     overlayColor: Color = Color.Unspecified,
     overlayOpacity: Float = 0f,
     overlayBlendMode: String? = null,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = drawWithCache {
     val effectiveTint = applyLiquidGlassOverlayTint(
         tint = tint,
@@ -569,16 +676,21 @@ fun Modifier.liquidGlassSurface(
         overlayBlendMode = overlayBlendMode,
     )
     val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
-    val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
-    val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
-    val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+    val topLeftRadiusPx = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+    val topRightRadiusPx = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+    val bottomRightRadiusPx = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+    val bottomLeftRadiusPx = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+    val topCorner = CornerRadius(topLeftRadiusPx, topLeftRadiusPx)
     val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
-    val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
-    val asymmetricPath = if (hasAsymmetricCorners) {
+    val asymmetricPath = if (
+        hasAsymmetricCorners(topLeftRadiusPx, topRightRadiusPx, bottomRightRadiusPx, bottomLeftRadiusPx)
+    ) {
         asymmetricRoundRectPath(
             size = size,
-            topRadiusPx = topRadiusPx,
-            bottomRadiusPx = bottomRadiusPx,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
         )
     } else {
         null
@@ -615,8 +727,10 @@ fun Modifier.liquidGlassSurface(
             tint = effectiveTint,
             accent = accent,
             highlight = highlight,
-            topRadiusPx = topRadiusPx,
-            bottomRadiusPx = bottomRadiusPx,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
             topCorner = topCorner,
             asymmetricPath = asymmetricPath,
             isLight = isLight,
@@ -630,12 +744,16 @@ fun Modifier.liquidGlassSurface(
 
 private fun asymmetricRoundRectPath(
     size: Size,
-    topRadiusPx: Float,
-    bottomRadiusPx: Float,
+    topLeftRadiusPx: Float,
+    topRightRadiusPx: Float,
+    bottomRightRadiusPx: Float,
+    bottomLeftRadiusPx: Float,
     insetPx: Float = 0f,
 ): Path {
-    val topCorner = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f))
-    val bottomCorner = CornerRadius((bottomRadiusPx - insetPx).coerceAtLeast(0f))
+    val topLeftCorner = CornerRadius((topLeftRadiusPx - insetPx).coerceAtLeast(0f))
+    val topRightCorner = CornerRadius((topRightRadiusPx - insetPx).coerceAtLeast(0f))
+    val bottomRightCorner = CornerRadius((bottomRightRadiusPx - insetPx).coerceAtLeast(0f))
+    val bottomLeftCorner = CornerRadius((bottomLeftRadiusPx - insetPx).coerceAtLeast(0f))
     return Path().apply {
         addRoundRect(
             RoundRect(
@@ -643,10 +761,10 @@ private fun asymmetricRoundRectPath(
                 top = insetPx,
                 right = (size.width - insetPx).coerceAtLeast(insetPx),
                 bottom = (size.height - insetPx).coerceAtLeast(insetPx),
-                topLeftCornerRadius = topCorner,
-                topRightCornerRadius = topCorner,
-                bottomRightCornerRadius = bottomCorner,
-                bottomLeftCornerRadius = bottomCorner,
+                topLeftCornerRadius = topLeftCorner,
+                topRightCornerRadius = topRightCorner,
+                bottomRightCornerRadius = bottomRightCorner,
+                bottomLeftCornerRadius = bottomLeftCorner,
             ),
         )
     }
@@ -706,8 +824,10 @@ private fun DrawScope.drawLiquidGlassSurface(
     tint: Color,
     accent: Color,
     highlight: Color,
-    topRadiusPx: Float,
-    bottomRadiusPx: Float,
+    topLeftRadiusPx: Float,
+    topRightRadiusPx: Float,
+    bottomRightRadiusPx: Float,
+    bottomLeftRadiusPx: Float,
     topCorner: CornerRadius,
     asymmetricPath: Path?,
     isLight: Boolean,
@@ -723,19 +843,36 @@ private fun DrawScope.drawLiquidGlassSurface(
     ) {
         val safeWidth = size.width.coerceAtLeast(1f)
         val safeHeight = size.height.coerceAtLeast(1f)
-        val clampedTopRadiusPx = clampLiquidGlassCornerRadiusPx(
-            radiusPx = topRadiusPx,
+        val clampedTopLeftRadiusPx = clampLiquidGlassCornerRadiusPx(
+            radiusPx = topLeftRadiusPx,
             widthPx = safeWidth,
             heightPx = safeHeight,
         )
-        val clampedBottomRadiusPx = clampLiquidGlassCornerRadiusPx(
-            radiusPx = bottomRadiusPx,
+        val clampedTopRightRadiusPx = clampLiquidGlassCornerRadiusPx(
+            radiusPx = topRightRadiusPx,
+            widthPx = safeWidth,
+            heightPx = safeHeight,
+        )
+        val clampedBottomRightRadiusPx = clampLiquidGlassCornerRadiusPx(
+            radiusPx = bottomRightRadiusPx,
+            widthPx = safeWidth,
+            heightPx = safeHeight,
+        )
+        val clampedBottomLeftRadiusPx = clampLiquidGlassCornerRadiusPx(
+            radiusPx = bottomLeftRadiusPx,
             widthPx = safeWidth,
             heightPx = safeHeight,
         )
         agslShader.setFloatUniform("uResolution", safeWidth, safeHeight)
-        agslShader.setFloatUniform("uCornerRadius", clampedTopRadiusPx)
-        agslShader.setFloatUniform("uBottomCornerRadius", clampedBottomRadiusPx)
+        agslShader.setFloatUniform("uCornerRadius", maxOf(clampedTopLeftRadiusPx, clampedTopRightRadiusPx))
+        agslShader.setFloatUniform("uBottomCornerRadius", maxOf(clampedBottomLeftRadiusPx, clampedBottomRightRadiusPx))
+        agslShader.setFloatUniform(
+            "uCornerRadii",
+            clampedTopLeftRadiusPx,
+            clampedTopRightRadiusPx,
+            clampedBottomRightRadiusPx,
+            clampedBottomLeftRadiusPx,
+        )
         agslShader.setFloatUniform("uTint", tint.red, tint.green, tint.blue, tint.alpha)
         agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
         agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
@@ -840,20 +977,30 @@ fun Modifier.frutigerAeroGloss(
     glassEnabled: Boolean = true,
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = drawWithCache {
     val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled)
     val outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent)
     val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
-    val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
-    val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
-    val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+    val topLeftRadiusPx = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+    val topRightRadiusPx = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+    val bottomRightRadiusPx = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+    val bottomLeftRadiusPx = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+    val topCorner = CornerRadius(topLeftRadiusPx, topLeftRadiusPx)
     val insetPx = 1.dp.toPx()
-    val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
+    val hasAsymmetricCorners = hasAsymmetricCorners(
+        topLeftRadiusPx = topLeftRadiusPx,
+        topRightRadiusPx = topRightRadiusPx,
+        bottomRightRadiusPx = bottomRightRadiusPx,
+        bottomLeftRadiusPx = bottomLeftRadiusPx,
+    )
     val outerPath = if (hasAsymmetricCorners) {
         asymmetricRoundRectPath(
             size = size,
-            topRadiusPx = topRadiusPx,
-            bottomRadiusPx = bottomRadiusPx,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
         )
     } else {
         null
@@ -861,8 +1008,10 @@ fun Modifier.frutigerAeroGloss(
     val innerPath = if (hasAsymmetricCorners) {
         asymmetricRoundRectPath(
             size = size,
-            topRadiusPx = topRadiusPx,
-            bottomRadiusPx = bottomRadiusPx,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
             insetPx = insetPx,
         )
     } else {
@@ -885,7 +1034,7 @@ fun Modifier.frutigerAeroGloss(
             accent = accent,
             highlight = highlight,
             outerRimColor = outerRimColor,
-            topRadiusPx = topRadiusPx,
+            topRadiusPx = topLeftRadiusPx,
             topCorner = topCorner,
             insetPx = insetPx,
             outerPath = outerPath,
@@ -991,11 +1140,13 @@ fun Modifier.frutigerAeroGloss(
     tint: Color,
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = this then ThemedFrutigerAeroGlossElement(
     cornerRadius = cornerRadius,
     tint = tint,
     bottomCornerRadius = bottomCornerRadius,
     drawRim = drawRim,
+    cornerRadii = cornerRadii,
 )
 
 private data class ThemedFrutigerAeroGlossElement(
@@ -1003,6 +1154,7 @@ private data class ThemedFrutigerAeroGlossElement(
     val tint: Color,
     val bottomCornerRadius: Dp,
     val drawRim: Boolean,
+    val cornerRadii: SurfaceCornerRadii?,
 ) : ModifierNodeElement<ThemedFrutigerAeroGlossNode>() {
 
     override fun create(): ThemedFrutigerAeroGlossNode = ThemedFrutigerAeroGlossNode(
@@ -1010,6 +1162,7 @@ private data class ThemedFrutigerAeroGlossElement(
         tint = tint,
         bottomCornerRadius = bottomCornerRadius,
         drawRim = drawRim,
+        cornerRadii = cornerRadii,
     )
 
     override fun update(node: ThemedFrutigerAeroGlossNode) {
@@ -1018,6 +1171,7 @@ private data class ThemedFrutigerAeroGlossElement(
             tint = tint,
             bottomCornerRadius = bottomCornerRadius,
             drawRim = drawRim,
+            cornerRadii = cornerRadii,
         )
     }
 
@@ -1027,6 +1181,9 @@ private data class ThemedFrutigerAeroGlossElement(
         properties["tint"] = tint
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["drawRim"] = drawRim
+        if (cornerRadii != null) {
+            properties["cornerRadii"] = cornerRadii
+        }
     }
 }
 
@@ -1035,6 +1192,7 @@ private class ThemedFrutigerAeroGlossNode(
     private var tint: Color,
     private var bottomCornerRadius: Dp,
     private var drawRim: Boolean,
+    private var cornerRadii: SurfaceCornerRadii?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1046,8 +1204,10 @@ private class ThemedFrutigerAeroGlossNode(
     private var cachedAccent: Color = Color.Unspecified
     private var cachedHighlight: Color = Color.Unspecified
     private var cachedPathSize: Size = Size.Unspecified
-    private var cachedTopRadiusPx: Float = Float.NaN
-    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedTopLeftRadiusPx: Float = Float.NaN
+    private var cachedTopRightRadiusPx: Float = Float.NaN
+    private var cachedBottomRightRadiusPx: Float = Float.NaN
+    private var cachedBottomLeftRadiusPx: Float = Float.NaN
     private var cachedInsetPx: Float = Float.NaN
     private var cachedOuterPath: Path? = null
     private var cachedInnerPath: Path? = null
@@ -1057,15 +1217,18 @@ private class ThemedFrutigerAeroGlossNode(
         tint: Color,
         bottomCornerRadius: Dp,
         drawRim: Boolean,
+        cornerRadii: SurfaceCornerRadii?,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.tint != tint ||
             this.bottomCornerRadius != bottomCornerRadius ||
-            this.drawRim != drawRim
+            this.drawRim != drawRim ||
+            this.cornerRadii != cornerRadii
         this.cornerRadius = cornerRadius
         this.tint = tint
         this.bottomCornerRadius = bottomCornerRadius
         this.drawRim = drawRim
+        this.cornerRadii = cornerRadii
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1076,34 +1239,49 @@ private class ThemedFrutigerAeroGlossNode(
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
         val (accent, highlight) = resolveFrutigerAeroGlossColors(cs)
         val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
-        val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
-        val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
-        val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+        val topLeftRadiusPx = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+        val topRightRadiusPx = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+        val bottomRightRadiusPx = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+        val bottomLeftRadiusPx = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+        val topCorner = CornerRadius(topLeftRadiusPx, topLeftRadiusPx)
         val insetPx = 1.dp.toPx()
-        val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
+        val hasAsymmetricCorners = hasAsymmetricCorners(
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
+        )
 
         val (outerPath, innerPath) = if (hasAsymmetricCorners) {
             if (cachedOuterPath == null ||
                 cachedInnerPath == null ||
                 cachedPathSize != size ||
-                cachedTopRadiusPx != topRadiusPx ||
-                cachedBottomRadiusPx != bottomRadiusPx ||
+                cachedTopLeftRadiusPx != topLeftRadiusPx ||
+                cachedTopRightRadiusPx != topRightRadiusPx ||
+                cachedBottomRightRadiusPx != bottomRightRadiusPx ||
+                cachedBottomLeftRadiusPx != bottomLeftRadiusPx ||
                 cachedInsetPx != insetPx
             ) {
                 cachedOuterPath = asymmetricRoundRectPath(
                     size = size,
-                    topRadiusPx = topRadiusPx,
-                    bottomRadiusPx = bottomRadiusPx,
+                    topLeftRadiusPx = topLeftRadiusPx,
+                    topRightRadiusPx = topRightRadiusPx,
+                    bottomRightRadiusPx = bottomRightRadiusPx,
+                    bottomLeftRadiusPx = bottomLeftRadiusPx,
                 )
                 cachedInnerPath = asymmetricRoundRectPath(
                     size = size,
-                    topRadiusPx = topRadiusPx,
-                    bottomRadiusPx = bottomRadiusPx,
+                    topLeftRadiusPx = topLeftRadiusPx,
+                    topRightRadiusPx = topRightRadiusPx,
+                    bottomRightRadiusPx = bottomRightRadiusPx,
+                    bottomLeftRadiusPx = bottomLeftRadiusPx,
                     insetPx = insetPx,
                 )
                 cachedPathSize = size
-                cachedTopRadiusPx = topRadiusPx
-                cachedBottomRadiusPx = bottomRadiusPx
+                cachedTopLeftRadiusPx = topLeftRadiusPx
+                cachedTopRightRadiusPx = topRightRadiusPx
+                cachedBottomRightRadiusPx = bottomRightRadiusPx
+                cachedBottomLeftRadiusPx = bottomLeftRadiusPx
                 cachedInsetPx = insetPx
             }
             cachedOuterPath to cachedInnerPath
@@ -1148,7 +1326,7 @@ private class ThemedFrutigerAeroGlossNode(
             accent = accent,
             highlight = highlight,
             outerRimColor = outerRimColor,
-            topRadiusPx = topRadiusPx,
+            topRadiusPx = topLeftRadiusPx,
             topCorner = topCorner,
             insetPx = insetPx,
             outerPath = outerPath,
@@ -1412,25 +1590,30 @@ private class ThemedMacAquaGelNode(
 fun Modifier.macAquaPorcelainSurface(
     cornerRadius: Dp = 14.dp,
     bottomCornerRadius: Dp = cornerRadius,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = this then ThemedMacAquaPorcelainSurfaceElement(
     cornerRadius = cornerRadius,
     bottomCornerRadius = bottomCornerRadius,
+    cornerRadii = cornerRadii,
 )
 
 private data class ThemedMacAquaPorcelainSurfaceElement(
     val cornerRadius: Dp,
     val bottomCornerRadius: Dp,
+    val cornerRadii: SurfaceCornerRadii?,
 ) : ModifierNodeElement<ThemedMacAquaPorcelainSurfaceNode>() {
 
     override fun create(): ThemedMacAquaPorcelainSurfaceNode = ThemedMacAquaPorcelainSurfaceNode(
         cornerRadius = cornerRadius,
         bottomCornerRadius = bottomCornerRadius,
+        cornerRadii = cornerRadii,
     )
 
     override fun update(node: ThemedMacAquaPorcelainSurfaceNode) {
         node.update(
             cornerRadius = cornerRadius,
             bottomCornerRadius = bottomCornerRadius,
+            cornerRadii = cornerRadii,
         )
     }
 
@@ -1438,28 +1621,38 @@ private data class ThemedMacAquaPorcelainSurfaceElement(
         name = "macAquaPorcelainSurface"
         properties["cornerRadius"] = cornerRadius
         properties["bottomCornerRadius"] = bottomCornerRadius
+        if (cornerRadii != null) {
+            properties["cornerRadii"] = cornerRadii
+        }
     }
 }
 
 private class ThemedMacAquaPorcelainSurfaceNode(
     private var cornerRadius: Dp,
     private var bottomCornerRadius: Dp,
+    private var cornerRadii: SurfaceCornerRadii?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
 
     private var cachedSize: Size = Size.Unspecified
-    private var cachedTopRadiusPx: Float = Float.NaN
-    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedTopLeftRadiusPx: Float = Float.NaN
+    private var cachedTopRightRadiusPx: Float = Float.NaN
+    private var cachedBottomRightRadiusPx: Float = Float.NaN
+    private var cachedBottomLeftRadiusPx: Float = Float.NaN
     private var cachedClipPath: Path? = null
 
     fun update(
         cornerRadius: Dp,
         bottomCornerRadius: Dp,
+        cornerRadii: SurfaceCornerRadii?,
     ) {
-        val changed = this.cornerRadius != cornerRadius || this.bottomCornerRadius != bottomCornerRadius
+        val changed = this.cornerRadius != cornerRadius ||
+            this.bottomCornerRadius != bottomCornerRadius ||
+            this.cornerRadii != cornerRadii
         this.cornerRadius = cornerRadius
         this.bottomCornerRadius = bottomCornerRadius
+        this.cornerRadii = cornerRadii
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1475,14 +1668,18 @@ private class ThemedMacAquaPorcelainSurfaceNode(
         val shadow = cs.scrim
 
         val maxRadius = minOf(size.width, size.height) * 0.5f
-        val topR = cornerRadius.toPx().coerceIn(0f, maxRadius)
-        val bottomR = bottomCornerRadius.toPx().coerceIn(0f, maxRadius)
+        val topLeftR = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
+        val topRightR = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
+        val bottomRightR = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
+        val bottomLeftR = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
 
         val clipPath = if (
             cachedClipPath == null ||
             cachedSize != size ||
-            cachedTopRadiusPx != topR ||
-            cachedBottomRadiusPx != bottomR
+            cachedTopLeftRadiusPx != topLeftR ||
+            cachedTopRightRadiusPx != topRightR ||
+            cachedBottomRightRadiusPx != bottomRightR ||
+            cachedBottomLeftRadiusPx != bottomLeftR
         ) {
             Path().apply {
                 addRoundRect(
@@ -1491,17 +1688,19 @@ private class ThemedMacAquaPorcelainSurfaceNode(
                         top = 0f,
                         right = size.width,
                         bottom = size.height,
-                        topLeftCornerRadius = CornerRadius(topR, topR),
-                        topRightCornerRadius = CornerRadius(topR, topR),
-                        bottomRightCornerRadius = CornerRadius(bottomR, bottomR),
-                        bottomLeftCornerRadius = CornerRadius(bottomR, bottomR),
+                        topLeftCornerRadius = CornerRadius(topLeftR, topLeftR),
+                        topRightCornerRadius = CornerRadius(topRightR, topRightR),
+                        bottomRightCornerRadius = CornerRadius(bottomRightR, bottomRightR),
+                        bottomLeftCornerRadius = CornerRadius(bottomLeftR, bottomLeftR),
                     ),
                 )
             }.also {
                 cachedClipPath = it
                 cachedSize = size
-                cachedTopRadiusPx = topR
-                cachedBottomRadiusPx = bottomR
+                cachedTopLeftRadiusPx = topLeftR
+                cachedTopRightRadiusPx = topRightR
+                cachedBottomRightRadiusPx = bottomRightR
+                cachedBottomLeftRadiusPx = bottomLeftR
             }
         } else {
             cachedClipPath!!
@@ -2245,6 +2444,7 @@ fun Modifier.roundedTactileBevel(
     drawRim: Boolean = true,
     rimColor: Color? = null,
     omitBottomEdgeWhenFlat: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = this then RoundedTactileBevelElement(
     cornerRadius = cornerRadius,
     bottomCornerRadius = bottomCornerRadius,
@@ -2252,6 +2452,7 @@ fun Modifier.roundedTactileBevel(
     drawRim = drawRim,
     rimColor = rimColor,
     omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat,
+    cornerRadii = cornerRadii,
 )
 
 internal data class RoundedTactileBevelElement(
@@ -2261,6 +2462,7 @@ internal data class RoundedTactileBevelElement(
     val drawRim: Boolean,
     val rimColor: Color?,
     val omitBottomEdgeWhenFlat: Boolean,
+    val cornerRadii: SurfaceCornerRadii? = null,
 ) : ModifierNodeElement<RoundedTactileBevelNode>() {
 
     override fun create(): RoundedTactileBevelNode = RoundedTactileBevelNode(
@@ -2270,6 +2472,7 @@ internal data class RoundedTactileBevelElement(
         drawRim = drawRim,
         rimColor = rimColor,
         omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat,
+        cornerRadii = cornerRadii,
     )
 
     override fun update(node: RoundedTactileBevelNode) {
@@ -2280,6 +2483,7 @@ internal data class RoundedTactileBevelElement(
             drawRim = drawRim,
             rimColor = rimColor,
             omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat,
+            cornerRadii = cornerRadii,
         )
     }
 
@@ -2293,6 +2497,9 @@ internal data class RoundedTactileBevelElement(
             properties["rimColor"] = rimColor
         }
         properties["omitBottomEdgeWhenFlat"] = omitBottomEdgeWhenFlat
+        if (cornerRadii != null) {
+            properties["cornerRadii"] = cornerRadii
+        }
     }
 }
 
@@ -2303,13 +2510,16 @@ internal class RoundedTactileBevelNode(
     private var drawRim: Boolean,
     private var rimColor: Color?,
     private var omitBottomEdgeWhenFlat: Boolean,
+    private var cornerRadii: SurfaceCornerRadii? = null,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
 
     private var cachedSize: Size = Size.Unspecified
-    private var cachedTopRadiusPx: Float = Float.NaN
-    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedTopLeftRadiusPx: Float = Float.NaN
+    private var cachedTopRightRadiusPx: Float = Float.NaN
+    private var cachedBottomRightRadiusPx: Float = Float.NaN
+    private var cachedBottomLeftRadiusPx: Float = Float.NaN
     private var cachedRimPx: Float = Float.NaN
     private var cachedSkipBottom: Boolean = false
     private val clipRoundRectPath = Path()
@@ -2324,19 +2534,22 @@ internal class RoundedTactileBevelNode(
         drawRim: Boolean,
         rimColor: Color?,
         omitBottomEdgeWhenFlat: Boolean,
+        cornerRadii: SurfaceCornerRadii? = null,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.bottomCornerRadius != bottomCornerRadius ||
             this.raised != raised ||
             this.drawRim != drawRim ||
             this.rimColor != rimColor ||
-            this.omitBottomEdgeWhenFlat != omitBottomEdgeWhenFlat
+            this.omitBottomEdgeWhenFlat != omitBottomEdgeWhenFlat ||
+            this.cornerRadii != cornerRadii
         this.cornerRadius = cornerRadius
         this.bottomCornerRadius = bottomCornerRadius
         this.raised = raised
         this.drawRim = drawRim
         this.rimColor = rimColor
         this.omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat
+        this.cornerRadii = cornerRadii
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -2354,29 +2567,42 @@ internal class RoundedTactileBevelNode(
         val shadow = cs.scrim
 
         val maxRadius = minOf(w, h) * 0.5f
-        val topR = cornerRadius.toPx().coerceIn(0f, maxRadius)
-        val bottomR = bottomCornerRadius.toPx().coerceIn(0f, maxRadius)
+        val topLeftR = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
+        val topRightR = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
+        val bottomRightR = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
+        val bottomLeftR = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
         val rimPx = 1.dp.toPx().coerceAtLeast(1f)
-        val skipBottomEdge = omitBottomEdgeWhenFlat && bottomCornerRadius <= 0.dp
+        val bottomIsFlat = if (cornerRadii != null) {
+            cornerRadii!!.bottomStart <= 0.dp && cornerRadii!!.bottomEnd <= 0.dp
+        } else {
+            bottomCornerRadius <= 0.dp
+        }
+        val skipBottomEdge = omitBottomEdgeWhenFlat && bottomIsFlat
 
         if (
             cachedSize != size ||
-            cachedTopRadiusPx != topR ||
-            cachedBottomRadiusPx != bottomR ||
+            cachedTopLeftRadiusPx != topLeftR ||
+            cachedTopRightRadiusPx != topRightR ||
+            cachedBottomRightRadiusPx != bottomRightR ||
+            cachedBottomLeftRadiusPx != bottomLeftR ||
             cachedRimPx != rimPx ||
             cachedSkipBottom != skipBottomEdge
         ) {
             rebuildPaths(
                 w = w,
                 h = h,
-                topR = topR,
-                bottomR = bottomR,
+                topLeftR = topLeftR,
+                topRightR = topRightR,
+                bottomRightR = bottomRightR,
+                bottomLeftR = bottomLeftR,
                 rimPx = rimPx,
                 skipBottomEdge = skipBottomEdge,
             )
             cachedSize = size
-            cachedTopRadiusPx = topR
-            cachedBottomRadiusPx = bottomR
+            cachedTopLeftRadiusPx = topLeftR
+            cachedTopRightRadiusPx = topRightR
+            cachedBottomRightRadiusPx = bottomRightR
+            cachedBottomLeftRadiusPx = bottomLeftR
             cachedRimPx = rimPx
             cachedSkipBottom = skipBottomEdge
         }
@@ -2442,8 +2668,10 @@ internal class RoundedTactileBevelNode(
     private fun rebuildPaths(
         w: Float,
         h: Float,
-        topR: Float,
-        bottomR: Float,
+        topLeftR: Float,
+        topRightR: Float,
+        bottomRightR: Float,
+        bottomLeftR: Float,
         rimPx: Float,
         skipBottomEdge: Boolean,
     ) {
@@ -2454,10 +2682,10 @@ internal class RoundedTactileBevelNode(
                 top = 0f,
                 right = w,
                 bottom = h,
-                topLeftCornerRadius = CornerRadius(topR, topR),
-                topRightCornerRadius = CornerRadius(topR, topR),
-                bottomRightCornerRadius = CornerRadius(bottomR, bottomR),
-                bottomLeftCornerRadius = CornerRadius(bottomR, bottomR),
+                topLeftCornerRadius = CornerRadius(topLeftR, topLeftR),
+                topRightCornerRadius = CornerRadius(topRightR, topRightR),
+                bottomRightCornerRadius = CornerRadius(bottomRightR, bottomRightR),
+                bottomLeftCornerRadius = CornerRadius(bottomLeftR, bottomLeftR),
             ),
         )
 
@@ -2471,22 +2699,24 @@ internal class RoundedTactileBevelNode(
         bottomArcPath.rewind()
         if (right > left && bottom > top) {
             val innerMaxR = minOf(right - left, bottom - top) * 0.5f
-            val innerTopR = (topR - inset).coerceIn(0f, innerMaxR)
-            val innerBottomR = (bottomR - inset).coerceIn(0f, innerMaxR)
+            val innerTopLeftR = (topLeftR - inset).coerceIn(0f, innerMaxR)
+            val innerTopRightR = (topRightR - inset).coerceIn(0f, innerMaxR)
+            val innerBottomRightR = (bottomRightR - inset).coerceIn(0f, innerMaxR)
+            val innerBottomLeftR = (bottomLeftR - inset).coerceIn(0f, innerMaxR)
 
-            topArcPath.moveTo(left, top + innerTopR)
-            if (innerTopR > 0f) {
+            topArcPath.moveTo(left, top + innerTopLeftR)
+            if (innerTopLeftR > 0f) {
                 topArcPath.arcTo(
-                    rect = Rect(left, top, left + innerTopR * 2f, top + innerTopR * 2f),
+                    rect = Rect(left, top, left + innerTopLeftR * 2f, top + innerTopLeftR * 2f),
                     startAngleDegrees = 180f,
                     sweepAngleDegrees = 90f,
                     forceMoveTo = false,
                 )
             }
-            topArcPath.lineTo(right - innerTopR, top)
-            if (innerTopR > 0f) {
+            topArcPath.lineTo(right - innerTopRightR, top)
+            if (innerTopRightR > 0f) {
                 topArcPath.arcTo(
-                    rect = Rect(right - innerTopR * 2f, top, right, top + innerTopR * 2f),
+                    rect = Rect(right - innerTopRightR * 2f, top, right, top + innerTopRightR * 2f),
                     startAngleDegrees = 270f,
                     sweepAngleDegrees = 90f,
                     forceMoveTo = false,
@@ -2494,19 +2724,19 @@ internal class RoundedTactileBevelNode(
             }
 
             if (!skipBottomEdge) {
-                bottomArcPath.moveTo(right, bottom - innerBottomR)
-                if (innerBottomR > 0f) {
+                bottomArcPath.moveTo(right, bottom - innerBottomRightR)
+                if (innerBottomRightR > 0f) {
                     bottomArcPath.arcTo(
-                        rect = Rect(right - innerBottomR * 2f, bottom - innerBottomR * 2f, right, bottom),
+                        rect = Rect(right - innerBottomRightR * 2f, bottom - innerBottomRightR * 2f, right, bottom),
                         startAngleDegrees = 0f,
                         sweepAngleDegrees = 90f,
                         forceMoveTo = false,
                     )
                 }
-                bottomArcPath.lineTo(left + innerBottomR, bottom)
-                if (innerBottomR > 0f) {
+                bottomArcPath.lineTo(left + innerBottomLeftR, bottom)
+                if (innerBottomLeftR > 0f) {
                     bottomArcPath.arcTo(
-                        rect = Rect(left, bottom - innerBottomR * 2f, left + innerBottomR * 2f, bottom),
+                        rect = Rect(left, bottom - innerBottomLeftR * 2f, left + innerBottomLeftR * 2f, bottom),
                         startAngleDegrees = 90f,
                         sweepAngleDegrees = 90f,
                         forceMoveTo = false,
@@ -2521,25 +2751,27 @@ internal class RoundedTactileBevelNode(
         val rRight = (w - halfRim).coerceAtLeast(rLeft)
         val rBottom = (h - halfRim).coerceAtLeast(rTop)
         val rimMaxR = minOf(rRight - rLeft, rBottom - rTop) * 0.5f
-        val rimTopR = (topR - halfRim).coerceIn(0f, rimMaxR)
-        val rimBottomR = (bottomR - halfRim).coerceIn(0f, rimMaxR)
+        val rimTopLeftR = (topLeftR - halfRim).coerceIn(0f, rimMaxR)
+        val rimTopRightR = (topRightR - halfRim).coerceIn(0f, rimMaxR)
+        val rimBottomRightR = (bottomRightR - halfRim).coerceIn(0f, rimMaxR)
+        val rimBottomLeftR = (bottomLeftR - halfRim).coerceIn(0f, rimMaxR)
 
         rimPath.rewind()
         if (skipBottomEdge) {
             rimPath.moveTo(rLeft, rBottom)
-            rimPath.lineTo(rLeft, rTop + rimTopR)
-            if (rimTopR > 0f) {
+            rimPath.lineTo(rLeft, rTop + rimTopLeftR)
+            if (rimTopLeftR > 0f) {
                 rimPath.arcTo(
-                    rect = Rect(rLeft, rTop, rLeft + rimTopR * 2f, rTop + rimTopR * 2f),
+                    rect = Rect(rLeft, rTop, rLeft + rimTopLeftR * 2f, rTop + rimTopLeftR * 2f),
                     startAngleDegrees = 180f,
                     sweepAngleDegrees = 90f,
                     forceMoveTo = false,
                 )
             }
-            rimPath.lineTo(rRight - rimTopR, rTop)
-            if (rimTopR > 0f) {
+            rimPath.lineTo(rRight - rimTopRightR, rTop)
+            if (rimTopRightR > 0f) {
                 rimPath.arcTo(
-                    rect = Rect(rRight - rimTopR * 2f, rTop, rRight, rTop + rimTopR * 2f),
+                    rect = Rect(rRight - rimTopRightR * 2f, rTop, rRight, rTop + rimTopRightR * 2f),
                     startAngleDegrees = 270f,
                     sweepAngleDegrees = 90f,
                     forceMoveTo = false,
@@ -2553,10 +2785,10 @@ internal class RoundedTactileBevelNode(
                     top = rTop,
                     right = rRight,
                     bottom = rBottom,
-                    topLeftCornerRadius = CornerRadius(rimTopR, rimTopR),
-                    topRightCornerRadius = CornerRadius(rimTopR, rimTopR),
-                    bottomRightCornerRadius = CornerRadius(rimBottomR, rimBottomR),
-                    bottomLeftCornerRadius = CornerRadius(rimBottomR, rimBottomR),
+                    topLeftCornerRadius = CornerRadius(rimTopLeftR, rimTopLeftR),
+                    topRightCornerRadius = CornerRadius(rimTopRightR, rimTopRightR),
+                    bottomRightCornerRadius = CornerRadius(rimBottomRightR, rimBottomRightR),
+                    bottomLeftCornerRadius = CornerRadius(rimBottomLeftR, rimBottomLeftR),
                 ),
             )
         }
@@ -3127,6 +3359,7 @@ fun Modifier.themedLiquidGlass(
     tintOverride: Color? = null,
     rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
@@ -3136,6 +3369,7 @@ fun Modifier.themedLiquidGlass(
     tintOverride = tintOverride,
     rimWidth = rimWidth,
     drawRim = drawRim,
+    cornerRadii = cornerRadii,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -3147,6 +3381,7 @@ private data class ThemedLiquidGlassElement(
     val tintOverride: Color?,
     val rimWidth: Dp,
     val drawRim: Boolean,
+    val cornerRadii: SurfaceCornerRadii?,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -3158,6 +3393,7 @@ private data class ThemedLiquidGlassElement(
         tintOverride = tintOverride,
         rimWidth = rimWidth,
         drawRim = drawRim,
+        cornerRadii = cornerRadii,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -3170,6 +3406,7 @@ private data class ThemedLiquidGlassElement(
             tintOverride = tintOverride,
             rimWidth = rimWidth,
             drawRim = drawRim,
+            cornerRadii = cornerRadii,
         )
     }
 
@@ -3183,6 +3420,9 @@ private data class ThemedLiquidGlassElement(
         properties["tintOverride"] = tintOverride
         properties["rimWidth"] = rimWidth
         properties["drawRim"] = drawRim
+        if (cornerRadii != null) {
+            properties["cornerRadii"] = cornerRadii
+        }
     }
 }
 
@@ -3195,6 +3435,7 @@ private class ThemedLiquidGlassNode(
     private var tintOverride: Color?,
     private var rimWidth: Dp,
     private var drawRim: Boolean,
+    private var cornerRadii: SurfaceCornerRadii?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -3212,6 +3453,7 @@ private class ThemedLiquidGlassNode(
         tintOverride: Color?,
         rimWidth: Dp,
         drawRim: Boolean,
+        cornerRadii: SurfaceCornerRadii?,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
@@ -3220,7 +3462,8 @@ private class ThemedLiquidGlassNode(
             this.borderColor != borderColor ||
             this.tintOverride != tintOverride ||
             this.rimWidth != rimWidth ||
-            this.drawRim != drawRim
+            this.drawRim != drawRim ||
+            this.cornerRadii != cornerRadii
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
@@ -3229,6 +3472,7 @@ private class ThemedLiquidGlassNode(
         this.tintOverride = tintOverride
         this.rimWidth = rimWidth
         this.drawRim = drawRim
+        this.cornerRadii = cornerRadii
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -3240,14 +3484,18 @@ private class ThemedLiquidGlassNode(
         val resolvedBaseColor = tintOverride ?: cs.surfaceContainerHigh
         val opaqueSurfaceColor = resolvedBaseColor.copy(alpha = 1f)
         val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
-        val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
-        val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
-        val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+        val topLeftRadiusPx = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+        val topRightRadiusPx = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+        val bottomRightRadiusPx = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+        val bottomLeftRadiusPx = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
+        val topCorner = CornerRadius(topLeftRadiusPx, topLeftRadiusPx)
         val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
         val asymmetricPath = drawCache.asymmetricPath(
             size = size,
-            topRadiusPx = topRadiusPx,
-            bottomRadiusPx = bottomRadiusPx,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
         )
 
         if (!glassEnabled) {
@@ -3322,8 +3570,10 @@ private class ThemedLiquidGlassNode(
             tint = tint,
             accent = cs.primary,
             highlight = highlight,
-            topRadiusPx = topRadiusPx,
-            bottomRadiusPx = bottomRadiusPx,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
             topCorner = topCorner,
             asymmetricPath = asymmetricPath,
             isLight = isLight,
