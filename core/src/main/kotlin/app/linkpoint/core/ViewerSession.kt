@@ -773,12 +773,16 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
+    private data class HeartbeatLoopProgress(val completed: Long = 0L, val active: Boolean = false)
+
     private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private val watchdogWake = Channel<Unit>(Channel.CONFLATED)
     private val _watchdogWakeCount = MutableStateFlow(0L)
     internal val watchdogWakeCount: StateFlow<Long> = _watchdogWakeCount
+    private val _watchdogCycleProgress = MutableStateFlow(HeartbeatLoopProgress())
     private val _agentUpdateLoopWakeCount = MutableStateFlow(0L)
     internal val agentUpdateLoopWakeCount: StateFlow<Long> = _agentUpdateLoopWakeCount
+    private val _agentUpdateCycleProgress = MutableStateFlow(HeartbeatLoopProgress())
 
     @Volatile private var currentSeedCapability: String = ""
 
@@ -5361,8 +5365,18 @@ class ViewerSession(
             } else if (initialSync.triggerDeferredWearablesSync) {
                 appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
             }
-            addSessionJob(scope.launch { agentUpdateLoop() })
-            addSessionJob(scope.launch { watchdog() })
+            _agentUpdateCycleProgress.update { it.copy(active = true) }
+            val agentUpdateJob = scope.launch { agentUpdateLoop() }
+            val _ = agentUpdateJob.invokeOnCompletion {
+                _agentUpdateCycleProgress.update { it.copy(active = false) }
+            }
+            addSessionJob(agentUpdateJob)
+            _watchdogCycleProgress.update { it.copy(active = true) }
+            val watchdogJob = scope.launch { watchdog() }
+            val _ = watchdogJob.invokeOnCompletion {
+                _watchdogCycleProgress.update { it.copy(active = false) }
+            }
+            addSessionJob(watchdogJob)
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
             replayPresenceAnimationsIfNeeded()
@@ -38047,6 +38061,9 @@ class ViewerSession(
         /** Default upper bound (ms) when awaiting initial server `AgentWearablesUpdate` sync. */
         const val DEFAULT_WEARABLES_SYNC_TIMEOUT_MS = 8_000L
 
+        /** Default upper bound (ms) for awaiting post-wake keepalive loops and UDP send-queue drain. */
+        const val DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS = 3_500L
+
         /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
         internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
 
@@ -38310,6 +38327,97 @@ class ViewerSession(
         activeEventQueue?.wakeBackoff()
     }
 
+    /**
+     * Suspending counterpart to [onBackgroundHeartbeat] for wake-lock-guarded alarms: signals
+     * `agentUpdateLoop()`, `watchdog()`, root and child `Circuit.maintenanceLoop()`, and any
+     * backed-off `EventQueue`, awaits one completed post-wake iteration across active loops, and
+     * drains queued UDP datagrams through `Circuit.sendLoop()` within [timeoutMs].
+     *
+     * Exits early if the session disconnects, tears down, closes its circuits, or the caller is
+     * cancelled. Does not wait for remote simulator replies or long-poll HTTP responses.
+     */
+    suspend fun onBackgroundHeartbeatAndFlush(
+        timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
+    ) {
+        val st = _state.value
+        if (tearingDown || (st != ConnectionState.CONNECTED && st != ConnectionState.RECONNECTING)) {
+            return
+        }
+        if (timeoutMs <= 0L) {
+            onBackgroundHeartbeat()
+            return
+        }
+        val agentBefore = _agentUpdateCycleProgress.value
+        val watchdogBefore = _watchdogCycleProgress.value
+        val root = circuit
+        val initialCircuits = buildList {
+            if (root != null) add(root)
+            for (child in children.values) {
+                add(child.circuit)
+            }
+        }
+        val eventQueue = activeEventQueue
+        val _ = withTimeoutOrNull(timeoutMs) {
+            coroutineScope {
+                val _ = launch {
+                    immediateAgentUpdateWake.set(true)
+                    val _ = agentUpdateWake.trySend(Unit)
+                    if (agentBefore.active) {
+                        val target = agentBefore.completed + 1L
+                        val _ = combine(_agentUpdateCycleProgress, _state) { progress, connState ->
+                            progress.completed >= target ||
+                                !progress.active ||
+                                tearingDown ||
+                                (connState != ConnectionState.CONNECTED && connState != ConnectionState.RECONNECTING)
+                        }.first { it }
+                    }
+                }
+                val _ = launch {
+                    val _ = watchdogWake.trySend(Unit)
+                    if (watchdogBefore.active) {
+                        val target = watchdogBefore.completed + 1L
+                        val _ = combine(_watchdogCycleProgress, _state) { progress, connState ->
+                            progress.completed >= target ||
+                                !progress.active ||
+                                tearingDown ||
+                                (connState != ConnectionState.CONNECTED && connState != ConnectionState.RECONNECTING)
+                        }.first { it }
+                    }
+                }
+                for (c in initialCircuits) {
+                    val _ = launch {
+                        val _ = c.wakeMaintenanceAndAwait(timeoutMs)
+                    }
+                }
+                if (eventQueue != null) {
+                    val _ = launch {
+                        val _ = eventQueue.wakeBackoffAndAwaitRetryStart(timeoutMs)
+                    }
+                }
+            }
+            val postWakeState = _state.value
+            if (tearingDown || (postWakeState != ConnectionState.CONNECTED && postWakeState != ConnectionState.RECONNECTING)) {
+                return@withTimeoutOrNull
+            }
+            coroutineScope {
+                val circuitsToDrain = buildSet {
+                    addAll(initialCircuits)
+                    circuit?.let { add(it) }
+                    for (child in children.values) {
+                        add(child.circuit)
+                    }
+                }
+                for (c in circuitsToDrain) {
+                    if (!c.isClosed) {
+                        val _ = launch {
+                            val _ = c.awaitSendQueueDrain(timeoutMs)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
 
     private fun sendActiveThrottleToAllCircuits() {
@@ -38546,57 +38654,70 @@ class ViewerSession(
     }
 
     private suspend fun agentUpdateLoop() {
-        while (currentCoroutineContext().isActive) {
-            followOwnAvatar()
-            stepAutoPilot()
-            if (_state.value == ConnectionState.CONNECTED) {
-                sendAgentUpdate()
+        try {
+            while (currentCoroutineContext().isActive) {
+                followOwnAvatar()
+                stepAutoPilot()
+                if (_state.value == ConnectionState.CONNECTED) {
+                    sendAgentUpdate()
+                }
+                _agentUpdateCycleProgress.update { it.copy(completed = it.completed + 1L) }
+                val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
+                val immediate = immediateAgentUpdateWake.getAndSet(false)
+                _agentUpdateLoopWakeCount.update { it + 1L }
+                if (woken && !immediate) {
+                    delay(AGENT_UPDATE_ACTIVE_MS)
+                }
             }
-            val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
-            val immediate = immediateAgentUpdateWake.getAndSet(false)
-            _agentUpdateLoopWakeCount.update { it + 1L }
-            if (woken && !immediate) {
-                delay(AGENT_UPDATE_ACTIVE_MS)
-            }
+        } finally {
+            _agentUpdateCycleProgress.update { it.copy(active = false) }
         }
     }
 
     private suspend fun watchdog() {
-        while (currentCoroutineContext().isActive) {
-            val timedOutCircuit = withTimeoutOrNull(activeWatchdogIntervalMs()) {
-                select<Circuit?> {
-                    circuitTimeoutSignal.onReceive { it }
-                    watchdogWake.onReceive { null }
+        try {
+            while (currentCoroutineContext().isActive) {
+                val timedOutCircuit = withTimeoutOrNull(activeWatchdogIntervalMs()) {
+                    select<Circuit?> {
+                        circuitTimeoutSignal.onReceive { it }
+                        watchdogWake.onReceive { null }
+                    }
+                }
+                _watchdogWakeCount.update { it + 1L }
+                try {
+                    if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
+                        val _ = errorRecoveryManager?.logTelemetry(
+                            "session",
+                            "ORPHANED_RECONNECTING_ESCALATED",
+                            "Session stuck in RECONNECTING without an active recovery worker; escalating to disconnect",
+                        )
+                        teardown(preserveVoiceIntent = true)
+                        _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                        return
+                    }
+                    val c = circuit ?: continue
+                    val handshakeInProgress = movementDone?.isCompleted == false
+                    val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
+                    val silenceExceeded = monotonicClock() - c.lastReceivedAt > silenceTimeoutMs
+                    if (!handshakeInProgress && _state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
+                        recoverFromUnresponsiveCircuit(c)
+                        if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                            return
+                        }
+                        continue
+                    }
+                    if (_state.value == ConnectionState.CONNECTED) {
+                        checkEventQueueLiveness()
+                        if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                            return
+                        }
+                    }
+                } finally {
+                    _watchdogCycleProgress.update { it.copy(completed = it.completed + 1L) }
                 }
             }
-            _watchdogWakeCount.update { it + 1L }
-            if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
-                val _ = errorRecoveryManager?.logTelemetry(
-                    "session",
-                    "ORPHANED_RECONNECTING_ESCALATED",
-                    "Session stuck in RECONNECTING without an active recovery worker; escalating to disconnect",
-                )
-                teardown(preserveVoiceIntent = true)
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                return
-            }
-            val c = circuit ?: continue
-            val handshakeInProgress = movementDone?.isCompleted == false
-            val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
-            val silenceExceeded = monotonicClock() - c.lastReceivedAt > silenceTimeoutMs
-            if (!handshakeInProgress && _state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
-                recoverFromUnresponsiveCircuit(c)
-                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
-                    return
-                }
-                continue
-            }
-            if (_state.value == ConnectionState.CONNECTED) {
-                checkEventQueueLiveness()
-                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
-                    return
-                }
-            }
+        } finally {
+            _watchdogCycleProgress.update { it.copy(active = false) }
         }
     }
 
