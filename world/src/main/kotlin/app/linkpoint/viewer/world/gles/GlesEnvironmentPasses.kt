@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world.gles
 
-import android.graphics.Rect
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.Matrix
@@ -13,15 +12,14 @@ import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
+import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
-import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
-import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
@@ -94,7 +92,6 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -420,6 +417,7 @@ class GlesEnvironmentPasses(
     private var waterTerrainHeightMinZ = 0f
     private var waterTerrainHeightSpanZ = 1f
     private var waterTerrainHeightBuf: ByteBuffer? = null
+    private val waterRippleField = GlesWaterRippleField()
     private val waterModelMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     // ---- Particles + Sky Beacon (lazily allocated on first active draw) ----
@@ -1556,6 +1554,7 @@ class GlesEnvironmentPasses(
         shadowResolutionScale: Float = 1f,
         batterySaverEnabled: Boolean,
         renderTerrain: Boolean,
+        allowSpotShadows: Boolean = true,
         sunCascadeReduction: Int = 0,
         gpuOverloaded: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
@@ -1590,6 +1589,7 @@ class GlesEnvironmentPasses(
             shadowUvScratch = shadowUvScratch,
             shadowCastersScratch = shadowCastersScratch,
             shadowBatchScratch = shadowBatchScratch,
+            allowSpotShadows = allowSpotShadows,
             sunCascadeReduction = sunCascadeReduction,
             gpuOverloaded = gpuOverloaded,
             deviceTier = deviceTier,
@@ -1668,6 +1668,24 @@ class GlesEnvironmentPasses(
         shadowDepthBytesPerPixel = 0
         shadowActiveThisFrame = false
         invalidateShadowCache()
+    }
+
+    fun updateWaterRipples(
+        avatarX: Float,
+        avatarY: Float,
+        avatarZ: Float,
+        waterHeight: Float,
+        dtSeconds: Float,
+        config: WaterRippleTierConfig,
+    ) {
+        val _ = waterRippleField.update(
+            avatarX = avatarX,
+            avatarY = avatarY,
+            avatarZ = avatarZ,
+            waterHeight = waterHeight,
+            dtSeconds = dtSeconds,
+            config = config,
+        )
     }
 
     fun drawWater(
@@ -1820,7 +1838,57 @@ class GlesEnvironmentPasses(
                     regionRefractPlan.eta ?: 0f,
                 )
             }
+            val lvpLoc = program.uniform("uLightViewProj")
+            if (lvpLoc >= 0) {
+                GLES20.glUniformMatrix4fv(lvpLoc, 1, false, shadowLightViewProj, 0)
+            }
+            val shadowMapLoc = program.uniform("uShadowMap")
+            if (shadowMapLoc >= 0) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
+                GLES20.glBindTexture(
+                    GLES20.GL_TEXTURE_2D,
+                    if (shadowActiveThisFrame && shadowDepthTex != 0) shadowDepthTex else textures.whiteTextureId,
+                )
+                GLES20.glUniform1i(shadowMapLoc, 6)
+            }
+            val shadowParamsLoc = program.uniform("uShadowParams")
+            if (shadowParamsLoc >= 0) {
+                val texel = if (shadowSize > 0) 1f / shadowSize.toFloat() else 0.001f
+                GLES20.glUniform4f(
+                    shadowParamsLoc,
+                    if (shadowActiveThisFrame && shadowDepthTex != 0) 1f else 0f,
+                    texel,
+                    0.0025f,
+                    0.68f,
+                )
+            }
         }
+
+        val rippleUnit = if (isEs3) 5 else 2
+        val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + rippleUnit)
+        GLES20.glBindTexture(
+            GLES20.GL_TEXTURE_2D,
+            if (rippleActive) waterRippleField.activeTextureId else textures.whiteTextureId,
+        )
+        val uRippleMapLoc = program.uniform("uRippleMap")
+        if (uRippleMapLoc >= 0) GLES20.glUniform1i(uRippleMapLoc, rippleUnit)
+        val uRippleBoundsLoc = program.uniform("uRippleBounds")
+        if (uRippleBoundsLoc >= 0) {
+            if (rippleActive) {
+                GLES20.glUniform4f(
+                    uRippleBoundsLoc,
+                    waterRippleField.centerX,
+                    waterRippleField.centerY,
+                    waterRippleField.invWorldSize,
+                    waterRippleField.normalStrength,
+                )
+            } else {
+                GLES20.glUniform4f(uRippleBoundsLoc, 0f, 0f, 0f, 0f)
+            }
+        }
+        val uUseRippleMapLoc = program.uniform("uUseRippleMap")
+        if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, if (rippleActive) 1f else 0f)
 
         // 1. Region water plane
         if (waterVbo != 0 && waterIbo != 0) {
@@ -2649,6 +2717,7 @@ class GlesEnvironmentPasses(
         waterTerrainHeightMinZ = 0f
         waterTerrainHeightSpanZ = 1f
         waterTerrainHeightBuf = null
+        waterRippleField.handleContextLost()
         shadowFbo = 0
         shadowDepthTex = 0
         shadowSize = 0
@@ -2707,6 +2776,7 @@ class GlesEnvironmentPasses(
         waterNormalGlId = 0
         waterNormalFlipY = false
         releaseWaterTerrainHeightTexture()
+        waterRippleField.destroy()
         releaseParticleBuffers()
         releaseWeatherBuffers()
         val bufs =

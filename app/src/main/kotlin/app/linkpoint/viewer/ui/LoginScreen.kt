@@ -1,14 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -52,7 +49,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -69,8 +65,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,10 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
-import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -101,7 +93,6 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.disconnectBannerActions
@@ -131,14 +122,14 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -154,7 +145,6 @@ import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
-import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
@@ -166,7 +156,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -179,7 +168,9 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -189,7 +180,6 @@ import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -996,6 +986,7 @@ private fun LoginStartupOverlay(
 @Composable
 private fun LoginFormCardContainer(
     modifier: Modifier = Modifier,
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LoginCardShell(
@@ -1003,6 +994,7 @@ private fun LoginFormCardContainer(
         look = LocalLinkpointLook.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         modifier = modifier,
+        headerContent = headerContent,
         formContent = content,
     )
 }
@@ -1107,6 +1099,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {
+            val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1126,9 +1119,9 @@ private fun ColumnScope.LoginBrandHeader(
                                 .clip(ChamferedCornerShape(layout.cornerSmall / 2))
                                 .background(
                                     if (idx == 0 || idx == 3 || idx == 6) {
-                                        cs.primary
+                                        stargateColors.chevronActive
                                     } else {
-                                        cs.secondary.copy(alpha = 0.55f)
+                                        stargateColors.chevronIdle
                                     },
                                 ),
                         )
@@ -1137,7 +1130,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Text(
                     text = stringResource(R.string.shell_login_sgc_dialing_console_grid_link),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = stargateColors.labelColor,
                 )
             }
         }
@@ -1279,9 +1272,9 @@ private fun ColumnScope.LoginBrandHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("login_header_mac_aqua")
                     .macAquaPinstripe()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .testTag("login_header_mac_aqua"),
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1668,7 +1661,7 @@ private fun ColumnScope.LoginStatusBanners(
                     layout = app.linkpoint.viewer.ui.components.LinkpointLoadingLayout.Inline,
                     size = 16.dp,
                     label = reconnectDetail,
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside padded reconnect banner
                     labelColor = cs.onSecondaryContainer,
                     action = {
                         ThemedButton(
@@ -2817,7 +2810,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
                     layout = LinkpointLoadingLayout.Inline,
                     size = 18.dp,
                     label = if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel,
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside button content
                     labelColor = LocalContentColor.current,
                 )
             }
@@ -3486,16 +3479,16 @@ private fun LoginResponsiveLayout(
         if (layout.navChrome == NavChrome.PSP_XMB) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
+        val effectiveScale = currentEffectiveFontScale()
         val loginWindowClass = classifyLinkpointWindowClass(
             widthDp = maxWidth.value,
             heightDp = windowHeightDp,
             posture = posture,
-            fontScale = density.fontScale,
+            fontScale = effectiveScale,
             largeTypeEnabled = LocalLargeTypeEnabled.current,
         )
         val splitMode = loginWindowClass.splitMode
         val wideLayout = loginWindowClass.allowLoginSplit && splitMode == SplitCockpitMode.WIDE_HORIZONTAL
-        val effectiveScale = effectiveFontScale(density.fontScale, LocalLargeTypeEnabled.current)
         val wrapTopBar = effectiveScale >= 1.3f || maxWidth < 480.dp
         val wideContentMaxWidth = effectiveResponsiveMaxWidth(
             maxWidth = LOGIN_WIDE_MAX_WIDTH,
@@ -4062,10 +4055,21 @@ private fun LoginFormCard(
     modifier: Modifier = Modifier,
 ) {
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    LoginFormCardContainer(modifier = modifier.testTag("login_form_card")) {
-        val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
-        LoginBrandHeader(brandHeader = brandHeader)
+    val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
+    val hoistMacAquaHeader = look.loginHeaderStyle == LoginHeaderStyle.MAC_AQUA_TITLEBAR
+    LoginFormCardContainer(
+        modifier = modifier.testTag("login_form_card"),
+        headerContent = if (hoistMacAquaHeader) {
+            { LoginBrandHeader(brandHeader = brandHeader) }
+        } else {
+            null
+        },
+    ) {
+        if (!hoistMacAquaHeader) {
+            LoginBrandHeader(brandHeader = brandHeader)
+        }
 
         LoginModeToggleBar(
             isOfflineMode = state.grid.kind == DestinationKind.LINKPOINT_WORLD,
@@ -4663,9 +4667,38 @@ internal fun LoginCardShell(
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
     modifier: Modifier = Modifier,
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     formContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = modifier.macAquaPorcelainSurface(cornerRadius = layout.cornerLarge),
+            shape = look.cardShape,
+            containerColor = look.cardSurface.copy(alpha = 1f),
+            contentColor = look.cardContentColor,
+            border = look.cardBorder,
+            useDefaultBorder = false,
+            shadowElevation = look.cardElevation,
+            applySurfaceTreatment = false,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (headerContent != null) {
+                    headerContent()
+                    ThemedHorizontalDivider()
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+                    content = formContent,
+                )
+            }
+        }
+        return
+    }
     when (look.look.card) {
         CardStyle.FLAT -> {
             Column(
@@ -4800,7 +4833,33 @@ internal fun LoginCardShell(
             }
         }
 
-        CardStyle.BOX, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+        CardStyle.QUIET -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                modifier = modifier,
+                shape = look.cardShape,
+                containerColor = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = null,
+                useDefaultBorder = true,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 0.dp,
+                            top = 4.dp,
+                            end = 0.dp,
+                            bottom = look.densityTokens.cardContentPadding.calculateBottomPadding(),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
                 else -> modifier

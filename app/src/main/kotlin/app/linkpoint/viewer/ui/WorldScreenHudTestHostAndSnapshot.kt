@@ -8,10 +8,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -122,6 +120,7 @@ internal suspend fun captureViewportSnapshotBitmap(
     requestHdr: Boolean,
     batterySaver: Boolean,
     passthroughCameraBackgroundProvider: (() -> Bitmap?)? = null,
+    thermalProtectionActive: Boolean = false,
 ): Bitmap? {
     val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
         ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -140,7 +139,7 @@ internal suspend fun captureViewportSnapshotBitmap(
             preferredColorSpace = preferredColorSpace,
         )
     } ?: return null
-    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver)) {
+    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver, thermalProtectionActive)) {
         val hdrFrame = renderer.captureHdrLinearFrame()
         if (hdrFrame != null) {
             val _ = withContext(Dispatchers.Default) {

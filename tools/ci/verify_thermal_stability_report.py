@@ -23,8 +23,12 @@ import glob
 import json
 import math
 import os
+import re
 import sys
 from typing import Any
+
+_HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
@@ -142,7 +146,20 @@ def _validate_utc_timestamp(raw: str, context: str) -> None:
         raise ValueError(f"{context} field 'timestampUtc' is not valid ISO-8601 ({raw!r}): {exc}") from exc
 
 
-def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
+def is_valid_commit_sha(sha: Any) -> bool:
+    return isinstance(sha, str) and bool(_HEX_SHA_RE.fullmatch(sha.strip()))
+
+
+def is_valid_run_id(run_id: Any) -> bool:
+    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
+
+
+def validate_baseline_document(
+    data: Any,
+    source: str = "<baseline>",
+    *,
+    require_run_provenance: bool = False,
+) -> dict[str, Any]:
     """Strictly validate a thermal stability baseline JSON document and return it."""
     if not isinstance(data, dict):
         raise ValueError(f"Baseline file {source!r} must be a JSON object")
@@ -165,6 +182,15 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     _validate_utc_timestamp(ts_utc, f"Baseline {source!r} provenance")
     _require_non_empty_str(provenance, "deviceProfile", f"Baseline {source!r} provenance")
     _require_non_empty_str(provenance, "gpuMode", f"Baseline {source!r} provenance")
+    if "workflow" in provenance or require_run_provenance:
+        _require_non_empty_str(provenance, "workflow", f"Baseline {source!r} provenance")
+    if "runId" in provenance or require_run_provenance:
+        run_id_val = provenance.get("runId")
+        if not is_valid_run_id(run_id_val):
+            raise ValueError(
+                f"Baseline {source!r} provenance.runId must be a positive integer GitHub Actions run ID string "
+                f"(got {run_id_val!r})"
+            )
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -243,13 +269,21 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     return data
 
 
-def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
+def load_baseline(
+    baseline_path: str | None,
+    *,
+    require_run_provenance: bool = False,
+) -> dict[str, Any] | None:
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
     data = load_json_strict(baseline_path)
-    return validate_baseline_document(data, source=baseline_path)
+    return validate_baseline_document(
+        data,
+        source=baseline_path,
+        require_run_provenance=require_run_provenance,
+    )
 
 
 def validate_thermal_governor_block(block: Any, context: str) -> list[str]:
@@ -941,6 +975,8 @@ def build_baseline_document(
     provenance_timestamp_utc: str | None = None,
     provenance_device_profile: str | None = None,
     provenance_gpu_mode: str | None = None,
+    provenance_workflow: str | None = None,
+    provenance_run_id: str | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
     existing_provenance_raw = existing_baseline.get("provenance", {}) if isinstance(existing_baseline, dict) else {}
@@ -982,16 +1018,21 @@ def build_baseline_document(
             if final_ema is None or max_ema is None:
                 continue
             prev_phase = existing_phases.get(phase_name, {})
-            max_ratio = (
-                phase_data.get("maxAllowedPacingRatio")
-                or prev_phase.get("maxPacingRatio")
-                or DEFAULT_PHASE_MAX_PACING_RATIO[phase_name]
-            )
+            prev_max_ratio = prev_phase.get("maxPacingRatio")
+            report_max_ratio = phase_data.get("maxAllowedPacingRatio")
+            if _is_finite_number(prev_max_ratio) and float(prev_max_ratio) > 0.0:
+                configured_ceiling = float(prev_max_ratio)
+                if _is_finite_number(report_max_ratio) and float(report_max_ratio) > 0.0:
+                    configured_ceiling = min(configured_ceiling, float(report_max_ratio))
+            elif _is_finite_number(report_max_ratio) and float(report_max_ratio) > 0.0:
+                configured_ceiling = float(report_max_ratio)
+            else:
+                configured_ceiling = float(DEFAULT_PHASE_MAX_PACING_RATIO[phase_name])
+            max_ratio_val = round(max(configured_ceiling, 0.01), 2)
             pacing_ratio_raw = phase_data.get("pacingRatio")
             if pacing_ratio_raw is None:
-                pacing_ratio_raw = prev_phase.get("pacingRatio", min(float(max_ratio), 1.0))
-            pacing_ratio_val = round(max(float(pacing_ratio_raw), 0.01), 2)
-            max_ratio_val = round(max(float(max_ratio), pacing_ratio_val), 2)
+                pacing_ratio_raw = prev_phase.get("pacingRatio", min(max_ratio_val, 1.0))
+            pacing_ratio_val = round(min(max(float(pacing_ratio_raw), 0.01), max_ratio_val), 2)
 
             jank_raw = phase_data.get("jankPercent")
             if jank_raw is None:
@@ -1034,15 +1075,29 @@ def build_baseline_document(
         or str(existing_provenance.get("gpuMode") or "").strip()
         or DEFAULT_GPU_MODE
     )
+    workflow_name = (
+        (provenance_workflow or "").strip()
+        or os.environ.get("GITHUB_WORKFLOW", "").strip()
+    )
+    run_id = (
+        (provenance_run_id or "").strip()
+        or os.environ.get("GITHUB_RUN_ID", "").strip()
+    )
+
+    provenance_doc: dict[str, str] = {
+        "commitSha": commit_sha,
+        "timestampUtc": timestamp_utc,
+        "deviceProfile": device_profile,
+        "gpuMode": gpu_mode,
+    }
+    if workflow_name:
+        provenance_doc["workflow"] = workflow_name
+    if run_id:
+        provenance_doc["runId"] = run_id
 
     return {
         "schemaVersion": SCHEMA_VERSION,
-        "provenance": {
-            "commitSha": commit_sha,
-            "timestampUtc": timestamp_utc,
-            "deviceProfile": device_profile,
-            "gpuMode": gpu_mode,
-        },
+        "provenance": provenance_doc,
         "defaults": {
             "softThresholdPct": float(
                 soft_threshold_pct
@@ -1162,17 +1217,37 @@ def render_markdown_summary(
     warnings: list[str] | None = None,
     comparison: dict[str, Any] | None = None,
     baseline_path: str = "",
+    step_outcome: str = "",
 ) -> str:
     warnings = warnings or []
+    normalized_outcome = (step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_outcome) and normalized_outcome != "success"
+
     lines = [
         f"## {title}",
         "",
         f"- Summary reports validated: **{len(summaries)}**",
         f"- SceneDiagnostics JSON snapshots validated: **{diagnostics_count}**",
     ]
+    if normalized_outcome:
+        lines.append(f"- Upstream instrumentation step outcome: `{normalized_outcome}`")
     if baseline_path:
         lines.append(f"- Baseline: `{baseline_path}`")
     lines.append("")
+
+    if upstream_failed:
+        if not summaries:
+            lines.append(
+                f"Baseline comparison was skipped because the upstream instrumentation step ended with outcome "
+                f"`{normalized_outcome}` and produced no thermal stability JSON reports."
+            )
+        else:
+            lines.append(
+                f"Upstream instrumentation step ended with outcome `{normalized_outcome}`. "
+                f"Partial thermal stability results collected before failure are listed below "
+                f"(missing baseline backends/metrics omitted):"
+            )
+        lines.append("")
 
     if summaries:
         lines.extend([
@@ -1189,14 +1264,19 @@ def render_markdown_summary(
         lines.append("")
 
     rows = comparison.get("rows", []) if isinstance(comparison, dict) else []
-    if rows:
+    display_rows = (
+        [row for row in rows if row.get("status") != STATUS_MISSING]
+        if upstream_failed
+        else rows
+    )
+    if display_rows:
         lines.extend([
             "### Phase Pacing & Baseline Comparison",
             "",
             "| Backend | Phase | Tier | Metric | Baseline | Actual | Delta | Status |",
             "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |",
         ])
-        for row in rows:
+        for row in display_rows:
             base_str = (
                 _format_metric_value(row["metric"], row["baseline"], spaced=True)
                 if row["baseline"] is not None
@@ -1290,12 +1370,32 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Emulator GPU mode (e.g. swiftshader_indirect) to record in provenance.gpuMode.",
     )
     parser.add_argument(
+        "--provenance-workflow",
+        default="",
+        help="Source workflow name to record in provenance.workflow when using --write-baseline.",
+    )
+    parser.add_argument(
+        "--provenance-run-id",
+        default="",
+        help="GitHub Actions run ID to record in provenance.runId when using --write-baseline.",
+    )
+    parser.add_argument(
+        "--require-run-provenance",
+        action="store_true",
+        help="When used with --validate-baseline, require provenance.workflow and provenance.runId.",
+    )
+    parser.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help=(
             "Do not exit non-zero on baseline hard-regression failures "
             "(schema, oscillation, pacing-budget, diagnostics, and parse errors still fail)."
         ),
+    )
+    parser.add_argument(
+        "--step-outcome",
+        default="",
+        help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
     )
     parser.add_argument(
         "--summary-file",
@@ -1311,7 +1411,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.validate_baseline:
         try:
-            doc = load_baseline(args.validate_baseline)
+            doc = load_baseline(
+                args.validate_baseline,
+                require_run_provenance=args.require_run_provenance,
+            )
             assert doc is not None
             if args.check_refresh_workflow:
                 validate_baseline_workflow_alignment(
@@ -1354,7 +1457,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     errors = baseline_errors + errors
 
-    if args.write_baseline and summaries:
+    normalized_step_outcome = (args.step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+
+    if args.write_baseline and summaries and not upstream_failed:
         out_doc = build_baseline_document(
             summaries,
             existing_baseline=baseline_data,
@@ -1364,6 +1470,8 @@ def main(argv: list[str] | None = None) -> int:
             provenance_timestamp_utc=args.provenance_timestamp_utc or None,
             provenance_device_profile=args.provenance_device_profile or None,
             provenance_gpu_mode=args.provenance_gpu_mode or None,
+            provenance_workflow=args.provenance_workflow or None,
+            provenance_run_id=args.provenance_run_id or None,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
@@ -1376,10 +1484,11 @@ def main(argv: list[str] | None = None) -> int:
         args.title,
         summaries,
         diag_count,
-        errors,
-        warnings=warnings,
+        [] if upstream_failed else errors,
+        warnings=[] if upstream_failed else warnings,
         comparison=comparison,
         baseline_path=args.baseline,
+        step_outcome=normalized_step_outcome,
     )
     if args.summary_file:
         summary_parent = os.path.dirname(os.path.abspath(args.summary_file))
@@ -1387,6 +1496,9 @@ def main(argv: list[str] | None = None) -> int:
             os.makedirs(summary_parent, exist_ok=True)
         with open(args.summary_file, "a", encoding="utf-8") as fh:
             fh.write(markdown + "\n")
+
+    if upstream_failed:
+        return 0
 
     for warn in warnings:
         print(f"::warning::{warn}", file=sys.stderr)

@@ -3,7 +3,6 @@ package app.linkpoint.core.mcp
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -544,6 +543,17 @@ object McpCatalog {
                 "setId" to prop("string"),
                 "setName" to prop("string"),
                 "enabled" to prop("boolean"),
+            ),
+        ),
+        McpToolDefinition(
+            name = "trigger_hud_macro",
+            title = "Trigger HUD Tap Macro",
+            description = "Replay a saved worn 3D HUD tap macro by macroId or macroName while enforcing active RLVa HUD visibility and touch restrictions.",
+            category = McpToolCategory.SOCIAL,
+            defaultPermission = McpToolPermission.ASK,
+            inputSchema = objectSchema(
+                "macroId" to prop("string"),
+                "macroName" to prop("string"),
             ),
         ),
 

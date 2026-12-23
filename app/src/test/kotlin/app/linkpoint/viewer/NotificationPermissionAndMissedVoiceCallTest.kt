@@ -349,7 +349,8 @@ class NotificationPermissionAndMissedVoiceCallTest {
         assertTrue(settingsPanel.contains("settings_notifications_enable_button"))
         assertTrue(settingsPanel.contains("Settings.ACTION_APP_NOTIFICATION_SETTINGS"))
 
-        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/IncomingCallAlerts.kt")
         assertTrue(viewerHost.contains("session.doNotDisturb"))
         assertTrue(viewerHost.contains("shouldPostMissedVoiceCallNotification("))
         assertTrue(viewerHost.contains("session.voice.events.collect"))

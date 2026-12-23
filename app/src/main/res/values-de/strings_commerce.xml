@@ -200,7 +200,10 @@
     <string name="commerce_inv_texture_zoom_state">Zoomstufe %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Deine Eigenschaftsänderungen für \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
     <string name="commerce_inventory_properties_discard_title">Ungespeicherte Änderungen verwerfen?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d Bytes</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="one">%1$d / %2$d Byte</item>
+        <item quantity="other">%1$d / %2$d Bytes</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">Schließen</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notizkarten-Inhalt</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Titel der Notizkarte</string>
@@ -460,7 +463,10 @@
     <string name="transactions_guardrails_button">Ausgabenlimits</string>
     <string name="transactions_guardrails_daily_cap_label">Tageslimit (L$, 0 = aus)</string>
     <string name="transactions_guardrails_duplicate_window_label">Fenster für Duplikatwarnung (Sekunden, 0 = aus)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">Wert zwischen 0 und %1$d Sekunden eingeben.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="one">Wert zwischen 0 und %1$d Sekunde eingeben.</item>
+        <item quantity="other">Wert zwischen 0 und %1$d Sekunden eingeben.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">Wert zwischen 0 und L$ %1$d eingeben.</string>
     <string name="transactions_guardrails_mode_hard">Harte Sperre</string>
     <string name="transactions_guardrails_mode_label">Limitdurchsetzung</string>
@@ -499,6 +505,7 @@
     <string name="upload_bulk_edit_done">Fertig</string>
     <string name="upload_bulk_edit_name_label">Asset-Name</string>
     <string name="upload_bulk_empty_queue">Keine Assets in der Upload-Warteschlange</string>
+    <string name="upload_bulk_error_spool_missing">Zwischengespeicherte Upload-Daten fehlen. Datei erneut hinzufügen.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d Element · Guthaben %2$s</item>
         <item quantity="other">%1$d Elemente · Guthaben %2$s</item>
@@ -511,6 +518,7 @@
     <string name="upload_bulk_mesh_not_supported">3D-Meshes müssen einzeln hochgeladen werden</string>
     <string name="upload_bulk_next_owner_label">Nächster Besitzer</string>
     <string name="upload_bulk_preparing">Wird vorbereitet…</string>
+    <string name="upload_bulk_queue_limit_reached">Warteschlangenlimit erreicht (max. %1$d)</string>
     <string name="upload_bulk_queue_subtitle">Stapel-Upload-Warteschlange</string>
     <string name="upload_bulk_queue_summary">Upload-Warteschlange · %1$d kompatibel, %2$d übersprungen</string>
     <string name="upload_bulk_queue_summary_compatible_only">Upload-Warteschlange · %1$d kompatibel</string>
@@ -526,6 +534,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">Überspringen</string>
     <string name="upload_bulk_skipped_prefix">Übersprungen · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Batch-Cache-Limit überschritten (max. %1$s)</string>
+    <string name="upload_bulk_spool_low_storage">Nicht genügend freier Speicherplatz zum Vorbereiten der Datei</string>
     <string name="upload_bulk_status_failed">Fehlgeschlagen · %1$s</string>
     <string name="upload_bulk_status_uploaded">Hochgeladen</string>
     <string name="upload_bulk_status_uploading">Wird hochgeladen…</string>

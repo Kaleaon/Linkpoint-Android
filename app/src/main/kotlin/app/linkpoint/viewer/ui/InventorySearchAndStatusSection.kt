@@ -22,12 +22,15 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -62,6 +65,7 @@ internal fun InventorySearchAndStatusSection(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     showSearchAndUtility: Boolean = true,
 ) {
     with(uiState) {
@@ -116,14 +120,15 @@ internal fun InventorySearchAndStatusSection(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                val unloadedRefreshFolderId = tabContext.unloadedRefreshFolderId
+                val unloadedRefreshFolderIds = tabContext.unloadedRefreshFolderIds
+                val isPersonalCrawlActive = filterState.tab != InventoryTab.LIBRARY && crawlProgress.isCrawling
                 ThemedButton(
                     onClick = {
-                        if (unloadedRefreshFolderId != null) {
-                            triggerManualRefresh(unloadedRefreshFolderId)
+                        if (unloadedRefreshFolderIds.isNotEmpty()) {
+                            triggerUnloadedFoldersRefresh(unloadedRefreshFolderIds)
                         }
                     },
-                    enabled = !loading && !mutationBusy && unloadedRefreshFolderId != null,
+                    enabled = !loading && !mutationBusy && unloadedRefreshFolderIds.isNotEmpty() && !isPersonalCrawlActive,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -134,6 +139,13 @@ internal fun InventorySearchAndStatusSection(
             }
         }
         InventoryUnpackStatusBanner(host = host)
+        if (tabContext.canEmptyTrash) {
+            InventoryTrashStatusBanner(
+                trashDescendantCount = tabContext.trashDescendantCount,
+                mutationBusy = mutationBusy,
+                onEmptyTrash = { confirmEmptyTrash = true },
+            )
+        }
         val wearableCountInFolder = remember(inv, items, tabContext.canWearFolderOutfit) {
             if (!tabContext.canWearFolderOutfit) {
                 0
@@ -283,43 +295,21 @@ internal fun InventorySearchAndStatusSection(
         }
         val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
         val activeAgentId = host.session.selfId
-        val scopedClipboard = inventoryClipboard.filter {
-            InventoryClipboardPolicy.matchesSessionScope(
-                it,
-                activeGridCacheKey = activeGridCacheKey,
-                activeAgentId = activeAgentId,
-            )
+        val isWornBrowseView = filterState.tab == InventoryTab.WORN && filterQuery.isBlank()
+        val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
+            isWornBrowseView || (!visible.isGlobalSearch && !visible.isRecentView)
         }
-        if (scopedClipboard.isNotEmpty()) {
-            val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
-                !visible.isGlobalSearch && !visible.isRecentView
-            }
-            val clipboardTargetFolder = clipboardTargetFolderId?.let { inv.folders[it] }
-            val canReceivePaste = clipboardTargetFolderId != null &&
-                clipboardTargetFolder != null &&
-                InventoryClipboardPolicy.canReceivePaste(inv, clipboardTargetFolderId)
-            val canPaste = canReceivePaste &&
-                InventoryClipboardPolicy.canPasteAny(
-                    inv,
-                    clipboardTargetFolderId,
-                    scopedClipboard,
-                    activeGridCacheKey = activeGridCacheKey,
-                    activeAgentId = activeAgentId,
-                )
-            val canPasteAsLink = canReceivePaste &&
-                InventoryClipboardPolicy.canPasteAsLinkAny(
-                    inv,
-                    clipboardTargetFolderId,
-                    scopedClipboard,
-                    activeGridCacheKey = activeGridCacheKey,
-                    activeAgentId = activeAgentId,
-                )
+        val clipboardProjection = InventoryClipboardPolicy.project(
+            state = inv,
+            clipboard = inventoryClipboard,
+            targetFolderId = clipboardTargetFolderId,
+            activeGridCacheKey = activeGridCacheKey,
+            activeAgentId = activeAgentId,
+        )
+        if (clipboardProjection.isVisible) {
+            val clipboardTargetFolder = clipboardProjection.targetFolder
             InventoryClipboardBar(
-                clipboard = scopedClipboard,
-                targetFolderName = clipboardTargetFolder?.name,
-                canReceivePaste = canReceivePaste,
-                canPaste = canPaste,
-                canPasteAsLink = canPasteAsLink,
+                projection = clipboardProjection,
                 pasteEnabled = isConnected && !mutationBusy,
                 clearEnabled = !mutationBusy,
                 onPaste = {
@@ -422,6 +412,93 @@ internal fun InventorySearchAndStatusSection(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Shared error-accented inline Trash status banner shown above the Trash item list in both
+ * Classic and Pip-Boy Inventory views. Displays the live Trash descendant count alongside a
+ * danger-styled `Empty Trash` button that disables when Trash is empty or a mutation is running.
+ */
+@Composable
+internal fun InventoryTrashStatusBanner(
+    trashDescendantCount: Int,
+    mutationBusy: Boolean,
+    onEmptyTrash: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val statusText = if (trashDescendantCount > 0) {
+        pluralStringResource(
+            R.plurals.inventory_trash_item_count,
+            trashDescendantCount,
+            trashDescendantCount,
+        )
+    } else {
+        stringResource(R.string.inventory_trash_empty_label)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
+        borderColor = cs.error,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .testTag("inventory_trash_status_banner"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .linkpointPoliteStatus(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Trash,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("inventory_trash_count_label"),
+                )
+            }
+            ThemedButton(
+                onClick = onEmptyTrash,
+                enabled = trashDescendantCount > 0 && !mutationBusy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_empty_trash"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Trash,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.social_info_empty_trash_2),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

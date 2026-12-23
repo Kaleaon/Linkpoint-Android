@@ -13,6 +13,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
+import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.LinkpointApp
@@ -23,16 +24,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.coroutineContext
 
 /** Typed conversation destination for an inline direct-reply notification action. */
@@ -62,6 +56,7 @@ sealed interface DirectReplyTarget {
         val peerId: UUID?,
         val sessionId: UUID?,
         val peerName: String,
+        val isVipFriend: Boolean = false,
     ) : DirectReplyTarget {
         override val conversationTitle: String
             get() = resolveConversationTitle()
@@ -118,9 +113,13 @@ sealed interface DirectReplyTarget {
     }
 
     fun toNotificationChannel(): BackgroundNotificationChannel = when (this) {
-        is PrivateIm,
-        is ConferenceChat,
-        -> BackgroundNotificationChannel.PRIVATE_IM
+        is PrivateIm -> if (isVipFriend) {
+            BackgroundNotificationChannel.VIP_FRIEND_IM
+        } else {
+            BackgroundNotificationChannel.PRIVATE_IM
+        }
+
+        is ConferenceChat -> BackgroundNotificationChannel.PRIVATE_IM
 
         is GroupChat -> BackgroundNotificationChannel.GROUP_CHAT
     }
@@ -198,6 +197,7 @@ object ChatDirectReply {
     const val EXTRA_GROUP_KEY = "linkpoint_direct_reply_group_key"
     const val EXTRA_GRID_KEY = "linkpoint_direct_reply_grid_key"
     const val EXTRA_ACCOUNT_ID = "linkpoint_direct_reply_account_id"
+    const val EXTRA_IS_VIP_FRIEND = "linkpoint_direct_reply_is_vip_friend"
 
     const val TYPE_PRIVATE_IM = "private_im"
     const val TYPE_GROUP_CHAT = "group_chat"
@@ -261,6 +261,7 @@ object ChatDirectReply {
                 target.peerId?.let { put(EXTRA_PEER_ID, it.toString()) }
                 target.sessionId?.let { put(EXTRA_SESSION_ID, it.toString()) }
                 if (target.peerName.isNotBlank()) put(EXTRA_CONVERSATION_TITLE, target.peerName)
+                if (target.isVipFriend) put(EXTRA_IS_VIP_FRIEND, true)
             }
 
             is DirectReplyTarget.GroupChat -> {
@@ -290,16 +291,18 @@ object ChatDirectReply {
         rawReplyText: CharSequence?,
         gridKey: String? = null,
         accountId: String? = null,
+        isVipFriend: Boolean = false,
     ): DirectReplyRequest? {
         val replyText = sanitizeReplyText(rawReplyText) ?: return null
+        val resolvedChannel = channelId?.trim().orEmpty()
         val target = parseTarget(
             targetType = targetType,
             peerId = peerId,
             sessionId = sessionId,
             groupId = groupId,
             conversationTitle = conversationTitle,
+            isVipFriend = isVipFriend || isVipFriendChannelId(resolvedChannel),
         ) ?: return null
-        val resolvedChannel = channelId?.trim().orEmpty()
         val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() }
             ?: BackgroundNotificationManager.GROUP_KEY_MESSAGES
         val resolvedNotifId = resolveNotificationId(notificationId, target) ?: return null
@@ -338,6 +341,7 @@ object ChatDirectReply {
             rawReplyText = extractReplyText(intent),
             gridKey = intent.getStringExtra(EXTRA_GRID_KEY),
             accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID),
+            isVipFriend = intent.getBooleanExtra(EXTRA_IS_VIP_FRIEND, false),
         )
     }
 
@@ -353,15 +357,17 @@ object ChatDirectReply {
         groupKey: String?,
         gridKey: String? = null,
         accountId: String? = null,
+        isVipFriend: Boolean = false,
     ): MarkAsReadRequest? {
+        val resolvedChannel = channelId?.trim().orEmpty()
         val target = parseTarget(
             targetType = targetType,
             peerId = peerId,
             sessionId = sessionId,
             groupId = groupId,
             conversationTitle = conversationTitle,
+            isVipFriend = isVipFriend || isVipFriendChannelId(resolvedChannel),
         ) ?: return null
-        val resolvedChannel = channelId?.trim().orEmpty()
         val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() }
             ?: BackgroundNotificationManager.GROUP_KEY_MESSAGES
         val resolvedNotifId = resolveNotificationId(notificationId, target) ?: return null
@@ -389,7 +395,14 @@ object ChatDirectReply {
             groupKey = intent.getStringExtra(EXTRA_GROUP_KEY),
             gridKey = intent.getStringExtra(EXTRA_GRID_KEY),
             accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID),
+            isVipFriend = intent.getBooleanExtra(EXTRA_IS_VIP_FRIEND, false),
         )
+    }
+
+    internal fun isVipFriendChannelId(channelId: String?): Boolean {
+        val trimmed = channelId?.trim().orEmpty()
+        val vipBase = BackgroundNotificationChannel.VIP_FRIEND_IM.channelId
+        return trimmed == vipBase || trimmed.startsWith("${vipBase}_v")
     }
 
     private fun parseTarget(
@@ -398,6 +411,7 @@ object ChatDirectReply {
         sessionId: String?,
         groupId: String?,
         conversationTitle: String?,
+        isVipFriend: Boolean = false,
     ): DirectReplyTarget? = when (targetType) {
         TYPE_PRIVATE_IM -> {
             val parsedPeer = parseUuidOrNull(peerId)
@@ -409,6 +423,7 @@ object ChatDirectReply {
                     peerId = parsedPeer,
                     sessionId = parsedSession,
                     peerName = conversationTitle.orEmpty().trim(),
+                    isVipFriend = isVipFriend,
                 )
             }
         }
@@ -464,6 +479,7 @@ object ChatDirectReply {
             when (value) {
                 is String -> intent.putExtra(key, value)
                 is Int -> intent.putExtra(key, value)
+                is Boolean -> intent.putExtra(key, value)
             }
         }
         return intent
@@ -486,6 +502,7 @@ object ChatDirectReply {
             when (value) {
                 is String -> intent.putExtra(key, value)
                 is Int -> intent.putExtra(key, value)
+                is Boolean -> intent.putExtra(key, value)
             }
         }
         return intent
@@ -851,44 +868,22 @@ class ChatDirectReplyReceiver internal constructor(
         if (markAsReadRequest == null && replyRequest == null) return
 
         val appContext = context.applicationContext ?: context
-        val finishPendingResult = beginAsync(this)
-        try {
-            val job = receiverScope.launch(ioDispatcher, CoroutineStart.LAZY) {
-                try {
-                    withTimeout(timeoutMs) {
-                        workHandler(appContext, markAsReadRequest, replyRequest)
-                    }
-                } catch (_: Throwable) {
-                    // Prevent uncaught exceptions or timeouts from crashing the process;
-                    // pendingResult.finish() still runs in finally below.
-                } finally {
-                    finishPendingResult?.invoke()
-                }
-            }
-            val _ = activeJobs.add(job)
-            val _ = job.invokeOnCompletion {
-                val _ = activeJobs.remove(job)
-            }
-            val _ = job.start()
-        } catch (_: Throwable) {
-            finishPendingResult?.invoke()
+        runner.launchBounded(
+            dispatcher = ioDispatcher,
+            timeoutMs = timeoutMs,
+            finishPendingResult = beginAsync(this),
+        ) {
+            workHandler(appContext, markAsReadRequest, replyRequest)
         }
     }
 
     companion object {
-        internal const val DEFAULT_TIMEOUT_MS = 8_000L
+        internal const val DEFAULT_TIMEOUT_MS = AsyncBroadcastReceiverRunner.DEFAULT_TIMEOUT_MS
 
-        private val receiverScope = CoroutineScope(SupervisorJob())
-        private val activeJobs = CopyOnWriteArrayList<Job>()
+        private val runner = AsyncBroadcastReceiverRunner()
 
         internal suspend fun awaitPendingWorkForTesting() {
-            while (true) {
-                val snapshot = buildList { for (job in activeJobs) add(job) }
-                if (snapshot.isEmpty()) return
-                for (job in snapshot) {
-                    job.join()
-                }
-            }
+            runner.awaitPendingWorkForTesting()
         }
 
         internal suspend fun handleDirectReplyWork(
