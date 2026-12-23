@@ -252,11 +252,13 @@ class GlesSsaoSsrBounceExposureTest {
             val constrainedAllowed = isGlesOptionalPostAllowed(
                 batterySaverEnabled = false,
                 deviceTier = DeviceTier.CONSTRAINED,
+                thermalThrottling = false,
             )
             assertFalse(constrainedAllowed)
             val batterySaverAllowed = isGlesOptionalPostAllowed(
                 batterySaverEnabled = true,
                 deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = false,
             )
             assertFalse(batterySaverAllowed)
 

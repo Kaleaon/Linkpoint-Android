@@ -77,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -95,6 +96,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -634,6 +636,9 @@ internal fun Main(
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
+    var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
+    var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
+    val rootFocusManager = LocalFocusManager.current
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
@@ -861,7 +866,9 @@ internal fun Main(
                         zenMode = false
                         splitCockpitEnabled = true
                         splitPaneTab = pane
+                        splitCockpitFocusNonce++
                     },
+                    viewportFocusReturnNonce = viewportFocusReturnNonce,
                     onFirstViewportFrameReady = onFirstViewportFrameReady,
                     desktopCameraHudVisible = desktopCameraHudVisible,
                     onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
@@ -977,6 +984,7 @@ internal fun Main(
                     inventoryShareTarget != null ||
                     abuseReportTarget != null ||
                     teleportSession != null
+                val shellActiveMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
                 val backdropLook = LocalLinkpointLook.current
                 val backdropGlassEnabled = LocalGlassEffectsEnabled.current
                 val backdropBlurAllowed = LocalBackdropBlurEnabled.current
@@ -986,14 +994,18 @@ internal fun Main(
                     Modifier
                         .fillMaxSize()
                         .onPreviewKeyEvent { keyEvent ->
+                            val effectiveDestination = resolveEffectiveSplitDestination(
+                                destination = currentDestination,
+                                activeMoreSubscreen = shellActiveMore,
+                            )
                             val persistentRadarMapVisible =
                                 (
-                                    !currentDestination.isDetailSplitDestination() ||
-                                        currentDestination == NavDestination.RADAR ||
-                                        currentDestination == NavDestination.MAP
+                                    !effectiveDestination.isDetailSplitDestination() ||
+                                        effectiveDestination == NavDestination.RADAR ||
+                                        effectiveDestination == NavDestination.MAP
                                     ) &&
                                     isSwitchableSecondaryPaneVisible(
-                                        destination = currentDestination,
+                                        destination = effectiveDestination,
                                         availWidthDp = currentWindowClassForKeys.widthDp,
                                         posture = currentWindowClassForKeys.posture,
                                         sidePaneVisible = sidePaneVisible,
@@ -1052,7 +1064,6 @@ internal fun Main(
                         if (shouldShowRootLovenseConsentBanner(isZen = isZen, destination = currentDestination)) {
                             LovenseConsentBanner(host)
                         }
-                        val shellActiveMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
                         val shellActiveWorldTool by host.activeWorldToolName.collectAsStateWithLifecycle()
                         val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
                         val shellSubViewKey = resolveSubViewKey(
@@ -1061,9 +1072,13 @@ internal fun Main(
                             activeWorldToolName = shellActiveWorldTool,
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
+                        val shellNavChrome = LocalLinkpointLayout.current.navChrome
+                        val shellIsWide = currentWindowClassForKeys.useWideRail
+                        val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
-                            navChrome = LocalLinkpointLayout.current.navChrome,
+                            navChrome = shellNavChrome,
                             screenKey = shellSubViewKey,
+                            isWide = shellIsWide,
                         )
                         if (!isZen && !suppressTopSubViewBar) {
                             SubViewBarHost(
@@ -1125,6 +1140,11 @@ internal fun Main(
                                     dockedWeight = dockedWeight,
                                     mountWorldViewport = mountWorldViewport,
                                     splitPaneTab = splitPaneTab,
+                                    focusRequestNonce = splitCockpitFocusNonce,
+                                    onReturnFocusToViewport = {
+                                        rootFocusManager.clearFocus(force = true)
+                                        viewportFocusReturnNonce++
+                                    },
                                     onSelectSplitPaneTab = { splitPaneTab = it },
                                     onCollapseSplitCockpit = { splitCockpitEnabled = false },
                                     onNavigateToDestination = { destination = it },
@@ -1202,11 +1222,29 @@ internal fun Main(
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
                                         selectionState = splitSelectionState,
                                         hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
+                                        activeMoreSubscreen = shellActiveMore,
                                         primaryContent = destinationBody,
                                     )
                                 } else {
                                     destinationBody()
                                 }
+                            }
+                        }
+                        val dockBottomSubViewBar = shouldDockBottomSubViewBar(
+                            navChrome = shellNavChrome,
+                            screenKey = shellSubViewKey,
+                            isWide = shellIsWide,
+                        )
+                        if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("shell_pipboy_bottom_subview_bar"),
+                            ) {
+                                SubViewBarHost(
+                                    host = host,
+                                    screenKey = shellSubViewKey,
+                                )
                             }
                         }
                         ErrorRecoveryModal(
@@ -1834,6 +1872,8 @@ internal fun RootSplitCockpitContent(
     dockedWeight: Float,
     mountWorldViewport: Boolean,
     splitPaneTab: SplitCockpitPane,
+    focusRequestNonce: Int = 0,
+    onReturnFocusToViewport: (() -> Unit)? = null,
     onSelectSplitPaneTab: (SplitCockpitPane) -> Unit,
     onCollapseSplitCockpit: () -> Unit,
     onNavigateToDestination: (NavDestination) -> Unit,
@@ -1883,6 +1923,8 @@ internal fun RootSplitCockpitContent(
                 onSelect = onSelectSplitPaneTab,
                 onCollapse = onCollapseSplitCockpit,
                 onExpandFullScreen = expandFullScreen,
+                focusRequestNonce = focusRequestNonce,
+                onReturnFocusToViewport = onReturnFocusToViewport,
                 modifier = paneModifier,
             )
         },
@@ -2338,14 +2380,22 @@ internal fun shouldCollapseHeaderActions(
 ).collapseHeaderActions
 
 internal fun shouldFoldBalanceIntoOverflow(
+    windowClass: LinkpointWindowClass,
+): Boolean = windowClass.widthDp < 360f ||
+    (windowClass.isCompactPhone && windowClass.effectiveFontScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD)
+
+internal fun shouldFoldBalanceIntoOverflow(
     screenWidthDp: Int,
     fontScale: Float = 1.0f,
-): Boolean {
-    if (screenWidthDp < 360) return true
-    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1.0f) else 1.0f
-    return safeFontScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD &&
-        screenWidthDp / safeFontScale < 360f
-}
+    largeTypeEnabled: Boolean = false,
+): Boolean = shouldFoldBalanceIntoOverflow(
+    classifyLinkpointWindowClass(
+        widthDp = screenWidthDp.toFloat(),
+        heightDp = 0f,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    ),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2367,11 +2417,7 @@ internal fun HeaderActionIcons(
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
     val foldBalanceIntoOverflow =
-        isUltraCompactWidth ||
-            shouldFoldBalanceIntoOverflow(
-                screenWidthDp = windowClass.widthDp.toInt(),
-                fontScale = windowClass.effectiveFontScale,
-            )
+        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowClass)
     val collapseSecondary =
         forceCollapseSecondary ||
             shouldCollapseHeaderActions(windowClass) ||
@@ -2523,7 +2569,7 @@ internal fun HeaderActionIcons(
         }
     }
 
-    // Anchor 1: Compact L$ Balance pill (folded into overflow below 360dp)
+    // Anchor 1: Compact L$ Balance pill (folded into overflow below 360dp or on compact viewports at large font scales)
     if (!foldBalanceIntoOverflow) {
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
@@ -3253,6 +3299,7 @@ internal fun ShellHeaderRow(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .clipToBounds()
                 .testTag("shell_header_title_slot"),
         ) {
             ShellTitleHeading(
@@ -3272,6 +3319,7 @@ internal fun ShellHeaderRow(
                 )
             }
         }
+        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
         trailingActions()
     }
 }
@@ -4046,6 +4094,8 @@ private fun TerminalWireframeShell(
     }
 }
 
+internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp
+
 /**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
@@ -4100,6 +4150,12 @@ private fun LcarsSplitFrameShell(
             )
 
         val compactPolicy = rememberShellCompactHeightPolicy(state)
+        val mergeHeaderIntoRail = compactPolicy.useStartRail && compactPolicy.isCompactHeight
+        val frameHorizontalPadding = if (isWorldMode) {
+            lcars.worldHeaderHorizontalPadding
+        } else {
+            lcars.headerHorizontalPadding
+        }
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         Scaffold(
             containerColor = cs.background,
@@ -4205,15 +4261,15 @@ private fun LcarsSplitFrameShell(
                     .consumeWindowInsets(lcarsInsets)
                     .testTag("shell_lcars_frame"),
             ) {
-                ShellTopBarFrame(
-                    host = state.host,
-                    applyStatusBarsPadding = false,
-                ) {
-                    if (!compactPolicy.mergeHeaderIntoRail) {
+                if (!mergeHeaderIntoRail) {
+                    ShellTopBarFrame(
+                        host = state.host,
+                        applyStatusBarsPadding = false,
+                    ) {
                         if (compactPolicy.collapseHeaderToSingleLine) {
                             ShellHeaderRow(
                                 state = state,
-                                modifier = Modifier.padding(horizontal = 4.dp),
+                                modifier = Modifier.padding(horizontal = frameHorizontalPadding),
                                 titleText = state.title.uppercase(),
                                 subtitleText = "",
                                 titleStyle = MaterialTheme.typography.titleSmall,
@@ -4237,10 +4293,12 @@ private fun LcarsSplitFrameShell(
                                 endCapWidth = lcars.sweepEndCapWidth,
                                 endCapShape = look.navIndicatorShape,
                                 showSweepBar = !isWorldMode,
-                                modifier = Modifier.padding(
-                                    horizontal = if (isWorldMode) lcars.worldHeaderHorizontalPadding else lcars.headerHorizontalPadding,
-                                    vertical = if (isWorldMode) 0.dp else lcars.headerVerticalPadding,
-                                ),
+                                modifier = Modifier
+                                    .padding(
+                                        horizontal = frameHorizontalPadding,
+                                        vertical = if (isWorldMode) 0.dp else lcars.headerVerticalPadding,
+                                    )
+                                    .testTag("shell_lcars_elbow_header"),
                             ) {
                                 ShellHeaderRow(
                                     state = state,
@@ -4286,7 +4344,7 @@ private fun LcarsSplitFrameShell(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 0.dp),
+                                        .padding(horizontal = frameHorizontalPadding, vertical = 0.dp),
                                 ) {
                                     compactHeaderContent()
                                 }
@@ -4305,7 +4363,12 @@ private fun LcarsSplitFrameShell(
                                     endCapWidth = lcars.sweepEndCapWidth,
                                     endCapShape = look.navIndicatorShape,
                                     showLeadingElbow = !state.isUltraCompactWidth,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier
+                                        .padding(
+                                            horizontal = frameHorizontalPadding,
+                                            vertical = lcars.headerVerticalPadding,
+                                        )
+                                        .testTag("shell_lcars_elbow_header"),
                                     headerContent = compactHeaderContent,
                                 )
                             }
@@ -4351,8 +4414,8 @@ private fun LcarsSplitFrameShell(
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(
-                            start = if (isWorldMode) 2.dp else 4.dp,
-                            end = if (isWorldMode) 2.dp else 4.dp,
+                            start = frameHorizontalPadding,
+                            end = frameHorizontalPadding,
                             bottom = if (isWorldMode || compactPolicy.isCompactHeight) {
                                 0.dp
                             } else if (state.isWide) {
@@ -4366,6 +4429,7 @@ private fun LcarsSplitFrameShell(
                         val activeSubEntries = resolvedRailSubViews?.entries.orEmpty()
                         val hasInlineSubViews = activeSubEntries.isNotEmpty()
                         val activePrimaryCount = NavDestination.ALL_ITEMS.count { state.isDestinationActive(it) }
+                        val lcarsBaseHeaderHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail)
                         ScrollableShellRail(
                             modifier =
                             Modifier
@@ -4378,8 +4442,14 @@ private fun LcarsSplitFrameShell(
                             subItemCount = activeSubEntries.size,
                             baseItemHeight = 58.dp,
                             baseSubItemHeight = 48.dp,
+                            baseHeaderHeight = lcarsBaseHeaderHeight,
                             primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                             primarySubItemMinHeight = 36.dp,
+                            minHeaderHeight = if (mergeHeaderIntoRail) {
+                                SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+                            } else {
+                                SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
+                            },
                             secondaryItemMinHeight = if (hasInlineSubViews) SHELL_FIT_RAIL_DENSE_MIN_HEIGHT else SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                             secondarySubItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
                             extraFixedHeight = if (hasInlineSubViews) 8.dp else 0.dp,
@@ -4390,8 +4460,30 @@ private fun LcarsSplitFrameShell(
                             val isCompressed = fitMetrics.compressionPass > 0
                             val itemVerticalPadding = if (isCompressed) 1.dp else 5.dp
                             val solvedSubItemHeight = subItemHeight
-                            if (compactPolicy.mergeHeaderIntoRail) {
-                                ShellCompactRailHeaderSection(state = state)
+                            if (mergeHeaderIntoRail) {
+                                val badgeFg = ColorContrast.bestOnColor(
+                                    container = cs.primary,
+                                    preferred = cs.onPrimary,
+                                    alternate = cs.scrim,
+                                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                                )
+                                ShellCompactRailHeaderSection(
+                                    state = state,
+                                    leadingContent = {
+                                        LcarsCodeBadge(
+                                            label = stringResource(R.string.shell_root_lcars_47),
+                                            modifier = Modifier
+                                                .weight(1f, fill = false)
+                                                .testTag("shell_lcars_rail_badge"),
+                                            containerColor = cs.primary,
+                                            contentColor = badgeFg,
+                                            tokens = lcars.copy(
+                                                worldBadgeHorizontalPadding = (lcars.worldBadgeHorizontalPadding * 0.5f).coerceAtMost(4.dp),
+                                                worldBadgeVerticalPadding = (lcars.worldBadgeVerticalPadding * 0.5f).coerceAtMost(2.dp),
+                                            ),
+                                        )
+                                    },
+                                )
                             }
                             NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
                                 val isPrimaryActive = state.selectedDestination == dest
@@ -4647,7 +4739,11 @@ private fun LcarsSplitFrameShell(
                         shadowElevation = chromeElevation,
                     ) {
                         CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides resolvedRailSubViews?.screenKey) {
-                            content()
+                            ShellCompactMergedHeaderContent(
+                                host = state.host,
+                                merged = mergeHeaderIntoRail,
+                                content = content,
+                            )
                         }
                     }
                 }
@@ -6310,13 +6406,34 @@ private fun CompactDockShell(
 
 /**
  * Returns true when the shell should suppress the top [SubViewBarHost] because the active screen
- * renders its own layout-specific sub-tab bar (for example, Pip-Boy Inventory docks sub-tabs in
- * the bottom thumb zone above the shell telemetry bar).
+ * or compact Pip-Boy shell docks sub-view tabs in the bottom thumb zone (for example, Pip-Boy
+ * Inventory owns [PipBoyInventoryThumbTabs] across compact and wide layouts, and compact Pip-Boy
+ * live shell screens dock [SubViewBarHost] above `shell_pipboy_bottom_dock`).
  */
 internal fun shouldSuppressTopSubViewBar(
     navChrome: NavChrome,
     screenKey: String?,
-): Boolean = navChrome == NavChrome.PIP_BOY && screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
+    isWide: Boolean = false,
+): Boolean {
+    if (navChrome != NavChrome.PIP_BOY || screenKey == null) return false
+    if (screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY) return true
+    return !isWide && ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)
+}
+
+/**
+ * Returns true when the shell should dock a shared bottom [SubViewBarHost] directly above
+ * `shell_pipboy_bottom_dock` in compact Pip-Boy mode. Excludes [ScreenSubViewRegistry.SCREEN_INVENTORY]
+ * because Pip-Boy Inventory renders its own [PipBoyInventoryThumbTabs] bar.
+ */
+internal fun shouldDockBottomSubViewBar(
+    navChrome: NavChrome,
+    screenKey: String?,
+    isWide: Boolean,
+): Boolean = navChrome == NavChrome.PIP_BOY &&
+    !isWide &&
+    screenKey != null &&
+    screenKey != ScreenSubViewRegistry.SCREEN_INVENTORY &&
+    ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)
 
 /**
  * Resolved sub-view state shared by [LcarsSplitFrameShell] and [SubViewBarHost] so Marketplace
