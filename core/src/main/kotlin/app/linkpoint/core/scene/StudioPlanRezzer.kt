@@ -983,6 +983,10 @@ sealed interface StudioPlanRezOutcome {
 interface StudioPlanRezSession : PrimRezSession {
     val parcel: StateFlow<ParcelInfo?>
     val region: StateFlow<RegionInfo?>
+    val regionSizeX: Float
+        get() = region.value?.regionSizeX ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+    val regionSizeY: Float
+        get() = region.value?.regionSizeY ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
     val agentPosition: StateFlow<Vec3?>
     val activeGroupId: StateFlow<UUID?>
     val groups: StateFlow<List<GroupInfo>>
@@ -1044,6 +1048,10 @@ class ViewerSessionStudioPlanAdapter(
     override val state: StateFlow<ConnectionState> get() = session.state
     override val parcel: StateFlow<ParcelInfo?> get() = session.parcel
     override val region: StateFlow<RegionInfo?> get() = session.region
+    override val regionSizeX: Float
+        get() = session.region.value?.regionSizeX ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+    override val regionSizeY: Float
+        get() = session.region.value?.regionSizeY ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
     override val agentPosition: StateFlow<Vec3?> get() = session.agentPosition
     override val selfId: UUID? get() = session.selfId
     override val activeGroupId: StateFlow<UUID?> get() = session.activeGroupId
@@ -1428,6 +1436,8 @@ class StudioPlanRezCoordinator(
         val promotedMaterialMap = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
         val trackedLocalIds = ArrayList<Long>(project.prims.size)
         val newlyRezzedLocalIds = ArrayList<Long>()
+        val deferredFlagFinalizations = ArrayList<Pair<Long, StudioPlanFlags>>()
+        val pendingDeselectLocalIds = ArrayList<Long>()
         val manifestPrims = LinkedHashMap<Long, StudioBuildSyncPrimRecord>(initialManifest?.prims.orEmpty())
 
         fun persistManifestSnapshot() {
@@ -1626,6 +1636,10 @@ class StudioPlanRezCoordinator(
                         promotedMaterialMap = promotedMaterialMap,
                         isInPlaceUpdate = true,
                     )
+                    val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
+                    if (flags.usePhysics || flags.isTemporary) {
+                        deferredFlagFinalizations += existingLocalId to flags
+                    }
                     trackedLocalIds += existingLocalId
                     updatedCount += 1
                     completedSteps += 1
@@ -1732,7 +1746,13 @@ class StudioPlanRezCoordinator(
                         promotedMaterialMap = promotedMaterialMap,
                         isInPlaceUpdate = false,
                     )
-                    primCorrelator.deselectIfNeeded(matched)
+                    val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
+                    if (flags.usePhysics || flags.isTemporary) {
+                        deferredFlagFinalizations += assignedLocalId to flags
+                    }
+                    if (matched.needsDeselect) {
+                        pendingDeselectLocalIds += assignedLocalId
+                    }
 
                     val liveAfterApply = session.scene.get(assignedLocalId)
                     val confirmedFullId = liveAfterApply?.fullId ?: liveBeforeApply?.fullId
@@ -1784,6 +1804,34 @@ class StudioPlanRezCoordinator(
                 val rootFirstIds = buildRootFirstLinkOrder(trackedLocalIds, clampedRoot)
                 session.linkObjects(rootFirstIds)
                 linked = true
+            }
+
+            // Phase 5: Apply deferred physics/temporary flags after linking (or immediately for single-prim builds).
+            for ((localId, flags) in deferredFlagFinalizations) {
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return StudioPlanRezOutcome.Interrupted(
+                        rezzedCount = rezzedCount,
+                        localIds = trackedLocalIds.toList(),
+                        interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
+                    )
+                }
+                session.updateObjectFlags(
+                    localId = localId,
+                    usePhysics = flags.usePhysics,
+                    isTemporary = flags.isTemporary,
+                    isPhantom = flags.isPhantom,
+                    castShadows = flags.castShadows,
+                )
+            }
+
+            // Deselect create-selected/inspected prims only after linking and flag finalization complete.
+            for (localId in pendingDeselectLocalIds) {
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    break
+                }
+                session.deselectObject(localId)
             }
 
             StudioPlanRezOutcome.Completed(
@@ -1855,8 +1903,8 @@ class StudioPlanRezCoordinator(
         val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
         session.updateObjectFlags(
             localId = localId,
-            usePhysics = flags.usePhysics,
-            isTemporary = flags.isTemporary,
+            usePhysics = false,
+            isTemporary = false,
             isPhantom = flags.isPhantom,
             castShadows = flags.castShadows,
         )
@@ -1907,11 +1955,15 @@ class StudioPlanRezCoordinator(
         }
     }
 
-    private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, prim: LocalScenePrim): Vec3 = Vec3(
-        x = (anchor.x + (prim.x - rootOrigin.x)).coerceIn(0f, 256f),
-        y = (anchor.y + (prim.y - rootOrigin.y)).coerceIn(0f, 256f),
-        z = (anchor.z + (prim.z - rootOrigin.z)).coerceIn(0f, 4096f),
-    )
+    private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, prim: LocalScenePrim): Vec3 {
+        val maxX = session.regionSizeX.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+        val maxY = session.regionSizeY.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+        return Vec3(
+            x = (anchor.x + (prim.x - rootOrigin.x)).coerceIn(0f, maxX),
+            y = (anchor.y + (prim.y - rootOrigin.y)).coerceIn(0f, maxY),
+            z = (anchor.z + (prim.z - rootOrigin.z)).coerceIn(0f, MAX_REGION_Z),
+        )
+    }
 
     private fun resolveTexturePayload(
         texId: UUID,
@@ -2001,6 +2053,7 @@ class StudioPlanRezCoordinator(
     companion object {
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS
         const val REZ_MATCH_RADIUS_METERS: Float = RezzedPrimCorrelator.DEFAULT_REZ_MATCH_RADIUS_METERS
+        const val MAX_REGION_Z: Float = 4096f
 
         /** Reorder [localIds] so the prim at [rootIndex] is placed first for `ObjectLink`. */
         fun buildRootFirstLinkOrder(localIds: List<Long>, rootIndex: Int): List<Long> {
