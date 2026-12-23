@@ -167,4 +167,69 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(1, report.skippedCount)
         assertEquals(1, store.loadItems(mainScope).size)
     }
+
+    @Test
+    fun deferredStudioBuildSyncMapsFeeApprovalConflictAndRemovesOnSuccess() = runTest {
+        val rootDir = File(tempFolder.root, "sync_studio_build")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { newAesKey() })
+        val scope = "agni_builder"
+
+        val item = (
+            store.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-bridge",
+                projectName = "Bridge",
+                pfsFilePath = "/tmp/bridge.pfs",
+                targetRegionName = "Sandbox",
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 0,
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        var nextResult: StudioBuildSyncGatewayResult =
+            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED)
+        val receivedPayloads = mutableListOf<OfflineOutboxPayload.DeferredStudioBuildSync>()
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected(): Boolean = true
+            override fun currentAccountScope(): String = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) {}
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
+            override suspend fun syncStudioBuild(
+                payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+            ): StudioBuildSyncGatewayResult {
+                receivedPayloads += payload
+                return nextResult
+            }
+        }
+
+        val coordinator = OfflineOutboxSyncCoordinator(store, gateway)
+        val feeBlockedReport = coordinator.syncApproved(scope, setOf(item.id))
+        assertEquals(0, feeBlockedReport.succeededCount)
+        assertEquals(1, feeBlockedReport.failedCount)
+        assertEquals(
+            listOf(OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED),
+            feeBlockedReport.failureCodes,
+        )
+        assertEquals(
+            OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+            store.loadItems(scope).single().lastErrorCode,
+        )
+
+        // After user approves fee cap and retries, sync succeeds and item is removed from outbox.
+        val _ = store.updateStudioBuildSync(
+            accountScope = scope,
+            itemId = item.id,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 20,
+            conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        )
+        nextResult = StudioBuildSyncGatewayResult.Completed
+        val retryReport = coordinator.syncApproved(scope, setOf(item.id))
+        assertEquals(1, retryReport.succeededCount)
+        assertEquals(0, retryReport.failedCount)
+        assertEquals(2, receivedPayloads.size)
+        assertEquals(20, receivedPayloads.last().approvedUploadFeeLinden)
+        assertTrue(store.loadItems(scope).isEmpty())
+    }
 }
