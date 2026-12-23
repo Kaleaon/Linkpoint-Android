@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -95,6 +96,8 @@ internal fun BuildStudioTextureTab(
     localTextureEntriesOverride: List<app.linkpoint.core.image.LocalTextureEntry> = emptyList(),
     onApplyLocalTextureOverride: ((localId: Long, faceIdx: Int, textureId: UUID) -> Boolean)? = null,
     onClearLocalTextureOverride: ((localId: Long, faceIdx: Int) -> Unit)? = null,
+    offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
+    onSceneVersionRefresh: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -384,6 +387,7 @@ internal fun BuildStudioTextureTab(
                     }
                     pickedLegacyTexName = null
                     sceneVersion = backend.sceneVersion
+                    onSceneVersionRefresh?.invoke()
                     onStatus(
                         resources.getString(R.string.world_build_studio_local_texture_reverted_status),
                         false,
@@ -622,8 +626,12 @@ internal fun BuildStudioTextureTab(
                 assetDisplayNames = assetDisplayNames,
                 onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
-                onSceneVersionRefresh = { sceneVersion = backend.sceneVersion },
+                onSceneVersionRefresh = {
+                    sceneVersion = backend.sceneVersion
+                    onSceneVersionRefresh?.invoke()
+                },
                 host = host,
+                offlineBaseMaterialLookup = offlineBaseMaterialLookup,
                 colorSampler = colorSampler,
                 onClose = onClose,
             )
@@ -646,7 +654,10 @@ internal fun BuildStudioTextureTab(
                     onRecordTextureEdit(prevSnap, nextSnap)
                 },
                 onStatus = onStatus,
-                onSceneVersionRefresh = { sceneVersion = backend.sceneVersion },
+                onSceneVersionRefresh = {
+                    sceneVersion = backend.sceneVersion
+                    onSceneVersionRefresh?.invoke()
+                },
                 host = host,
             )
         }
@@ -664,6 +675,7 @@ internal fun BuildStudioTextureTab(
                 pickedLegacyTexName = entry.displayName
                 legacyTexUuidError = null
                 sceneVersion = backend.sceneVersion
+                onSceneVersionRefresh?.invoke()
                 showLocalTexturePicker = false
             },
             onStatus = onStatus,

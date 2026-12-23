@@ -44,6 +44,8 @@ data class SharedTextureStreamerStats(
     val asyncStreamsCompleted: Long,
     val asyncPrefetchesCompleted: Long,
     val failedStreams: Long,
+    val workerPoolCoreSize: Int = 0,
+    val workerPoolMaxSize: Int = 0,
 )
 
 /**
@@ -749,6 +751,8 @@ class SharedTextureStreamer internal constructor(
         asyncStreamsCompleted = completedStreams.get(),
         asyncPrefetchesCompleted = completedPrefetches.get(),
         failedStreams = failedCount.get(),
+        workerPoolCoreSize = currentWorkerPoolCoreSize(),
+        workerPoolMaxSize = currentWorkerPoolMaxSize(),
     )
 
     companion object {

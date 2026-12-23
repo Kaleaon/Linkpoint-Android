@@ -48,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -1842,6 +1843,7 @@ private fun RootModalDialogs(
         )
     }
     ExternalTeleportConfirmDialog(host)
+    PreTeleportReadinessSheet(host)
     ExternalLocalRegionPairingDialog(host)
     CrossGridReminderTeleportConfirmDialog(host)
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
@@ -2441,6 +2443,9 @@ internal fun HeaderActionIcons(
     snack: SnackbarHostState? = null,
     isUltraCompactWidth: Boolean = false,
     forceCollapseSecondary: Boolean = false,
+    showBalance: Boolean = true,
+    showAppearance: Boolean = true,
+    compactDesktop: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -2454,187 +2459,7 @@ internal fun HeaderActionIcons(
         forceCollapseSecondary ||
             shouldCollapseHeaderActions(windowClass) ||
             foldBalanceIntoOverflow
-    var showAccountHub by rememberSaveable { mutableStateOf(false) }
-    var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
-    var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
-    var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
-    var showVoiceControls by rememberSaveable { mutableStateOf(false) }
-
-    // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
-    if (host != null) {
-        val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
-        MasterAudioMuteButton(
-            muted = audioSettings.masterMuted,
-            onToggle = host::toggleMasterMute,
-            modifier =
-            Modifier
-                .padding(end = 2.dp)
-                .testTag("topbar_master_mute_button"),
-        )
-        val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-        if (privacyShield.isActive) {
-            val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
-            PrivacyShieldHeaderPill(
-                privacyShield = privacyShield,
-                compact = collapseSecondary,
-                onClick = {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                    when (
-                        PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
-                            host.setPrivacyShieldManualEnabled(false)
-                        }
-                    ) {
-                        PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
-                            val _ = coroutineScope.launch {
-                                val _ = resolvedSnack?.showSnackbar(recordingLockedMessage)
-                            }
-                        }
-
-                        PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
-                        PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
-                        -> Unit
-                    }
-                },
-                modifier = Modifier.padding(end = 2.dp),
-            )
-        }
-    }
-
-    var voiceStatusLabel: String? = null
-    var voiceIcon = Icons.Filled.RecordVoiceOver
-    if (host != null) {
-        val voice = host.session.voice
-        val voiceState by voice.state.collectAsStateWithLifecycle()
-        val voiceParticipants by voice.participants.collectAsStateWithLifecycle()
-        val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
-        val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
-        val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
-        val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
-        val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
-        val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
-        val activeSpeakers = voiceParticipants.values.count { it.speaking }
-        val resolvedLabel = when (voiceState) {
-            VoiceSessionState.IDLE, VoiceSessionState.CLOSED ->
-                stringResource(R.string.social_voice_pill_idle)
-
-            VoiceSessionState.CONNECTING ->
-                stringResource(R.string.social_voice_pill_joining)
-
-            VoiceSessionState.CLOSING ->
-                stringResource(R.string.social_voice_pill_leaving)
-
-            VoiceSessionState.FAILED ->
-                stringResource(R.string.social_voice_pill_error)
-
-            VoiceSessionState.CONNECTED -> when {
-                !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
-                voiceModeratorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
-                voiceListenOnly -> stringResource(R.string.social_voice_pill_listen_only)
-                voicePttEnabled && !voicePttActive -> stringResource(R.string.social_voice_pill_ptt)
-                activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
-                voiceMicMuted -> stringResource(R.string.social_voice_pill_muted)
-                else -> stringResource(R.string.social_voice_pill_live)
-            }
-        }
-        voiceStatusLabel = resolvedLabel
-        voiceIcon = when (voiceState) {
-            VoiceSessionState.CONNECTED -> when {
-                !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
-
-                voiceMicMuted || voiceListenOnly || voiceModeratorMuted ||
-                    (voicePttEnabled && !voicePttActive) -> Icons.Filled.MicOff
-
-                else -> LinkpointIcons.Media.VoiceMic
-            }
-
-            VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
-
-            else -> Icons.Filled.RecordVoiceOver
-        }
-        if (!collapseSecondary) {
-            val voiceIsLive = voiceState == VoiceSessionState.CONNECTED &&
-                !voiceMicMuted && !voiceListenOnly && !voiceModeratorMuted &&
-                (!voicePttEnabled || voicePttActive)
-            val voiceIsFailed = voiceState == VoiceSessionState.FAILED
-            val voiceCd = stringResource(R.string.shell_root_voice_status_cd)
-            val voiceContainerColor = when {
-                voiceIsLive -> cs.primaryContainer
-                voiceIsFailed -> cs.errorContainer
-                else -> cs.surface
-            }
-            val voiceBorderColor = when {
-                voiceIsLive -> cs.primary
-                voiceIsFailed -> cs.error
-                else -> cs.outlineVariant
-            }
-            val voiceIconTint = when {
-                voiceIsLive -> cs.onPrimaryContainer
-                voiceIsFailed -> cs.onErrorContainer
-                else -> cs.onSurfaceVariant
-            }
-            val voiceShape = MaterialTheme.shapes.medium
-            Box(
-                modifier =
-                Modifier
-                    .padding(end = 2.dp)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .minimumInteractiveComponentSize()
-                    .clip(voiceShape)
-                    .background(voiceContainerColor, voiceShape)
-                    .border(LocalLinkpointLook.current.borderStroke(voiceBorderColor), voiceShape)
-                    .audioClickable(
-                        role = Role.Button,
-                        onClick = { showVoiceControls = true },
-                    ).semantics(mergeDescendants = true) {
-                        contentDescription = voiceCd
-                        stateDescription = resolvedLabel
-                    }.testTag("topbar_voice_status_button"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = voiceIcon,
-                    contentDescription = null,
-                    tint = voiceIconTint,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-    }
-
-    // Anchor 1: Compact L$ Balance pill (folded into overflow below 360dp or on compact viewports at large font scales)
-    if (!foldBalanceIntoOverflow) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = lp.hudScrim,
-            borderColor = cs.primary,
-            modifier = Modifier
-                .padding(end = 2.dp)
-                .minimumInteractiveComponentSize()
-                .clip(MaterialTheme.shapes.extraLarge)
-                .audioClickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                    onClick = onOpenBalance,
-                ).testTag("topbar_balance_pill"),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = balance,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-
+    val actionMinSize = if (compactDesktop) 32.dp else 48.dp
     val presenceStatus =
         if (host != null) {
             host.session.presenceConfig
@@ -2650,137 +2475,328 @@ internal fun HeaderActionIcons(
             PresenceStatus.BUSY -> cs.error
         }
     val presenceStatusLabel = presenceStatus.localizedLabel()
+    var showAccountHub by rememberSaveable { mutableStateOf(false) }
+    var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
+    var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+    var showVoiceControls by rememberSaveable { mutableStateOf(false) }
 
-    if (collapseSecondary) {
-        val unreadCount =
-            if (host != null) {
-                host.session.unreadNotificationCount
-                    .collectAsStateWithLifecycle()
-                    .value
-            } else {
-                0
-            }
-        val teleportHistory =
-            host
-                ?.session
-                ?.teleportHistory
-                ?.collectAsStateWithLifecycle()
-                ?.value
-        val voiceMenuLabel =
-            voiceStatusLabel?.let { stringResource(R.string.shell_root_voice_menu_item, it) }
-        val overflowActions =
-            buildList {
-                if (foldBalanceIntoOverflow) {
-                    add(
-                        OverflowMenuAction(
-                            label = balance,
-                            icon = LinkpointIcons.System.Wallet,
-                            onClick = onOpenBalance,
-                            testTag = "topbar_balance_menu_item",
-                        ),
-                    )
-                }
-                if (host != null && voiceMenuLabel != null) {
-                    add(
-                        OverflowMenuAction(
-                            label = voiceMenuLabel,
-                            icon = voiceIcon,
-                            onClick = { showVoiceControls = true },
-                            testTag = "topbar_voice_status_menu_item",
-                        ),
-                    )
-                }
-                if (host != null) {
-                    add(
-                        OverflowMenuAction(
-                            label = topBarNotificationsLabel(unreadCount),
-                            icon = LinkpointIcons.Comms.Notifications,
-                            onClick = host::openNotificationDrawer,
-                            testTag = "topbar_notifications_menu_item",
-                        ),
-                    )
-                }
-                add(
-                    OverflowMenuAction(
-                        label = stringResource(R.string.shell_root_theme_and_layout),
-                        icon = LinkpointIcons.System.ThemeStudio,
-                        onClick = onOpenAppearance,
-                        testTag = "topbar_appearance_button",
-                    ),
-                )
-                add(
-                    OverflowMenuAction(
-                        label = stringResource(R.string.shell_topbar_account_hub, presenceStatusLabel),
-                        icon = LinkpointIcons.Avatar.AccountCircle,
-                        onClick = { showAccountHub = true },
-                        testTag = "topbar_account_hub_button",
-                    ),
-                )
-                if (host != null && teleportHistory != null && teleportHistory.canGoBack) {
-                    add(
-                        OverflowMenuAction(
-                            label = stringResource(R.string.shell_topbar_teleport_back),
-                            icon = LinkpointIcons.Nav.Back,
-                            onClick = { host.session.teleportBack() },
-                            testTag = "topbar_overflow_tp_back",
-                        ),
-                    )
-                }
-                if (host != null && teleportHistory != null && teleportHistory.canGoForward) {
-                    add(
-                        OverflowMenuAction(
-                            label = stringResource(R.string.shell_topbar_teleport_forward),
-                            icon = Icons.AutoMirrored.Filled.ArrowForward,
-                            onClick = { host.session.teleportForward() },
-                            testTag = "topbar_overflow_tp_forward",
-                        ),
-                    )
-                }
-            }
-        ThemedOverflowActionMenu(
-            actions = overflowActions,
-            contentDescription = stringResource(R.string.inventory_preview_more_actions),
-            triggerTestTag = "topbar_more_actions_button",
-        )
-    } else {
-        // Anchor 1b: Notification Center Bell with unread badge across all shells
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
+        // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
         if (host != null) {
-            NotificationBellButton(
-                host = host,
-                onClick = host::openNotificationDrawer,
+            val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+            MasterAudioMuteButton(
+                muted = audioSettings.masterMuted,
+                onToggle = host::toggleMasterMute,
+                minSize = actionMinSize,
+                modifier =
+                Modifier
+                    .padding(end = 2.dp)
+                    .testTag("topbar_master_mute_button"),
             )
-        }
+            val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+            if (privacyShield.isActive) {
+                val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
+                PrivacyShieldHeaderPill(
+                    privacyShield = privacyShield,
+                    compact = collapseSecondary,
+                    onClick = {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        when (
+                            PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
+                                host.setPrivacyShieldManualEnabled(false)
+                            }
+                        ) {
+                            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
+                                val _ = coroutineScope.launch {
+                                    val _ = resolvedSnack?.showSnackbar(recordingLockedMessage)
+                                }
+                            }
 
-        // Anchor 2: Theme & Layout selector
-        ThemedIconButton(
-            onClick = onOpenAppearance,
-            modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
-        ) {
-            Icon(LinkpointIcons.System.ThemeStudio, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
-        }
-
-        // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
-        ThemedIconButton(
-            onClick = { showAccountHub = true },
-            modifier =
-            Modifier
-                .testTag("topbar_account_hub_button")
-                .minimumInteractiveComponentSize(),
-        ) {
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.AccountCircle,
-                    contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
+                            PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
+                            PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
+                            -> Unit
+                        }
+                    },
+                    modifier = Modifier.padding(end = 2.dp),
                 )
-                val presenceDotShape = LocalLinkpointLook.current.badgeShape
+            }
+        }
+
+        var voiceStatusLabel: String? = null
+        var voiceIcon = Icons.Filled.RecordVoiceOver
+        if (host != null) {
+            val voice = host.session.voice
+            val voiceState by voice.state.collectAsStateWithLifecycle()
+            val voiceParticipants by voice.participants.collectAsStateWithLifecycle()
+            val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+            val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+            val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+            val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+            val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
+            val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
+            val activeSpeakers = voiceParticipants.values.count { it.speaking }
+            val resolvedLabel = when (voiceState) {
+                VoiceSessionState.IDLE, VoiceSessionState.CLOSED ->
+                    stringResource(R.string.social_voice_pill_idle)
+
+                VoiceSessionState.CONNECTING ->
+                    stringResource(R.string.social_voice_pill_joining)
+
+                VoiceSessionState.CLOSING ->
+                    stringResource(R.string.social_voice_pill_leaving)
+
+                VoiceSessionState.FAILED ->
+                    stringResource(R.string.social_voice_pill_error)
+
+                VoiceSessionState.CONNECTED -> when {
+                    !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
+                    voiceModeratorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+                    voiceListenOnly -> stringResource(R.string.social_voice_pill_listen_only)
+                    voicePttEnabled && !voicePttActive -> stringResource(R.string.social_voice_pill_ptt)
+                    activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
+                    voiceMicMuted -> stringResource(R.string.social_voice_pill_muted)
+                    else -> stringResource(R.string.social_voice_pill_live)
+                }
+            }
+            voiceStatusLabel = resolvedLabel
+            voiceIcon = when (voiceState) {
+                VoiceSessionState.CONNECTED -> when {
+                    !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
+
+                    voiceMicMuted || voiceListenOnly || voiceModeratorMuted ||
+                        (voicePttEnabled && !voicePttActive) -> Icons.Filled.MicOff
+
+                    else -> LinkpointIcons.Media.VoiceMic
+                }
+
+                VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
+
+                else -> Icons.Filled.RecordVoiceOver
+            }
+            if (!collapseSecondary) {
+                val voiceIsLive = voiceState == VoiceSessionState.CONNECTED &&
+                    !voiceMicMuted && !voiceListenOnly && !voiceModeratorMuted &&
+                    (!voicePttEnabled || voicePttActive)
+                val voiceIsFailed = voiceState == VoiceSessionState.FAILED
+                val voiceCd = stringResource(R.string.shell_root_voice_status_cd)
+                val voiceContainerColor = when {
+                    voiceIsLive -> cs.primaryContainer
+                    voiceIsFailed -> cs.errorContainer
+                    else -> cs.surface
+                }
+                val voiceBorderColor = when {
+                    voiceIsLive -> cs.primary
+                    voiceIsFailed -> cs.error
+                    else -> cs.outlineVariant
+                }
+                val voiceIconTint = when {
+                    voiceIsLive -> cs.onPrimaryContainer
+                    voiceIsFailed -> cs.onErrorContainer
+                    else -> cs.onSurfaceVariant
+                }
+                val voiceShape = MaterialTheme.shapes.medium
                 Box(
                     modifier =
                     Modifier
-                        .size(9.dp)
-                        .clip(presenceDotShape)
-                        .background(presenceDotColor)
-                        .border(1.5.dp, cs.surface, presenceDotShape),
+                        .padding(end = 2.dp)
+                        .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
+                        .minimumInteractiveComponentSize()
+                        .clip(voiceShape)
+                        .background(voiceContainerColor, voiceShape)
+                        .border(LocalLinkpointLook.current.borderStroke(voiceBorderColor), voiceShape)
+                        .audioClickable(
+                            role = Role.Button,
+                            onClick = { showVoiceControls = true },
+                        ).semantics(mergeDescendants = true) {
+                            contentDescription = voiceCd
+                            stateDescription = resolvedLabel
+                        }.testTag("topbar_voice_status_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = voiceIcon,
+                        contentDescription = null,
+                        tint = voiceIconTint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
+        // Anchor 1: Compact L$ Balance pill (folded into overflow below 360dp or on compact viewports at large font scales)
+        if (showBalance && !foldBalanceIntoOverflow) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = MaterialTheme.shapes.extraLarge,
+                containerColor = lp.hudScrim,
+                borderColor = cs.primary,
+                modifier = Modifier
+                    .padding(end = 2.dp)
+                    .minimumInteractiveComponentSize()
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .audioClickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                        onClick = onOpenBalance,
+                    ).testTag("topbar_balance_pill"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = balance,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        if (collapseSecondary) {
+            val unreadCount =
+                if (host != null) {
+                    host.session.unreadNotificationCount
+                        .collectAsStateWithLifecycle()
+                        .value
+                } else {
+                    0
+                }
+            val teleportHistory =
+                host
+                    ?.session
+                    ?.teleportHistory
+                    ?.collectAsStateWithLifecycle()
+                    ?.value
+            val voiceMenuLabel =
+                voiceStatusLabel?.let { stringResource(R.string.shell_root_voice_menu_item, it) }
+            val overflowActions =
+                buildList {
+                    if (showBalance && foldBalanceIntoOverflow) {
+                        add(
+                            OverflowMenuAction(
+                                label = balance,
+                                icon = LinkpointIcons.System.Wallet,
+                                onClick = onOpenBalance,
+                                testTag = "topbar_balance_menu_item",
+                            ),
+                        )
+                    }
+                    if (host != null && voiceMenuLabel != null) {
+                        add(
+                            OverflowMenuAction(
+                                label = voiceMenuLabel,
+                                icon = voiceIcon,
+                                onClick = { showVoiceControls = true },
+                                testTag = "topbar_voice_status_menu_item",
+                            ),
+                        )
+                    }
+                    if (host != null) {
+                        add(
+                            OverflowMenuAction(
+                                label = topBarNotificationsLabel(unreadCount),
+                                icon = LinkpointIcons.Comms.Notifications,
+                                onClick = host::openNotificationDrawer,
+                                testTag = "topbar_notifications_menu_item",
+                            ),
+                        )
+                    }
+                    if (showAppearance) {
+                        add(
+                            OverflowMenuAction(
+                                label = stringResource(R.string.shell_root_theme_and_layout),
+                                icon = LinkpointIcons.System.ThemeStudio,
+                                onClick = onOpenAppearance,
+                                testTag = "topbar_appearance_button",
+                            ),
+                        )
+                    }
+                    add(
+                        OverflowMenuAction(
+                            label = stringResource(R.string.shell_topbar_account_hub, presenceStatusLabel),
+                            icon = LinkpointIcons.Avatar.AccountCircle,
+                            onClick = { showAccountHub = true },
+                            testTag = "topbar_account_hub_button",
+                        ),
+                    )
+                    if (host != null && teleportHistory != null && teleportHistory.canGoBack) {
+                        add(
+                            OverflowMenuAction(
+                                label = stringResource(R.string.shell_topbar_teleport_back),
+                                icon = LinkpointIcons.Nav.Back,
+                                onClick = { host.session.teleportBack() },
+                                testTag = "topbar_overflow_tp_back",
+                            ),
+                        )
+                    }
+                    if (host != null && teleportHistory != null && teleportHistory.canGoForward) {
+                        add(
+                            OverflowMenuAction(
+                                label = stringResource(R.string.shell_topbar_teleport_forward),
+                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                onClick = { host.session.teleportForward() },
+                                testTag = "topbar_overflow_tp_forward",
+                            ),
+                        )
+                    }
+                }
+            ThemedOverflowActionMenu(
+                actions = overflowActions,
+                contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                triggerTestTag = "topbar_more_actions_button",
+                triggerMinSize = actionMinSize,
+            )
+        } else {
+            // Anchor 1b: Notification Center Bell with unread badge across all shells
+            if (host != null) {
+                NotificationBellButton(
+                    host = host,
+                    onClick = host::openNotificationDrawer,
+                    minSize = actionMinSize,
                 )
+            }
+
+            // Anchor 2: Theme & Layout selector
+            if (showAppearance) {
+                ThemedIconButton(
+                    onClick = onOpenAppearance,
+                    minSize = actionMinSize,
+                    modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
+                ) {
+                    Icon(LinkpointIcons.System.ThemeStudio, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
+                }
+            }
+
+            // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
+            ThemedIconButton(
+                onClick = { showAccountHub = true },
+                minSize = actionMinSize,
+                modifier =
+                Modifier
+                    .testTag("topbar_account_hub_button")
+                    .minimumInteractiveComponentSize(),
+            ) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.AccountCircle,
+                        contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
+                    )
+                    val presenceDotShape = LocalLinkpointLook.current.badgeShape
+                    Box(
+                        modifier =
+                        Modifier
+                            .size(9.dp)
+                            .clip(presenceDotShape)
+                            .background(presenceDotColor)
+                            .border(1.5.dp, cs.surface, presenceDotShape),
+                    )
+                }
             }
         }
     }
@@ -3112,6 +3128,9 @@ private fun topBarNotificationsLabel(unreadCount: Int): String = if (unreadCount
 internal fun HeaderActionIcons(
     state: ShellChromeState,
     forceCollapseSecondary: Boolean = false,
+    showBalance: Boolean = true,
+    showAppearance: Boolean = true,
+    compactDesktop: Boolean = false,
 ) {
     HeaderActionIcons(
         balance = state.balance,
@@ -3123,6 +3142,9 @@ internal fun HeaderActionIcons(
         snack = state.snack,
         isUltraCompactWidth = state.isUltraCompactWidth,
         forceCollapseSecondary = forceCollapseSecondary,
+        showBalance = showBalance,
+        showAppearance = showAppearance,
+        compactDesktop = compactDesktop,
     )
 }
 
@@ -3294,8 +3316,9 @@ internal fun ShellHeaderRow(
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
+    collapseToSingleLine: Boolean = state.isCompactHeight,
 ) {
-    val compactHeight = state.isCompactHeight
+    val compactHeight = collapseToSingleLine
     val density = LocalDensity.current
     val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
     val scaledTitleLineHeightDp = with(density) {
@@ -3306,7 +3329,8 @@ internal fun ShellHeaderRow(
             else -> 0.dp
         }
     }
-    val compactMinHeight = (SHELL_COMPACT_HEADER_MIN_HEIGHT * effectiveFontScale)
+    val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
+    val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
         .coerceAtLeast(scaledTitleLineHeightDp)
     val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
         .coerceAtLeast(compactMinHeight)
@@ -3800,12 +3824,13 @@ private fun PolishedGlassShell(
                                     items = NavDestination.COMPACT_ITEMS,
                                     selectedItem = state.selectedDestination.compactSelection(),
                                     contentPadding = PaddingValues(
-                                        horizontal = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                                        horizontal = 10.dp,
                                         vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
                                     ),
                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    overflowFadeColor = cs.surfaceContainerHigh,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)
@@ -3816,11 +3841,11 @@ private fun PolishedGlassShell(
                                         itemModifier
                                             .minimumInteractiveComponentSize()
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                            .clip(dockPillShape)
-                                            .background(pillBg)
+                                            .clip(navShape)
+                                            .background(pillBg, navShape)
                                             .shellTabSelectable(
                                                 selected = active,
-                                                shape = dockPillShape,
+                                                shape = navShape,
                                                 onClick = { state.onSelectDestination(dest) },
                                             ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                             .testTag("nav_tab_${dest.testTagKey}"),

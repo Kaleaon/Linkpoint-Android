@@ -376,6 +376,7 @@ class OxpImportCoordinator(
         restoreScriptsAndNotecards: Boolean = true,
         prequotedUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
         anchorOverride: Vec3? = null,
+        useLegacyParentLocalRecovery: Boolean = detectLegacyParentLocalOxpArchive(archive),
         onProgress: (OxpImportProgress) -> Unit = {},
     ): OxpImportOutcome {
         val preflight = evaluatePreflight(archive)
@@ -518,7 +519,10 @@ class OxpImportCoordinator(
                 y = basePos.y.coerceIn(0f, maxY),
                 z = basePos.z.coerceIn(0f, 4096f),
             )
-            val rootSourcePos = archive.linkset.getOrNull(archive.rootIndex)?.position ?: Vec3.ZERO
+            val rootSource = archive.linkset.getOrNull(archive.rootIndex)
+            val rootSourcePos = rootSource?.position ?: Vec3.ZERO
+            val rootSourceRot = (rootSource?.rotation ?: Quat.IDENTITY).normalized()
+            val applyLegacyParentLocal = useLegacyParentLocalRecovery && isEligibleForLegacyParentLocalRecovery(archive)
             val knownLocalIds = HashSet<Long>()
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
 
@@ -591,6 +595,8 @@ class OxpImportCoordinator(
 
                 val worldOffset = if (index == archive.rootIndex) {
                     Vec3.ZERO
+                } else if (applyLegacyParentLocal) {
+                    rootSourceRot.rotate(prim.position)
                 } else {
                     Vec3(
                         prim.position.x - rootSourcePos.x,
@@ -603,7 +609,11 @@ class OxpImportCoordinator(
                     y = (rootAnchor.y + worldOffset.y).coerceIn(0f, maxY),
                     z = (rootAnchor.z + worldOffset.z).coerceIn(0f, 4096f),
                 )
-                val targetRotation = prim.rotation.normalized()
+                val targetRotation = if (index == archive.rootIndex || !applyLegacyParentLocal) {
+                    prim.rotation.normalized()
+                } else {
+                    (rootSourceRot * prim.rotation).normalized()
+                }
 
                 session.updateObjectShape(assignedLocalId, prim.params)
                 session.editObjectTransform(
@@ -1156,6 +1166,46 @@ class OxpImportCoordinator(
     companion object {
         const val MAX_LINKSET_PRIMS: Int = 255
     }
+}
+
+/** Maximum Second Life linkset span in meters used to detect legacy parent-local `.oxp` archives. */
+const val OXP_MAX_LINK_DISTANCE_METERS: Float = 54f
+
+/**
+ * Returns `true` when [archive] is an unmarked Linkpoint-Android multi-prim archive eligible
+ * for legacy parent-local coordinate recovery. Firestorm archives and archives declaring
+ * `coordinate_space = "region"` are always excluded.
+ */
+internal fun isEligibleForLegacyParentLocalRecovery(archive: OxpArchive): Boolean = archive.linkset.size >= 2 &&
+    archive.client.equals(OxpArchiveCodec.DEFAULT_CLIENT_NAME, ignoreCase = true) &&
+    !archive.hasRegionCoordinateSpace
+
+/**
+ * Detects unmarked Linkpoint-Android `.oxp` archives whose child prims were exported with
+ * parent-local coordinates instead of region-space transforms.
+ *
+ * Triggers only when [archive] is eligible via [isEligibleForLegacyParentLocalRecovery], at least
+ * one child prim exceeds the 54 m link limit under region-space subtraction, and every child prim
+ * fits within 54 m under parent-local composition against the root prim.
+ */
+fun detectLegacyParentLocalOxpArchive(archive: OxpArchive): Boolean {
+    if (!isEligibleForLegacyParentLocalRecovery(archive)) return false
+    val rootIndex = archive.rootIndex
+    val root = archive.linkset.getOrNull(rootIndex) ?: return false
+    val rootPos = root.position
+    val rootRot = root.rotation.normalized()
+    var anyExceedsRegionLimit = false
+    for ((index, prim) in archive.linkset.withIndex()) {
+        if (index == rootIndex) continue
+        val regionDist = (prim.position - rootPos).length()
+        val localDist = rootRot.rotate(prim.position).length()
+        if (!regionDist.isFinite() || !localDist.isFinite()) return false
+        if (localDist > OXP_MAX_LINK_DISTANCE_METERS) return false
+        if (regionDist > OXP_MAX_LINK_DISTANCE_METERS) {
+            anyExceedsRegionLimit = true
+        }
+    }
+    return anyExceedsRegionLimit
 }
 
 /**

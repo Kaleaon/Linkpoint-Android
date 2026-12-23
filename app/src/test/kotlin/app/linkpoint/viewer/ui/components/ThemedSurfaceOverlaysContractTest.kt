@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -39,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
@@ -56,8 +58,10 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.MoreProfileCard
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
+import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1572,6 +1576,513 @@ class ThemedSurfaceOverlaysContractTest {
         assertTrue(focusedNoGlass.applySurfaceTreatment)
         assertNull(focusedNoGlass.contentColor)
         assertNull(focusedNoGlass.liquidGlassBorderColor)
+    }
+
+    @Test
+    fun frostedThemedSurfaceAndCardForwardDrawRimAndSuppressDuplicateShaderRim() {
+        val palette = Palettes.byKey("ink")
+        val explicitBorderColor = Color(0x8000FF00)
+        // Non-SolidColor brush border stays on Surface.border (surfaceBorder != null) so FROSTED must forward drawRim = false.
+        val gradientBorder = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(listOf(explicitBorderColor, explicitBorderColor)),
+        )
+        val frostedPacks = listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)
+
+        for (pack in frostedPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val (_, borderedPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                border = gradientBorder,
+            )
+            assertTrue("${pack.key}: bordered frosted surface must keep shader backdrop", borderedPolicy.useShaderBackdrop)
+            assertEquals("${pack.key}: gradient-bordered frosted surface must keep caller border", gradientBorder, borderedPolicy.surfaceBorder)
+
+            val (_, unborderedPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                useDefaultBorder = false,
+            )
+            assertTrue("${pack.key}: unbordered frosted surface must keep shader backdrop", unborderedPolicy.useShaderBackdrop)
+            assertNull("${pack.key}: unbordered frosted surface must have null surfaceBorder", unborderedPolicy.surfaceBorder)
+        }
+
+        val pack = LayoutPacks.ORBITAL
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    val cs = MaterialTheme.colorScheme
+                    val rimColor = Color(0xFFFF0000)
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.FROSTED,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = pack.cornerMedium,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    frostedRimBorderColor = rimColor,
+                                    frostedRimBorderWidth = 1.dp,
+                                    drawRim = false,
+                                )
+                                .testTag("frosted_treatment_no_rim"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.FROSTED,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = pack.cornerMedium,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    frostedRimBorderColor = rimColor,
+                                    frostedRimBorderWidth = 1.dp,
+                                    drawRim = true,
+                                )
+                                .testTag("frosted_treatment_with_rim"),
+                        )
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainer,
+                            border = gradientBorder,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_surface_bordered"),
+                        ) {}
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_surface_unbordered"),
+                        ) {}
+                        ThemedCard(
+                            containerColor = cs.surfaceContainer,
+                            border = gradientBorder,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_card_bordered"),
+                        ) {}
+                    }
+                }
+            }
+        }
+
+        val noRimBitmap = captureNodeBitmap(rootView, "frosted_treatment_no_rim")
+        val withRimBitmap = captureNodeBitmap(rootView, "frosted_treatment_with_rim")
+        val borderedSurfaceBitmap = captureNodeBitmap(rootView, "frosted_surface_bordered")
+        val unborderedSurfaceBitmap = captureNodeBitmap(rootView, "frosted_surface_unbordered")
+        val borderedCardBitmap = captureNodeBitmap(rootView, "frosted_card_bordered")
+
+        assertColorsDiffer(
+            "FROSTED themedSurfaceTreatment drawRim=true must paint rim at top edge y=0 compared to drawRim=false",
+            noRimBitmap.pixelColor(32, 0),
+            withRimBitmap.pixelColor(32, 0),
+        )
+        assertColorClose(
+            "FROSTED drawRim=false and drawRim=true must share identical interior fill at y=10",
+            noRimBitmap.pixelColor(32, 10),
+            withRimBitmap.pixelColor(32, 10),
+        )
+
+        val expectedBorderedEdge = explicitBorderColor.compositeOver(noRimBitmap.pixelColor(32, 0))
+        assertColorClose(
+            "Bordered frosted ThemedSurface top edge y=0 must composite only the explicit border without a duplicate shader rim",
+            expectedBorderedEdge,
+            borderedSurfaceBitmap.pixelColor(32, 0),
+        )
+        assertColorClose(
+            "Bordered frosted ThemedCard top edge y=0 must composite only the explicit border without a duplicate shader rim",
+            expectedBorderedEdge,
+            borderedCardBitmap.pixelColor(32, 0),
+        )
+        assertColorsDiffer(
+            "Unbordered frosted ThemedSurface top edge y=0 must retain its single frosted shader rim",
+            noRimBitmap.pixelColor(32, 0),
+            unborderedSurfaceBitmap.pixelColor(32, 0),
+        )
+    }
+
+    @Test
+    fun frostedThemedSurfacePropagatesAsymmetricCornerRadiiToLiquidGlassShader() {
+        val topRoundedSheetShape = RoundedCornerShape(
+            topStart = 20.dp,
+            topEnd = 20.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+        )
+        val trailingSideSheetShape = RoundedCornerShape(
+            topStart = 18.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 18.dp,
+        )
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.ORBITAL) {
+                    val cs = MaterialTheme.colorScheme
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = topRoundedSheetShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_top_rounded_sheet"),
+                        ) {}
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = trailingSideSheetShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_trailing_side_sheet"),
+                        ) {}
+                        ThemedCard(
+                            shape = topRoundedSheetShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_top_rounded_card"),
+                        ) {}
+                    }
+                }
+            }
+        }
+
+        val topRoundedBitmap = captureNodeBitmap(rootView, "frosted_top_rounded_sheet")
+        assertColorClose(
+            "Top-rounded frosted sheet must leave top-left outside rounded arc as backdrop",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(0, 0),
+        )
+        assertColorClose(
+            "Top-rounded frosted sheet must leave top-right outside rounded arc as backdrop",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(63, 0),
+        )
+        assertColorsDiffer(
+            "Top-rounded frosted sheet must fill square bottom-left corner without rounding it off",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(0, 63),
+        )
+        assertColorsDiffer(
+            "Top-rounded frosted sheet must fill square bottom-right corner without rounding it off",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(63, 63),
+        )
+
+        val sideSheetBitmap = captureNodeBitmap(rootView, "frosted_trailing_side_sheet")
+        assertColorClose(
+            "Trailing frosted side sheet must leave top-left outside rounded arc as backdrop",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(0, 0),
+        )
+        assertColorClose(
+            "Trailing frosted side sheet must leave bottom-left outside rounded arc as backdrop",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(0, 63),
+        )
+        assertColorsDiffer(
+            "Trailing frosted side sheet must fill square top-right corner",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(63, 0),
+        )
+        assertColorsDiffer(
+            "Trailing frosted side sheet must fill square bottom-right corner",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(63, 63),
+        )
+
+        val topRoundedCardBitmap = captureNodeBitmap(rootView, "frosted_top_rounded_card")
+        assertColorClose(
+            "Top-rounded frosted ThemedCard must leave top-left outside rounded arc as backdrop",
+            outerBackdrop,
+            topRoundedCardBitmap.pixelColor(0, 0),
+        )
+        assertColorsDiffer(
+            "Top-rounded frosted ThemedCard must fill square bottom-left corner without rounding it off",
+            outerBackdrop,
+            topRoundedCardBitmap.pixelColor(0, 63),
+        )
+    }
+
+    @Test
+    fun circularBadgeThemedSurfaceResolvesCircularShaderRadiusOnOrbitalHud() {
+        assertEquals(0.dp, resolveThemedSurfaceUniformCornerRadius(RectangleShape))
+        assertEquals(14.dp, resolveThemedSurfaceUniformCornerRadius(RoundedCornerShape(14.dp)))
+        assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(CircleShape))
+        assertNull(
+            "Asymmetric RoundedCornerShape must return null uniform radius",
+            resolveThemedSurfaceUniformCornerRadius(
+                RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            ),
+        )
+        assertNull(
+            "Non-RoundedCornerShape must return null uniform radius",
+            resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)),
+        )
+
+        val palette = Palettes.byKey("ink")
+        val pack = LayoutPacks.ORBITAL
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val look = LookResolver.resolve(pack, scheme, extra)
+        val (_, badgePolicy) = resolveThemedSurfacePolicy(
+            look = look,
+            colorScheme = scheme,
+            glassEnabled = true,
+            role = ThemedSurfaceRole.BADGE,
+            shape = CircleShape,
+            containerColor = scheme.surfaceContainer,
+            useDefaultBorder = false,
+        )
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    val cs = MaterialTheme.colorScheme
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = CircleShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("orbital_circle_badge"),
+                        ) {}
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.FROSTED,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = 18.dp,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    frostedRimBorderColor = badgePolicy.frostedRimBorderColor,
+                                    frostedRimBorderWidth = badgePolicy.frostedRimBorderWidth,
+                                    overlayColor = look.paletteOverlayColor,
+                                    overlayOpacity = look.paletteOverlayOpacity,
+                                    overlayBlendMode = look.paletteOverlayBlendMode,
+                                    drawRim = true,
+                                )
+                                .testTag("orbital_circle_ref_18dp"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.FROSTED,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = pack.cornerSmall,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    frostedRimBorderColor = badgePolicy.frostedRimBorderColor,
+                                    frostedRimBorderWidth = badgePolicy.frostedRimBorderWidth,
+                                    overlayColor = look.paletteOverlayColor,
+                                    overlayOpacity = look.paletteOverlayOpacity,
+                                    overlayBlendMode = look.paletteOverlayBlendMode,
+                                    drawRim = true,
+                                )
+                                .testTag("orbital_circle_wrong_14dp"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val badgeBitmap = captureNodeBitmap(rootView, "orbital_circle_badge")
+        val ref18dpBitmap = captureNodeBitmap(rootView, "orbital_circle_ref_18dp")
+        val wrong14dpBitmap = captureNodeBitmap(rootView, "orbital_circle_wrong_14dp")
+
+        assertColorClose(
+            "36dp CircleShape BADGE must match 18dp circular shader arc on top-left diagonal",
+            ref18dpBitmap.pixelColor(5, 5),
+            badgeBitmap.pixelColor(5, 5),
+        )
+        assertColorsDiffer(
+            "36dp CircleShape BADGE must not fall back to clipped 14dp BADGE corner radius",
+            wrong14dpBitmap.pixelColor(5, 5),
+            badgeBitmap.pixelColor(5, 5),
+        )
+    }
+
+    @Test
+    fun moreProfileCardAlignsLiquidGlassCornerRadiusWithCardShapeOnOrbitalHud() {
+        val palette = Palettes.byKey("ink")
+        val pack = LayoutPacks.ORBITAL
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val look = LookResolver.resolve(pack, scheme, extra)
+        assertEquals(
+            "ORBITAL_HUD look.cardShape must match layout.cornerMedium (20.dp)",
+            pack.cornerMedium,
+            resolveThemedSurfaceUniformCornerRadius(look.cardShape),
+        )
+
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    val activeLook = LocalLinkpointLook.current
+                    val hubChrome = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = activeLook,
+                        glassEnabled = true,
+                    )
+                    Column(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .width(220.dp)
+                                .testTag("more_profile_card_orbital"),
+                        ) {
+                            MoreProfileCard(
+                                accountLabel = "Resident Test",
+                                presenceStatus = PresenceStatus.ONLINE,
+                                layout = pack,
+                                look = activeLook,
+                                hubChrome = hubChrome,
+                                glassEnabled = true,
+                                onClick = {},
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(220.dp, 80.dp)
+                                .clip(activeLook.cardShape)
+                                .themedLiquidGlass(
+                                    cornerRadius = pack.cornerMedium,
+                                    alpha = 0.80f,
+                                    refractionStrength = 0.9f,
+                                )
+                                .testTag("more_profile_ref_20dp"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(220.dp, 80.dp)
+                                .clip(activeLook.cardShape)
+                                .themedLiquidGlass(
+                                    cornerRadius = pack.cornerLarge,
+                                    alpha = 0.80f,
+                                    refractionStrength = 0.9f,
+                                )
+                                .testTag("more_profile_wrong_26dp"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val profileBitmap = captureNodeBitmap(rootView, "more_profile_card_orbital")
+        val ref20dpBitmap = captureNodeBitmap(rootView, "more_profile_ref_20dp")
+        val wrong26dpBitmap = captureNodeBitmap(rootView, "more_profile_wrong_26dp")
+
+        assertColorClose(
+            "MoreProfileCard top-left 20dp corner arc must align with look.cardShape (layout.cornerMedium)",
+            ref20dpBitmap.pixelColor(6, 6),
+            profileBitmap.pixelColor(6, 6),
+        )
+        assertColorsDiffer(
+            "MoreProfileCard must not leave an unshaded gap from a 26dp cornerLarge shader radius",
+            wrong26dpBitmap.pixelColor(6, 6),
+            profileBitmap.pixelColor(6, 6),
+        )
+    }
+
+    @Test
+    fun themedDropdownMenuAlignsFrostedCornerRadiusWithPanelShapeOnOrbitalHud() {
+        val palette = Palettes.byKey("ink")
+        val orbitalScheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+        val orbitalExtra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+        val orbitalLook = LookResolver.resolve(LayoutPacks.ORBITAL, orbitalScheme, orbitalExtra)
+        assertEquals(
+            "ORBITAL_HUD dropdown shader radius must match panelShape (26.dp)",
+            LayoutPacks.ORBITAL.cornerLarge,
+            resolveThemedDropdownCornerRadius(orbitalLook.panelShape, LayoutPacks.ORBITAL),
+        )
+
+        val liquidScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+        val liquidExtra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+        val liquidLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, liquidScheme, liquidExtra)
+        assertEquals(
+            "LIQUID_GLASS dropdown shader radius must match panelShape (22.dp)",
+            LayoutPacks.LIQUID_GLASS.cornerLarge,
+            resolveThemedDropdownCornerRadius(liquidLook.panelShape, LayoutPacks.LIQUID_GLASS),
+        )
+        assertEquals(
+            "Custom symmetric dropdown shape must take precedence over layout.cornerLarge",
+            10.dp,
+            resolveThemedDropdownCornerRadius(RoundedCornerShape(10.dp), LayoutPacks.ORBITAL),
+        )
+        assertEquals(
+            "Unsupported dropdown shape must fall back to layout.cornerLarge",
+            LayoutPacks.ORBITAL.cornerLarge,
+            resolveThemedDropdownCornerRadius(CutCornerShape(8.dp), LayoutPacks.ORBITAL),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.ORBITAL) {
+                Box(modifier = Modifier.size(200.dp)) {
+                    ThemedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        modifier = Modifier.testTag("orbital_dropdown_menu"),
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text("Teleport") },
+                            onClick = {},
+                            modifier = Modifier.testTag("orbital_dropdown_item"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("orbital_dropdown_menu").assertIsDisplayed()
+        composeRule.onNodeWithTag("orbital_dropdown_item").assertIsDisplayed()
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

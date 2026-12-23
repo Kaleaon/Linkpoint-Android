@@ -21,13 +21,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -145,9 +146,79 @@ internal fun ResponsiveAxisTripleRow(
                 )
             }
         }
-        val firstFocusRequester = remember { FocusRequester() }
-        val secondFocusRequester = remember { FocusRequester() }
-        val thirdFocusRequester = remember { FocusRequester() }
+        val currentFirstValue by rememberUpdatedState(firstValue)
+        val currentOnFirstChange by rememberUpdatedState(onFirstChange)
+        val currentFirstLabel by rememberUpdatedState(firstLabel)
+        val currentFirstError by rememberUpdatedState(firstError)
+        val currentFirstTag by rememberUpdatedState(firstTag)
+        val currentSecondValue by rememberUpdatedState(secondValue)
+        val currentOnSecondChange by rememberUpdatedState(onSecondChange)
+        val currentSecondLabel by rememberUpdatedState(secondLabel)
+        val currentSecondError by rememberUpdatedState(secondError)
+        val currentSecondTag by rememberUpdatedState(secondTag)
+        val currentThirdValue by rememberUpdatedState(thirdValue)
+        val currentOnThirdChange by rememberUpdatedState(onThirdChange)
+        val currentThirdLabel by rememberUpdatedState(thirdLabel)
+        val currentThirdError by rememberUpdatedState(thirdError)
+        val currentThirdTag by rememberUpdatedState(thirdTag)
+        val currentEnabled by rememberUpdatedState(enabled)
+        val currentHost by rememberUpdatedState(host)
+
+        val firstAxisField = remember {
+            movableContentOf<Modifier> { fieldModifier ->
+                ThemedTextField(
+                    value = currentFirstValue,
+                    onValueChange = currentOnFirstChange,
+                    label = { Text(currentFirstLabel) },
+                    enabled = currentEnabled,
+                    isError = currentFirstError != null,
+                    errorMessage = currentFirstError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = fieldModifier
+                        .preserveBuildStudioFocus()
+                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
+                        .then(if (currentFirstTag != null) Modifier.testTag(currentFirstTag!!) else Modifier),
+                )
+            }
+        }
+        val secondAxisField = remember {
+            movableContentOf<Modifier> { fieldModifier ->
+                ThemedTextField(
+                    value = currentSecondValue,
+                    onValueChange = currentOnSecondChange,
+                    label = { Text(currentSecondLabel) },
+                    enabled = currentEnabled,
+                    isError = currentSecondError != null,
+                    errorMessage = currentSecondError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = fieldModifier
+                        .preserveBuildStudioFocus()
+                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
+                        .then(if (currentSecondTag != null) Modifier.testTag(currentSecondTag!!) else Modifier),
+                )
+            }
+        }
+        val thirdAxisField = remember {
+            movableContentOf<Modifier> { fieldModifier ->
+                ThemedTextField(
+                    value = currentThirdValue,
+                    onValueChange = currentOnThirdChange,
+                    label = { Text(currentThirdLabel) },
+                    enabled = currentEnabled,
+                    isError = currentThirdError != null,
+                    errorMessage = currentThirdError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = fieldModifier
+                        .preserveBuildStudioFocus()
+                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
+                        .then(if (currentThirdTag != null) Modifier.testTag(currentThirdTag!!) else Modifier),
+                )
+            }
+        }
+
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             if (maxWidth >= 360.dp) {
                 Column(
@@ -165,20 +236,7 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.X, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        ThemedTextField(
-                            value = firstValue,
-                            onValueChange = onFirstChange,
-                            label = { Text(firstLabel) },
-                            enabled = enabled,
-                            isError = firstError != null,
-                            errorMessage = firstError,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = fieldModifier
-                                .preserveBuildStudioFocus(firstFocusRequester)
-                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                                .then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
-                        )
+                        firstAxisField(fieldModifier)
                     }
                     AxisNudgeRowChrome(
                         value = secondValue,
@@ -191,20 +249,7 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Y, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        ThemedTextField(
-                            value = secondValue,
-                            onValueChange = onSecondChange,
-                            label = { Text(secondLabel) },
-                            enabled = enabled,
-                            isError = secondError != null,
-                            errorMessage = secondError,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = fieldModifier
-                                .preserveBuildStudioFocus(secondFocusRequester)
-                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                                .then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
-                        )
+                        secondAxisField(fieldModifier)
                     }
                     AxisNudgeRowChrome(
                         value = thirdValue,
@@ -217,20 +262,7 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Z, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        ThemedTextField(
-                            value = thirdValue,
-                            onValueChange = onThirdChange,
-                            label = { Text(thirdLabel) },
-                            enabled = enabled,
-                            isError = thirdError != null,
-                            errorMessage = thirdError,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = fieldModifier
-                                .preserveBuildStudioFocus(thirdFocusRequester)
-                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                                .then(if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier),
-                        )
+                        thirdAxisField(fieldModifier)
                     }
                 }
             } else {
@@ -249,21 +281,7 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.X, dir, activeStep.step) } },
                     ) {
-                        ThemedTextField(
-                            value = firstValue,
-                            onValueChange = onFirstChange,
-                            label = { Text(firstLabel) },
-                            enabled = enabled,
-                            isError = firstError != null,
-                            errorMessage = firstError,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .preserveBuildStudioFocus(firstFocusRequester)
-                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                                .then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
-                        )
+                        firstAxisField(Modifier.fillMaxWidth())
                     }
                     AxisNudgeStackedChrome(
                         value = secondValue,
@@ -276,21 +294,7 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Y, dir, activeStep.step) } },
                     ) {
-                        ThemedTextField(
-                            value = secondValue,
-                            onValueChange = onSecondChange,
-                            label = { Text(secondLabel) },
-                            enabled = enabled,
-                            isError = secondError != null,
-                            errorMessage = secondError,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .preserveBuildStudioFocus(secondFocusRequester)
-                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                                .then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
-                        )
+                        secondAxisField(Modifier.fillMaxWidth())
                     }
                     AxisNudgeStackedChrome(
                         value = thirdValue,
@@ -303,21 +307,7 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Z, dir, activeStep.step) } },
                     ) {
-                        ThemedTextField(
-                            value = thirdValue,
-                            onValueChange = onThirdChange,
-                            label = { Text(thirdLabel) },
-                            enabled = enabled,
-                            isError = thirdError != null,
-                            errorMessage = thirdError,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .preserveBuildStudioFocus(thirdFocusRequester)
-                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                                .then(if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier),
-                        )
+                        thirdAxisField(Modifier.fillMaxWidth())
                     }
                 }
             }

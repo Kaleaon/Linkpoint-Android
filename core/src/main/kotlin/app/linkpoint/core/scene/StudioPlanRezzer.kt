@@ -1442,7 +1442,8 @@ class StudioPlanRezCoordinator(
         val promotedTextureMap = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
         val promotedMaterialMap = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
         val trackedLocalIds = ArrayList<Long>(project.prims.size)
-        val newlyRezzedLocalIds = ArrayList<Long>()
+        val liveLocalIdsByProjectPrim = LinkedHashMap<Long, Long>(project.prims.size)
+        val newlyRezzedLocalIds = HashSet<Long>()
         val deferredFlagFinalizations = ArrayList<Pair<Long, StudioPlanFlags>>()
         val pendingDeselectLocalIds = ArrayList<Long>()
         val manifestPrims = LinkedHashMap<Long, StudioBuildSyncPrimRecord>(initialManifest?.prims.orEmpty())
@@ -1469,8 +1470,6 @@ class StudioPlanRezCoordinator(
                 ),
             )
         }
-
-        val rootIdx = project.rootPrimIndex()
 
         return try {
             // Phase 1: Upload and promote un-promoted bundled/local textures.
@@ -1577,20 +1576,26 @@ class StudioPlanRezCoordinator(
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
 
             // Phase 3: Sequential prim rez / in-place reconciliation.
-            for ((index, item) in reconcilePlan.items.withIndex()) {
+            for (item in reconcilePlan.items) {
                 val prim = item.prim
-                val isRoot = index == rootIdx
+                val isRoot = prim.parentId == 0L
 
                 when (item.kind) {
                     StudioBuildReconcileActionKind.SKIP_UNCHANGED -> {
-                        item.existingLocalId?.let { trackedLocalIds += it }
+                        item.existingLocalId?.let { existingId ->
+                            trackedLocalIds += existingId
+                            liveLocalIdsByProjectPrim[prim.localId] = existingId
+                        }
                         skippedCount += 1
                         continue
                     }
 
                     StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT -> {
                         if (conflictResolution != StudioBuildConflictResolution.OVERWRITE_REMOTE) {
-                            item.existingLocalId?.let { trackedLocalIds += it }
+                            item.existingLocalId?.let { existingId ->
+                                trackedLocalIds += existingId
+                                liveLocalIdsByProjectPrim[prim.localId] = existingId
+                            }
                             skippedCount += 1
                             continue
                         }
@@ -1634,7 +1639,7 @@ class StudioPlanRezCoordinator(
                             totalMaterialsCount = materialUploadQueue.size,
                         ),
                     )
-                    applyPrimProperties(
+                    val propertiesApplied = applyPrimProperties(
                         localId = existingLocalId,
                         fullId = item.existingFullId,
                         prim = prim,
@@ -1648,6 +1653,7 @@ class StudioPlanRezCoordinator(
                         deferredFlagFinalizations += existingLocalId to flags
                     }
                     trackedLocalIds += existingLocalId
+                    liveLocalIdsByProjectPrim[prim.localId] = existingLocalId
                     updatedCount += 1
                     completedSteps += 1
 
@@ -1658,7 +1664,7 @@ class StudioPlanRezCoordinator(
                             localPrimId = prim.localId,
                             gridFullId = resolvedFullId.toString(),
                             lastGridLocalId = existingLocalId,
-                            lastSyncedPropertyHash = item.projectPropertyHash,
+                            lastSyncedPropertyHash = if (propertiesApplied) item.projectPropertyHash else "",
                             lastLivePropertyHash = updatedLiveObj?.let(::computeLiveObjectHash),
                             isLinksetRoot = isRoot,
                             updatedAtUtc = Instant.now().toString(),
@@ -1715,19 +1721,21 @@ class StudioPlanRezCoordinator(
                     val assignedLocalId = matched.localId
                     val _ = knownLocalIds.add(assignedLocalId)
                     trackedLocalIds += assignedLocalId
-                    newlyRezzedLocalIds += assignedLocalId
+                    liveLocalIdsByProjectPrim[prim.localId] = assignedLocalId
+                    val _ = newlyRezzedLocalIds.add(assignedLocalId)
                     rezzedCount += 1
 
                     currentCoroutineContext().ensureActive()
                     if (session.state.value != ConnectionState.CONNECTED) {
-                        // Persist the confirmed prim UUID before returning Interrupted so resume won't duplicate it.
+                        // Persist the confirmed prim UUID with an empty synced property hash so retry updates
+                        // properties in place without duplicating the prim.
                         val liveObj = session.scene.get(assignedLocalId)
                         liveObj?.fullId?.let { fullId ->
                             manifestPrims[prim.localId] = StudioBuildSyncPrimRecord(
                                 localPrimId = prim.localId,
                                 gridFullId = fullId.toString(),
                                 lastGridLocalId = assignedLocalId,
-                                lastSyncedPropertyHash = item.projectPropertyHash,
+                                lastSyncedPropertyHash = "",
                                 lastLivePropertyHash = computeLiveObjectHash(liveObj),
                                 isLinksetRoot = isRoot,
                                 updatedAtUtc = Instant.now().toString(),
@@ -1744,7 +1752,7 @@ class StudioPlanRezCoordinator(
                     }
 
                     val liveBeforeApply = session.scene.get(assignedLocalId)
-                    applyPrimProperties(
+                    val propertiesApplied = applyPrimProperties(
                         localId = assignedLocalId,
                         fullId = liveBeforeApply?.fullId,
                         prim = prim,
@@ -1768,7 +1776,7 @@ class StudioPlanRezCoordinator(
                             localPrimId = prim.localId,
                             gridFullId = confirmedFullId.toString(),
                             lastGridLocalId = assignedLocalId,
-                            lastSyncedPropertyHash = item.projectPropertyHash,
+                            lastSyncedPropertyHash = if (propertiesApplied) item.projectPropertyHash else "",
                             lastLivePropertyHash = liveAfterApply?.let(::computeLiveObjectHash),
                             isLinksetRoot = isRoot,
                             updatedAtUtc = Instant.now().toString(),
@@ -1779,9 +1787,19 @@ class StudioPlanRezCoordinator(
                 }
             }
 
-            // Phase 4: Link multi-prim build with root prim first when new prims were added.
+            // Phase 4: Partition project.prims into independent linksets by parentId and link every
+            // unlinked linkset (even on resume runs when newlyRezzedLocalIds is empty).
             var linked = false
-            if (trackedLocalIds.size >= 2 && newlyRezzedLocalIds.isNotEmpty()) {
+            val linksetGroups = buildLinksetGroups(project.prims, liveLocalIdsByProjectPrim)
+            val linksetsNeedingLink = linksetGroups.filter { group ->
+                val rootLiveId = group.first()
+                group.any { it in newlyRezzedLocalIds } ||
+                    group.drop(1).any { childLiveId ->
+                        val liveChild = session.scene.get(childLiveId)
+                        liveChild == null || liveChild.parentId != rootLiveId
+                    }
+            }
+            if (linksetsNeedingLink.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return StudioPlanRezOutcome.Interrupted(
@@ -1807,10 +1825,20 @@ class StudioPlanRezCoordinator(
                         totalMaterialsCount = materialUploadQueue.size,
                     ),
                 )
-                val clampedRoot = rootIdx.coerceIn(0, trackedLocalIds.lastIndex)
-                val rootFirstIds = buildRootFirstLinkOrder(trackedLocalIds, clampedRoot)
-                session.linkObjects(rootFirstIds)
-                linked = true
+                for (rootFirstIds in linksetsNeedingLink) {
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        return StudioPlanRezOutcome.Interrupted(
+                            rezzedCount = rezzedCount,
+                            localIds = trackedLocalIds.toList(),
+                            interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeLinking(
+                                rezzedCount = rezzedCount,
+                            ),
+                        )
+                    }
+                    session.linkObjects(rootFirstIds)
+                    linked = true
+                }
             }
 
             // Phase 5: Apply deferred physics/temporary flags after linking (or immediately for single-prim builds).
@@ -1898,7 +1926,7 @@ class StudioPlanRezCoordinator(
         promotedTextureMap: Map<UUID, UUID>,
         promotedMaterialMap: Map<UUID, UUID>,
         isInPlaceUpdate: Boolean,
-    ) {
+    ): Boolean {
         session.updateObjectShape(localId, prim.params)
         session.editObjectTransform(
             localId = localId,
@@ -1918,12 +1946,17 @@ class StudioPlanRezCoordinator(
         if (prim.light != null || isInPlaceUpdate) {
             session.updateObjectLight(localId, prim.light)
         }
-        prim.lightImage?.let { lightImage ->
+        val lightImage = prim.lightImage
+        if (lightImage != null) {
             val resolvedTex = resolveTextureUuidForWire(lightImage.texture, promotedTextureMap)
             val safeLightImage = lightImage.copy(texture = resolvedTex)
             if (safeLightImage.isSpotlight) {
                 session.updateObjectLightImage(localId, safeLightImage)
+            } else if (isInPlaceUpdate) {
+                session.updateObjectLightImage(localId, null)
             }
+        } else if (isInPlaceUpdate) {
+            session.updateObjectLightImage(localId, null)
         }
         if (prim.flexible != null || isInPlaceUpdate) {
             session.updateObjectFlexible(localId, prim.flexible)
@@ -1945,11 +1978,30 @@ class StudioPlanRezCoordinator(
         if (prim.clickAction != ClickAction.TOUCH || isInPlaceUpdate) {
             session.updateObjectClickAction(localId, prim.clickAction)
         }
-        if (prim.materialIds.isNotEmpty() && fullId != null) {
+        if (fullId != null) {
+            val liveMaterialIds = if (isInPlaceUpdate) {
+                session.scene.get(localId)?.materialIds.orEmpty()
+            } else {
+                emptyList()
+            }
+            val faceCount = maxOf(prim.materialIds.size, liveMaterialIds.size)
             var queuedAny = false
-            for ((faceIdx, rawMatId) in prim.materialIds.withIndex()) {
+            for (faceIdx in 0 until faceCount) {
+                val rawMatId = prim.materialIds.getOrNull(faceIdx) ?: Llsd.NIL_UUID
                 val resolvedMatId = promotedMaterialMap[rawMatId] ?: rawMatId
-                if (resolvedMatId == Llsd.NIL_UUID || LocalTextureRegistry.isLocalTextureId(resolvedMatId)) {
+                if (resolvedMatId == Llsd.NIL_UUID) {
+                    if (isInPlaceUpdate) {
+                        val hadLiveMaterial = liveMaterialIds.getOrNull(faceIdx)
+                            .let { it != null && it != Llsd.NIL_UUID }
+                        if (hadLiveMaterial || faceIdx < prim.materialIds.size) {
+                            if (session.queueFaceMaterialApply(fullId, faceIdx, Llsd.NIL_UUID)) {
+                                queuedAny = true
+                            }
+                        }
+                    }
+                    continue
+                }
+                if (LocalTextureRegistry.isLocalTextureId(resolvedMatId)) {
                     continue
                 }
                 if (session.queueFaceMaterialApply(fullId, faceIdx, resolvedMatId)) {
@@ -1957,9 +2009,57 @@ class StudioPlanRezCoordinator(
                 }
             }
             if (queuedAny) {
-                val _ = session.flushMaterialUpdates()
+                return session.flushMaterialUpdates()
             }
         }
+        return true
+    }
+
+    private fun buildLinksetGroups(
+        prims: List<LocalScenePrim>,
+        liveLocalIdsByProjectPrim: Map<Long, Long>,
+    ): List<List<Long>> {
+        if (prims.size < 2 || liveLocalIdsByProjectPrim.size < 2) return emptyList()
+        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
+        for (prim in prims) {
+            primsByLocalId[prim.localId] = prim
+        }
+        val childrenByRoot = LinkedHashMap<Long, ArrayList<Long>>()
+        for (prim in prims) {
+            if (prim.localId !in liveLocalIdsByProjectPrim) continue
+            val rootLocalId = resolveLinksetRootId(prim, primsByLocalId)
+            val members = childrenByRoot.getOrPut(rootLocalId) { ArrayList() }
+            if (prim.localId != rootLocalId) {
+                members += prim.localId
+            }
+        }
+        val groups = ArrayList<List<Long>>()
+        for ((rootLocalId, childLocalIds) in childrenByRoot) {
+            if (childLocalIds.isEmpty()) continue
+            val rootLiveId = liveLocalIdsByProjectPrim[rootLocalId] ?: continue
+            val group = ArrayList<Long>(childLocalIds.size + 1)
+            group += rootLiveId
+            for (childLocalId in childLocalIds) {
+                liveLocalIdsByProjectPrim[childLocalId]?.let { group += it }
+            }
+            if (group.size >= 2) {
+                groups += group
+            }
+        }
+        return groups
+    }
+
+    private fun resolveLinksetRootId(
+        prim: LocalScenePrim,
+        primsByLocalId: Map<Long, LocalScenePrim>,
+    ): Long {
+        var current = prim
+        val visited = HashSet<Long>()
+        while (current.parentId != 0L && visited.add(current.localId)) {
+            val parent = primsByLocalId[current.parentId] ?: break
+            current = parent
+        }
+        return current.localId
     }
 
     private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, prim: LocalScenePrim): Vec3 {
