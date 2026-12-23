@@ -170,6 +170,8 @@ object CameraPassthroughPolicy {
         arCoreTrackingStatus: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
         arCoreSessionFailed: Boolean = false,
         liveLightMatchRequested: Boolean = true,
+        rendererSupportsArCore: Boolean = true,
+        stereoPreviewEnabled: Boolean = false,
     ): CameraPassthroughState {
         if (!backdrop.isTransparentPassthrough) {
             return CameraPassthroughState(
@@ -262,7 +264,9 @@ object CameraPassthroughPolicy {
         }
 
         val canUseArCore =
-            lens == CameraPassthroughLens.REAR &&
+            rendererSupportsArCore &&
+                !stereoPreviewEnabled &&
+                lens == CameraPassthroughLens.REAR &&
                 arCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED &&
                 !arCoreSessionFailed
 
@@ -290,6 +294,10 @@ object CameraPassthroughPolicy {
             lens == CameraPassthroughLens.FRONT -> ArCoreFallbackReason.FRONT_CAMERA
 
             arCoreSessionFailed -> ArCoreFallbackReason.ARCORE_SESSION_FAILED
+
+            !rendererSupportsArCore -> ArCoreFallbackReason.ARCORE_UNSUPPORTED
+
+            stereoPreviewEnabled -> ArCoreFallbackReason.ARCORE_UNSUPPORTED
 
             arCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_NEEDS_INSTALL ->
                 ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED

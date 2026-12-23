@@ -2,16 +2,3 @@
 # Format: <screen_id>|<config_name>|<rule_id>|<node_descriptor>
 # New violations not listed here fail CI immediately.
 # Stale entries that no longer reproduce also fail CI so fixes shrink this file.
-map|foldable_tabletop_600dp_collapsed|collapsed_node|text='Scan QR'
-map|foldable_tabletop_600dp|collapsed_node|text='Scan QR'
-radar|foldable_tabletop_600dp|collapsed_node|tag='map_destination_input'
-radar|foldable_tabletop_600dp|collapsed_node|tag='map_jump_grid_button'
-radar|foldable_tabletop_600dp|collapsed_node|tag='map_pan_pad_toggle'
-radar|foldable_tabletop_600dp|collapsed_node|tag='map_refresh_blocks_button'
-radar|foldable_tabletop_600dp|collapsed_node|text='Grid 1000, 1000 · z1'
-radar|foldable_tabletop_600dp|collapsed_node|text='Teleport to region or SLurl'
-radar|foldable_tabletop_600dp|min_touch_target|tag='map_legend_button'
-radar|foldable_tabletop_600dp|min_touch_target|tag='map_recenter'
-radar|foldable_tabletop_600dp|min_touch_target|tag='map_zoom_in'
-radar|foldable_tabletop_600dp|min_touch_target|tag='map_zoom_out'
-radar|foldable_tabletop_600dp|vertical_clipping|text='YOU'

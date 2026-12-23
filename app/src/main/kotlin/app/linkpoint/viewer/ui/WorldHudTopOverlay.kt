@@ -482,6 +482,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
 ): TopCenterBannerKind? {
     // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     return WorldHudBannerQueue.selectHighestPriority(
         hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
         hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -494,6 +495,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
         captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
         worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
+        tryOnSandboxActive = !zenMode && tryOnSession != null,
         hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
         cameraDecoupled = !zenMode && isCameraDecoupled,
     )
@@ -862,6 +864,15 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     topBannerHeightPx = 0
                 }
             }
+            val camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End
+            val bottomEndClusterId = if (camFlyOnTrailingEdge) {
+                Hud2dClusterId.ACTION_CLUSTER
+            } else {
+                Hud2dClusterId.MOVEMENT_PAD
+            }
+            val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
+                customPosition = hudOverlayLayout.clusterPositions[bottomEndClusterId],
+            )
             val minimapClearance = computeMinimapAndBannerClearance(
                 viewportWidthDp = maxWidth,
                 viewportMaxHeightDp = viewportMaxHeight,
@@ -870,7 +881,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
                 isCompactPhone = isCompactPhone,
                 bannerActive = activeTopBanner != null,
-                camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End,
+                camFlyOnTrailingEdge = camFlyOnTrailingEdge,
                 measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
                 measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
                 isNarrowActionStack = isNarrowActionStack,
@@ -886,6 +897,10 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 minimapPanned = miniMapState.isPanned,
                 anyBottomSheetExpanded = anyBottomSheetExpanded,
                 trailingDrawerClearance = trailingDrawerClearance,
+                desktopCameraHudVisible = desktopCameraHudVisible && !hud2dEditLayoutMode,
+                measuredDesktopCameraHudHeight = with(density) { desktopCameraHudHeightPx.toDp() },
+                extraBottomInsetDp = extraHudPadBottom,
+                bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
             )
             val minimapTopClearance = minimapClearance.minimapTopClearance
             val minimapBudget = minimapClearance.minimapBudget

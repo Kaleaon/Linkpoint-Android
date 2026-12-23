@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -132,6 +131,7 @@ import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -1951,92 +1951,65 @@ private fun ColumnScope.PlacesFavoritesTabContent(
 ) {
     val showTileGrid = tileView && !favoritesReorderMode
     val controlsRow: @Composable () -> Unit = {
-        val fontScale = LocalDensity.current.fontScale
-        val favoritesSwitch: @Composable (Modifier) -> Unit = { switchModifier ->
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_places_favorites_bar_toggle),
-                checked = showFavoritesBar,
-                onCheckedChange = { host.setShowFavoritesBar(it) },
-                modifier = switchModifier.testTag("places_favorites_bar_switch"),
-            )
-        }
-        val viewModeChip: @Composable () -> Unit = {
-            ThemedHudChip(
-                label = stringResource(
-                    if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
-                ),
-                icon = if (showTileGrid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
-                accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
-                enabled = !favoritesReorderMode,
-                onClick = onToggleTileView,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("places_view_mode_toggle"),
-            )
-        }
-        val reorderButton: @Composable () -> Unit = {
-            if (favorites.size > 1 || favoritesReorderMode) {
-                ThemedButton(
-                    onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
-                    checked = favoritesReorderMode,
-                    variant = if (favoritesReorderMode) {
-                        ThemedButtonVariant.PRIMARY
-                    } else {
-                        ThemedButtonVariant.OUTLINED
-                    },
+        AdaptiveContentActionRow(
+            modifier = Modifier.fillMaxWidth(),
+            content = {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.world_places_favorites_bar_toggle),
+                    checked = showFavoritesBar,
+                    onCheckedChange = { host.setShowFavoritesBar(it) },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("places_favorites_reorder_toggle"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SwapVert,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(
-                            if (favoritesReorderMode) {
-                                R.string.world_places_favorites_done
-                            } else {
-                                R.string.world_places_favorites_reorder
-                            },
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            if (maxWidth < 380.dp || fontScale >= 1.5f) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    favoritesSwitch(Modifier.fillMaxWidth())
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp,
+                        .fillMaxWidth()
+                        .testTag("places_favorites_bar_switch"),
+                )
+            },
+            actions = {
+                ThemedHudChip(
+                    label = stringResource(
+                        if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
+                    ),
+                    icon = if (showTileGrid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                    accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
+                    enabled = !favoritesReorderMode,
+                    onClick = onToggleTileView,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("places_view_mode_toggle"),
+                )
+                if (favorites.size > 1 || favoritesReorderMode) {
+                    ThemedButton(
+                        onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
+                        checked = favoritesReorderMode,
+                        variant = if (favoritesReorderMode) {
+                            ThemedButtonVariant.PRIMARY
+                        } else {
+                            ThemedButtonVariant.OUTLINED
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("places_favorites_reorder_toggle"),
                     ) {
-                        viewModeChip()
-                        reorderButton()
+                        Icon(
+                            imageVector = Icons.Filled.SwapVert,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(
+                                if (favoritesReorderMode) {
+                                    R.string.world_places_favorites_done
+                                } else {
+                                    R.string.world_places_favorites_reorder
+                                },
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        favoritesSwitch(Modifier)
-                    }
-                    viewModeChip()
-                    reorderButton()
-                }
-            }
-        }
+            },
+        )
     }
     val renderFavoriteRow: @Composable (Int) -> Unit = { idx ->
         val item = favorites[idx]
