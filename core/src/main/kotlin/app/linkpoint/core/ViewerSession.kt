@@ -3767,6 +3767,7 @@ class ViewerSession(
         }
         _presenceConfig.update { it.copy(status = PresenceStatus.ONLINE) }
         presenceAutoReplyPolicy.clearHistory()
+        syncEffectiveDoNotDisturb()
     }
 
     private fun resetSessionState() {
@@ -5385,6 +5386,7 @@ class ViewerSession(
             if (matchingSnapshot != null) {
                 _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.fromSnapshot(matchingSnapshot)
                 _presenceConfig.update { it.copy(status = matchingSnapshot.presenceStatus) }
+                syncEffectiveDoNotDisturb()
                 _chat.value = matchingSnapshot.imChat
                 _groupChat.value = matchingSnapshot.groupChat
                 _conferenceSessions.value = matchingSnapshot.conferenceSessions

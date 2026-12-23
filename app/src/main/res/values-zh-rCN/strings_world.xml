@@ -467,7 +467,10 @@
     <string name="phototools_split_compare">分屏</string>
     <string name="phototools_split_compare_cd">切换实时分屏对比</string>
     <string name="phototools_split_fallback_battery">省电模式下已暂停实时分屏；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_constrained_device">受限设备上不支持实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_split_fallback_gles">实时分屏需要 Filament 渲染器；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_gpu_overload">GPU 负载较高时已暂停实时分屏；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_post_processing">不支持后期处理时无法使用实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_split_fallback_stereo">立体预览模式下不支持实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_split_fallback_thermal">降温保护期间已暂停实时分屏；按住“对比”可预览原图。</string>
     <string name="planet_action_backward_cd">后退</string>

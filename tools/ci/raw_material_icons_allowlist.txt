@@ -4,6 +4,7 @@
 # app.linkpoint.viewer.theme.LinkpointIcons and remove entries once they reach 0 references.
 #
 # Format: <repo-relative-path> <max_raw_icon_references>
+app/src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt 2

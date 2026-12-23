@@ -469,7 +469,10 @@
     <string name="phototools_split_compare">Diviser</string>
     <string name="phototools_split_compare_cd">Activer ou désactiver la comparaison en écran divisé</string>
     <string name="phototools_split_fallback_battery">Comparaison divisée en pause en économie d\'énergie ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_constrained_device">Comparaison divisée indisponible sur les appareils aux ressources limitées ; maintenez Comparer pour prévisualiser.</string>
     <string name="phototools_split_fallback_gles">La comparaison divisée requiert Filament ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_gpu_overload">Comparaison divisée en pause sous forte charge GPU ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_post_processing">Comparaison divisée indisponible sans post-traitement ; maintenez Comparer pour prévisualiser.</string>
     <string name="phototools_split_fallback_stereo">Comparaison divisée indisponible en aperçu stéréo ; maintenez Comparer pour prévisualiser.</string>
     <string name="phototools_split_fallback_thermal">Comparaison divisée en pause pendant le refroidissement ; maintenez Comparer pour prévisualiser.</string>
     <string name="planet_action_backward_cd">Reculer</string>
