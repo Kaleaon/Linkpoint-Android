@@ -48,14 +48,24 @@ import kotlin.math.roundToInt
 
 internal val WORLD_INLINE_DRAW_DISTANCE_STEPS: List<Float> = listOf(64f, 96f, 128f, 192f, 256f)
 
-private val WORLD_INLINE_STRIP_MAX_WIDTH: Dp = 336.dp
+internal val WORLD_INLINE_STRIP_MAX_WIDTH: Dp = 336.dp
+internal val WORLD_INLINE_CAM_HEIGHT: Dp = 112.dp
+internal val WORLD_INLINE_GFX_HEIGHT: Dp = 176.dp
+internal val HUD_MACRO_STRIP_HEIGHT: Dp = 56.dp
+internal const val WORLD_INLINE_CAM_PILL_WIDTH_DP: Float = 128f
+internal const val WORLD_INLINE_CAM_PILL_HEIGHT_DP: Float = 56f
+internal const val WORLD_INLINE_CAM_ROW_WIDTH_DP: Float = 256f
+internal const val WORLD_INLINE_CAM_ROW_HEIGHT_DP: Float = 48f
 private val WORLD_INLINE_SEATED_EXTRA_CLEARANCE: Dp = 56.dp
 
 /**
  * Pure-Kotlin visibility gate for the inline 3D viewport `CAM` / `GFX` sub-view pill and strip.
- * Hides whenever zen mode, PiP, IME, or any blocking/docked sheet or pick overlay is active.
+ * Opt-in via [showInlineCamGfxOverlay], and automatically hides whenever zen mode, PiP, IME,
+ * one-handed thumb mode, any blocking/docked sheet or pick overlay, or insufficient vertical
+ * clearance (including when [hudMacroStripVisible] occupies the bottom-center band) is active.
  */
 internal fun shouldShowWorldInlineSubViewOverlay(
+    showInlineCamGfxOverlay: Boolean,
     zenMode: Boolean,
     isInPip: Boolean,
     imeVisible: Boolean,
@@ -64,14 +74,40 @@ internal fun shouldShowWorldInlineSubViewOverlay(
     hasSelectedPick: Boolean,
     hasQuickTouchBanner: Boolean,
     hud2dEditLayoutMode: Boolean,
-): Boolean = !zenMode &&
+    isOneHandedActive: Boolean = false,
+    hudMacroStripVisible: Boolean = false,
+    hasMacroStripClearance: Boolean = true,
+    hasVerticalClearance: Boolean = true,
+): Boolean = showInlineCamGfxOverlay &&
+    !zenMode &&
     !isInPip &&
     !imeVisible &&
     !anyOverlayOpen &&
     !dockedViewportHostActive &&
     !hasSelectedPick &&
     !hasQuickTouchBanner &&
-    !hud2dEditLayoutMode
+    !hud2dEditLayoutMode &&
+    !isOneHandedActive &&
+    (!hudMacroStripVisible || hasMacroStripClearance) &&
+    hasVerticalClearance
+
+/** Computes the remaining vertical clearance (in dp) between top HUD/banners and the inline strip bottom. */
+internal fun computeWorldInlineAvailableVerticalClearance(
+    viewportHeightDp: Dp,
+    topClearanceDp: Dp,
+    inlineBottomPaddingDp: Dp,
+    verticalGutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
+): Dp = (viewportHeightDp - topClearanceDp - inlineBottomPaddingDp - verticalGutter).coerceAtLeast(0.dp)
+
+/** Returns true when at least the compact CAM inline strip fits without colliding with top chrome. */
+internal fun hasWorldInlineOverlayVerticalClearance(
+    availableVerticalClearanceDp: Dp,
+): Boolean = availableVerticalClearanceDp >= WORLD_INLINE_CAM_HEIGHT
+
+/** Returns true when the 176dp GFX readout block fits without colliding with top banners or minimap. */
+internal fun canShowWorldInlineGfxReadoutStrip(
+    availableVerticalClearanceDp: Dp,
+): Boolean = availableVerticalClearanceDp >= WORLD_INLINE_GFX_HEIGHT
 
 /** Cycles draw distance across [WORLD_INLINE_DRAW_DISTANCE_STEPS], wrapping back to `64f`. */
 internal fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_INLINE_DRAW_DISTANCE_STEPS.firstOrNull { it > currentMeters + 0.5f }
@@ -110,6 +146,7 @@ internal fun WorldInlineSubViewOverlayHost(
     onSelectOrbit: () -> Unit,
     onSelectMouselook: () -> Unit,
     modifier: Modifier = Modifier,
+    showGfxReadoutStrip: Boolean = true,
 ) {
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
@@ -219,6 +256,7 @@ internal fun WorldInlineSubViewOverlayHost(
             host.setBatterySaverEnabled(!batterySaverEnabled)
         },
         modifier = modifier,
+        showGfxReadoutStrip = showGfxReadoutStrip,
     )
 }
 
@@ -247,6 +285,7 @@ internal fun WorldInlineSubViewOverlay(
     onCycleShadowDetail: () -> Unit,
     onToggleBatterySaver: () -> Unit,
     modifier: Modifier = Modifier,
+    showGfxReadoutStrip: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -296,18 +335,20 @@ internal fun WorldInlineSubViewOverlay(
         }
 
         if (isGfxActive) {
-            WorldInlineGfxReadoutStrip(
-                drawDistanceMeters = drawDistanceMeters,
-                qualityPreset = qualityPreset,
-                frameRateCap = frameRateCap,
-                shadowDetail = shadowDetail,
-                batterySaverEnabled = batterySaverEnabled,
-                onCycleDrawDistance = onCycleDrawDistance,
-                onCycleQuality = onCycleQuality,
-                onCycleFrameRateCap = onCycleFrameRateCap,
-                onCycleShadowDetail = onCycleShadowDetail,
-                onToggleBatterySaver = onToggleBatterySaver,
-            )
+            if (showGfxReadoutStrip) {
+                WorldInlineGfxReadoutStrip(
+                    drawDistanceMeters = drawDistanceMeters,
+                    qualityPreset = qualityPreset,
+                    frameRateCap = frameRateCap,
+                    shadowDetail = shadowDetail,
+                    batterySaverEnabled = batterySaverEnabled,
+                    onCycleDrawDistance = onCycleDrawDistance,
+                    onCycleQuality = onCycleQuality,
+                    onCycleFrameRateCap = onCycleFrameRateCap,
+                    onCycleShadowDetail = onCycleShadowDetail,
+                    onToggleBatterySaver = onToggleBatterySaver,
+                )
+            }
         } else {
             WorldInlineCamPresetRow(
                 camMode = camMode,
@@ -529,8 +570,20 @@ private fun WorldInlineGfxReadoutTile(
 internal fun resolveWorldInlineSubViewBottomPadding(
     baseBottomCenterPadding: Dp,
     isSeated: Boolean,
-): Dp = if (isSeated) {
-    baseBottomCenterPadding + WORLD_INLINE_SEATED_EXTRA_CLEARANCE
-} else {
-    baseBottomCenterPadding
+    hudMacroStripVisible: Boolean = false,
+    macroStripBottomPadding: Dp = 0.dp,
+    macroStripHeight: Dp = HUD_MACRO_STRIP_HEIGHT,
+    verticalGutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
+): Dp {
+    val seatedAdjusted = if (isSeated) {
+        baseBottomCenterPadding + WORLD_INLINE_SEATED_EXTRA_CLEARANCE
+    } else {
+        baseBottomCenterPadding
+    }
+    return if (hudMacroStripVisible) {
+        val macroStripTopClearance = macroStripBottomPadding + macroStripHeight + verticalGutter
+        maxOf(seatedAdjusted, macroStripTopClearance)
+    } else {
+        seatedAdjusted
+    }
 }

@@ -3858,6 +3858,133 @@ class UiSemanticTokenGuardrailTest {
         }
     }
 
+    private val navChromeWhenHeaderRegex = Regex("""\bwhen\s*\([^)\n]*\bnavChrome\b[^)\n]*\)\s*\{""")
+    private val elseArrowBranchRegex = Regex("""\belse\s*->""")
+
+    private fun findNonExhaustiveNavChromeWhenViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(navChromeWhenHeaderRegex.find(code)) { it.next() }.forEach { match ->
+            var idx = match.range.last + 1
+            var depth = 1
+            var inString = false
+            var inChar = false
+            var foundTopLevelElse = false
+            while (idx < code.length && depth > 0) {
+                val ch = code[idx]
+                if (inString) {
+                    if (ch == '\\' && idx + 1 < code.length) {
+                        idx += 2
+                        continue
+                    }
+                    if (ch == '"') inString = false
+                    idx++
+                    continue
+                }
+                if (inChar) {
+                    if (ch == '\\' && idx + 1 < code.length) {
+                        idx += 2
+                        continue
+                    }
+                    if (ch == '\'') inChar = false
+                    idx++
+                    continue
+                }
+                when (ch) {
+                    '"' -> inString = true
+
+                    '\'' -> inChar = true
+
+                    '{' -> depth++
+
+                    '}' -> depth--
+
+                    else -> if (depth == 1 && ch == 'e') {
+                        val prevChar = if (idx > 0) code[idx - 1] else ' '
+                        if (!prevChar.isLetterOrDigit() && prevChar != '_' && elseArrowBranchRegex.matchAt(code, idx) != null) {
+                            foundTopLevelElse = true
+                            break
+                        }
+                    }
+                }
+                idx++
+            }
+            if (foundTopLevelElse) {
+                val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+                if (reportedStartLines.add(startLineIdx)) {
+                    violations += "$relPath:${startLineIdx + 1}: ${lines[startLineIdx].trim()}"
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun sharedChromeFilesHaveNoNonExhaustiveNavChromeWhenSwitches() {
+        val uiDir = resolveUiDir()
+        val targetPaths = listOf(
+            "SettingsThemeStyle.kt",
+            "components/ThemedToolChrome.kt",
+        )
+        val violations = targetPaths.flatMap { relPath ->
+            val file = File(uiDir, relPath)
+            assertTrue("Expected $relPath at ${file.path}", file.isFile)
+            findNonExhaustiveNavChromeWhenViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found non-exhaustive `when (...navChrome)` block(s) with an `else ->` fallback in shared chrome files " +
+                "(move pack-specific chrome tokens into exhaustive 21-pack resolvers in LookResolver.kt):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nonExhaustiveNavChromeWhenGuardrailRejectsElseBranchAndAllowsExhaustiveSwitches() {
+        val sampleLines = listOf(
+            "val x = when (pack.navChrome) {",
+            "    NavChrome.LCARS_SPLIT_FRAME -> 1",
+            "    else -> 0",
+            "}",
+            "val exhaustive = when (navChrome) {",
+            "    NavChrome.LCARS_SPLIT_FRAME -> {",
+            "        when (flag) {",
+            "            true -> 1",
+            "            else -> 2",
+            "        }",
+            "    }",
+            "    NavChrome.BOTTOM_DOCK -> 3",
+            "}",
+            "// when (layout.navChrome) { else -> Unit }",
+            "val y = when (layout.navChrome) {",
+            "    NavChrome.TOP_PIVOT -> 3.dp",
+            "    else -> 2.dp",
+            "}",
+        )
+        val violations = findNonExhaustiveNavChromeWhenViolations("SampleChrome.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 2 non-exhaustive navChrome when violations, got: $violations",
+            listOf(
+                "SampleChrome.kt:1: val x = when (pack.navChrome) {",
+                "SampleChrome.kt:15: val y = when (layout.navChrome) {",
+            ),
+            violations,
+        )
+    }
+
     @Test
     fun viewportOverlaysUseSemanticTokensAndSafeAreaInsets() {
         val uiDir = resolveUiDir()
