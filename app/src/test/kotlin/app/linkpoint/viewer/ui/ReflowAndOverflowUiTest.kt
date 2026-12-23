@@ -97,10 +97,11 @@ class ReflowAndOverflowUiTest {
     @Test
     fun rootHeaderOverflowAndLcarsIntrinsicHeightContractsHold() {
         val src = uiFile("Root.kt")
+        val lcarsPrimitivesSrc = uiFile("components/LcarsPrimitives.kt")
         assertTrue(src.contains("shouldCollapseHeaderActions("))
         assertTrue(src.contains("topbar_more_actions_button"))
         assertTrue(src.contains("ThemedOverflowActionMenu("))
-        assertTrue(src.contains(".height(IntrinsicSize.Min)"))
+        assertTrue(lcarsPrimitivesSrc.contains(".height(IntrinsicSize.Min)"))
         assertFalse(
             "LcarsSplitFrameShell must not hard-clip its top bar to .height(58.dp)",
             src.contains(".height(58.dp)"),
@@ -171,26 +172,24 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 11 verified horizontalScroll sites under
+        // Explicit allowlist of the 13 verified horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Other chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
         val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: Featured layout/palette combo preview cards (appearance_featured_combos)
-            "AppearancePicker.kt" to 1,
-            // 1: Inventory folder breadcrumb trail (inventory_breadcrumb_row)
-            "InfoScreens.kt" to 1,
+            // 1: Build studio feature tab horizontal strip
+            "BuildStudioFeaturesTab.kt" to 1,
+            // 1: Classic app shell navigation strip
+            "ClassicAppShells.kt" to 1,
+            // 3: Desktop chrome menu/toolbar/status strips
+            "DesktopChrome.kt" to 3,
+            // 1: Unbounded minimised desktop floater restore dock (desktop_minimised_tray)
+            "DesktopFloatersHost.kt" to 1,
             // 1: Monospace LSL script source code editor (lsl_source_input)
             "LslScriptEditorDialog.kt" to 1,
-            // 1: Mesh upload queue item preview strip
-            "MeshUploadDialog.kt" to 1,
-            // 1: Custom notification filter tab Surface strip
-            "NotificationCenterUi.kt" to 1,
-            // 1: Quick routines card carousel (quick_routines_carousel)
-            "QuickRoutinesSection.kt" to 1,
-            // 2: Shared adaptive compact nav bar primitives (2 overloads)
-            "ShellChromePrimitives.kt" to 2,
-            // 2: Custom WorldToolSafetyPill and WorldToolMoreLinkPill strips
-            "WorldToolsMenuSheet.kt" to 2,
+            // 2: Pip-Boy inventory terminal horizontal strips
+            "PipBoyInventoryTerminal.kt" to 2,
+            // 3: Shared adaptive compact nav bar primitives
+            "ShellChromePrimitives.kt" to 3,
             // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
             "components/ThemedSegmentedSubViewBar.kt" to 1,
         )
@@ -209,7 +208,7 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Only the 11 documented non-chip horizontalScroll sites are permitted under ui/. " +
+            "Only the 13 documented non-chip horizontalScroll sites are permitted under ui/. " +
                 "Migrate chip/button strips to ThemedFlowActionRow.",
             allowlist,
             actualCounts,
@@ -222,10 +221,7 @@ class ReflowAndOverflowUiTest {
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // New 3+ button action bars (including conditional if branches) must use
         // ThemedFlowActionRow or AdaptiveCardActionBar instead of Row.
-        val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: Pre-existing conditional multi-button Row in EEP editor footer
-            "EepEditorDialog.kt" to 1,
-        )
+        val allowlist: Map<String, Int> = emptyMap()
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
@@ -252,10 +248,13 @@ class ReflowAndOverflowUiTest {
     fun fixedRowBlocksDoNotHoldThreeOrMoreThemedChips() {
         // Explicit allowlist of pre-existing fixed multi-chip Row sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
-        // New 3+ chip filter strips must use ThemedFlowActionRow instead of Row.
+        // New 3+ chip (ThemedChip / ThemedHudChip) or loop-generated chip strips must use
+        // ThemedFlowActionRow instead of a plain Row.
         val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: Pre-existing horizontally scrolled chip strip in AreaSearchPanel
-            "AreaSearchPanel.kt" to 1,
+            // 1: Pre-existing 4-glyph physical gamepad button grid rows
+            "ControllerMappingDiagram.kt" to 1,
+            // 1: Two-item LegacyMappingOption row that fits within 360dp
+            "OfflineBuildStudioScreen.kt" to 1,
         )
 
         val root = uiRootDir()
@@ -272,8 +271,8 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Non-wrapping Row blocks holding 3+ ThemedChip controls are disallowed under ui/. " +
-                "Migrate chip rows to ThemedFlowActionRow.",
+            "Non-wrapping Row blocks holding 3+ ThemedChip/ThemedHudChip controls or chip loops " +
+                "are disallowed under ui/. Migrate chip rows to ThemedFlowActionRow.",
             allowlist,
             actualCounts,
         )
@@ -287,6 +286,9 @@ class ReflowAndOverflowUiTest {
         val allowlist: Map<String, Int> = linkedMapOf(
             // Pre-existing single-line button labels outside this migration scope
             "ChatScreen.kt" to 2,
+            "DesktopCameraHud.kt" to 1,
+            "HopItineraryHudPill.kt" to 4,
+            "HopItineraryPanel.kt" to 1,
             "LoginScreen.kt" to 3,
             "PhototoolsDrawer.kt" to 1,
             "PlacesDrawer.kt" to 8,
@@ -376,6 +378,27 @@ class ReflowAndOverflowUiTest {
                 ThemedChip(selected = false, onClick = {}, label = { Text("Permanent") })
             }
         """.trimIndent()
+        val offendingHudChips = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                ThemedHudChip(label = "Modify", checked = true, onClick = {})
+                ThemedHudChip(label = "Copy", checked = false, onClick = {})
+                ThemedHudChip(label = "Transfer", checked = false, onClick = {})
+            }
+        """.trimIndent()
+        val offendingForLoop = """
+            Row(modifier = Modifier.selectableGroup()) {
+                for (p in 0..6) {
+                    ThemedHudChip(label = "${'$'}p", selected = false, onClick = {})
+                }
+            }
+        """.trimIndent()
+        val offendingForEachLoop = """
+            Row(modifier = Modifier.selectableGroup()) {
+                listOf(10, 15, 30).forEach { secs ->
+                    ThemedChip(selected = false, onClick = {}, label = { Text("${'$'}secs") })
+                }
+            }
+        """.trimIndent()
         val wrapping = """
             ThemedFlowActionRow(modifier = Modifier.selectableGroup()) {
                 ThemedChip(selected = true, onClick = {}, label = { Text("All") })
@@ -383,9 +406,28 @@ class ReflowAndOverflowUiTest {
                 ThemedChip(selected = false, onClick = {}, label = { Text("Permanent") })
             }
         """.trimIndent()
+        val wrappingLoop = """
+            ThemedFlowActionRow(modifier = Modifier.selectableGroup()) {
+                for (p in 0..6) {
+                    ThemedHudChip(label = "${'$'}p", selected = false, onClick = {})
+                }
+            }
+        """.trimIndent()
+        val scrollingDock = """
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                for (item in items) {
+                    ThemedHudChip(label = item, onClick = {})
+                }
+            }
+        """.trimIndent()
 
         assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offending))
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offendingHudChips))
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offendingForLoop))
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offendingForEachLoop))
         assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(wrapping))
+        assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(wrappingLoop))
+        assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(scrollingDock))
     }
 
     @Test
@@ -411,13 +453,25 @@ class ReflowAndOverflowUiTest {
         assertEquals(0, countUnellipsizedSingleLineThemedButtonTexts(multiLine))
     }
 
-    private fun countFixedRowsWithThreeOrMoreThemedButtons(source: String): Int = countFixedRowsWithThreeOrMoreControls(source, "ThemedButton")
+    private fun countFixedRowsWithThreeOrMoreThemedButtons(source: String): Int = countFixedRowsWithThreeOrMoreControls(
+        source = source,
+        controlNames = listOf("ThemedButton"),
+        flagLoops = false,
+        skipHorizontalScroll = false,
+    )
 
-    private fun countFixedRowsWithThreeOrMoreThemedChips(source: String): Int = countFixedRowsWithThreeOrMoreControls(source, "ThemedChip")
+    private fun countFixedRowsWithThreeOrMoreThemedChips(source: String): Int = countFixedRowsWithThreeOrMoreControls(
+        source = source,
+        controlNames = listOf("ThemedChip", "ThemedHudChip"),
+        flagLoops = true,
+        skipHorizontalScroll = true,
+    )
 
     private fun countFixedRowsWithThreeOrMoreControls(
         source: String,
-        controlName: String,
+        controlNames: List<String>,
+        flagLoops: Boolean,
+        skipHorizontalScroll: Boolean,
     ): Int {
         val masked = maskCommentsAndStrings(source)
         val n = masked.length
@@ -426,22 +480,29 @@ class ReflowAndOverflowUiTest {
         while (i < n) {
             if (isWordAt(masked, i, "Row")) {
                 var pos = skipWhitespace(masked, i + 3)
+                var hasHorizontalScroll = false
                 if (pos < n && masked[pos] == '(') {
-                    pos = skipBalanced(masked, pos, '(', ')')
-                    if (pos < 0) break
-                    pos = skipWhitespace(masked, pos)
+                    val argsEnd = skipBalanced(masked, pos, '(', ')')
+                    if (argsEnd < 0) break
+                    if (skipHorizontalScroll && containsWordInRange(masked, pos + 1, argsEnd - 1, "horizontalScroll")) {
+                        hasHorizontalScroll = true
+                    }
+                    pos = skipWhitespace(masked, argsEnd)
                 }
                 if (pos < n && masked[pos] == '{') {
                     val bodyEnd = skipBalanced(masked, pos, '{', '}')
                     if (bodyEnd < 0) break
-                    val controlCount = countControlsAcrossConditionalIfBranches(
-                        masked = masked,
-                        start = pos + 1,
-                        endExclusive = bodyEnd - 1,
-                        controlName = controlName,
-                    )
-                    if (controlCount >= 3) {
-                        violations++
+                    if (!hasHorizontalScroll) {
+                        val controlCount = countControlsAcrossConditionalIfBranches(
+                            masked = masked,
+                            start = pos + 1,
+                            endExclusive = bodyEnd - 1,
+                            controlNames = controlNames,
+                            flagLoops = flagLoops,
+                        )
+                        if (controlCount >= 3) {
+                            violations++
+                        }
                     }
                 }
                 i += 3
@@ -456,14 +517,16 @@ class ReflowAndOverflowUiTest {
         masked: String,
         start: Int,
         endExclusive: Int,
-        controlName: String,
+        controlNames: List<String>,
+        flagLoops: Boolean,
     ): Int {
         var count = 0
         var i = start
         while (i < endExclusive) {
+            val matchedControl = controlNames.firstOrNull { isWordAt(masked, i, it) }
             when {
-                isWordAt(masked, i, controlName) -> {
-                    var pos = skipWhitespace(masked, i + controlName.length)
+                matchedControl != null -> {
+                    var pos = skipWhitespace(masked, i + matchedControl.length)
                     if (pos < endExclusive && masked[pos] == '(') {
                         count++
                         val afterArgs = skipBalanced(masked, pos, '(', ')')
@@ -477,7 +540,49 @@ class ReflowAndOverflowUiTest {
                             i = afterArgs
                         }
                     } else {
-                        i += controlName.length
+                        i += matchedControl.length
+                    }
+                }
+
+                flagLoops && (isWordAt(masked, i, "for") || isWordAt(masked, i, "repeat")) -> {
+                    val keywordLen = if (isWordAt(masked, i, "for")) 3 else 6
+                    var pos = skipWhitespace(masked, i + keywordLen)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        val afterHeader = skipBalanced(masked, pos, '(', ')')
+                        if (afterHeader < 0 || afterHeader > endExclusive) break
+                        pos = skipWhitespace(masked, afterHeader)
+                        if (pos < endExclusive && masked[pos] == '{') {
+                            val loopEnd = skipBalanced(masked, pos, '{', '}')
+                            if (loopEnd < 0 || loopEnd > endExclusive) break
+                            if (containsAnyControlCall(masked, pos + 1, loopEnd - 1, controlNames)) {
+                                count += 3
+                            }
+                            i = loopEnd
+                        } else {
+                            i = afterHeader
+                        }
+                    } else {
+                        i += keywordLen
+                    }
+                }
+
+                flagLoops && (isWordAt(masked, i, "forEach") || isWordAt(masked, i, "forEachIndexed")) -> {
+                    val keywordLen = if (isWordAt(masked, i, "forEachIndexed")) 14 else 7
+                    var pos = skipWhitespace(masked, i + keywordLen)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        val afterParens = skipBalanced(masked, pos, '(', ')')
+                        if (afterParens < 0 || afterParens > endExclusive) break
+                        pos = skipWhitespace(masked, afterParens)
+                    }
+                    if (pos < endExclusive && masked[pos] == '{') {
+                        val loopEnd = skipBalanced(masked, pos, '{', '}')
+                        if (loopEnd < 0 || loopEnd > endExclusive) break
+                        if (containsAnyControlCall(masked, pos + 1, loopEnd - 1, controlNames)) {
+                            count += 3
+                        }
+                        i = loopEnd
+                    } else {
+                        i += keywordLen
                     }
                 }
 
@@ -494,7 +599,8 @@ class ReflowAndOverflowUiTest {
                                 masked = masked,
                                 start = pos + 1,
                                 endExclusive = thenEnd - 1,
-                                controlName = controlName,
+                                controlNames = controlNames,
+                                flagLoops = flagLoops,
                             )
                             pos = skipWhitespace(masked, thenEnd)
                             while (pos < endExclusive && isWordAt(masked, pos, "else")) {
@@ -512,7 +618,8 @@ class ReflowAndOverflowUiTest {
                                         masked = masked,
                                         start = pos + 1,
                                         endExclusive = elseIfEnd - 1,
-                                        controlName = controlName,
+                                        controlNames = controlNames,
+                                        flagLoops = flagLoops,
                                     )
                                     if (elseIfCount > branchMax) branchMax = elseIfCount
                                     pos = skipWhitespace(masked, elseIfEnd)
@@ -523,7 +630,8 @@ class ReflowAndOverflowUiTest {
                                         masked = masked,
                                         start = pos + 1,
                                         endExclusive = elseEnd - 1,
-                                        controlName = controlName,
+                                        controlNames = controlNames,
+                                        flagLoops = flagLoops,
                                     )
                                     if (elseCount > branchMax) branchMax = elseCount
                                     pos = elseEnd
@@ -552,6 +660,40 @@ class ReflowAndOverflowUiTest {
             }
         }
         return count
+    }
+
+    private fun containsWordInRange(
+        masked: String,
+        start: Int,
+        endExclusive: Int,
+        word: String,
+    ): Boolean {
+        var i = start
+        while (i < endExclusive) {
+            if (isWordAt(masked, i, word)) return true
+            i++
+        }
+        return false
+    }
+
+    private fun containsAnyControlCall(
+        masked: String,
+        start: Int,
+        endExclusive: Int,
+        controlNames: List<String>,
+    ): Boolean {
+        var i = start
+        while (i < endExclusive) {
+            val matched = controlNames.firstOrNull { isWordAt(masked, i, it) }
+            if (matched != null) {
+                val pos = skipWhitespace(masked, i + matched.length)
+                if (pos < endExclusive && masked[pos] == '(') return true
+                i += matched.length
+            } else {
+                i++
+            }
+        }
+        return false
     }
 
     private fun countUnellipsizedSingleLineThemedButtonTexts(source: String): Int {

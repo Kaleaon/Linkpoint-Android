@@ -1020,9 +1020,8 @@ private fun EepEditorPinnedFooter(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
         ) {
             ThemedButton(
                 onClick = onLoadInventory,
@@ -1030,7 +1029,6 @@ private fun EepEditorPinnedFooter(
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(1.25f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_load_inventory_button"),
             ) {
@@ -1048,7 +1046,6 @@ private fun EepEditorPinnedFooter(
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(0.85f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_open_save_dialog_button"),
             ) {
@@ -1066,7 +1063,6 @@ private fun EepEditorPinnedFooter(
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(0.9f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_revert_local"),
             ) {

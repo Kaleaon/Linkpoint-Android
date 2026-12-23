@@ -2114,9 +2114,8 @@ private fun UploadStudioNextOwnerPermissionsRow(
         style = MaterialTheme.typography.labelMedium,
         color = cs.onSurfaceVariant,
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
     ) {
         ThemedHudChip(
             label = stringResource(R.string.upload_perm_modify),
