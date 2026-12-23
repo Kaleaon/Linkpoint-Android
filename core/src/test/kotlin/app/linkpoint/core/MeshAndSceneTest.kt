@@ -144,6 +144,126 @@ class MeshAndSceneTest {
         assertThrows(IllegalArgumentException::class.java) { LlMesh.decode(deepHeader + deflatedDeep) }
     }
 
+    @Test fun outOfRangeTrianglesAreTrimmedAndHighVertexIndicesDecodeWithoutBoxingLoss() {
+        // 200 vertices so indices > 127 are exercised on both full-valid and trimmed paths.
+        val vertexCount = 200
+        val posValues = IntArray(vertexCount * 3) { i -> (i * 131) and 0xFFFF }
+        val positions = u16s(*posValues)
+
+        // Mix valid triangles (including indices > 127) with out-of-range triangles (index == vertexCount or 65535).
+        val mixedTris = u16s(
+            0, 1, 2,
+            10, vertexCount, 12,
+            130, 150, 199,
+            65535, 0, 1,
+            198, 197, 196,
+        )
+        val trimmedSub = B().arr(1).map(2)
+            .key("Position").bin(positions)
+            .key("TriangleList").bin(mixedTris)
+            .endMap().endArr().bytes()
+        val trimmedBlock = deflate(trimmedSub)
+        val trimmedHeader = B().map(1).key("high_lod").map(2)
+            .key("offset").int(0).key("size").int(trimmedBlock.size)
+            .endMap().endMap().bytes()
+
+        val trimmed = LlMesh.decode(trimmedHeader + trimmedBlock).faces.single()
+        assertEquals(vertexCount, trimmed.vertexCount)
+        assertArrayEquals(intArrayOf(0, 1, 2, 130, 150, 199, 198, 197, 196), trimmed.indices)
+
+        // All-valid triangles return exact indices without trimming.
+        val validTris = u16s(0, 128, 199, 150, 160, 170)
+        val validSub = B().arr(1).map(2)
+            .key("Position").bin(positions)
+            .key("TriangleList").bin(validTris)
+            .endMap().endArr().bytes()
+        val validBlock = deflate(validSub)
+        val validHeader = B().map(1).key("high_lod").map(2)
+            .key("offset").int(0).key("size").int(validBlock.size)
+            .endMap().endMap().bytes()
+
+        val valid = LlMesh.decode(validHeader + validBlock).faces.single()
+        assertArrayEquals(intArrayOf(0, 128, 199, 150, 160, 170), valid.indices)
+    }
+
+    @Test fun emptyAndIncompleteTriangleListsDecodeToEmptyIndices() {
+        val positions = u16s(0, 0, 0, 65535, 0, 0, 0, 65535, 0)
+        val sub = B().arr(3)
+            .map(2)
+            .key("Position").bin(positions)
+            .key("TriangleList").bin(ByteArray(0))
+            .endMap()
+            .map(2)
+            .key("Position").bin(positions)
+            .key("TriangleList").bin(u16s(0, 1)) // fewer than 3 indices
+            .endMap()
+            .map(2)
+            .key("Position").bin(positions)
+            .key("TriangleList").bin(u16s(3, 4, 5)) // all out of range
+            .endMap()
+            .endArr().bytes()
+        val block = deflate(sub)
+        val header = B().map(1).key("high_lod").map(2)
+            .key("offset").int(0).key("size").int(block.size)
+            .endMap().endMap().bytes()
+
+        val decoded = LlMesh.decode(header + block)
+        assertEquals(3, decoded.faces.size)
+        assertEquals(0, decoded.faces[0].indices.size)
+        assertEquals(0, decoded.faces[1].indices.size)
+        assertEquals(0, decoded.faces[2].indices.size)
+    }
+
+    @Test fun corruptZlibHighLodFallsBackCleanlyToLowerLodAndSkin() {
+        val corruptHighLod = byteArrayOf(0x78, 0x9C.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x00, 0x01, 0x02, 0x03)
+        val validSub = B().arr(1).map(2)
+            .key("Position").bin(u16s(0, 0, 0, 65535, 0, 0, 0, 65535, 0))
+            .key("TriangleList").bin(u16s(0, 1, 2))
+            .endMap().endArr().bytes()
+        val lowLodBlock = deflate(validSub)
+        val identity = listOf(
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        )
+        val skinBlock = deflate(
+            LlsdBinary.encode(
+                mapOf(
+                    "joint_names" to listOf("mPelvis"),
+                    "bind_shape_matrix" to identity,
+                    "inverse_bind_matrix" to listOf(identity),
+                ),
+            ),
+        )
+        val header = B().map(3)
+            .key("high_lod").map(2).key("offset").int(0).key("size").int(corruptHighLod.size).endMap()
+            .key("low_lod").map(2).key("offset").int(corruptHighLod.size).key("size").int(lowLodBlock.size).endMap()
+            .key("skin").map(2).key("offset").int(corruptHighLod.size + lowLodBlock.size).key("size").int(skinBlock.size).endMap()
+            .endMap().bytes()
+
+        val decoded = LlMesh.decode(header + corruptHighLod + lowLodBlock + skinBlock)
+        assertEquals("low_lod", decoded.lod)
+        assertEquals(1, decoded.faces.size)
+        assertArrayEquals(intArrayOf(0, 1, 2), decoded.faces.single().indices)
+        assertTrue(decoded.hasSkin)
+        assertEquals(listOf("mPelvis"), decoded.skin?.jointNames)
+    }
+
+    @Test fun maxInflatedBytesRejectsOversizedMeshBlocksIncludingSmallLimits() {
+        val asset = meshAsset()
+        // Inflated payload is larger than 32 bytes; limit below 4096 also verifies lower-bound clamping.
+        val err = assertThrows(IllegalArgumentException::class.java) {
+            LlMesh.decode(asset, maxInflatedBytes = 32)
+        }
+        assertTrue("Unexpected error message: ${err.message}", err.message?.contains("too large") == true)
+
+        // Non-positive limits are coerced to 1 and still reject oversized blocks cleanly.
+        assertThrows(IllegalArgumentException::class.java) {
+            LlMesh.decode(asset, maxInflatedBytes = 0)
+        }
+    }
+
     @Test fun notationHeaderParses() {
         val text = "{'version':i1,'high_lod':{'offset':i0,'size':i12},'name':'x y','ok':true}"
         val p = LlsdBinary.parse(text.toByteArray())

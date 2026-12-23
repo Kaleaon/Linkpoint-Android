@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +26,8 @@ class WorldHudSlotArchitectureTest {
         val candidates = listOf(
             File("app/src/main/kotlin/$relativePath"),
             File("src/main/kotlin/$relativePath"),
+            File("viewer-data/src/main/kotlin/$relativePath"),
+            File("../viewer-data/src/main/kotlin/$relativePath"),
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
@@ -695,6 +698,119 @@ class WorldHudSlotArchitectureTest {
             WorldHudSlotLayout.defaultChromeCoverageFraction(390f, 844f, desktopCameraHudVisible = true),
             WorldHudSlotLayout.defaultChromeCoverageFraction(390f, 844f, desktopCameraHudVisible = false),
             1e-6f,
+        )
+    }
+
+    @Test
+    fun inlineCamGfxOverlayUses336dpCenterBandClearanceAvoidsMacroStripAndModelsChromeBudget() {
+        // 1. Default 390x844dp phone chrome stays <= 15% and open vertical center > 60% with inline strip off by default.
+        val defaultPhoneCoverage = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+        )
+        val optInPhoneCoverage = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+            inlineCamGfxOverlayVisible = true,
+        )
+        assertTrue(
+            "Default 390x844dp chrome must stay <= 15%, got ${defaultPhoneCoverage * 100f}%",
+            defaultPhoneCoverage <= 0.15f,
+        )
+        assertTrue(
+            "Opt-in inline CAM/GFX strip must increase modeled chrome coverage",
+            optInPhoneCoverage > defaultPhoneCoverage + 0.05f,
+        )
+
+        val defaultCenterOpen = WorldHudSlotLayout.openVerticalCenterFraction(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+        )
+        val optInCenterOpen = WorldHudSlotLayout.openVerticalCenterFraction(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+            inlineCamGfxOverlayVisible = true,
+        )
+        assertTrue(
+            "Default 390x844dp open vertical center must stay > 60%, got ${defaultCenterOpen * 100f}%",
+            defaultCenterOpen > 0.60f,
+        )
+        assertTrue(
+            "Opt-in inline CAM/GFX strip must reduce modeled open vertical center",
+            optInCenterOpen < defaultCenterOpen,
+        )
+
+        // 2. On 600x800dp foldables and medium tablets, passing centerBandWidth = WORLD_INLINE_STRIP_MAX_WIDTH (336dp)
+        //    lifts the strip above ACTION_CLUSTER so there is zero horizontal or vertical overlap.
+        for ((widthDp, heightDp) in listOf(600f to 800f, 700f to 900f)) {
+            for (flying in listOf(false, true)) {
+                val bottom = WorldHudSlotLayout.solveBottomSlots(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = heightDp,
+                    isFlying = flying,
+                )
+                val stackedClearance = requireNotNull(bottom.chatBarBounds).let {
+                    heightDp - it.top + HUD_SLOT_VERTICAL_GUTTER.value
+                }.dp
+                val liftedBottomPadding = resolveDockedBottomCenterBandBottomPadding(
+                    showMovementPad = true,
+                    showActionCluster = true,
+                    hudOverlayLayout = HudOverlayLayoutSettings.DEFAULT,
+                    isNarrowActionStack = bottom.compactActionRows,
+                    useDpad = false,
+                    autoHideWhenIdle = false,
+                    movementPadRevealed = true,
+                    joystickDiameter = bottom.joystickDiameterDp.dp,
+                    viewportWidthDp = widthDp.dp,
+                    viewportHeightDp = heightDp.dp,
+                    isCompactPhone = false,
+                    imeVisible = false,
+                    isSeated = false,
+                    isGroundSitting = false,
+                    isFlying = flying,
+                    hasWornHud = flying,
+                    hudAdjustActive = false,
+                    actionChipMinHeight = HUD_MIN_TOUCH_TARGET,
+                    hudBottomClearance = stackedClearance,
+                    measuredMovementPadWidth = bottom.movementPadBounds.width.dp,
+                    measuredMovementPadHeight = bottom.movementPadBounds.height.dp,
+                    measuredActionClusterWidth = bottom.actionClusterBounds.width.dp,
+                    measuredActionClusterHeight = bottom.actionClusterBounds.height.dp,
+                    extraHudPadH = 0.dp,
+                    trailingDrawerClearance = 0.dp,
+                    centerBandWidth = WORLD_INLINE_STRIP_MAX_WIDTH,
+                )
+                val stripBottomY = heightDp - liftedBottomPadding.value
+                val stripRect = HudRect(
+                    left = (widthDp - WORLD_INLINE_STRIP_MAX_WIDTH.value) * 0.5f,
+                    top = (stripBottomY - WORLD_INLINE_CAM_HEIGHT.value).coerceAtLeast(0f),
+                    right = (widthDp + WORLD_INLINE_STRIP_MAX_WIDTH.value) * 0.5f,
+                    bottom = stripBottomY,
+                )
+                val label = "${widthDp.toInt()}x${heightDp.toInt()} flying=$flying"
+                assertFalse(
+                    "336dp inline strip must not overlap ACTION_CLUSTER ($label): strip=$stripRect action=${bottom.actionClusterBounds}",
+                    stripRect.overlaps(bottom.actionClusterBounds),
+                )
+                assertFalse(
+                    "336dp inline strip must not overlap MOVEMENT_PAD ($label): strip=$stripRect pad=${bottom.movementPadBounds}",
+                    stripRect.overlaps(bottom.movementPadBounds),
+                )
+            }
+        }
+
+        // 3. HudMacroStripOverlay and WorldInlineSubViewOverlayHost never intersect vertically when both are enabled.
+        val macroStripBottomPadding = 86.dp
+        val macroStripTopFromBottom = macroStripBottomPadding + HUD_MACRO_STRIP_HEIGHT
+        val inlineWithMacroBottomPadding = resolveWorldInlineSubViewBottomPadding(
+            baseBottomCenterPadding = 78.dp,
+            isSeated = false,
+            hudMacroStripVisible = true,
+            macroStripBottomPadding = macroStripBottomPadding,
+        )
+        assertTrue(
+            "Inline strip bottom ($inlineWithMacroBottomPadding) must clear macro strip top ($macroStripTopFromBottom) + 8dp gutter",
+            inlineWithMacroBottomPadding >= macroStripTopFromBottom + HUD_SLOT_VERTICAL_GUTTER,
         )
     }
 }

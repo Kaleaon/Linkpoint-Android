@@ -1846,6 +1846,10 @@
     <string name="social_voice_captions_error_recognizer_busy">مُعرّف الكلام على الجهاز مشغول.</string>
     <string name="social_voice_captions_error_unavailable">الترجمة المباشرة غير متوفرة مؤقتًا.</string>
     <string name="social_voice_captions_hide_cd">إخفاء الترجمة المباشرة</string>
+    <string name="social_voice_captions_layout_bar">الشريط فقط</string>
+    <string name="social_voice_captions_layout_both">كلاهما</string>
+    <string name="social_voice_captions_layout_cd">تخطيط الترجمة: %1$s. انقر مرتين للتبديل.</string>
+    <string name="social_voice_captions_layout_spatial">مكاني</string>
     <string name="social_voice_captions_listening">جارٍ الاستماع للصوت الوارد…</string>
     <string name="social_voice_captions_model_download_confirm">تنزيل</string>
     <string name="social_voice_captions_model_download_dismiss">تجاهل</string>
@@ -1863,6 +1867,7 @@
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
     <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>
     <string name="social_voice_captions_saved">تم حفظ النص</string>
+    <string name="social_voice_captions_speaker_redacted">متحدث</string>
     <string name="social_voice_captions_spoken_language_auto">افتراضي التطبيق</string>
     <string name="social_voice_captions_spoken_language_chip">المنطوقة: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">اللغة المنطوقة</string>
