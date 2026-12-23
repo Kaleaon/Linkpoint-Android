@@ -1325,6 +1325,8 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
+                    val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
+                    val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
                     val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
@@ -1347,14 +1349,21 @@ internal fun Main(
                         isSeatedNow,
                         isGroundSittingNow,
                         aoProfileNow.enabled,
+                        miniMapStateNow.visible,
+                        desktopModeEnabled,
+                        desktopFloaters,
                         destination,
                     ) {
-                        val activeIds = buildSet {
-                            if (isFlyingNow) add(DesktopDockButtonId.FLY)
-                            if (isSeatedNow || isGroundSittingNow) add(DesktopDockButtonId.SIT)
-                            if (aoProfileNow.enabled) add(DesktopDockButtonId.AO)
-                            if (destination == NavDestination.INVENTORY) add(DesktopDockButtonId.INV)
-                        }
+                        val activeIds = resolveDesktopDockActiveIds(
+                            isFlying = isFlyingNow,
+                            isSeated = isSeatedNow,
+                            isGroundSitting = isGroundSittingNow,
+                            aoEnabled = aoProfileNow.enabled,
+                            miniMapVisible = miniMapStateNow.visible,
+                            desktopModeEnabled = desktopModeEnabled,
+                            desktopFloaters = desktopFloaters,
+                            destination = destination,
+                        )
                         defaultDesktopDockButtons(activeIds = activeIds)
                     }
                     val desktopChrome = DesktopChromeState(
@@ -1362,6 +1371,8 @@ internal fun Main(
                         floaters = desktopFloaters,
                         dockButtons = desktopDockButtons,
                         camHudActive = desktopCamHudActive,
+                        canUndoBuild = buildUndoRedoNow.canUndo,
+                        canRedoBuild = buildUndoRedoNow.canRedo,
                         clockText = desktopClockText,
                         onToggleFloater = toggleDesktopFloater,
                         onFloaterPillClick = clickDesktopFloaterPill,
@@ -1380,21 +1391,7 @@ internal fun Main(
                             }
                         },
                         onDockButtonClick = { buttonId ->
-                            val action = when (buttonId) {
-                                DesktopDockButtonId.FLY -> DesktopMenuAction.ToggleFly
-                                DesktopDockButtonId.SIT -> DesktopMenuAction.ToggleSit
-                                DesktopDockButtonId.SNAP -> DesktopMenuAction.TakeSnapshot
-                                DesktopDockButtonId.MINI -> DesktopMenuAction.ToggleMiniMap
-                                DesktopDockButtonId.INV -> DesktopMenuAction.ToggleFloater("inventory")
-                                DesktopDockButtonId.HOME -> DesktopMenuAction.TeleportHome
-                                DesktopDockButtonId.AO -> DesktopMenuAction.OpenAo
-                                DesktopDockButtonId.SUN -> DesktopMenuAction.OpenEnvironment
-                                DesktopDockButtonId.BUILD -> DesktopMenuAction.ToggleBuildTools
-                                DesktopDockButtonId.MAP -> DesktopMenuAction.ToggleWorldMap
-                                DesktopDockButtonId.RADAR -> DesktopMenuAction.ToggleFloater("radar")
-                                DesktopDockButtonId.VOICE -> DesktopMenuAction.OpenPreferences
-                            }
-                            dispatchDesktopMenuAction(action)
+                            dispatchDesktopMenuAction(resolveDesktopDockAction(buttonId))
                         },
                     )
                     val chromeState =

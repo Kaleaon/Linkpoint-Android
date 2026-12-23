@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,6 +56,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
@@ -837,6 +839,18 @@ fun BuildStudioSheet(
         nextUndoKindLabel = nextUndoKind?.let { editKindLabels.getValue(it) },
         nextRedoKindLabel = nextRedoKind?.let { editKindLabels.getValue(it) },
     )
+    val pendingDesktopBuildCommand by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
+    LaunchedEffect(host, undoRedoUi.canUndo, undoRedoUi.canRedo) {
+        host.reportBuildUndoRedoAvailability(
+            canUndo = undoRedoUi.canUndo,
+            canRedo = undoRedoUi.canRedo,
+        )
+    }
+    DisposableEffect(host) {
+        onDispose {
+            host.reportBuildUndoRedoAvailability(canUndo = false, canRedo = false)
+        }
+    }
 
     fun recordEditTransition(
         kind: BuildEditKind,
@@ -967,6 +981,27 @@ fun BuildStudioSheet(
             setStatus(redoAppliedByKind.getValue(target.kind))
         } else {
             val _ = history.undo()
+        }
+    }
+
+    LaunchedEffect(pendingDesktopBuildCommand) {
+        val req = pendingDesktopBuildCommand ?: return@LaunchedEffect
+        when (req.command) {
+            DesktopBuildCommand.UNDO -> {
+                if (undoRedoUi.canUndo) {
+                    handleBuildUndo()
+                }
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            DesktopBuildCommand.REDO -> {
+                if (undoRedoUi.canRedo) {
+                    handleBuildRedo()
+                }
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            else -> Unit
         }
     }
 
