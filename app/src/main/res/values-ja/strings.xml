@@ -2308,6 +2308,11 @@
     <string name="hud_layout_edit_2d_reset_undo">2D HUDクラスターの位置をデフォルトにリセットしました</string>
     <string name="hud_layout_global_scale_label">HUD全体の倍率</string>
     <string name="hud_layout_global_scale_summary">各HUDのピンチ拡大縮小と併用して、装着中のすべてのHUDオーバーレイに適用されます。</string>
+    <string name="hud_layout_one_handed_label">片手サムアーク</string>
+    <string name="hud_layout_one_handed_left">左親指</string>
+    <string name="hud_layout_one_handed_off">オフ</string>
+    <string name="hud_layout_one_handed_right">右親指</string>
+    <string name="hud_layout_one_handed_summary">縦画面スマホで移動・操作・ユーティリティ・バナーを片側の下隅に集約します</string>
     <string name="hud_layout_padding_bottom_label">下の余白</string>
     <string name="hud_layout_padding_custom_badge">カスタム</string>
     <string name="hud_layout_padding_horizontal_label">左右の余白</string>
@@ -3239,6 +3244,31 @@
     </plurals>
     <string name="notif_world_alert_fallback">ワールドアラート</string>
     <string name="notification_web_link_in_chat">チャット内のウェブリンク</string>
+    <string name="offline_build_collada_confirm_export">エクスポート</string>
+    <string name="offline_build_collada_dialog_subtitle">ローカルプリムを .dae ファイルまたは 4-LOD + 物理 .zip バンドルとして保存</string>
+    <string name="offline_build_collada_dialog_title">COLLADA エクスポート</string>
+    <string name="offline_build_collada_export_button">DAE エクスポート</string>
+    <string name="offline_build_collada_export_failed">COLLADA エクスポートに失敗しました: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="other">%1$d 個のプリムを COLLADA (.dae) にエクスポートしました · 三角形: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="other">%1$d 個のプリムを LOD + 物理 .zip にエクスポートしました · ファイル: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s は %3$d 面の上限を超えています（面数: %2$d）。エクスポートするにはメッシュ分割または超過面の再割り当てを選択してください。</string>
+    <string name="offline_build_collada_face_policy_title">8 面制限ポリシー</string>
+    <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
+    <string name="offline_build_collada_format_single_dae">単一 .dae</string>
+    <string name="offline_build_collada_format_title">形式</string>
+    <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
+    <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
+    <string name="offline_build_collada_policy_split">メッシュを分割</string>
+    <string name="offline_build_collada_scope_all">シーン全体 (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">選択中 (%1$d)</string>
+    <string name="offline_build_collada_scope_title">エクスポート対象</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="other"> · 警告 %1$d 件</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">%1$d個のプリムを削除しました</item>
     </plurals>
@@ -6405,9 +6435,35 @@
     <string name="shell_desktop_menu_world">ワールド</string>
     <string name="shell_desktop_nearby_chat_placeholder">近くのチャット…</string>
     <string name="shell_desktop_say_button">発言</string>
+    <string name="shell_desktop_shortcut_build_focus">フォーカス / 選択</string>
+    <string name="shell_desktop_shortcut_build_move">移動</string>
+    <string name="shell_desktop_shortcut_build_rotate">回転</string>
+    <string name="shell_desktop_shortcut_build_stretch">引き伸ばす</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">サイドペインの切り替え</string>
+    <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
+    <string name="shell_desktop_shortcut_friends">フレンド</string>
     <string name="shell_desktop_shortcut_group_build_mode">構築モード</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">デスクトップメニュー</string>
     <string name="shell_desktop_shortcut_group_floaters_windows">フローターとウィンドウ</string>
+    <string name="shell_desktop_shortcut_groups">グループ</string>
+    <string name="shell_desktop_shortcut_inventory">インベントリ</string>
+    <string name="shell_desktop_shortcut_mini_map">ミニマップ</string>
+    <string name="shell_desktop_shortcut_my_profile">私のプロフィール</string>
+    <string name="shell_desktop_shortcut_nearby_chat">近くのチャット</string>
+    <string name="shell_desktop_shortcut_objects">オブジェクト</string>
+    <string name="shell_desktop_shortcut_outfits_appearance">衣装と外見</string>
+    <string name="shell_desktop_shortcut_places_landmarks">場所とランドマーク</string>
+    <string name="shell_desktop_shortcut_preferences">環境設定</string>
+    <string name="shell_desktop_shortcut_radar">レーダー</string>
+    <string name="shell_desktop_shortcut_search">検索</string>
+    <string name="shell_desktop_shortcut_sit_stand">座る / 立つ</string>
+    <string name="shell_desktop_shortcut_take_snapshot">スナップショットを撮る</string>
+    <string name="shell_desktop_shortcut_teleport">テレポート</string>
+    <string name="shell_desktop_shortcut_teleport_home">ホームへテレポート</string>
+    <string name="shell_desktop_shortcut_theme_studio">テーマスタジオ</string>
+    <string name="shell_desktop_shortcut_toggle_build_tools">ビルドツールの切り替え</string>
+    <string name="shell_desktop_shortcut_upload_asset">アセットをアップロード</string>
+    <string name="shell_desktop_shortcut_world_map">ワールドマップ</string>
     <string name="shell_desktop_theme_studio">テーマスタジオ</string>
     <string name="shell_dest_account_create_failed">アカウントを作成できませんでした: %1$s</string>
     <string name="shell_dest_account_saved">ローカルアカウント %1$s を保存しました。</string>
@@ -10696,6 +10752,10 @@
     <string name="world_hud_loupe_release_to_tap">離してタップ</string>
     <string name="world_hud_loupe_toggle">4倍ルーペ</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
+    <string name="world_hud_lower_offset_active_state">親指が届く位置へ下げています</string>
+    <string name="world_hud_lower_offset_cd">装着中の3D HUDを片手で届くよう下へ移動</string>
+    <string name="world_hud_lower_offset_chip">3D HUD位置</string>
+    <string name="world_hud_lower_offset_normal_state">標準位置</string>
     <string name="world_hud_macro_delete_cd">HUDマクロを削除</string>
     <string name="world_hud_macro_dialog_target_hud">対象HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">マクロを下へ移動</string>
@@ -11241,6 +11301,8 @@
     <string name="world_object_weights_server">サーバー</string>
     <string name="world_object_weights_title">オブジェクトウェイト</string>
     <string name="world_object_weights_unavailable">このグリッドまたはオフライン時はオブジェクトウェイトを利用できません。</string>
+    <string name="world_one_handed_swap_to_left_cd">サムアークを左手側に切り替え</string>
+    <string name="world_one_handed_swap_to_right_cd">サムアークを右手側に切り替え</string>
     <string name="world_outfit_lookbook_add">追加</string>
     <string name="world_outfit_lookbook_close_cd">アウトフィット一覧を閉じる</string>
     <string name="world_outfit_lookbook_empty_all">保存されたアウトフィットはまだありません。</string>

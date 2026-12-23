@@ -200,7 +200,6 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -1678,7 +1677,7 @@ private fun MoreProfileCard(
             -> {
                 if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
                     Modifier.themedLiquidGlass(
-                        cornerRadius = 26.dp,
+                        cornerRadius = layout.cornerMedium,
                         alpha = 0.80f,
                         refractionStrength = 0.9f,
                     )
@@ -1719,11 +1718,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.STANDARD,
             -> null
         }
-    val profileCardBorder = if (look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-        look.borderStroke(cs.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
-    } else {
-        hubChrome.profileAndTileBorder
-    }
+    val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     Surface(
         shape = profileShape,
@@ -1740,9 +1735,6 @@ private fun MoreProfileCard(
             .testTag("more_item_my_profile"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-                XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
-            }
             Row(
                 modifier =
                 Modifier
@@ -1857,7 +1849,7 @@ internal fun resolveMoreHubChromeConfig(
         }
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
-            isFrosted || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
+            isFrosted || aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
             else -> look.cardSurface
         },

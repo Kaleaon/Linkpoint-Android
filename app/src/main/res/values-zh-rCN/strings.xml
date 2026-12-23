@@ -2308,6 +2308,11 @@
     <string name="hud_layout_edit_2d_reset_undo">已将 2D HUD 分组位置重置为默认值</string>
     <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
     <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠加层，并与单个 HUD 的双指缩放叠加生效。</string>
+    <string name="hud_layout_one_handed_label">单手拇指弧</string>
+    <string name="hud_layout_one_handed_left">左手拇指</string>
+    <string name="hud_layout_one_handed_off">关闭</string>
+    <string name="hud_layout_one_handed_right">右手拇指</string>
+    <string name="hud_layout_one_handed_summary">在竖屏手机上将移动、操作、工具与横幅停靠到单侧下角</string>
     <string name="hud_layout_padding_bottom_label">底部边距</string>
     <string name="hud_layout_padding_custom_badge">自定义</string>
     <string name="hud_layout_padding_horizontal_label">水平边距</string>
@@ -3239,6 +3244,31 @@
     </plurals>
     <string name="notif_world_alert_fallback">世界提醒</string>
     <string name="notification_web_link_in_chat">聊天中的网页链接</string>
+    <string name="offline_build_collada_confirm_export">导出</string>
+    <string name="offline_build_collada_dialog_subtitle">将本地图元保存为 .dae 文件或 4-LOD + 物理 .zip 包</string>
+    <string name="offline_build_collada_dialog_title">导出 COLLADA</string>
+    <string name="offline_build_collada_export_button">导出 DAE</string>
+    <string name="offline_build_collada_export_failed">COLLADA 导出失败：%1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="other">已将 %1$d 个图元导出为 COLLADA (.dae) · 三角面：%2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="other">已将 %1$d 个图元导出为 LOD + 物理 .zip · 文件数：%2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s 超过 %3$d 面限制（面数：%2$d）。请选择拆分网格或重映射多余面后再导出。</string>
+    <string name="offline_build_collada_face_policy_title">8 面限制策略</string>
+    <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
+    <string name="offline_build_collada_format_single_dae">单个 .dae</string>
+    <string name="offline_build_collada_format_title">格式</string>
+    <string name="offline_build_collada_policy_fail">失败（&gt;8 面）</string>
+    <string name="offline_build_collada_policy_remap">重映射多余面</string>
+    <string name="offline_build_collada_policy_split">拆分网格</string>
+    <string name="offline_build_collada_scope_all">整个场景 (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">已选中 (%1$d)</string>
+    <string name="offline_build_collada_scope_title">导出范围</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="other"> · %1$d 条警告</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">已删除 %1$d 个图元</item>
     </plurals>
@@ -6405,9 +6435,35 @@
     <string name="shell_desktop_menu_world">世界</string>
     <string name="shell_desktop_nearby_chat_placeholder">附近聊天…</string>
     <string name="shell_desktop_say_button">发送</string>
+    <string name="shell_desktop_shortcut_build_focus">聚焦 / 选择</string>
+    <string name="shell_desktop_shortcut_build_move">移动</string>
+    <string name="shell_desktop_shortcut_build_rotate">旋转</string>
+    <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">切换侧边窗格</string>
+    <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
+    <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">桌面菜单</string>
     <string name="shell_desktop_shortcut_group_floaters_windows">浮动面板与窗口</string>
+    <string name="shell_desktop_shortcut_groups">群组</string>
+    <string name="shell_desktop_shortcut_inventory">物品栏</string>
+    <string name="shell_desktop_shortcut_mini_map">小地图</string>
+    <string name="shell_desktop_shortcut_my_profile">我的个人资料</string>
+    <string name="shell_desktop_shortcut_nearby_chat">附近聊天</string>
+    <string name="shell_desktop_shortcut_objects">物体</string>
+    <string name="shell_desktop_shortcut_outfits_appearance">服装与外观</string>
+    <string name="shell_desktop_shortcut_places_landmarks">地点与地标</string>
+    <string name="shell_desktop_shortcut_preferences">偏好设置</string>
+    <string name="shell_desktop_shortcut_radar">雷达</string>
+    <string name="shell_desktop_shortcut_search">搜索</string>
+    <string name="shell_desktop_shortcut_sit_stand">坐下 / 站起</string>
+    <string name="shell_desktop_shortcut_take_snapshot">拍摄快照</string>
+    <string name="shell_desktop_shortcut_teleport">远程传送</string>
+    <string name="shell_desktop_shortcut_teleport_home">传送回家</string>
+    <string name="shell_desktop_shortcut_theme_studio">主题工作室</string>
+    <string name="shell_desktop_shortcut_toggle_build_tools">切换建造工具</string>
+    <string name="shell_desktop_shortcut_upload_asset">上传资产</string>
+    <string name="shell_desktop_shortcut_world_map">世界地图</string>
     <string name="shell_desktop_theme_studio">主题工作室</string>
     <string name="shell_dest_account_create_failed">无法创建账户：%1$s</string>
     <string name="shell_dest_account_saved">已保存本地账户 %1$s。</string>
@@ -10696,6 +10752,10 @@
     <string name="world_hud_loupe_release_to_tap">松开即点击</string>
     <string name="world_hud_loupe_toggle">4倍放大镜</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
+    <string name="world_hud_lower_offset_active_state">已下移至拇指范围</string>
+    <string name="world_hud_lower_offset_cd">将佩戴的 3D HUD 临时下移以便单手触达</string>
+    <string name="world_hud_lower_offset_chip">3D HUD下移</string>
+    <string name="world_hud_lower_offset_normal_state">标准位置</string>
     <string name="world_hud_macro_delete_cd">删除 HUD 宏</string>
     <string name="world_hud_macro_dialog_target_hud">目标 HUD：%1$s</string>
     <string name="world_hud_macro_move_down_cd">下移宏</string>
@@ -11241,6 +11301,8 @@
     <string name="world_object_weights_server">服务器</string>
     <string name="world_object_weights_title">物体权重</string>
     <string name="world_object_weights_unavailable">当前网格或未连接时无法获取物体权重。</string>
+    <string name="world_one_handed_swap_to_left_cd">将拇指弧切换至左手</string>
+    <string name="world_one_handed_swap_to_right_cd">将拇指弧切换至右手</string>
     <string name="world_outfit_lookbook_add">添加</string>
     <string name="world_outfit_lookbook_close_cd">关闭装扮图鉴</string>
     <string name="world_outfit_lookbook_empty_all">暂无已保存的装扮。</string>

@@ -2308,6 +2308,11 @@
     <string name="hud_layout_edit_2d_reset_undo">2D HUD 클러스터 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
+    <string name="hud_layout_one_handed_label">한 손 엄지 아크</string>
+    <string name="hud_layout_one_handed_left">왼손 엄지</string>
+    <string name="hud_layout_one_handed_off">끄기</string>
+    <string name="hud_layout_one_handed_right">오른손 엄지</string>
+    <string name="hud_layout_one_handed_summary">세로 휴대폰에서 이동, 동작, 도구, 배너를 한쪽 하단 모서리에 배치합니다</string>
     <string name="hud_layout_padding_bottom_label">하단 여백</string>
     <string name="hud_layout_padding_custom_badge">사용자 지정</string>
     <string name="hud_layout_padding_horizontal_label">가로 여백</string>
@@ -3239,6 +3244,31 @@
     </plurals>
     <string name="notif_world_alert_fallback">월드 알림</string>
     <string name="notification_web_link_in_chat">채팅의 웹 링크</string>
+    <string name="offline_build_collada_confirm_export">내보내기</string>
+    <string name="offline_build_collada_dialog_subtitle">로컬 프림을 .dae 파일 또는 4-LOD + 물리 .zip 번들로 저장</string>
+    <string name="offline_build_collada_dialog_title">COLLADA 내보내기</string>
+    <string name="offline_build_collada_export_button">DAE 내보내기</string>
+    <string name="offline_build_collada_export_failed">COLLADA 내보내기 실패: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="other">프림 %1$d개를 COLLADA (.dae)로 내보냈습니다 · 삼각형: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="other">프림 %1$d개를 LOD + 물리 .zip으로 내보냈습니다 · 파일: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s 항목이 %3$d면 제한을 초과했습니다(면 수: %2$d). 내보내려면 메시 분할 또는 초과 면 재매핑을 선택하세요.</string>
+    <string name="offline_build_collada_face_policy_title">8면 제한 정책</string>
+    <string name="offline_build_collada_format_lod_zip">4-LOD + 물리 .zip</string>
+    <string name="offline_build_collada_format_single_dae">단일 .dae</string>
+    <string name="offline_build_collada_format_title">형식</string>
+    <string name="offline_build_collada_policy_fail">실패 (8면 초과)</string>
+    <string name="offline_build_collada_policy_remap">초과 면 재매핑</string>
+    <string name="offline_build_collada_policy_split">메시 분할</string>
+    <string name="offline_build_collada_scope_all">전체 씬 (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">선택됨 (%1$d)</string>
+    <string name="offline_build_collada_scope_title">내보내기 범위</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="other"> · 경고 %1$d건</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">프림 %1$d개를 삭제했습니다</item>
     </plurals>
@@ -6405,9 +6435,35 @@
     <string name="shell_desktop_menu_world">월드</string>
     <string name="shell_desktop_nearby_chat_placeholder">근처 채팅…</string>
     <string name="shell_desktop_say_button">말하기</string>
+    <string name="shell_desktop_shortcut_build_focus">포커스 / 선택</string>
+    <string name="shell_desktop_shortcut_build_move">이동</string>
+    <string name="shell_desktop_shortcut_build_rotate">회전</string>
+    <string name="shell_desktop_shortcut_build_stretch">늘리기</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">사이드 패널 전환</string>
+    <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
+    <string name="shell_desktop_shortcut_friends">친구</string>
     <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">데스크톱 메뉴</string>
     <string name="shell_desktop_shortcut_group_floaters_windows">플로터 및 창</string>
+    <string name="shell_desktop_shortcut_groups">그룹</string>
+    <string name="shell_desktop_shortcut_inventory">인벤토리</string>
+    <string name="shell_desktop_shortcut_mini_map">미니맵</string>
+    <string name="shell_desktop_shortcut_my_profile">내 프로필</string>
+    <string name="shell_desktop_shortcut_nearby_chat">근처 채팅</string>
+    <string name="shell_desktop_shortcut_objects">오브젝트</string>
+    <string name="shell_desktop_shortcut_outfits_appearance">의상 및 외모</string>
+    <string name="shell_desktop_shortcut_places_landmarks">장소 및 랜드마크</string>
+    <string name="shell_desktop_shortcut_preferences">환경 설정</string>
+    <string name="shell_desktop_shortcut_radar">레이더</string>
+    <string name="shell_desktop_shortcut_search">검색</string>
+    <string name="shell_desktop_shortcut_sit_stand">앉기 / 서기</string>
+    <string name="shell_desktop_shortcut_take_snapshot">스냅샷 찍기</string>
+    <string name="shell_desktop_shortcut_teleport">텔레포트</string>
+    <string name="shell_desktop_shortcut_teleport_home">홈으로 텔레포트</string>
+    <string name="shell_desktop_shortcut_theme_studio">테마 스튜디오</string>
+    <string name="shell_desktop_shortcut_toggle_build_tools">빌드 도구 전환</string>
+    <string name="shell_desktop_shortcut_upload_asset">에셋 업로드</string>
+    <string name="shell_desktop_shortcut_world_map">월드 맵</string>
     <string name="shell_desktop_theme_studio">테마 스튜디오</string>
     <string name="shell_dest_account_create_failed">계정을 생성할 수 없습니다: %1$s</string>
     <string name="shell_dest_account_saved">로컬 계정 %1$s 저장됨.</string>
@@ -10696,6 +10752,10 @@
     <string name="world_hud_loupe_release_to_tap">떼어서 탭</string>
     <string name="world_hud_loupe_toggle">4배 돋보기</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
+    <string name="world_hud_lower_offset_active_state">엄지 범위로 내려짐</string>
+    <string name="world_hud_lower_offset_cd">착용 중인 3D HUD를 한 손으로 닿게 아래로 내리기</string>
+    <string name="world_hud_lower_offset_chip">3D HUD 위치</string>
+    <string name="world_hud_lower_offset_normal_state">기본 위치</string>
     <string name="world_hud_macro_delete_cd">HUD 매크로 삭제</string>
     <string name="world_hud_macro_dialog_target_hud">대상 HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">매크로 아래로 이동</string>
@@ -11241,6 +11301,8 @@
     <string name="world_object_weights_server">서버</string>
     <string name="world_object_weights_title">오브젝트 가중치</string>
     <string name="world_object_weights_unavailable">이 그리드 또는 오프라인 상태에서는 오브젝트 가중치를 사용할 수 없습니다.</string>
+    <string name="world_one_handed_swap_to_left_cd">엄지 아크를 왼손으로 전환</string>
+    <string name="world_one_handed_swap_to_right_cd">엄지 아크를 오른손으로 전환</string>
     <string name="world_outfit_lookbook_add">추가</string>
     <string name="world_outfit_lookbook_close_cd">의상 룩북 닫기</string>
     <string name="world_outfit_lookbook_empty_all">저장된 의상이 아직 없습니다.</string>
