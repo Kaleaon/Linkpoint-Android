@@ -5105,17 +5105,14 @@ class WorldRenderer(
     }
 
     private fun updateFpsStatsWindow(frameTimeNanos: Long) {
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            publishFrameTelemetryStats(frames, avgFrameMs, frameTimeNanos)
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        val sample = app.linkpoint.viewer.world.shared.FpsWindowRollover.evaluate(
+            frames = frames,
+            fpsClockNanos = fpsClock,
+            frameTimeNanos = frameTimeNanos,
+        ) ?: return
+        publishFrameTelemetryStats(sample.normalizedFps, sample.avgFrameMs, frameTimeNanos)
+        frames = 0
+        fpsClock = frameTimeNanos
     }
 
     private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
@@ -5786,17 +5783,7 @@ class WorldRenderer(
             )
             applyPostFrameGovernorResult(frameResult)
         }
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            publishFrameTelemetryStats(frames, avgFrameMs, frameTimeNanos)
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        updateFpsStatsWindow(frameTimeNanos)
     }
 
     private fun applyPostFrameGovernorResult(
