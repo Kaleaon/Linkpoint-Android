@@ -137,7 +137,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactLcarsRendersSubViewBarForAll19LiveShellScreensWithAccessibleTouchTargets() {
         val host = testHost()
-        assertEquals(20, ScreenSubViewRegistry.LIVE_SHELL_SCREENS.size)
+        assertEquals(21, ScreenSubViewRegistry.LIVE_SHELL_SCREENS.size)
 
         var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.LIVE_SHELL_SCREENS.first())
 
