@@ -172,6 +172,31 @@ if len(args) >= 2 and args[0] == "api":
         emit_json(json.dumps(compares[spec]), jq_expr)
         sys.exit(0)
 
+    if path.startswith("repos/") and "/actions/workflows/" in path and path.endswith("/runs"):
+        workflow_id = path.split("/actions/workflows/", 1)[1][:-len("/runs")]
+        raw_per_page = query.get("per_page", ["30"])[0]
+        try:
+            per_page = int(raw_per_page)
+        except ValueError:
+            per_page = 30
+        per_page = max(1, min(per_page, 100))
+
+        head_sha_filter = query.get("head_sha", [None])[0]
+        runs = list(state.get("workflow_runs", {}).get(workflow_id, []))
+        if head_sha_filter is not None:
+            runs = [
+                run for run in runs
+                if "head_sha" not in run or run.get("head_sha") == head_sha_filter
+            ]
+
+        payload = {
+            "total_count": len(runs),
+            "workflow_runs": runs[:per_page],
+        }
+        save()
+        emit_json(json.dumps(payload), jq_expr)
+        sys.exit(0)
+
     save()
     sys.stderr.write(f"Unsupported api endpoint: {endpoint}\\n")
     sys.exit(1)
@@ -878,6 +903,253 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(guard_proc.returncode, 0, msg=f"{guard_proc.stdout}\n{guard_proc.stderr}")
         self.assertEqual(guard_out["should_publish"], "true")
         self.assertEqual(guard_out["is_latest"], "true")
+
+    def _run_check_changes_with_workflow_runs(
+        self,
+        *,
+        event_name: str = "schedule",
+        workflow_runs: dict[str, list[dict]] | None = None,
+        current_run_id: str = "999999",
+    ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        prev_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        workdir, _, base_env = self._setup_workspace(
+            run_number=711,
+            initial_state={
+                "releases": {
+                    "v2.0.0.696": {"isDraft": False, "isLatest": True, "assets": []},
+                },
+                "commits": {"v2.0.0.696": prev_sha},
+                "compare": {
+                    f"{prev_sha}...{head_sha}": {
+                        "status": "ahead",
+                        "files": [{"filename": "app/src/main/kotlin/App.kt"}],
+                    }
+                },
+                "workflow_runs": workflow_runs or {},
+            },
+        )
+        env = base_env.copy()
+        env.update({
+            "EVENT_NAME": event_name,
+            "HEAD_SHA": head_sha,
+            "CURRENT_RUN_ID": current_run_id,
+        })
+        return self._run_step("check", workdir, env, job="check-changes")
+
+    def test_check_changes_skips_when_ci_failed(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        proc, out = self._run_check_changes_with_workflow_runs(
+            workflow_runs={
+                "ci.yml": [
+                    {
+                        "id": 1001,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "created_at": "2026-12-23T01:00:00Z",
+                    },
+                ],
+            },
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out["should_publish"], "false")
+
+    def test_check_changes_skips_when_ci_is_active(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        for active_status in ("queued", "in_progress"):
+            with self.subTest(status=active_status):
+                proc, out = self._run_check_changes_with_workflow_runs(
+                    workflow_runs={
+                        "ci.yml": [
+                            {
+                                "id": 1002,
+                                "head_sha": head_sha,
+                                "status": active_status,
+                                "conclusion": None,
+                                "created_at": "2026-12-23T02:00:00Z",
+                            },
+                        ],
+                    },
+                )
+                self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+                self.assertEqual(out["should_publish"], "false")
+
+    def test_check_changes_skips_when_prior_publish_failed_or_active(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        for label, prior_run in (
+            (
+                "failed_prior_publish",
+                {
+                    "id": 2001,
+                    "head_sha": head_sha,
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "created_at": "2026-12-23T01:30:00Z",
+                },
+            ),
+            (
+                "active_prior_publish",
+                {
+                    "id": 2002,
+                    "head_sha": head_sha,
+                    "status": "in_progress",
+                    "conclusion": None,
+                    "created_at": "2026-12-23T01:30:00Z",
+                },
+            ),
+        ):
+            with self.subTest(case=label):
+                proc, out = self._run_check_changes_with_workflow_runs(
+                    workflow_runs={
+                        "ci.yml": [
+                            {
+                                "id": 1003,
+                                "head_sha": head_sha,
+                                "status": "completed",
+                                "conclusion": "success",
+                                "created_at": "2026-12-23T01:00:00Z",
+                            },
+                        ],
+                        "publish.yml": [prior_run],
+                    },
+                    current_run_id="2999",
+                )
+                self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+                self.assertEqual(out["should_publish"], "false")
+
+    def test_check_changes_proceeds_on_newer_passing_ci_and_ignores_cancelled(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        other_sha = "dddddddddddddddddddddddddddddddddddddddd"
+        proc, out = self._run_check_changes_with_workflow_runs(
+            workflow_runs={
+                "ci.yml": [
+                    {
+                        "id": 1010,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "created_at": "2026-12-23T01:00:00Z",
+                    },
+                    {
+                        "id": 1011,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "success",
+                        "created_at": "2026-12-23T02:00:00Z",
+                    },
+                    {
+                        "id": 1012,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "cancelled",
+                        "created_at": "2026-12-23T03:00:00Z",
+                    },
+                    {
+                        "id": 1013,
+                        "head_sha": other_sha,
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "created_at": "2026-12-23T04:00:00Z",
+                    },
+                ],
+                "publish.yml": [
+                    {
+                        "id": 2010,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "cancelled",
+                        "created_at": "2026-12-23T02:30:00Z",
+                    },
+                ],
+            },
+            current_run_id="2999",
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out["should_publish"], "true")
+
+    def test_check_changes_ignores_current_run_id_in_publish_runs(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        proc, out = self._run_check_changes_with_workflow_runs(
+            workflow_runs={
+                "ci.yml": [
+                    {
+                        "id": 1020,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "success",
+                        "created_at": "2026-12-23T01:00:00Z",
+                    },
+                ],
+                "publish.yml": [
+                    {
+                        "id": 51264105577,
+                        "head_sha": head_sha,
+                        "status": "in_progress",
+                        "conclusion": None,
+                        "created_at": "2026-12-23T02:00:00Z",
+                    },
+                ],
+            },
+            current_run_id="51264105577",
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out["should_publish"], "true")
+
+    def test_check_changes_workflow_dispatch_overrides_failed_runs(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        proc, out = self._run_check_changes_with_workflow_runs(
+            event_name="workflow_dispatch",
+            workflow_runs={
+                "ci.yml": [
+                    {
+                        "id": 1030,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "created_at": "2026-12-23T01:00:00Z",
+                    },
+                ],
+                "publish.yml": [
+                    {
+                        "id": 2030,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "created_at": "2026-12-23T01:30:00Z",
+                    },
+                ],
+            },
+            current_run_id="2999",
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out["should_publish"], "true")
+
+    def test_check_changes_job_permissions_and_current_run_id_env(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf)'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(proc.stdout)
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
+        check_job = wf["jobs"]["check-changes"]
+        self.assertEqual(
+            check_job.get("permissions"),
+            {"contents": "read", "actions": "read"},
+        )
+        check_steps = [s for s in check_job.get("steps", []) if s.get("id") == "check"]
+        self.assertEqual(len(check_steps), 1)
+        self.assertEqual(
+            check_steps[0].get("env", {}).get("CURRENT_RUN_ID"),
+            "${{ github.run_id }}",
+        )
 
     def test_all_publish_workflow_releases_api_calls_use_paginate_and_slurp(self) -> None:
         all_jobs = _load_all_publish_run_steps()

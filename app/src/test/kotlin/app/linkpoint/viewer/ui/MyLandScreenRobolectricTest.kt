@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -282,5 +284,45 @@ class MyLandScreenRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
         assertTrue(observedLook?.badgeShape is RoundedCornerShape)
+    }
+
+    @Test
+    fun frutigerAeroRendersThemedSurfacesWithTagsTouchTargetsAndNonGlassFallback() {
+        var glassEnabled by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.key == "aero" },
+                layout = LayoutPacks.FRUTIGER_AERO,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    MyLandScreenContent(
+                        state = sampleState(),
+                        onRefresh = {},
+                        onTeleportToParcel = {},
+                        onShowParcelOnMap = {},
+                        onOpenGroupContribution = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcel_card_0"))
+        val _ = composeRule.onNodeWithTag("my_land_parcel_card_0").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("my_land_parcel_type_0").assertIsDisplayed().assertTextContains("Mainland")
+        val _ = composeRule.onNodeWithTag("my_land_parcel_teleport_0").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("my_land_parcel_map_0").assertHeightIsAtLeast(48.dp)
+
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_groups_list"))
+        val _ = composeRule.onNodeWithTag("my_land_groups_list").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("my_land_group_row_0").assertHeightIsAtLeast(48.dp)
+
+        // Verify clean fallback when glass effects are disabled
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("my_land_groups_list").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcel_card_0"))
+        val _ = composeRule.onNodeWithTag("my_land_parcel_card_0").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("my_land_parcel_type_0").assertIsDisplayed()
     }
 }
