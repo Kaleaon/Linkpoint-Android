@@ -162,7 +162,23 @@
     <string name="event_action_remind_me">提醒我</string>
     <string name="event_action_reminder_set">已设提醒</string>
     <string name="event_action_save_to_calendar">保存到日历</string>
+    <string name="event_calendar_default_event_summary">Second Life 活动</string>
+    <string name="event_calendar_fallback_event_title">活动 #%1$s</string>
+    <string name="event_calendar_meta_category">类别：%1$s</string>
+    <string name="event_calendar_meta_cover">入场费：%1$s</string>
+    <string name="event_calendar_meta_host">主办方：%1$s</string>
+    <string name="event_calendar_rent_due_title">租金到期：%1$s</string>
+    <string name="event_calendar_rent_lease_fallback">租约</string>
+    <string name="event_calendar_rent_meta_cycle">周期：%1$d 天</string>
+    <string name="event_calendar_rent_meta_landlord">房东：%1$s</string>
+    <string name="event_calendar_rent_meta_parcel">地块：%1$s</string>
+    <string name="event_calendar_rent_meta_rent">租金：%1$s</string>
     <string name="event_error_share_failed">无法在此设备上分享日历事件。</string>
+    <string name="event_ics_default_summary">Second Life 通知</string>
+    <string name="event_ics_from_header">发件人：%1$s</string>
+    <string name="event_ics_group_header">群组：%1$s</string>
+    <string name="event_ics_group_notice_default_summary">Second Life 群组通知</string>
+    <string name="event_ics_valarm_description">提醒</string>
     <string name="event_planner_new_event_action">新建活动</string>
     <string name="event_planner_new_event_title">新建活动</string>
     <string name="event_planner_reminder_meta">%1$s · 提前 %2$d 分钟提醒</string>
@@ -1515,7 +1531,7 @@
         <item quantity="other">发送错误报告（已保存 %1$d 份）</item>
     </plurals>
     <string name="shell_login_settings">设置</string>
-    <string name="shell_login_sgc_dialing_console_grid_link">SGC 对话 // 全球资源链</string>
+    <string name="shell_login_sgc_dialing_console_grid_link">SGC 拨号控制台 // 网格链接</string>
     <string name="shell_login_show_password_cd">显示密码</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint 网格签名</string>
     <string name="shell_login_sound">声音</string>

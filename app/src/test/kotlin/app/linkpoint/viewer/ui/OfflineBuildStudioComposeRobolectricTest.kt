@@ -311,6 +311,117 @@ class OfflineBuildStudioComposeRobolectricTest {
     }
 
     @Test
+    fun switchingTabsInOfflineCompanionHubPreservesPrimsSelectionGridAndUndoHistory() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineCompanionHubScreen(
+                    host = host,
+                    currentGridKey = Grid.AGNI.key,
+                    currentResidentName = "",
+                    onConnectAndTeleport = { _, _ -> },
+                )
+            }
+        }
+
+        // Open Build Studio tab
+        val buildTab = composeRule.onNodeWithTag("offline_hub_tab_build_studio")
+        val _ = buildTab.performScrollTo()
+        val _ = buildTab.performClick()
+        val _ = composeRule.onNodeWithTag("offline_build_studio_screen").assertIsDisplayed()
+
+        // Create two prims and enable grid snap
+        val createButton = composeRule.onNodeWithTag("offline_build_create_prim_button")
+        val _ = createButton.performClick()
+        val _ = createButton.performClick()
+        val snapToggle = composeRule.onNodeWithTag("build_grid_snap_toggle")
+        val _ = snapToggle.performScrollTo()
+        val _ = snapToggle.performClick()
+        composeRule.waitForIdle()
+
+        val stateBeforeSwitch = host.offlineBuildStudio.state
+        val primIdsBefore = stateBeforeSwitch.primsSnapshot().map { it.localId }
+        val selectedBefore = stateBeforeSwitch.selectedLocalIds
+        assertEquals(2, primIdsBefore.size)
+        assertTrue(stateBeforeSwitch.gridSettings.snapEnabled)
+        assertTrue(stateBeforeSwitch.canUndo)
+
+        // Switch away to Chat Logs tab, then return to Build Studio
+        val chatTab = composeRule.onNodeWithTag("offline_hub_tab_chat_logs")
+        val _ = chatTab.performScrollTo()
+        val _ = chatTab.performClick()
+        val _ = composeRule.onNodeWithTag("offline_hub_no_accounts").assertIsDisplayed()
+
+        val _ = buildTab.performScrollTo()
+        val _ = buildTab.performClick()
+        val _ = composeRule.onNodeWithTag("offline_build_studio_screen").assertIsDisplayed()
+
+        val stateAfterSwitch = host.offlineBuildStudio.state
+        assertEquals(primIdsBefore, stateAfterSwitch.primsSnapshot().map { it.localId })
+        assertEquals(selectedBefore, stateAfterSwitch.selectedLocalIds)
+        assertTrue(stateAfterSwitch.gridSettings.snapEnabled)
+        assertTrue(stateAfterSwitch.canUndo)
+
+        // Verify Undo still works after returning from another tab
+        val undoButton = composeRule.onNodeWithTag("offline_build_undo_button")
+        val _ = undoButton.performScrollTo()
+        val _ = undoButton.assertIsEnabled()
+        val _ = undoButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, stateAfterSwitch.primsSnapshot().size)
+    }
+
+    @Test
+    fun offlineBuildTexturePanelOpensLocalTexturePickerAndAppliesSelectedTexture() {
+        val rgba = ByteArray(4 * 4 * 4) { 0xFF.toByte() }
+        val (entry, _) = host.studioLocalAssetStore.register(
+            displayName = "Test Brick",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = rgba,
+            hasAlpha = false,
+        )
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    textureStore = host.studioLocalAssetStore,
+                    host = host,
+                )
+            }
+        }
+
+        // Verify .pfs Open & Save controls meet >= 48.dp touch target size
+        val openPfsButton = composeRule.onNodeWithTag("offline_build_pfs_open_button")
+        val _ = openPfsButton.performScrollTo()
+        val _ = openPfsButton.assertHeightIsAtLeast(48.dp)
+        val savePfsButton = composeRule.onNodeWithTag("offline_build_pfs_save_button")
+        val _ = savePfsButton.performScrollTo()
+        val _ = savePfsButton.assertHeightIsAtLeast(48.dp)
+
+        // Switch to Texture tab and open Local Texture Picker
+        val textureTab = composeRule.onNodeWithTag("offline_build_tab_texture")
+        val _ = textureTab.performScrollTo()
+        val _ = textureTab.performClick()
+
+        val pickButton = composeRule.onNodeWithTag("offline_build_pick_local_texture_button")
+        val _ = pickButton.performScrollTo()
+        val _ = pickButton.assertHeightIsAtLeast(48.dp)
+        val _ = pickButton.performClick()
+        composeRule.waitForIdle()
+
+        // Apply the registered local texture from LocalTexturePickerSheet
+        val applyButton = composeRule.onNodeWithTag("local_texture_apply_btn")
+        val _ = applyButton.performClick()
+        composeRule.waitForIdle()
+
+        val updatedPrim = state.scene.get(prim.localId)!!
+        assertEquals(entry.id, updatedPrim.textures!!.default.textureId)
+    }
+
+    @Test
     fun advisoryLandImpactUpdatesOnCreateEditDeleteAndWarnsWhenOverTargetBudget() {
         val state = OfflineBuildStudioState()
         composeRule.setContent {

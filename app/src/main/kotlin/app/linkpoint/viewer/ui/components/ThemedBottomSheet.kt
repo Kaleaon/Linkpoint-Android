@@ -75,6 +75,7 @@ import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
+import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -950,6 +951,7 @@ private fun ThemedBottomSheetImpl(
                     insetsModifier = surfaceInsetsModifier,
                 ) {
                     ProvideModalTransitionAudioScope(transitionAudio) {
+                        val applyReadingMeasure = !(archetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && adaptiveSpec.twoColumn)
                         if (title != null) {
                             ThemedToolPanel(
                                 title = title,
@@ -963,6 +965,7 @@ private fun ThemedBottomSheetImpl(
                                 headerFocusRequester = headerFocusRequester,
                                 scrollableBody = scrollableBody,
                                 embeddedInSheet = true,
+                                applyReadingMeasure = applyReadingMeasure,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = false),
@@ -971,10 +974,10 @@ private fun ThemedBottomSheetImpl(
                             )
                         } else {
                             CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
-                                val maxMeasure = if (archetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && adaptiveSpec.twoColumn) {
-                                    null
-                                } else {
+                                val maxMeasure = if (applyReadingMeasure) {
                                     resolvedLook.measure
+                                } else {
+                                    null
                                 }
                                 if (maxMeasure != null) {
                                     Box(
@@ -996,6 +999,7 @@ private fun ThemedBottomSheetImpl(
                             }
                         }
                     }
+                    ModalSoftKeyBar(applySystemBarPadding = false)
                 }
             }
         }
@@ -1095,6 +1099,8 @@ private fun ThemedBottomSheetImpl(
                     playTransitionSound = false,
                     canDismiss = canDismiss,
                     onDismissBlocked = onDismissBlocked,
+                    registerSoftKeys = false,
+                    showSoftKeyBar = false,
                 ) { _ ->
                     HingeSafeModalFrame(
                         paneContentAlignment = Alignment.BottomCenter,
@@ -1107,7 +1113,6 @@ private fun ThemedBottomSheetImpl(
                             }
                         },
                         paneTestTag = "hinge_safe_bottom_sheet_pane",
-                        metrics = safePane,
                     ) { activePane ->
                         Box(
                             modifier = modifier
@@ -1143,6 +1148,8 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                registerSoftKeys = false,
+                showSoftKeyBar = false,
             ) { _ ->
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.CenterEnd,
@@ -1155,7 +1162,6 @@ private fun ThemedBottomSheetImpl(
                         }
                     },
                     paneTestTag = "hinge_safe_trailing_side_sheet_pane",
-                    metrics = safePane,
                 ) { activePane ->
                     val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
                         adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
@@ -1184,12 +1190,6 @@ private fun ThemedBottomSheetImpl(
         }
 
         AdaptiveSheetPresentation.CENTERED_MODAL -> {
-            val effectiveHeightDp = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
-                safePane.paneHeightDp
-            } else {
-                windowHeightDp
-            }
-            val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp)
             ThemedModalDialog(
                 onDismissRequest = handleDismissRequest,
                 properties = DialogProperties(
@@ -1201,6 +1201,8 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                registerSoftKeys = false,
+                showSoftKeyBar = false,
             ) { _ ->
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,
@@ -1213,8 +1215,13 @@ private fun ThemedBottomSheetImpl(
                         }
                     },
                     paneTestTag = "hinge_safe_centered_modal_pane",
-                    metrics = safePane,
                 ) { activePane ->
+                    val effectiveHeightDp = if (activePane.isConstrained && activePane.paneHeightDp > 0.dp) {
+                        activePane.paneHeightDp
+                    } else {
+                        windowHeightDp
+                    }
+                    val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp)
                     val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
                         adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
                     } else {
