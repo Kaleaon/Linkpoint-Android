@@ -303,6 +303,14 @@
         <item quantity="other">نقل %1$d عنصر تجريبي إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">نقل إلى سلة المهملات</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="zero">سيتم تخطي %1$d عنصر مرتدى أو مجلد يحتوي على عنصر مرتدى.</item>
+        <item quantity="one">سيتم تخطي عنصر مرتدى واحد أو مجلد يحتوي على عنصر مرتدى (%1$d).</item>
+        <item quantity="two">سيتم تخطي عنصرين مرتديين أو مجلدين يحتويان على عناصر مرتداة (%1$d).</item>
+        <item quantity="few">سيتم تخطي %1$d عناصر مرتداة أو مجلدات تحتوي على عناصر مرتداة.</item>
+        <item quantity="many">سيتم تخطي %1$d عنصراً مرتدى أو مجلداً يحتوي على عناصر مرتداة.</item>
+        <item quantity="other">سيتم تخطي %1$d عنصر مرتدى أو مجلد يحتوي على عناصر مرتداة.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">نقل العناصر التجريبية إلى سلة المهملات؟</string>
     <string name="inventory_filter_more_types_helper">اختيار نوع إضافي يمسح مرشح الفئة.</string>
     <string name="inventory_filter_section_category">الفئة (اختيار واحد)</string>
@@ -770,6 +778,14 @@
     <string name="social_chat_logs_chip">السجلات</string>
     <string name="social_chat_logs_loading">جارٍ تحميل سجلات الدردشة…</string>
     <string name="social_chat_lure_from">من %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="zero">%1$s و%2$d آخرين يكتبون…</item>
+        <item quantity="one">%1$s وشخص آخر (%2$d) يكتبان…</item>
+        <item quantity="two">%1$s وشخصان آخران (%2$d) يكتبون…</item>
+        <item quantity="few">%1$s و%2$d آخرون يكتبون…</item>
+        <item quantity="many">%1$s و%2$d آخرين يكتبون…</item>
+        <item quantity="other">%1$s و%2$d آخرين يكتبون…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">الإشارة إلى %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="zero">الإشارة إلى %1$s، على بُعد %2$d أمتار</item>
@@ -803,6 +819,7 @@
     <string name="social_chat_send_im">إرسال رسالة فورية</string>
     <string name="social_chat_show_original">عرض الأصل</string>
     <string name="social_chat_show_translation">عرض الترجمة</string>
+    <string name="social_chat_someone_is_typing">شخص ما يكتب…</string>
     <string name="social_chat_switch_range_action">التبديل إلى نطاق %1$s</string>
     <string name="social_chat_tap_to_open_conversation">اضغط لفتح المحادثة</string>
     <string name="social_chat_teleport_offer">عرض عن بعد</string>
@@ -818,6 +835,7 @@
     <string name="social_chat_translation_error_translation_failed">فشلت الترجمة</string>
     <string name="social_chat_translation_pack_required">حزمة اللغة مطلوبة</string>
     <string name="social_chat_translation_retry">إعادة المحاولة</string>
+    <string name="social_chat_two_typing">%1$s و%2$s يكتبان…</string>
     <string name="social_chat_unblock_resident">سكني غير مقفل</string>
     <string name="social_conference_cancel">إلغاء</string>
     <string name="social_conference_select">مؤتمر</string>

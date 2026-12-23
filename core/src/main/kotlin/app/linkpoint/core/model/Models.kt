@@ -567,6 +567,11 @@ sealed interface SessionNoticeReason {
         val folderName: String,
         val protectedChildName: String,
     ) : SessionNoticeReason
+    data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
+    data class AncestorContainsWornItem(
+        val folderName: String,
+        val wornItemName: String,
+    ) : SessionNoticeReason
     data class UserFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data object CurrentOutfitFoldersProtected : SessionNoticeReason
     data class CannotCreateInLibrary(val kind: InventoryCreationKind) : SessionNoticeReason
@@ -2434,6 +2439,92 @@ data class InventoryState(
 
     /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
+
+    /**
+     * Returns the set of actively worn inventory item IDs by unioning:
+     * 1. [wornWearables] entry item IDs and their resolved `AT_LINK` targets when loaded,
+     * 2. [wornAttachmentIds] and their resolved `AT_LINK` targets when loaded, and
+     * 3. items and resolved `AT_LINK` targets inside the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`),
+     *    skipping folder links (`AT_LINK_FOLDER = 25`).
+     */
+    fun activeWornItemIds(
+        wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+        wornAttachmentIds: Set<UUID> = emptySet(),
+    ): Set<UUID> {
+        val result = LinkedHashSet<UUID>()
+        val zeroUuid = UUID(0L, 0L)
+        fun addWithResolved(id: UUID) {
+            if (id == zeroUuid) return
+            val _ = result.add(id)
+            val found = findItem(id) ?: return
+            if (found.assetType == 24) {
+                val targetId = linkTargetId(found)
+                if (targetId != zeroUuid) {
+                    val _ = result.add(targetId)
+                }
+            }
+        }
+        for (entries in wornWearables.values) {
+            for (entry in entries) {
+                addWithResolved(entry.itemId)
+            }
+        }
+        for (attachmentId in wornAttachmentIds) {
+            addWithResolved(attachmentId)
+        }
+        val cofId = currentOutfitFolderId()
+        if (cofId != null) {
+            for (folderId in subtreeFolderIds(cofId)) {
+                for (raw in items[folderId].orEmpty()) {
+                    if (raw.assetType == 25 || effectiveAssetType(raw) == 25) continue
+                    if (raw.id != zeroUuid) {
+                        val _ = result.add(raw.id)
+                    }
+                    if (raw.assetType == 24) {
+                        val targetId = linkTargetId(raw)
+                        if (targetId != zeroUuid) {
+                            val _ = result.add(targetId)
+                        }
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Returns the first loaded item inside [folderId]'s subtree whose ID is in [activeWornItemIds],
+     * or `null` when no loaded descendant item is actively worn.
+     *
+     * Unloaded subfolders cannot be inspected for worn descendants until synced; this check
+     * evaluates loaded subtree state only.
+     */
+    fun firstWornDescendantItem(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): InventoryItem? {
+        if (activeWornItemIds.isEmpty()) return null
+        for (subId in subtreeFolderIds(folderId)) {
+            val folderItems = items[subId] ?: continue
+            for (item in folderItems) {
+                if (item.id in activeWornItemIds) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * True when any loaded item inside [folderId]'s subtree is in [activeWornItemIds].
+     *
+     * Unloaded subfolders cannot be inspected for worn descendants until synced; this check
+     * evaluates loaded subtree state only.
+     */
+    fun hasWornDescendant(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): Boolean = firstWornDescendantItem(folderId, activeWornItemIds) != null
 
     /**
      * Typed counterpart of [destinationValidationError] for localized UI notices.

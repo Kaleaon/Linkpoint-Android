@@ -251,6 +251,10 @@
         <item quantity="other">%1$d Demo-Einträge in den Papierkorb verschieben? Aktuelles Outfit, Bibliothek und geschützte Systemordner werden übersprungen. Nichts wird dauerhaft gelöscht.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">In den Papierkorb</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d getragener Gegenstand oder Ordner mit getragenem Gegenstand wird übersprungen.</item>
+        <item quantity="other">%1$d getragene Gegenstände oder Ordner mit getragenen Gegenständen werden übersprungen.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Demos in den Papierkorb verschieben?</string>
     <string name="inventory_filter_more_types_helper">Die Auswahl eines weiteren Typs setzt den Kategoriefilter zurück.</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>
@@ -634,6 +638,10 @@
     <string name="social_chat_logs_chip">Protokolle</string>
     <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
     <string name="social_chat_lure_from">von %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s und %2$d weitere Person tippen…</item>
+        <item quantity="other">%1$s und %2$d weitere Personen tippen…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">%1$s erwähnen</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">%1$s erwähnen, %2$d Meter entfernt</item>
@@ -663,6 +671,7 @@
     <string name="social_chat_send_im">IM senden</string>
     <string name="social_chat_show_original">Original anzeigen</string>
     <string name="social_chat_show_translation">Übersetzung anzeigen</string>
+    <string name="social_chat_someone_is_typing">Jemand tippt…</string>
     <string name="social_chat_switch_range_action">Zu Reichweite %1$s wechseln</string>
     <string name="social_chat_tap_to_open_conversation">Tippen zum Öffnen des Gesprächs</string>
     <string name="social_chat_teleport_offer">Teleportangebot</string>
@@ -678,6 +687,7 @@
     <string name="social_chat_translation_error_translation_failed">Übersetzung fehlgeschlagen</string>
     <string name="social_chat_translation_pack_required">Sprachpaket erforderlich</string>
     <string name="social_chat_translation_retry">Erneut versuchen</string>
+    <string name="social_chat_two_typing">%1$s und %2$s tippen…</string>
     <string name="social_chat_unblock_resident">Entsperren Resident</string>
     <string name="social_conference_cancel">Abbrechen</string>
     <string name="social_conference_select">Konferenz</string>
