@@ -146,7 +146,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {

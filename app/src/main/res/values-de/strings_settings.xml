@@ -2178,6 +2178,7 @@
     <string name="settings_tactile_haptic_feedback">Taktiles haptisches Feedback</string>
     <string name="settings_tactile_haptics_disabled_summary">Deaktiviert — kein Vibrationsfeedback für 3D-Ansicht oder Einstellungen</string>
     <string name="settings_tactile_haptics_enabled_summary">Aktiviert — klares Tastfeedback für 3D-Objekte, HUD, Bewegungssteuerung und Schalter (folgt System-Haptik)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">Art déco</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">Glänzender Nassglas-Schimmer, Polarlicht-Glühen &amp; leuchtendes Vista/7-Dock</string>
