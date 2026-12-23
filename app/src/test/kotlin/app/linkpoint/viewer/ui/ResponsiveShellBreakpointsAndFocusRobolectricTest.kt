@@ -80,6 +80,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -2253,12 +2254,12 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun moreScreen_quickTilesUseSingleColumnBelow360dpAndTwoColumnsAt360dp() {
+    fun moreScreen_sectionTilesUseSingleColumnBelow360dpAndTwoColumnsAt360dp() {
         var viewportWidth by mutableStateOf(320.dp)
-        val quickTiles = MoreScreen.entries.filter { it.isQuickTile }
-        assertTrue("Expected at least 2 quick tiles in MoreScreen", quickTiles.size >= 2)
-        val firstTileTag = "more_item_${quickTiles[0].name.lowercase()}"
-        val secondTileTag = "more_item_${quickTiles[1].name.lowercase()}"
+        val worldTiles = MoreScreen.entries.filter { it.section == MoreSection.WORLD_AND_ASSETS }
+        assertTrue("Expected at least 2 World and Assets tiles in MoreScreen", worldTiles.size >= 2)
+        val firstTileTag = "more_item_${worldTiles[0].name.lowercase()}"
+        val secondTileTag = "more_item_${worldTiles[1].name.lowercase()}"
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
@@ -2273,12 +2274,12 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val firstNarrow = composeRule.onNodeWithTag(firstTileTag).getUnclippedBoundsInRoot()
         val secondNarrow = composeRule.onNodeWithTag(secondTileTag).getUnclippedBoundsInRoot()
         assertTrue(
-            "At 320dp quick_tiles must stack in 1 column (first=$firstNarrow, second=$secondNarrow)",
+            "At 320dp section tiles must stack in 1 column (first=$firstNarrow, second=$secondNarrow)",
             secondNarrow.top >= firstNarrow.bottom - 1.dp,
         )
         assertTrue(
-            "At 320dp quick_tiles must span full content width (firstWidth=${firstNarrow.width})",
-            firstNarrow.width >= 260.dp,
+            "At 320dp section tiles must span full content width (firstWidth=${firstNarrow.width})",
+            firstNarrow.width >= 240.dp,
         )
 
         // At 360dp: 2 columns — first and second tiles sit side-by-side on the same row.
@@ -2288,7 +2289,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val firstStandard = composeRule.onNodeWithTag(firstTileTag).getUnclippedBoundsInRoot()
         val secondStandard = composeRule.onNodeWithTag(secondTileTag).getUnclippedBoundsInRoot()
         assertTrue(
-            "At 360dp quick_tiles must render in 2 columns (first=$firstStandard, second=$secondStandard)",
+            "At 360dp section tiles must render in 2 columns (first=$firstStandard, second=$secondStandard)",
             secondStandard.left >= firstStandard.right - 1.dp && kotlin.math.abs(secondStandard.top.value - firstStandard.top.value) <= 2f,
         )
     }
@@ -2922,6 +2923,167 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertTrue(
                 "$chrome last tab bottom ${lastTabBounds.bottom} must be <= rail bottom ${railBounds.bottom} after bringIntoView",
                 lastTabBounds.bottom <= railBounds.bottom + 1.dp,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun polishedGlassRail_keepsStackedColumnTabsOnTabletsAndFoldablesAndUsesRowAtCompactHeight() {
+        var viewportWidth by mutableStateOf(1280.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var isWide by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(false)
+        var capturedDensity by mutableStateOf(Density(1f))
+
+        composeRule.setContent {
+            capturedDensity = LocalDensity.current
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Text("Polished glass rail body")
+                    }
+                }
+            }
+        }
+
+        fun resolveTextLayout(matcher: SemanticsMatcher, label: String): TextLayoutResult {
+            val node = composeRule.onNode(matcher, useUnmergedTree = true)
+            val _ = node.assertExists()
+            val action = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            val results = mutableListOf<TextLayoutResult>()
+            assertTrue("Expected GetTextLayoutResult action on $label", action?.invoke(results) == true)
+            assertTrue("Expected non-empty TextLayoutResult for $label", results.isNotEmpty())
+            return results.first()
+        }
+
+        val stackedViewports = listOf(
+            Triple(840.dp, 720.dp, true),
+            Triple(1024.dp, 600.dp, false),
+            Triple(1024.dp, 768.dp, true),
+            Triple(1280.dp, 800.dp, true),
+        )
+        for ((widthDp, heightDp, mustFitWithoutScroll) in stackedViewports) {
+            composeRule.runOnUiThread {
+                viewportWidth = widthDp
+                viewportHeight = heightDp
+                isWide = true
+                isCompactHeight = false
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tabTag = "nav_tab_${dest.testTagKey}"
+                val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+                if (mustFitWithoutScroll) {
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag top ${tabBounds.top} must be >= rail top ${railBounds.top}",
+                        tabBounds.top >= railBounds.top - 1.dp,
+                    )
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag bottom ${tabBounds.bottom} must be <= rail bottom ${railBounds.bottom}",
+                        tabBounds.bottom <= railBounds.bottom + 1.dp,
+                    )
+                } else {
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag height ${tabBounds.height} should stay at compact 48.dp stacked target",
+                        tabBounds.height in 47.5.dp..49.5.dp,
+                    )
+                }
+
+                val textMatcher = hasAnyAncestor(hasTestTag("shell_polished_rail")) and
+                    hasAnyAncestor(hasTestTag(tabTag)) and
+                    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+                val tabTextLayout = resolveTextLayout(
+                    matcher = textMatcher,
+                    label = "shell_polished_rail/$tabTag (${widthDp}x$heightDp)",
+                )
+                assertFalse(
+                    "Polished rail (${widthDp}x$heightDp) $tabTag label must not clip vertically " +
+                        "(lines=${tabTextLayout.lineCount}, size=${tabTextLayout.size}, maxWidth=${tabTextLayout.layoutInput.constraints.maxWidth})",
+                    tabTextLayout.didOverflowHeight,
+                )
+                assertFalse(
+                    "Polished rail (${widthDp}x$heightDp) $tabTag label must not ellipsize " +
+                        "(lines=${tabTextLayout.lineCount}, size=${tabTextLayout.size}, maxWidth=${tabTextLayout.layoutInput.constraints.maxWidth})",
+                    tabTextLayout.isLineEllipsized(tabTextLayout.lineCount - 1),
+                )
+                val maxLabelWidthDp = with(capturedDensity) { tabTextLayout.layoutInput.constraints.maxWidth.toDp() }
+                assertTrue(
+                    "Polished rail (${widthDp}x$heightDp) $tabTag should use full stacked label width (~85.dp), got $maxLabelWidthDp",
+                    maxLabelWidthDp >= 75.dp,
+                )
+
+                val textBounds = composeRule.onNode(textMatcher, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                val tabCenterX = (tabBounds.left + tabBounds.right) / 2f
+                val textCenterX = (textBounds.left + textBounds.right) / 2f
+                assertTrue(
+                    "Polished rail (${widthDp}x$heightDp) $tabTag label should be horizontally centered in stacked Column (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
+                    abs((textCenterX - tabCenterX).value) <= 2f,
+                )
+                assertTrue(
+                    "Polished rail (${widthDp}x$heightDp) $tabTag label should sit below icon in stacked Column (tabTop=${tabBounds.top}, textTop=${textBounds.top})",
+                    textBounds.top >= tabBounds.top + 20.dp,
+                )
+            }
+            if (!mustFitWithoutScroll) {
+                val lastTabTag = "nav_tab_${NavDestination.ALL_ITEMS.last().testTagKey}"
+                val _ = composeRule.onNodeWithTag(lastTabTag).performScrollTo()
+                composeRule.waitForIdle()
+                val scrolledLastBounds = composeRule.onNodeWithTag(lastTabTag).getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Polished rail (${widthDp}x$heightDp) $lastTabTag bottom ${scrolledLastBounds.bottom} must be <= rail bottom ${railBounds.bottom} after scroll",
+                    scrolledLastBounds.bottom <= railBounds.bottom + 1.dp,
+                )
+            }
+        }
+
+        val compactViewports = listOf(
+            Triple(640.dp, 360.dp, false),
+            Triple(800.dp, 360.dp, true),
+        )
+        for ((widthDp, heightDp, wide) in compactViewports) {
+            composeRule.runOnUiThread {
+                viewportWidth = widthDp
+                viewportHeight = heightDp
+                isWide = wide
+                isCompactHeight = true
+            }
+            composeRule.waitForIdle()
+
+            val tabTag = "nav_tab_${NavDestination.WORLD.testTagKey}"
+            val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+            val textMatcher = hasAnyAncestor(hasTestTag("shell_polished_rail")) and
+                hasAnyAncestor(hasTestTag(tabTag)) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+            val tabTextLayout = resolveTextLayout(
+                matcher = textMatcher,
+                label = "shell_polished_rail/$tabTag (${widthDp}x$heightDp compact)",
+            )
+            val maxLabelWidthDp = with(capturedDensity) { tabTextLayout.layoutInput.constraints.maxWidth.toDp() }
+            assertTrue(
+                "Polished rail (${widthDp}x$heightDp compact) $tabTag should switch to Row layout (~63.dp label budget), got $maxLabelWidthDp",
+                maxLabelWidthDp <= 70.dp,
+            )
+
+            val textBounds = composeRule.onNode(textMatcher, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val tabCenterX = (tabBounds.left + tabBounds.right) / 2f
+            val textCenterX = (textBounds.left + textBounds.right) / 2f
+            assertTrue(
+                "Polished rail (${widthDp}x$heightDp compact) $tabTag label should be offset right of icon in horizontal Row (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
+                textCenterX > tabCenterX + 4.dp,
             )
         }
     }

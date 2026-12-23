@@ -16,13 +16,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
@@ -40,7 +37,6 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
@@ -62,8 +58,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -80,19 +74,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -103,7 +92,6 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
@@ -115,7 +103,6 @@ import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
@@ -125,7 +112,6 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
-import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
@@ -136,18 +122,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
-import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
-import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -155,7 +137,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -2700,357 +2681,6 @@ internal fun WorldMapDirectionalPanBar(
     }
 }
 
-@Composable
-private fun MapInspectorTeleportHeader(
-    host: ViewerHost,
-    context: android.content.Context,
-    uiState: MapUiState,
-    isConnected: Boolean,
-    disconnectedMsg: String,
-    r: RegionInfo,
-    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
-    trackedFriend: TrackedFriendLocation?,
-    scope: CoroutineScope,
-    snack: SnackbarHostState,
-    clipboard: androidx.compose.ui.platform.Clipboard,
-    destination: String,
-    onDestinationChange: (String) -> Unit,
-    parsedDestination: SlurlDestination?,
-    triggerTeleport: () -> Unit,
-    triggerRegionSearch: (String, Boolean, SlurlDestination?) -> Unit,
-    sel: MapTapResult.OnlineRegion?,
-    resolvedX: Float,
-    resolvedY: Float,
-    resolvedZ: Float,
-    headerTitle: String,
-    isCompactPortrait: Boolean = false,
-) {
-    val cs = MaterialTheme.colorScheme
-    with(uiState) {
-        if (!isCompactPortrait) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = headerTitle,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    MapInspectorSubtitle(
-                        selectedTarget = sel,
-                        region = r,
-                        agentPositionFlow = host.session.agentPosition,
-                        resolvedX = resolvedX,
-                        resolvedY = resolvedY,
-                        resolvedZ = resolvedZ,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                ThemedButton(
-                    onClick = host::openPlacesDrawer,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("map_open_places_button"),
-                ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_map_places))
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = host::openPlacesDrawer,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("map_open_places_button"),
-                ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_map_places))
-                }
-            }
-        }
-
-        // Tracked Friend Beacon Status & One-Tap Teleport Card (FindAgent)
-        trackedFriend?.let { friendLoc ->
-            val friendDisplayName = friendLoc.friendName?.takeIf { it.isNotBlank() } ?: "—"
-            val friendRegionName = mapBlocks[friendLoc.gridX to friendLoc.gridY]?.name?.takeIf { it.isNotBlank() }
-                ?: if (friendLoc.gridX == r.gridX && friendLoc.gridY == r.gridY) {
-                    r.name?.takeIf { it.isNotBlank() }
-                } else {
-                    null
-                }
-                ?: stringResource(R.string.world_map_region_coords_fallback, friendLoc.gridX, friendLoc.gridY)
-            val isUnavailable = friendLoc.status == TrackedFriendLocation.Status.UNAVAILABLE
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
-                containerColor = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
-                borderColor = if (isUnavailable) cs.error else cs.tertiary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(
-                        if (isUnavailable) "map_friend_tracking_unavailable" else "map_friend_tracking_card",
-                    ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = friendDisplayName,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (isUnavailable) cs.onErrorContainer else cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val statusText = when (friendLoc.status) {
-                                TrackedFriendLocation.Status.SEARCHING -> stringResource(
-                                    R.string.world_map_friend_locating,
-                                    friendDisplayName,
-                                )
-
-                                TrackedFriendLocation.Status.UNAVAILABLE -> stringResource(
-                                    R.string.world_map_friend_unavailable,
-                                    friendDisplayName,
-                                )
-
-                                TrackedFriendLocation.Status.LOCATED -> "$friendRegionName (${friendLoc.localX.toInt()}, ${friendLoc.localY.toInt()}) · grid ${friendLoc.gridX}, ${friendLoc.gridY}"
-                            }
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isUnavailable) cs.onErrorContainer else cs.onSurfaceVariant,
-                            )
-                        }
-                        ThemedIconButton(
-                            onClick = { host.session.clearTrackedFriendLocation() },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("map_friend_tracking_dismiss"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.world_map_friend_dismiss),
-                            )
-                        }
-                    }
-                    if (friendLoc.status == TrackedFriendLocation.Status.SEARCHING) {
-                        SkeletonDetail(
-                            contentDescription = stringResource(R.string.world_map_searching_regions),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else if (friendLoc.status == TrackedFriendLocation.Status.LOCATED) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedButton(
-                                enabled = isConnected,
-                                onClick = {
-                                    val friendBlock = mapBlocks[friendLoc.gridX to friendLoc.gridY]
-                                    val tz = MapScreenAccessibility.resolveLandingAltitude(
-                                        isSameRegion = friendLoc.gridX == r.gridX && friendLoc.gridY == r.gridY,
-                                        agentZ = host.session.agentPosition.value?.z,
-                                        targetWaterHeight = friendBlock?.waterHeight,
-                                    )
-                                    val label = "$friendRegionName (${friendLoc.localX.toInt()}, ${friendLoc.localY.toInt()}, ${tz.toInt()})"
-                                    if (runConnectedSessionAction(
-                                            session = host.session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                                        ) {
-                                            host.session.teleportByRegionHandle(
-                                                regionHandle = friendLoc.regionHandle,
-                                                x = friendLoc.localX,
-                                                y = friendLoc.localY,
-                                                z = tz,
-                                                destinationLabel = label,
-                                            )
-                                        }
-                                    ) {
-                                        scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to_friend, friendDisplayName, label)) }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("map_friend_teleport_button"),
-                            ) {
-                                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.world_map_friend_teleport, friendDisplayName),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            ThemedButton(
-                                enabled = isConnected,
-                                onClick = {
-                                    val _ = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                                    ) {
-                                        host.session.findFriendOnMap(friendLoc.friendId)
-                                    }
-                                },
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("map_friend_refresh_button"),
-                            ) {
-                                Icon(
-                                    Icons.Filled.Refresh,
-                                    contentDescription = stringResource(R.string.world_map_friend_refresh),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Compact SLurl Destination Bar + Find + Go + Copy SLurl + Show/Scan QR
-        var showSlurlQrSheet by rememberSaveable { mutableStateOf(false) }
-        val launchMapQrScanner = rememberQrScannerLauncher(
-            onPayloadScanned = { payload ->
-                when (payload) {
-                    is PairingPayload.Slurl -> {
-                        val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
-                        onDestinationChange(dest?.toCoordinatePath() ?: payload.rawUrl)
-                        scope.launch {
-                            snack.showSnackbar(
-                                context.getString(R.string.world_map_scanned_slurl, dest?.toDisplayLabel() ?: payload.rawUrl),
-                            )
-                        }
-                    }
-
-                    else -> {
-                        scope.launch {
-                            snack.showSnackbar(context.getString(R.string.world_map_scan_qr_prompt))
-                        }
-                    }
-                }
-            },
-            onScanError = { message ->
-                scope.launch { snack.showSnackbar(message) }
-            },
-        )
-        if (!isCompactPortrait) {
-            val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
-                stringResource(R.string.world_map_destination_invalid)
-            } else {
-                null
-            }
-            MapDestinationBar(
-                destination = destination,
-                onDestinationChange = onDestinationChange,
-                parsedDestination = parsedDestination,
-                destinationError = destinationError,
-                isConnected = isConnected,
-                isSearching = isSearching,
-                onCopySlurl = {
-                    val slurlToCopy = destination.trim().ifBlank {
-                        val pos = host.session.agentPosition.value
-                        val sx = pos?.x?.toInt() ?: 128
-                        val sy = pos?.y?.toInt() ?: 128
-                        val sz = pos?.z?.toInt() ?: 30
-                        "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
-                    }
-                    scope.launch {
-                        clipboard.setClipEntry(
-                            ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
-                        )
-                        snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
-                    }
-                },
-                onFind = { triggerRegionSearch(destination, false, null) },
-                onTeleport = triggerTeleport,
-                inputModifier = Modifier.worldTextInputFocus(host.worldInput),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = { showSlurlQrSheet = true },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("map_show_qr_button"),
-            ) {
-                Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.qr_action_show))
-            }
-            ThemedButton(
-                onClick = launchMapQrScanner,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("map_scan_qr_button"),
-            ) {
-                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.qr_action_scan))
-            }
-        }
-
-        if (showSlurlQrSheet) {
-            val qrRegion = parsedDestination?.region ?: sel?.regionName
-                ?: (r.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_map_region_generic_fallback))
-            val qrX = parsedDestination?.x ?: resolvedX.toInt()
-            val qrY = parsedDestination?.y ?: resolvedY.toInt()
-            val qrGridHost = parsedDestination?.gridHost
-            MapSlurlQrSheet(
-                agentPositionFlow = host.session.agentPosition,
-                qrRegion = qrRegion,
-                qrX = qrX,
-                qrY = qrY,
-                parsedZ = parsedDestination?.z,
-                fallbackZ = resolvedZ.toInt(),
-                qrGridHost = qrGridHost,
-                onCopySlurl = { slurl ->
-                    scope.launch {
-                        clipboard.setClipEntry(
-                            ClipData.newPlainText("SLurl", slurl).toClipEntry(),
-                        )
-                        snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurl))
-                    }
-                },
-                onDismiss = { showSlurlQrSheet = false },
-                onScanQrClick = launchMapQrScanner,
-            )
-        }
-    }
-}
-
 private val MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH = 420.dp
 private const val MAP_DESTINATION_BAR_STACK_FONT_SCALE = 1.3f
 
@@ -4227,7 +3857,7 @@ internal fun WorldMapSimInfoSection(
 }
 
 @Composable
-private fun MapSlurlQrSheet(
+internal fun MapSlurlQrSheet(
     agentPositionFlow: StateFlow<Vec3?>,
     qrRegion: String,
     qrX: Int,

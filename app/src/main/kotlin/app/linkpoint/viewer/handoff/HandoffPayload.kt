@@ -72,7 +72,7 @@ object HandoffNonceUtil {
     fun generateServiceId(): String {
         val bytes = ByteArray(SERVICE_ID_RANDOM_BYTES)
         secureRandom.nextBytes(bytes)
-        val hex = bytes.joinToString(separator = "") { "%02x".format(it) }
+        val hex = bytes.toHexString()
         return "lp-ho-$hex"
     }
 

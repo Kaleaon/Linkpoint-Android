@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.scene.CameraBookmark
@@ -113,7 +114,7 @@ fun WorldScreen(
     isSplitCockpitDocked: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
-    desktopCameraHudVisible: Boolean = true,
+    desktopCameraHudVisible: Boolean? = null,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
 ) {
@@ -121,6 +122,12 @@ fun WorldScreen(
     val focusManager = LocalFocusManager.current
     val hostWindowView = LocalView.current
     val scope = rememberCoroutineScope()
+    val persistedDesktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
+    val effectiveDesktopCameraHudVisible = desktopCameraHudVisible ?: persistedDesktopCameraHudVisible
+    val effectiveToggleDesktopCameraHud = onToggleDesktopCameraHud ?: host::toggleDesktopCameraHudVisible
+    val effectiveDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
+        host.setDesktopCameraHudVisible(false)
+    }
     val engineHostState = collectWorldEngineHostState(host)
     val audioSettings = engineHostState.audioSettings
     val renderEngineBackend = engineHostState.renderEngineBackend
@@ -345,8 +352,8 @@ fun WorldScreen(
         isSplitCockpitDocked = isSplitCockpitDocked,
         onOpenDockedPane = onOpenDockedPane,
         onFirstViewportFrameReady = onFirstViewportFrameReady,
-        desktopCameraHudVisible = desktopCameraHudVisible,
-        onToggleDesktopCameraHud = onToggleDesktopCameraHud,
-        onDismissDesktopCameraHud = onDismissDesktopCameraHud,
+        desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
+        onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
+        onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
     )
 }

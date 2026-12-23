@@ -37,7 +37,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
@@ -101,6 +100,7 @@ import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -574,7 +574,7 @@ internal fun ToolPanelCloseButton(
             playInteractionSound = false,
         ) {
             Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = contentDescription,
                 tint = effectiveTint,
                 modifier = if (iconSize != null) Modifier.size(iconSize) else Modifier,
@@ -615,7 +615,7 @@ internal fun ToolPanelCloseButton(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = contentDescription,
                         tint = tint,
                         modifier = Modifier.size(iconSize ?: 13.dp),
@@ -1082,6 +1082,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     cornerRadius: Dp? = null,
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -1101,6 +1102,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 borderColor = rimBorderColor,
                 rimWidth = rimBorderWidth,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1111,6 +1113,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
                 bottomCornerRadius = bottomCornerRadius ?: glossCornerRadius,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1119,6 +1122,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerRadius,
                 bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1131,6 +1135,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 bottomCornerRadius = bottomCornerRadius ?: bevelCornerRadius,
                 raised = true,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1269,13 +1274,15 @@ internal fun hudSurfaceColors(
     resolvedLook: ResolvedLook? = null,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
-    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
+    val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+    val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
+        isFrosted || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.viewportOverlaySurface.copy(alpha = 1f)
     }
     val refBg = if (isGloss) {
@@ -1344,14 +1351,16 @@ fun ThemedHudSurface(
     )
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: resolvedLook.panelSurface,
+        fallbackContainerColor = containerColorOverride ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
-        fallbackBorder = resolvedLook.panelBorder ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
+        fallbackBorder = resolvedLook.viewportOverlayBorder
+            ?: resolvedLook.panelBorder
+            ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
@@ -1387,6 +1396,8 @@ fun ThemedHudSurface(
         useDefaultBorder = false,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
+        applySurfaceTreatment = false,
+        allowSurfaceTreatment = false,
     ) {
         if (showTopStrip && style.topStripHeight > 0.dp) {
             Column {
@@ -1661,6 +1672,8 @@ fun ThemedToolPanel(
             useDefaultBorder = false,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
+            applySurfaceTreatment = false,
+            allowSurfaceTreatment = false,
         ) {
             PanelSpineContainer(
                 spine = style.spine,

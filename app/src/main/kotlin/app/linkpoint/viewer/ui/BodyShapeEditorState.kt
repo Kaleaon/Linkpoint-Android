@@ -84,6 +84,7 @@ internal data class BodyShapeEditorState(
     val redoStack: List<ShapeHistorySnapshot> = emptyList(),
     val dragStartSnapshot: ShapeHistorySnapshot? = null,
     val comparingBaseline: Boolean = false,
+    val wearableInvalidationRevision: Long = 0L,
 ) {
     val canRevert: Boolean
         get() = hydrated &&
@@ -236,22 +237,68 @@ internal data class BodyShapeEditorState(
 
     fun hasDirtyLayerInSlot(slot: WearableType): Boolean = dirtySlots.any { it.first == slot }
 
+    private data class EvictedWearableCaches(
+        val wearableLoadStates: Map<Pair<WearableType, UUID?>, WearableLoadState>,
+        val savedWearables: Map<Pair<WearableType, UUID?>, LLWearable>,
+        val draftWearables: Map<Pair<WearableType, UUID?>, LLWearable>,
+        val wearableInvalidationRevision: Long,
+    )
+
+    private fun evictStaleCleanWearables(
+        incoming: ByteArray,
+        activeDirtySlots: Set<WearableType>,
+    ): EvictedWearableCaches {
+        if (savedWearables.isEmpty() && draftWearables.isEmpty() && wearableLoadStates.isEmpty()) {
+            return EvictedWearableCaches(
+                wearableLoadStates = wearableLoadStates,
+                savedWearables = savedWearables,
+                draftWearables = draftWearables,
+                wearableInvalidationRevision = wearableInvalidationRevision,
+            )
+        }
+        val currentBaseline = baselineParams?.let(::padVisualParams)
+        fun isStaleCleanSlot(slot: WearableType): Boolean {
+            if (slot in activeDirtySlots) return false
+            return currentBaseline == null || !slotBytesEqual(currentBaseline, incoming, slot)
+        }
+
+        val nextSavedWearables = savedWearables.filterKeys { !isStaleCleanSlot(it.first) }
+        val nextDraftWearables = draftWearables.filterKeys { !isStaleCleanSlot(it.first) }
+        val nextWearableLoadStates = wearableLoadStates.filter { (key, loadState) ->
+            loadState is WearableLoadState.Loading || !isStaleCleanSlot(key.first)
+        }
+        val evictedAny = nextSavedWearables.size != savedWearables.size ||
+            nextDraftWearables.size != draftWearables.size ||
+            nextWearableLoadStates.size != wearableLoadStates.size
+        return EvictedWearableCaches(
+            wearableLoadStates = nextWearableLoadStates,
+            savedWearables = nextSavedWearables,
+            draftWearables = nextDraftWearables,
+            wearableInvalidationRevision = if (evictedAny) wearableInvalidationRevision + 1L else wearableInvalidationRevision,
+        )
+    }
+
     fun onAppearanceUpdate(appearance: AvatarAppearanceState?): BodyShapeEditorState {
         if (appearance == null || appearance.visualParams.isEmpty()) {
             return this
         }
         if (!hydrated) {
             val incoming = padVisualParams(appearance.visualParams)
+            val evicted = evictStaleCleanWearables(incoming = incoming, activeDirtySlots = emptySet())
             return copy(
                 hydrated = true,
                 dirty = false,
                 baselineParams = incoming,
                 params = incoming.copyOf(),
                 lastAppearanceRevision = appearance.revision,
+                wearableLoadStates = evicted.wearableLoadStates,
+                savedWearables = evicted.savedWearables,
+                draftWearables = evicted.draftWearables,
                 undoStack = emptyList(),
                 redoStack = emptyList(),
                 dragStartSnapshot = null,
                 comparingBaseline = false,
+                wearableInvalidationRevision = evicted.wearableInvalidationRevision,
             )
         }
         if (appearance.revision == lastAppearanceRevision) {
@@ -259,17 +306,23 @@ internal data class BodyShapeEditorState(
         }
         val incoming = padVisualParams(appearance.visualParams)
         if (!hasAnyDirty) {
+            val evicted = evictStaleCleanWearables(incoming = incoming, activeDirtySlots = emptySet())
             return copy(
                 baselineParams = incoming,
                 params = incoming.copyOf(),
                 lastAppearanceRevision = appearance.revision,
+                wearableLoadStates = evicted.wearableLoadStates,
+                savedWearables = evicted.savedWearables,
+                draftWearables = evicted.draftWearables,
                 comparingBaseline = false,
+                wearableInvalidationRevision = evicted.wearableInvalidationRevision,
             )
         }
         val activeDirtySlots: Set<WearableType> = buildSet {
             for ((slot, _) in dirtySlots) add(slot)
             if (dirty && isEmpty()) add(WearableType.SHAPE)
         }
+        val evicted = evictStaleCleanWearables(incoming = incoming, activeDirtySlots = activeDirtySlots)
         val currentBaseline = baselineParams?.let(::padVisualParams)
         val currentParams = padVisualParams(params)
         var nextBaseline = incoming.copyOf()
@@ -284,6 +337,10 @@ internal data class BodyShapeEditorState(
             baselineParams = nextBaseline,
             params = nextParams,
             lastAppearanceRevision = appearance.revision,
+            wearableLoadStates = evicted.wearableLoadStates,
+            savedWearables = evicted.savedWearables,
+            draftWearables = evicted.draftWearables,
+            wearableInvalidationRevision = evicted.wearableInvalidationRevision,
         )
     }
 
@@ -1388,7 +1445,8 @@ internal data class BodyShapeEditorState(
             undoStack == other.undoStack &&
             redoStack == other.redoStack &&
             dragStartSnapshot == other.dragStartSnapshot &&
-            comparingBaseline == other.comparingBaseline
+            comparingBaseline == other.comparingBaseline &&
+            wearableInvalidationRevision == other.wearableInvalidationRevision
     }
 
     override fun hashCode(): Int {
@@ -1410,6 +1468,7 @@ internal data class BodyShapeEditorState(
         result = 31 * result + redoStack.hashCode()
         result = 31 * result + (dragStartSnapshot?.hashCode() ?: 0)
         result = 31 * result + comparingBaseline.hashCode()
+        result = 31 * result + wearableInvalidationRevision.hashCode()
         return result
     }
 
