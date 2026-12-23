@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -39,6 +42,8 @@ import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -197,19 +202,19 @@ class MacAquaChromeComposeRobolectricTest {
             profileBounds.right <= listBounds.right + 1.dp,
         )
 
-        val tilesNode = composeRule.onNodeWithTag("more_quick_tiles")
+        val tilesNode = composeRule.onNodeWithTag("more_section_grid_world_and_assets")
         val _ = tilesNode.assertExists().assertIsDisplayed()
         val tilesBounds = tilesNode.getBoundsInRoot()
-        assertTrue("Expected positive quick tiles width, got ${tilesBounds.width}", tilesBounds.width > 0.dp)
-        assertTrue("Expected positive quick tiles height, got ${tilesBounds.height}", tilesBounds.height > 0.dp)
+        assertTrue("Expected positive section tile grid width, got ${tilesBounds.width}", tilesBounds.width > 0.dp)
+        assertTrue("Expected positive section tile grid height, got ${tilesBounds.height}", tilesBounds.height > 0.dp)
         assertTrue(
-            "Quick tiles right edge (${tilesBounds.right}) must not overflow list right edge (${listBounds.right})",
+            "Section tile grid right edge (${tilesBounds.right}) must not overflow list right edge (${listBounds.right})",
             tilesBounds.right <= listBounds.right + 1.dp,
         )
 
-        val quickTiles = MoreScreen.entries.filter { it.isQuickTile }
-        assertTrue("Expected at least one quick tile", quickTiles.isNotEmpty())
-        for (tile in quickTiles) {
+        val worldTiles = MoreScreen.entries.filter { it.section == MoreSection.WORLD_AND_ASSETS }.take(4)
+        assertTrue("Expected at least one World and Assets tile", worldTiles.isNotEmpty())
+        for (tile in worldTiles) {
             val tileNode = composeRule.onNodeWithTag("more_item_${tile.name.lowercase()}")
             val _ = tileNode.assertExists()
             val tileBounds = tileNode.getBoundsInRoot()
@@ -364,6 +369,85 @@ class MacAquaChromeComposeRobolectricTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudAndAquaPanelsRenderTrafficLightsAndAccessibleCloseTarget() {
+        val palette = aquaPinstripePalette()
+        var glassEnabled by mutableStateOf(true)
+        var closeClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = { closeClicks++ },
+                        )
+                        ThemedHudSurface(
+                            modifier = Modifier.testTag("aqua_hud_surface_sample"),
+                        ) {
+                            Text("Aqua HUD sample")
+                        }
+                        ThemedToolPanel(
+                            title = "Aqua Tool",
+                            modifier = Modifier.testTag("aqua_tool_panel_sample"),
+                        ) {
+                            Text("Aqua Panel body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((index, effectsEnabled) in listOf(true, false).withIndex()) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            composeRule.waitForIdle()
+
+            val hudNode = composeRule.onNodeWithTag("desktop_camera_hud")
+            val _ = hudNode.assertExists().assertIsDisplayed()
+            val hudBounds = hudNode.getUnclippedBoundsInRoot()
+
+            val trafficLightsNode = composeRule.onNode(
+                hasTestTag("mac_aqua_traffic_lights") and hasAnyAncestor(hasTestTag("desktop_camera_hud")),
+                useUnmergedTree = true,
+            )
+            val _ = trafficLightsNode.assertExists().assertIsDisplayed()
+            val trafficBounds = trafficLightsNode.getUnclippedBoundsInRoot()
+
+            val closeNode = composeRule.onNodeWithTag("desktop_camera_hud_close")
+            val _ = closeNode.assertExists().assertIsDisplayed()
+            val closeBounds = closeNode.getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "MacAquaTrafficLights must be left-aligned before close button (glass=$effectsEnabled)",
+                trafficBounds.right <= closeBounds.left,
+            )
+            assertTrue(
+                "desktop_camera_hud_close width (${closeBounds.width}) must be >= 48.dp (glass=$effectsEnabled)",
+                closeBounds.width >= 48.dp,
+            )
+            assertTrue(
+                "desktop_camera_hud_close height (${closeBounds.height}) must be >= 48.dp (glass=$effectsEnabled)",
+                closeBounds.height >= 48.dp,
+            )
+            assertTrue(
+                "desktop_camera_hud_close right edge (${closeBounds.right}) must fit within HUD (${hudBounds.right})",
+                closeBounds.right <= hudBounds.right + 1.dp,
+            )
+
+            val _ = closeNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals("Close callback must fire (glass=$effectsEnabled)", index + 1, closeClicks)
+
+            val _ = composeRule.onNodeWithTag("aqua_hud_surface_sample").assertExists().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("aqua_tool_panel_sample").assertExists().assertIsDisplayed()
         }
     }
 }
