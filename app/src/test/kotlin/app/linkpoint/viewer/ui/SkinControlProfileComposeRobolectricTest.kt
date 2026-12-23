@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
 import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
@@ -83,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveLcarsCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveSegmentedPillTrackGeometry
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
@@ -525,14 +527,21 @@ class SkinControlProfileComposeRobolectricTest {
 
     @Test
     fun macAquaSliderThumbRendersWithGlassEnabledAndDisabled() {
-        val palette = Palettes.ALL.first()
         val macAquaPack = LayoutPacks.MAC_AQUA
         assertEquals(SliderThumbStyle.AQUA_ORB, LookResolver.controlProfileFor(macAquaPack).sliderThumbStyle)
 
+        val paletteKeys = listOf("aqua_pinstripe", "paper")
+        var activePaletteKey by mutableStateOf(paletteKeys.first())
         var glassEnabled by mutableStateOf(true)
+        var capturedOrbColors by mutableStateOf<MacAquaSliderOrbColors?>(null)
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = macAquaPack) {
+            LinkpointTheme(palette = Palettes.requireByKey(activePaletteKey), layout = macAquaPack) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    capturedOrbColors = resolveMacAquaSliderOrbColors(
+                        colorScheme = MaterialTheme.colorScheme,
+                        specularHighlight = LocalLinkpoint.current.specularHighlight,
+                        glassEnabled = glassEnabled,
+                    )
                     SkinSlider(
                         value = 0.5f,
                         onValueChange = {},
@@ -541,22 +550,39 @@ class SkinControlProfileComposeRobolectricTest {
             }
         }
 
-        for (enabled in listOf(true, false)) {
-            composeRule.runOnUiThread {
-                glassEnabled = enabled
+        for (paletteKey in paletteKeys) {
+            for (enabled in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    activePaletteKey = paletteKey
+                    glassEnabled = enabled
+                }
+                composeRule.waitForIdle()
+                val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_aqua", useUnmergedTree = true)
+                val _ = thumbNode.assertExists()
+                val bounds = thumbNode.getBoundsInRoot()
+                assertTrue(
+                    "Expected non-zero width for skin_slider_thumb_aqua ($paletteKey, glassEnabled=$enabled, got ${bounds.right - bounds.left})",
+                    (bounds.right - bounds.left) > 0.dp,
+                )
+                assertTrue(
+                    "Expected non-zero height for skin_slider_thumb_aqua ($paletteKey, glassEnabled=$enabled, got ${bounds.bottom - bounds.top})",
+                    (bounds.bottom - bounds.top) > 0.dp,
+                )
+                val orb = requireNotNull(capturedOrbColors)
+                val orbPeak = if (enabled) orb.orbGel.specularPeakSurface else orb.orbGel.base.copy(alpha = 1f)
+                assertTrue(
+                    "Slider orb border contrast < 3.0 ($paletteKey, glassEnabled=$enabled)",
+                    ColorContrast.contrastRatio(orb.border, orb.orbGel.base) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Slider orb border peak contrast < 3.0 ($paletteKey, glassEnabled=$enabled)",
+                    ColorContrast.contrastRatio(orb.border, orbPeak) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                if (!enabled) {
+                    assertEquals(1f, orb.orbGel.base.alpha, 1e-6f)
+                    assertEquals(1f, orb.border.alpha, 1e-6f)
+                }
             }
-            composeRule.waitForIdle()
-            val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_aqua", useUnmergedTree = true)
-            val _ = thumbNode.assertExists()
-            val bounds = thumbNode.getBoundsInRoot()
-            assertTrue(
-                "Expected non-zero width for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.right - bounds.left})",
-                (bounds.right - bounds.left) > 0.dp,
-            )
-            assertTrue(
-                "Expected non-zero height for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.bottom - bounds.top})",
-                (bounds.bottom - bounds.top) > 0.dp,
-            )
         }
     }
 
