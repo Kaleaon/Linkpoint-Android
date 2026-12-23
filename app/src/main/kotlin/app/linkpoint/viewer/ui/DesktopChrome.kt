@@ -53,7 +53,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -69,6 +68,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -162,6 +163,7 @@ internal fun DesktopMenuButtonsRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
     val menus = DesktopMenuId.entries
     var navState by remember { mutableStateOf(DesktopMenuNavigationState()) }
     val headerFocusRequesters = remember(menus.size) { List(menus.size) { FocusRequester() } }
@@ -359,8 +361,9 @@ internal fun DesktopMenuButtonsRow(
                                     Text(
                                         text = shortcut,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp,
+                                            fontFamily = monoFont,
+                                            fontSize = metadataFontSize(10.sp),
+                                            lineHeight = metadataLineHeight(10.sp, 14.sp),
                                         ),
                                         color = cs.onSurfaceVariant,
                                         maxLines = 1,
@@ -381,6 +384,7 @@ internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
     val telemetry = state.telemetry
     val isConnected = telemetry?.connectionState == ConnectionState.CONNECTED
     val regionName = telemetry?.regionName?.trim()?.takeIf { it.isNotEmpty() && isConnected } ?: "—"
@@ -401,7 +405,7 @@ internal fun DesktopMenuTelemetryStrip(
     ) {
         Text(
             text = balanceLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
             fontWeight = FontWeight.SemiBold,
             color = cs.primary,
             maxLines = 1,
@@ -424,7 +428,7 @@ internal fun DesktopMenuTelemetryStrip(
         )
         Text(
             text = fpsText,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
@@ -432,7 +436,7 @@ internal fun DesktopMenuTelemetryStrip(
         )
         Text(
             text = clockLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
@@ -472,6 +476,7 @@ internal fun DesktopTaskbar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
     val desktop = state.desktopChrome
     var chatDraft by rememberSaveable { mutableStateOf("") }
 
@@ -768,8 +773,9 @@ internal fun DesktopTaskbar(
                         Text(
                             text = btn.id.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                fontFamily = monoFont,
+                                fontSize = metadataFontSize(10.sp),
+                                lineHeight = metadataLineHeight(10.sp, 14.sp),
                             ),
                             fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
                             color = if (btn.active) cs.onPrimaryContainer else cs.onSurface,
