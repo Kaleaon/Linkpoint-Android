@@ -111,6 +111,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -350,6 +351,7 @@ internal fun PipBoyInventoryCommandBar(
                                 onToggleSearch = onToggleSearch,
                                 onToggleSort = onToggleSort,
                                 onToggleFilters = onToggleFilters,
+                                bringIntoViewOnFocus = true,
                             )
                         }
                         PipBoyFolderActionsOverflowMenu(
@@ -683,27 +685,34 @@ private fun PipBoyCommandActionButtons(
     onToggleSearch: () -> Unit,
     onToggleSort: () -> Unit,
     onToggleFilters: () -> Unit,
+    bringIntoViewOnFocus: Boolean = false,
 ) {
     PipBoyCommandButton(
         label = findLabel,
         active = findActive,
         enabled = enabled,
         onClick = onToggleSearch,
-        modifier = Modifier.testTag("inventory_pipboy_find_toggle"),
+        modifier = Modifier
+            .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
+            .testTag("inventory_pipboy_find_toggle"),
     )
     PipBoyCommandButton(
         label = sortLabel,
         active = sortActive,
         enabled = enabled,
         onClick = onToggleSort,
-        modifier = Modifier.testTag("inventory_sort_toggle"),
+        modifier = Modifier
+            .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
+            .testTag("inventory_sort_toggle"),
     )
     PipBoyCommandButton(
         label = filterLabel,
         active = filterActive,
         enabled = enabled,
         onClick = onToggleFilters,
-        modifier = Modifier.testTag("inventory_pipboy_filter_toggle"),
+        modifier = Modifier
+            .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
+            .testTag("inventory_pipboy_filter_toggle"),
     )
 }
 
@@ -1475,6 +1484,7 @@ private fun PipBoyInspectorActionButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .linkpointBringIntoViewOnFocus()
             .then(
                 if (stateDescription != null) {
                     Modifier.semantics { this.stateDescription = stateDescription }
@@ -1554,6 +1564,7 @@ internal fun PipBoyInventoryThumbTabs(
                     border = BorderStroke(ruleWidth, if (selected) cs.primary else cs.primary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                        .linkpointBringIntoViewOnFocus()
                         .audioSelectable(
                             selected = selected,
                             role = Role.Tab,
