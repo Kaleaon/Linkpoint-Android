@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -59,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -902,7 +901,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     val fg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.background, ColorContrast.WCAG_AA_TEXT)
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -918,7 +917,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -936,7 +935,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(12.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(12.dp))
                 }
             }
         }
@@ -954,7 +953,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(13.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(13.dp))
                 }
             }
         }
@@ -970,7 +969,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(13.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(13.dp))
                 }
             }
         }
@@ -1014,7 +1013,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1061,7 +1060,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = checkTint, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = checkTint, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1086,7 +1085,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1110,7 +1109,7 @@ fun SkinCheckboxIndicator(
                 )
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = colors.checkTint,
                         modifier = Modifier
@@ -1135,7 +1134,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = colors.checkTint,
                         modifier = Modifier.size(14.dp),
@@ -1158,7 +1157,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = resolved.controlThumbOn,
                         modifier = Modifier.size(14.dp),
@@ -1180,7 +1179,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = resolved.controlThumbOn,
                         modifier = Modifier.size(14.dp),
@@ -1211,7 +1210,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = resolved.controlThumbOn,
                         modifier = Modifier.size(14.dp),
@@ -1235,7 +1234,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = resolved.controlThumbOn,
                         modifier = Modifier.size(13.dp),
@@ -1257,7 +1256,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1275,7 +1274,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1293,7 +1292,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(12.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(12.dp))
                 }
             }
         }
@@ -1311,7 +1310,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(15.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -1329,7 +1328,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
                 }
             }
         }

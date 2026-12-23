@@ -1582,12 +1582,8 @@ class WorldRenderer(
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val requestedCap = tierClampedResolution.toPolicyCap()
-        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
-            tierClampedResolution
-        } else {
-            policyClampedResolution
-        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
         val effectiveBitrateBps = minOf(
             decision.resolveBitrateBps(requestedCap),
             effectiveResolution.bitrateBps,
@@ -1657,12 +1653,8 @@ class WorldRenderer(
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val requestedCap = tierClampedResolution.toPolicyCap()
-        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
-            tierClampedResolution
-        } else {
-            policyClampedResolution
-        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
         val effectiveBitrateBps = minOf(
             decision.resolveBitrateBps(requestedCap),
             effectiveResolution.bitrateBps,
@@ -3400,15 +3392,23 @@ class WorldRenderer(
         val depthTexture: Texture,
         val renderTarget: RenderTarget,
         val hdrView: View,
-    ) {
-        private val released = AtomicBoolean(false)
+    ) : HdrCaptureResourceHandle {
+        private val releaseGuard = HdrCaptureReleaseGuard()
+
+        override val isReleased: Boolean
+            get() = releaseGuard.isReleased
+
+        override fun markAbandoned() {
+            releaseGuard.markAbandoned()
+        }
 
         fun release(engine: Engine, textureDestroyer: FilamentTextureDestroyer) {
-            if (!released.compareAndSet(false, true)) return
-            val _ = runCatching { engine.destroyView(hdrView) }
-            val _ = runCatching { engine.destroyRenderTarget(renderTarget) }
-            textureDestroyer.enqueue(colorTexture)
-            textureDestroyer.enqueue(depthTexture)
+            val _ = releaseGuard.releaseOnce {
+                val _ = runCatching { engine.destroyView(hdrView) }
+                val _ = runCatching { engine.destroyRenderTarget(renderTarget) }
+                textureDestroyer.enqueue(colorTexture)
+                textureDestroyer.enqueue(depthTexture)
+            }
         }
     }
 
@@ -3427,8 +3427,7 @@ class WorldRenderer(
     }
 
     private val pendingHdrCapture = AtomicReference<PendingHdrCaptureRequest?>(null)
-    private val inFlightHdrResources: MutableSet<HdrCaptureGpuResources> =
-        Collections.synchronizedSet(mutableSetOf())
+    private val inFlightHdrResources = HdrCaptureResourceTracker<HdrCaptureGpuResources>()
     private var cachedRgba16fRenderable: Boolean? = null
 
     /** True when the live viewport color grading is currently outputting Display P3. */
@@ -3510,6 +3509,7 @@ class WorldRenderer(
         if (
             request.cancelled.get() ||
             destroyed ||
+            teardownAbandoned ||
             !isHdrSnapshotEligible(effectiveBatterySaver, appliedThermalTier == ThermalHeadroomTier.THROTTLED)
         ) {
             request.finish(null)
@@ -3592,7 +3592,7 @@ class WorldRenderer(
             val allocatedBuffer = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
             var directBuffer: ByteBuffer? = allocatedBuffer
             val exposureEv = appliedCinematicGrade?.exposureEv ?: 0f
-            val _ = inFlightHdrResources.add(gpuResources)
+            inFlightHdrResources.track(gpuResources)
 
             renderer.readRenderTargetPixels(
                 renderTarget = builtTarget,
@@ -3605,31 +3605,30 @@ class WorldRenderer(
                 type = Texture.Type.HALF,
                 callbackExecutor = { runnable -> val _ = mainHandler.post(runnable) },
             ) {
-                try {
-                    val buf = directBuffer
-                    if (request.cancelled.get() || destroyed || buf == null) {
-                        request.finish(null)
-                    } else {
+                finishHdrReadbackCallback(
+                    cancelled = request.cancelled.get(),
+                    destroyed = destroyed,
+                    teardownAbandoned = { teardownAbandoned },
+                    hasBuffer = directBuffer != null,
+                    readFrame = {
+                        val buf = directBuffer ?: return@finishHdrReadbackCallback null
                         val copy = ByteArray(byteCount)
                         buf.rewind()
                         buf.get(copy)
-                        request.finish(
-                            HdrLinearFrame(
-                                halfFloatRgba = copy,
-                                width = capW,
-                                height = capH,
-                                exposureEv = exposureEv,
-                                isBottomUp = true,
-                            ),
+                        HdrLinearFrame(
+                            halfFloatRgba = copy,
+                            width = capW,
+                            height = capH,
+                            exposureEv = exposureEv,
+                            isBottomUp = true,
                         )
-                    }
-                } catch (_: Exception) {
-                    request.finish(null)
-                } finally {
-                    directBuffer = null
-                    val _ = inFlightHdrResources.remove(gpuResources)
-                    gpuResources.release(engine, textureDestroyer)
-                }
+                    },
+                    finishRequest = request::finish,
+                    clearBuffer = { directBuffer = null },
+                    tracker = inFlightHdrResources,
+                    handle = gpuResources,
+                    releaseNative = { it.release(engine, textureDestroyer) },
+                )
             }
             submitted = true
         } catch (_: Exception) {
@@ -3638,9 +3637,10 @@ class WorldRenderer(
             if (!submitted) {
                 val res = resources
                 if (res != null) {
-                    val _ = inFlightHdrResources.remove(res)
-                    res.release(engine, textureDestroyer)
-                } else {
+                    inFlightHdrResources.finishHandle(res, teardownAbandoned) {
+                        it.release(engine, textureDestroyer)
+                    }
+                } else if (!teardownAbandoned) {
                     hdrView?.let { val _ = runCatching { engine.destroyView(it) } }
                     hdrTarget?.let { val _ = runCatching { engine.destroyRenderTarget(it) } }
                     colorTex?.let { textureDestroyer.enqueue(it) }
@@ -4167,6 +4167,44 @@ class WorldRenderer(
 
     @Volatile override var onCameraPassthroughRecenter: (() -> Unit)? = null
 
+    @Volatile override var onArCoreTrackingStatusChanged: ((ArCoreTrackingStatus) -> Unit)? = null
+
+    @Volatile override var onArCoreSessionError: ((String) -> Unit)? = null
+
+    @Volatile private var arCorePassthroughRequested: Boolean = false
+
+    @Volatile private var arCoreLiveLightMatchRequested: Boolean = false
+
+    @Volatile private var arCoreResetAnchorRequested: Boolean = false
+
+    @Volatile private var pendingArCoreTapX: Float = Float.NaN
+
+    @Volatile private var pendingArCoreTapY: Float = Float.NaN
+    private var arCoreSession: ArCorePassthroughSession? = null
+    private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
+    private var arCoreSessionActive: Boolean = false
+    private var arCoreCustomProjection: DoubleArray? = null
+    private var arCoreLightingOverrideActive: Boolean = false
+    private var lastReportedArCoreTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+
+    override fun setArCorePassthroughConfig(
+        enabled: Boolean,
+        liveLightMatchEnabled: Boolean,
+    ) {
+        val wasEnabled = arCorePassthroughRequested
+        arCorePassthroughRequested = enabled && postProcessingSupported
+        arCoreLiveLightMatchRequested = enabled && liveLightMatchEnabled && postProcessingSupported
+        if (!arCorePassthroughRequested && wasEnabled) {
+            arCoreResetAnchorRequested = false
+            pendingArCoreTapX = Float.NaN
+            pendingArCoreTapY = Float.NaN
+        }
+    }
+
+    override fun resetArCoreAnchor() {
+        arCoreResetAnchorRequested = true
+    }
+
     @Volatile override var externalDisplayOnlyMode: Boolean = false
         set(value) {
             if (field != value) {
@@ -4334,6 +4372,7 @@ class WorldRenderer(
                     near = CAMERA_NEAR,
                     far = CAMERA_FAR,
                     frameTimeNanos = frameTimeNanos,
+                    customProjectionMatrix = if (arCoreSessionActive) arCoreCustomProjection else null,
                 )
             }
         } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
@@ -5225,6 +5264,10 @@ class WorldRenderer(
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
+        if (arCoreSessionActive) {
+            arCoreSession?.pause()
+            arCoreSessionActive = false
+        }
         started = false
         lastFrame = 0L
         clearFirstFrameCallback()
@@ -5720,7 +5763,7 @@ class WorldRenderer(
                         lastStereoApplied = true
                     } else {
                         setScreenOverlayLayerEnabled(true)
-                        if (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05) {
+                        if (!arCoreSessionActive && (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05)) {
                             view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
                             camera.setProjection(fovDegrees.toDouble(), aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                             lastAppliedFov = fovDegrees.toDouble()
@@ -6103,6 +6146,7 @@ class WorldRenderer(
             pose.center.x.toDouble(), pose.center.y.toDouble(), pose.center.z.toDouble(),
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
+        syncArCorePassthroughFrame(dt = dt, avatarFootPos = avatarPos)
         val effectiveDrawDist = effectiveDrawDistanceMeters()
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
@@ -13242,17 +13286,22 @@ class WorldRenderer(
      * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
      * temporal dithering disabled).
      */
-    private fun desiredWindowSwapChainFlags(): Long = CameraPassthroughPolicy.resolveSwapChainFlags(
-        transparentPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough,
-        translucentBlendSupported = postProcessingSupported,
-    )
-
-    private fun syncStudioBackdrop(mode: StudioBackdropMode) {
-        val transparentActive = mode.isTransparentPassthrough && postProcessingSupported
-        val desiredFlags = CameraPassthroughPolicy.resolveSwapChainFlags(
-            transparentPassthrough = mode.isTransparentPassthrough,
+    private fun desiredWindowSwapChainFlags(): Long {
+        val backend = when {
+            !cinematicLook.studioBackdrop.isTransparentPassthrough -> CameraPassthroughBackend.NONE
+            arCorePassthroughRequested -> CameraPassthroughBackend.ARCORE_6DOF
+            else -> CameraPassthroughBackend.CAMERAX_2D
+        }
+        return CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+            backend = backend,
             translucentBlendSupported = postProcessingSupported,
         )
+    }
+
+    private fun syncStudioBackdrop(mode: StudioBackdropMode) {
+        val arCoreBackdropActive = mode.isTransparentPassthrough && arCorePassthroughRequested && postProcessingSupported
+        val transparentActive = mode.isTransparentPassthrough && !arCoreBackdropActive && postProcessingSupported
+        val desiredFlags = desiredWindowSwapChainFlags()
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
         val backdropVisualsChanged =
             appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
@@ -13272,6 +13321,17 @@ class WorldRenderer(
                 renderer.clearOptions = Renderer.ClearOptions().apply {
                     clear = true
                     clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+                    discard = true
+                }
+            } else if (arCoreBackdropActive) {
+                val prev = studioSkybox
+                studioSkybox = null
+                scene.skybox = null
+                if (prev != null) engine.destroySkybox(prev)
+                view.blendMode = View.BlendMode.OPAQUE
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = true
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
                     discard = true
                 }
             } else {
@@ -13316,6 +13376,166 @@ class WorldRenderer(
                 }
             }
         }
+    }
+
+    /**
+     * Step optional ARCore 6DoF session, Filament camera alignment, ground shadow-catcher plane,
+     * placement ring, and Environmental HDR light estimation on the Filament render thread.
+     */
+    private fun syncArCorePassthroughFrame(
+        dt: Float,
+        avatarFootPos: Vec3,
+    ) {
+        val shouldRunArCore =
+            arCorePassthroughRequested &&
+                cinematicLook.studioBackdrop.isTransparentPassthrough &&
+                postProcessingSupported &&
+                !stereoPreviewEnabled &&
+                cubemapPoseOverride == null
+
+        if (!shouldRunArCore) {
+            if (arCoreSessionActive) {
+                arCoreSession?.pause()
+                arCoreSession?.close()
+                arCoreSession = null
+                arCoreSceneLayer?.setVisible(false)
+                arCoreSessionActive = false
+                arCoreCustomProjection = null
+                lastAppliedFov = -1.0
+                if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
+                    lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
+                    onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
+                }
+            }
+            if (arCoreLightingOverrideActive) {
+                restoreLightingAfterArCore()
+            }
+            return
+        }
+
+        val layer = arCoreSceneLayer ?: ArCoreFilamentSceneLayer(
+            context = context,
+            engine = engine,
+            scene = scene,
+            flatMaterialProvider = { materials.flat },
+        ).also { arCoreSceneLayer = it }
+
+        if (!layer.ensureInitialized()) {
+            arCorePassthroughRequested = false
+            onArCoreSessionError?.invoke("ARCore Filament materials unavailable")
+            return
+        }
+
+        val session = arCoreSession ?: ArCorePassthroughSession(context).also { arCoreSession = it }
+        if (!arCoreSessionActive) {
+            val err = session.resume(layer.cameraTextureId)
+            if (err != null) {
+                arCoreSession = null
+                layer.setVisible(false)
+                arCorePassthroughRequested = false
+                onArCoreSessionError?.invoke(err)
+                return
+            }
+            layer.setVisible(true)
+            arCoreSessionActive = true
+        }
+
+        val displayRotation = attachedSurface?.display?.rotation ?: android.view.Surface.ROTATION_0
+        if (viewportWidth > 0 && viewportHeight > 0) {
+            session.setDisplayGeometry(displayRotation, viewportWidth, viewportHeight)
+        }
+
+        if (arCoreResetAnchorRequested) {
+            arCoreResetAnchorRequested = false
+            session.resetAnchor()
+        }
+
+        val tapX = pendingArCoreTapX
+        val tapY = pendingArCoreTapY
+        if (tapX.isFinite() && tapY.isFinite()) {
+            pendingArCoreTapX = Float.NaN
+            pendingArCoreTapY = Float.NaN
+            val _ = session.hitTestAndAnchor(tapX, tapY)
+        }
+
+        val snapshot = session.updateFrame(
+            near = CAMERA_NEAR,
+            far = CAMERA_FAR,
+            dtSeconds = dt,
+            extractLightEstimate = arCoreLiveLightMatchRequested,
+        ) ?: return
+
+        if (snapshot.trackingStatus != lastReportedArCoreTracking) {
+            lastReportedArCoreTracking = snapshot.trackingStatus
+            onArCoreTrackingStatusChanged?.invoke(snapshot.trackingStatus)
+        }
+
+        layer.updateCameraBackgroundUvs(snapshot.transformedUvCoords)
+        layer.updateGroundAnchorVisuals(
+            avatarFootPos = avatarFootPos,
+            avatarScale = snapshot.avatarScale,
+            isAnchored = snapshot.isAnchored,
+            hasDetectedPlane = snapshot.hasDetectedPlane,
+        )
+
+        val modelMatrix = ArCoreCoordinateBridge.computeFilamentCameraModelMatrix(
+            cameraMatrixAr = snapshot.cameraPoseMatrixAr,
+            anchorMatrixAr = snapshot.anchorMatrixAr,
+            avatarFootPos = avatarFootPos,
+            yawOffsetRad = snapshot.anchorYawOffsetRad,
+            avatarScale = snapshot.avatarScale,
+        )
+        val projMatrix = ArCoreCoordinateBridge.floatMatrixToDouble(snapshot.projectionMatrixAr)
+        arCoreCustomProjection = projMatrix
+        camera.setModelMatrix(modelMatrix)
+        camera.setCustomProjection(projMatrix, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble())
+        camPos[0] = modelMatrix[12].toFloat()
+        camPos[1] = modelMatrix[13].toFloat()
+        camPos[2] = modelMatrix[14].toFloat()
+
+        if (arCoreLiveLightMatchRequested) {
+            val estimate = snapshot.lightEstimate
+            if (estimate != null) {
+                applyArCoreHdrLightEstimate(estimate)
+            }
+        } else if (arCoreLightingOverrideActive) {
+            session.resetLightSmoother()
+            restoreLightingAfterArCore()
+        }
+    }
+
+    private fun applyArCoreHdrLightEstimate(estimate: ArCoreHdrLightEstimate) {
+        val sunInst = lm.getInstance(sunEntity)
+        if (sunInst != 0) {
+            lm.setDirection(sunInst, estimate.directionX, estimate.directionY, estimate.directionZ)
+            lm.setColor(sunInst, estimate.colorR, estimate.colorG, estimate.colorB)
+            lm.setIntensity(sunInst, estimate.intensityLux)
+            if (appliedSunShadowCaster != true) {
+                lm.setShadowCaster(sunInst, true)
+                appliedSunShadowCaster = true
+            }
+            appliedSunIntensity = estimate.intensityLux
+        }
+        val _ = ibl.updateReflections(
+            engine = engine,
+            scene = scene,
+            reflections = activeLocalProbeTexture ?: reflections.reflections,
+            shOverride = estimate.shCoefficients,
+            transitionSeconds = 0f,
+        )
+        arCoreLightingOverrideActive = true
+    }
+
+    private fun restoreLightingAfterArCore() {
+        arCoreLightingOverrideActive = false
+        val _ = ibl.updateReflections(
+            engine = engine,
+            scene = scene,
+            reflections = activeLocalProbeTexture ?: reflections.reflections,
+            shOverride = activeLocalProbeSh,
+            transitionSeconds = 0f,
+        )
+        lastEnv = 0L
     }
 
     /**
@@ -14299,19 +14519,36 @@ class WorldRenderer(
             },
             onPassthroughDrag = { panDx, panDy, viewHeight ->
                 val yawDeltaRad = -panDx * 0.006f
-                val verticalScale = (cameraRig.distance * 0.55f / viewHeight.coerceAtLeast(1)).coerceIn(0.0008f, 0.01f)
-                val verticalDeltaMeters = panDy * verticalScale
-                cameraRig.adjustPassthroughFraming(
-                    deltaYawRad = yawDeltaRad,
-                    deltaVerticalMeters = verticalDeltaMeters,
-                )
+                if (arCoreSessionActive) {
+                    arCoreSession?.adjustAnchorYaw(yawDeltaRad)
+                } else {
+                    val verticalScale = (cameraRig.distance * 0.55f / viewHeight.coerceAtLeast(1)).coerceIn(0.0008f, 0.01f)
+                    val verticalDeltaMeters = panDy * verticalScale
+                    cameraRig.adjustPassthroughFraming(
+                        deltaYawRad = yawDeltaRad,
+                        deltaVerticalMeters = verticalDeltaMeters,
+                    )
+                }
             },
             onPassthroughPinch = { pinchRatio ->
-                cameraRig.scalePassthroughSubject(pinchRatio)
+                if (arCoreSessionActive) {
+                    arCoreSession?.scaleAnchor(pinchRatio)
+                } else {
+                    cameraRig.scalePassthroughSubject(pinchRatio)
+                }
             },
             onPassthroughRecenterTap = {
                 cameraRig.recenterPassthroughFraming()
                 onCameraPassthroughRecenter?.invoke()
+            },
+            onPassthroughTap = { x, y ->
+                if (arCoreSessionActive) {
+                    pendingArCoreTapX = x
+                    pendingArCoreTapY = y
+                } else {
+                    cameraRig.recenterPassthroughFraming()
+                    onCameraPassthroughRecenter?.invoke()
+                }
             },
             isHudLoupeModeEnabled = { hudLoupeModeEnabled },
             canStartHudLoupeAt = { view, x, y ->
@@ -15276,6 +15513,13 @@ class WorldRenderer(
                 localProbeCapturePass.destroy()
                 reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
                 cubemapGgxPrefilterPass.destroy()
+                arCoreSession?.close()
+                arCoreSession = null
+                arCoreSceneLayer?.destroy()
+                arCoreSceneLayer = null
+                arCoreSessionActive = false
+                arCoreCustomProjection = null
+                arCoreLightingOverrideActive = false
                 studioLightEntity?.let { entity ->
                     scene.remove(entity)
                     lm.destroy(entity)
@@ -15298,12 +15542,7 @@ class WorldRenderer(
                     req.cancelled.set(true)
                     req.finish(null)
                 }
-                val remainingHdr = synchronized(inFlightHdrResources) {
-                    val copy = inFlightHdrResources.toList()
-                    inFlightHdrResources.clear()
-                    copy
-                }
-                for (res in remainingHdr) {
+                inFlightHdrResources.drainAndReleaseAll { res ->
                     res.release(engine, textureDestroyer)
                 }
             },
@@ -15328,6 +15567,7 @@ class WorldRenderer(
             },
             onAbandonStalledBackend = { stage ->
                 teardownAbandoned = true
+                inFlightHdrResources.abandonAll()
                 android.util.Log.e(
                     "WorldRenderer",
                     "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
@@ -15392,9 +15632,7 @@ class WorldRenderer(
             req.cancelled.set(true)
             req.finish(null)
         }
-        synchronized(inFlightHdrResources) {
-            inFlightHdrResources.clear()
-        }
+        inFlightHdrResources.abandonAll()
     }
 
     private companion object {
@@ -16360,3 +16598,110 @@ internal fun resolveInstanceBaseTexture(
     effectiveRawTexId: UUID?,
 ): ResolvedAvatarTexture = resolvedBase
     ?: AvatarAppearanceResolver.resolveFaceTexture(effectiveRawTexId, hasOwnerAvatar = false)
+
+/**
+ * Idempotent release guard for offscreen HDR capture GPU resources. Calling [markAbandoned]
+ * transitions the guard to the released state without invoking native Filament teardown APIs so
+ * any queued `readRenderTargetPixels` callback running after engine abandonment becomes a no-op.
+ */
+internal class HdrCaptureReleaseGuard {
+    private val released = AtomicBoolean(false)
+
+    val isReleased: Boolean
+        get() = released.get()
+
+    fun markAbandoned() {
+        released.set(true)
+    }
+
+    inline fun releaseOnce(action: () -> Unit): Boolean {
+        if (!released.compareAndSet(false, true)) return false
+        action()
+        return true
+    }
+}
+
+internal interface HdrCaptureResourceHandle {
+    val isReleased: Boolean
+    fun markAbandoned()
+}
+
+/**
+ * Thread-safe tracker for in-flight offscreen HDR capture resource handles.
+ * Separates normal teardown ([drainAndReleaseAll]) from stalled-engine abandonment ([abandonAll])
+ * so abandoned handles are marked released before clearing without invoking native destroy calls.
+ */
+internal class HdrCaptureResourceTracker<T : HdrCaptureResourceHandle> {
+    private val inFlight: MutableSet<T> = Collections.synchronizedSet(mutableSetOf())
+
+    val activeCount: Int
+        get() = synchronized(inFlight) { inFlight.size }
+
+    fun track(handle: T) {
+        val _ = inFlight.add(handle)
+    }
+
+    fun finishHandle(
+        handle: T,
+        teardownAbandoned: Boolean,
+        releaseNative: (T) -> Unit,
+    ) {
+        val _ = inFlight.remove(handle)
+        if (teardownAbandoned) {
+            handle.markAbandoned()
+        } else {
+            releaseNative(handle)
+        }
+    }
+
+    fun drainAndReleaseAll(releaseNative: (T) -> Unit) {
+        val remaining = synchronized(inFlight) {
+            val copy = inFlight.toList()
+            inFlight.clear()
+            copy
+        }
+        for (handle in remaining) {
+            releaseNative(handle)
+        }
+    }
+
+    fun abandonAll() {
+        synchronized(inFlight) {
+            for (handle in inFlight) {
+                handle.markAbandoned()
+            }
+            inFlight.clear()
+        }
+    }
+}
+
+/**
+ * Executes the completion and cleanup lifecycle for an asynchronous `readRenderTargetPixels`
+ * callback. Always clears the direct readback buffer in `finally`, and skips native Filament
+ * resource destruction whenever [teardownAbandoned] is true or the handle was already abandoned.
+ */
+internal fun <T : HdrCaptureResourceHandle> finishHdrReadbackCallback(
+    cancelled: Boolean,
+    destroyed: Boolean,
+    teardownAbandoned: () -> Boolean,
+    hasBuffer: Boolean,
+    readFrame: () -> HdrLinearFrame?,
+    finishRequest: (HdrLinearFrame?) -> Unit,
+    clearBuffer: () -> Unit,
+    tracker: HdrCaptureResourceTracker<T>,
+    handle: T,
+    releaseNative: (T) -> Unit,
+) {
+    try {
+        if (cancelled || destroyed || teardownAbandoned() || !hasBuffer) {
+            finishRequest(null)
+        } else {
+            finishRequest(readFrame())
+        }
+    } catch (_: Exception) {
+        finishRequest(null)
+    } finally {
+        clearBuffer()
+        tracker.finishHandle(handle, teardownAbandoned(), releaseNative)
+    }
+}

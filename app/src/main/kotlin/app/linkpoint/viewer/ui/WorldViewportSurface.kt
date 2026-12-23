@@ -36,7 +36,7 @@ internal fun WorldScreenState.WorldViewportSurface(
     boxScope: BoxScope,
 ) {
     with(boxScope) {
-        val transparentSurfaceActive = cameraPassthroughState.active
+        val transparentSurfaceActive = cameraPassthroughState.isCameraXActive
         if (transparentSurfaceActive && showPrimarySurface) {
             CameraPassthroughPreviewLayer(
                 lens = passthroughLens,

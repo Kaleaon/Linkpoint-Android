@@ -15,11 +15,13 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
-/** Tier-derived dimension, entry-count, and resident-byte limits for [LocalTextureRegistry]. */
+/** Tier-derived dimension, entry-count, resident-byte, and on-disk quota limits for local textures. */
 data class LocalTextureBudget(
     val maxDimension: Int,
     val maxEntries: Int,
     val maxTotalBytes: Long,
+    val maxDiskEntries: Int = LocalTextureRegistry.DEFAULT_MAX_DISK_ENTRIES,
+    val maxDiskBytes: Long = LocalTextureRegistry.DEFAULT_MAX_DISK_BYTES,
 )
 
 /** Result of a [LocalTextureRegistry.trimMemory] or budget-tightening pass. */
@@ -1073,14 +1075,19 @@ class LocalTextureRegistry(
         const val DEFAULT_MAX_TOTAL_BYTES: Long = DEFAULT_MAX_TOTAL_PIXEL_BYTES
         const val CONSTRAINED_MAX_ENTRIES: Int = 8
         const val CONSTRAINED_MAX_TOTAL_BYTES: Long = 4L * 1024L * 1024L
+        const val CONSTRAINED_MAX_DISK_ENTRIES: Int = 32
+        const val CONSTRAINED_MAX_DISK_BYTES: Long = 32L * 1024L * 1024L
+        const val DEFAULT_MAX_DISK_ENTRIES: Int = 128
+        const val DEFAULT_MAX_DISK_BYTES: Long = 128L * 1024L * 1024L
 
         /**
-         * Derive tier-scoped dimension, entry-count, and resident-byte limits from [deviceTier]
-         * and [TextureMemoryTier].
+         * Derive tier-scoped dimension, entry-count, resident-byte, and on-disk quota limits from
+         * [deviceTier] and [TextureMemoryTier].
          *
-         * - [DeviceTier.CONSTRAINED]: 256 px max dimension, 8 entries, 4 MiB total resident cap.
-         * - [DeviceTier.STANDARD] / [DeviceTier.HIGH_END]: 1024 px max dimension, 16 entries,
-         *   32 MiB total resident cap.
+         * - [DeviceTier.CONSTRAINED]: 256 px max dimension, 8 RAM entries, 4 MiB resident cap,
+         *   32 persisted disk entries, 32 MiB disk cap.
+         * - [DeviceTier.STANDARD] / [DeviceTier.HIGH_END]: 1024 px max dimension, 16 RAM entries,
+         *   32 MiB resident cap, 128 persisted disk entries, 128 MiB disk cap.
          */
         fun budgetForTier(deviceTier: DeviceTier): LocalTextureBudget {
             val memoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
@@ -1089,12 +1096,16 @@ class LocalTextureRegistry(
                     maxDimension = memoryTier.maxDimension.coerceIn(1, MAX_DIMENSION),
                     maxEntries = CONSTRAINED_MAX_ENTRIES,
                     maxTotalBytes = CONSTRAINED_MAX_TOTAL_BYTES,
+                    maxDiskEntries = CONSTRAINED_MAX_DISK_ENTRIES,
+                    maxDiskBytes = CONSTRAINED_MAX_DISK_BYTES,
                 )
 
                 DeviceTier.STANDARD, DeviceTier.HIGH_END -> LocalTextureBudget(
                     maxDimension = memoryTier.maxAllowedDimension.coerceIn(1, MAX_DIMENSION),
                     maxEntries = DEFAULT_MAX_ENTRIES,
                     maxTotalBytes = DEFAULT_MAX_TOTAL_BYTES,
+                    maxDiskEntries = DEFAULT_MAX_DISK_ENTRIES,
+                    maxDiskBytes = DEFAULT_MAX_DISK_BYTES,
                 )
             }
         }

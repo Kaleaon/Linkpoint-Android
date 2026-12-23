@@ -58,8 +58,20 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
+/** Aspect-ratio family for Phototools viewport video presets. */
+enum class VideoAspectRatio {
+    LANDSCAPE_16_9,
+    SQUARE_1_1,
+    PORTRAIT_4_5,
+    VERTICAL_9_16,
+}
+
 /**
  * Output resolution presets for HUD-free Phototools viewport video recording.
+ *
+ * Every social preset uses even multiple-of-16 dimensions so Android hardware AVC [MediaCodec]
+ * alignment rules are satisfied across devices while pixel-budget clamping preserves the chosen
+ * [aspectRatio].
  */
 enum class VideoResolution(
     val key: String,
@@ -68,6 +80,7 @@ enum class VideoResolution(
     val height: Int,
     val bitrateBps: Int,
     val maxFps: Int = VideoFramePacer.DEFAULT_TARGET_FPS,
+    val aspectRatio: VideoAspectRatio = VideoAspectRatio.LANDSCAPE_16_9,
     @param:StringRes val labelRes: Int,
 ) {
     SD_480P(
@@ -77,6 +90,7 @@ enum class VideoResolution(
         height = 480,
         bitrateBps = 2_500_000,
         maxFps = DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.LANDSCAPE_16_9,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_SD_480P),
     ),
     HD_720P(
@@ -86,6 +100,7 @@ enum class VideoResolution(
         height = 720,
         bitrateBps = 6_000_000,
         maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.LANDSCAPE_16_9,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_HD_720P),
     ),
     FHD_1080P(
@@ -95,9 +110,103 @@ enum class VideoResolution(
         height = 1080,
         bitrateBps = 12_000_000,
         maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.LANDSCAPE_16_9,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_FHD_1080P),
     ),
+    SQUARE_624(
+        key = "square_624",
+        label = "1:1 Square",
+        width = 624,
+        height = 624,
+        bitrateBps = 2_500_000,
+        maxFps = DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.SQUARE_1_1,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_SQUARE_1_1),
+    ),
+    SQUARE_960(
+        key = "square_960",
+        label = "1:1 Square",
+        width = 960,
+        height = 960,
+        bitrateBps = 6_000_000,
+        maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.SQUARE_1_1,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_SQUARE_1_1),
+    ),
+    SQUARE_1088(
+        key = "square_1088",
+        label = "1:1 Square",
+        width = 1088,
+        height = 1088,
+        bitrateBps = 8_000_000,
+        maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.SQUARE_1_1,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_SQUARE_1_1),
+    ),
+    PORTRAIT_4_5_512(
+        key = "portrait_4_5_512",
+        label = "4:5 Portrait",
+        width = 512,
+        height = 640,
+        bitrateBps = 2_500_000,
+        maxFps = DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.PORTRAIT_4_5,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_PORTRAIT_4_5),
+    ),
+    PORTRAIT_4_5_832(
+        key = "portrait_4_5_832",
+        label = "4:5 Portrait",
+        width = 832,
+        height = 1040,
+        bitrateBps = 6_000_000,
+        maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.PORTRAIT_4_5,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_PORTRAIT_4_5),
+    ),
+    PORTRAIT_4_5_1088(
+        key = "portrait_4_5_1088",
+        label = "4:5 Portrait",
+        width = 1088,
+        height = 1360,
+        bitrateBps = 10_000_000,
+        maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.PORTRAIT_4_5,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_PORTRAIT_4_5),
+    ),
+    VERTICAL_9_16_480(
+        key = "vertical_9_16_480",
+        label = "9:16 Reel",
+        width = 480,
+        height = 848,
+        bitrateBps = 2_500_000,
+        maxFps = DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.VERTICAL_9_16,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_VERTICAL_9_16),
+    ),
+    VERTICAL_9_16_720(
+        key = "vertical_9_16_720",
+        label = "9:16 Reel",
+        width = 720,
+        height = 1280,
+        bitrateBps = 6_000_000,
+        maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.VERTICAL_9_16,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_VERTICAL_9_16),
+    ),
+    VERTICAL_9_16_1008(
+        key = "vertical_9_16_1008",
+        label = "9:16 Reel",
+        width = 1008,
+        height = 1792,
+        bitrateBps = 11_000_000,
+        maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        aspectRatio = VideoAspectRatio.VERTICAL_9_16,
+        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_VIDEO_RESOLUTION_VERTICAL_9_16),
+    ),
     ;
+
+    val pixelCount: Int
+        get() = width * height
 
     companion object {
         fun byKey(key: String): VideoResolution? = entries.firstOrNull { it.key == key }
@@ -107,18 +216,54 @@ enum class VideoResolution(
             return byKey(maxKey) ?: if (deviceTier == DeviceTier.CONSTRAINED) SD_480P else FHD_1080P
         }
 
+        /**
+         * Returns the selectable [VideoResolution] presets for [deviceTier]: all landscape 16:9
+         * tiers within the tier's pixel budget plus the highest-pixel preset within budget for
+         * each social aspect ratio (`1:1 Square`, `4:5 Portrait`, `9:16 Reel`).
+         */
         fun allowedForTier(deviceTier: DeviceTier): List<VideoResolution> {
-            val maxPreset = maxForTier(deviceTier)
-            return entries.filter { it.ordinal <= maxPreset.ordinal }
+            val maxPixels = maxForTier(deviceTier).pixelCount
+            val landscape = entries
+                .filter { it.aspectRatio == VideoAspectRatio.LANDSCAPE_16_9 && it.pixelCount <= maxPixels }
+                .sortedBy { it.pixelCount }
+            val social = listOf(
+                VideoAspectRatio.SQUARE_1_1,
+                VideoAspectRatio.PORTRAIT_4_5,
+                VideoAspectRatio.VERTICAL_9_16,
+            ).mapNotNull { aspect ->
+                entries
+                    .filter { it.aspectRatio == aspect && it.pixelCount <= maxPixels }
+                    .maxByOrNull { it.pixelCount }
+            }
+            return landscape + social
+        }
+
+        /**
+         * Clamp [resolution] to [maxPixels] while strictly preserving [resolution]'s
+         * [VideoAspectRatio] whenever a lower-pixel preset exists in the same aspect family.
+         */
+        fun clampForPixelBudget(
+            resolution: VideoResolution,
+            maxPixels: Int,
+        ): VideoResolution {
+            if (resolution.pixelCount <= maxPixels) return resolution
+            val sameAspect = entries.filter { it.aspectRatio == resolution.aspectRatio }
+            return sameAspect
+                .filter { it.pixelCount <= maxPixels }
+                .maxByOrNull { it.pixelCount }
+                ?: sameAspect.minByOrNull { it.pixelCount }
+                ?: SD_480P
         }
 
         fun clampForTier(
             resolution: VideoResolution,
             deviceTier: DeviceTier,
-        ): VideoResolution {
-            val maxPreset = maxForTier(deviceTier)
-            return if (resolution.ordinal > maxPreset.ordinal) maxPreset else resolution
-        }
+        ): VideoResolution = clampForPixelBudget(resolution, maxForTier(deviceTier).pixelCount)
+
+        fun clampForPolicyCap(
+            resolution: VideoResolution,
+            policyCap: VideoRecordingResolutionCap,
+        ): VideoResolution = clampForPixelBudget(resolution, policyCap.width * policyCap.height)
 
         fun defaultForTier(deviceTier: DeviceTier): VideoResolution = clampForTier(HD_720P, deviceTier)
     }
@@ -152,12 +297,13 @@ enum class VideoStopReason {
     POWER_OR_THERMAL_POLICY,
 }
 
-fun VideoResolution.toPolicyCap(): VideoRecordingResolutionCap = when (this) {
-    VideoResolution.SD_480P,
-    VideoResolution.HD_720P,
-    -> VideoRecordingResolutionCap.HD_720P
-
-    VideoResolution.FHD_1080P -> VideoRecordingResolutionCap.FHD_1080P
+fun VideoResolution.toPolicyCap(): VideoRecordingResolutionCap {
+    val hd720Pixels = VideoRecordingResolutionCap.HD_720P.width * VideoRecordingResolutionCap.HD_720P.height
+    return if (pixelCount <= hd720Pixels) {
+        VideoRecordingResolutionCap.HD_720P
+    } else {
+        VideoRecordingResolutionCap.FHD_1080P
+    }
 }
 
 fun VideoRecordingResolutionCap.toVideoResolution(): VideoResolution = when (this) {
@@ -734,6 +880,7 @@ interface VideoSwapChainHandle {
         far: Float,
         frameTimeNanos: Long,
         resolution: VideoResolution,
+        customProjectionMatrix: DoubleArray? = null,
     ): Boolean {
         val sc = filamentSwapChain ?: return false
         val activeRenderer = renderer ?: return false
@@ -743,13 +890,22 @@ interface VideoSwapChainHandle {
         var rendered = false
         try {
             activeView.viewport = Viewport(0, 0, resolution.width, resolution.height)
-            activeCamera.setProjection(
-                fovDegrees.toDouble(),
-                videoAspect,
-                near.toDouble(),
-                far.toDouble(),
-                Camera.Fov.VERTICAL,
-            )
+            if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
+                val videoProj = ArCoreCoordinateBridge.adaptProjectionForAspect(
+                    arProjection = customProjectionMatrix,
+                    displayAspect = displayAspect,
+                    targetAspect = videoAspect,
+                )
+                activeCamera.setCustomProjection(videoProj, near.toDouble(), far.toDouble())
+            } else {
+                activeCamera.setProjection(
+                    fovDegrees.toDouble(),
+                    videoAspect,
+                    near.toDouble(),
+                    far.toDouble(),
+                    Camera.Fov.VERTICAL,
+                )
+            }
             if (activeRenderer.beginFrame(sc, frameTimeNanos)) {
                 try {
                     activeRenderer.render(activeView)
@@ -760,13 +916,17 @@ interface VideoSwapChainHandle {
             }
         } finally {
             activeView.viewport = Viewport(0, 0, displayWidth, displayHeight)
-            activeCamera.setProjection(
-                fovDegrees.toDouble(),
-                displayAspect,
-                near.toDouble(),
-                far.toDouble(),
-                Camera.Fov.VERTICAL,
-            )
+            if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
+                activeCamera.setCustomProjection(customProjectionMatrix, near.toDouble(), far.toDouble())
+            } else {
+                activeCamera.setProjection(
+                    fovDegrees.toDouble(),
+                    displayAspect,
+                    near.toDouble(),
+                    far.toDouble(),
+                    Camera.Fov.VERTICAL,
+                )
+            }
         }
         return rendered
     }
@@ -2007,6 +2167,7 @@ class ViewportVideoRecorder constructor(
         near: Float,
         far: Float,
         frameTimeNanos: Long,
+        customProjectionMatrix: DoubleArray? = null,
     ): Boolean {
         val curState = stateMachine.state
         if (curState == VideoRecordingState.ERROR) {
@@ -2040,6 +2201,7 @@ class ViewportVideoRecorder constructor(
             far = far,
             frameTimeNanos = frameTimeNanos,
             resolution = activeResolution,
+            customProjectionMatrix = customProjectionMatrix,
         )
         if (rendered) {
             framePacer.recordEncodedFrame(frameTimeNanos)
