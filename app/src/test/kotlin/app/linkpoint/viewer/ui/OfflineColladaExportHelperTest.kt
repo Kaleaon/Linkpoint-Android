@@ -6,14 +6,19 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.FilterOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.nio.file.Files
 import java.util.UUID
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 class OfflineColladaExportHelperTest {
 
@@ -197,6 +202,135 @@ class OfflineColladaExportHelperTest {
             } catch (_: PrimToColladaExporter.FaceLimitExceededException) {
                 // expected
             }
+            assertEquals(0, cacheDir.listFiles().orEmpty().size)
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportLodZipClosesZipStreamWithoutClosingCallerStream() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val cacheDir = Files.createTempDirectory("offline_collada_zip_close_").toFile()
+        try {
+            val rawOut = ByteArrayOutputStream()
+            var callerClosed = false
+            var callerFlushed = false
+            val trackingCallerStream = object : FilterOutputStream(rawOut) {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    out.write(b, off, len)
+                }
+
+                override fun flush() {
+                    callerFlushed = true
+                    out.flush()
+                }
+
+                override fun close() {
+                    callerClosed = true
+                    out.close()
+                }
+            }
+
+            var zipClosed = false
+            val summary = OfflineColladaExportHelper.exportLodZipToStream(
+                prims = state.primsSnapshot(),
+                output = trackingCallerStream,
+                cacheDir = cacheDir,
+                faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
+                zipStreamFactory = { wrapped ->
+                    object : ZipOutputStream(wrapped) {
+                        override fun close() {
+                            zipClosed = true
+                            super.close()
+                        }
+                    }
+                },
+            )
+
+            assertEquals(5, summary.fileCount)
+            assertTrue("Expected ZipOutputStream to be closed", zipClosed)
+            assertTrue("Expected caller stream to be flushed", callerFlushed)
+            assertFalse("Expected caller OutputStream to remain open", callerClosed)
+
+            val entries = mutableSetOf<String>()
+            ZipInputStream(ByteArrayInputStream(rawOut.toByteArray())).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    val _ = entries.add(entry.name)
+                    val xml = zis.readBytes().toString(Charsets.UTF_8)
+                    assertTrue("Entry ${entry.name} should contain COLLADA root", xml.contains("<COLLADA"))
+                    zis.closeEntry()
+                }
+            }
+            assertEquals(
+                setOf(
+                    "high_lod.dae",
+                    "medium_lod.dae",
+                    "low_lod.dae",
+                    "lowest_lod.dae",
+                    "physics_convex.dae",
+                ),
+                entries,
+            )
+            assertEquals(0, cacheDir.listFiles().orEmpty().size)
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportLodZipClosesZipStreamAndLeavesCallerOpenOnWriteFailure() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val cacheDir = Files.createTempDirectory("offline_collada_zip_fail_").toFile()
+        try {
+            var callerClosed = false
+            val failingOutput = object : OutputStream() {
+                private var written = 0
+
+                override fun write(b: Int) {
+                    written += 1
+                    if (written > 64) throw IOException("Simulated write failure")
+                }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    written += len
+                    if (written > 64) throw IOException("Simulated write failure")
+                }
+
+                override fun close() {
+                    callerClosed = true
+                }
+            }
+
+            var zipClosed = false
+            try {
+                val _ = OfflineColladaExportHelper.exportLodZipToStream(
+                    prims = state.primsSnapshot(),
+                    output = failingOutput,
+                    cacheDir = cacheDir,
+                    faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
+                    zipStreamFactory = { wrapped ->
+                        object : ZipOutputStream(wrapped) {
+                            override fun close() {
+                                zipClosed = true
+                                super.close()
+                            }
+                        }
+                    },
+                )
+                fail("Expected IOException when underlying stream fails")
+            } catch (e: IOException) {
+                assertTrue(
+                    "Unexpected IOException message: ${e.message}",
+                    e.message?.contains("Simulated write failure") == true,
+                )
+            }
+
+            assertTrue("Expected ZipOutputStream to be closed on write failure", zipClosed)
+            assertFalse("Expected caller OutputStream to remain open on write failure", callerClosed)
             assertEquals(0, cacheDir.listFiles().orEmpty().size)
         } finally {
             val _ = cacheDir.deleteRecursively()
