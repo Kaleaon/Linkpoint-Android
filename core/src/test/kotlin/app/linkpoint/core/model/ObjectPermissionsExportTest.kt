@@ -1,0 +1,207 @@
+package app.linkpoint.core.model
+
+import app.linkpoint.core.net.GridPlatform
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class ObjectPermissionsExportTest {
+    private val creatorAgent = UUID.fromString("11111111-1111-1111-1111-111111111111")
+    private val otherAgent = UUID.fromString("22222222-2222-2222-2222-222222222222")
+    private val objectId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+    private val groupId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+
+    @Test
+    fun `second life permits creator and owner with full permissions`() {
+        val props = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = creatorAgent,
+            ownerId = creatorAgent,
+            baseMask = ObjectPermissionsLogic.PERM_ALL,
+            ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+        )
+        val result = ObjectPermissionsLogic.evaluateObjectExportEligibility(
+            inspectInfo = props,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+        )
+        assertTrue(result.allowed)
+        assertNull(result.denyReason)
+        assertFalse(result.grantedViaOpenSimExportFlag)
+    }
+
+    @Test
+    fun `second life blocks third-party created object even with full perms`() {
+        val props = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = otherAgent,
+            ownerId = creatorAgent,
+            baseMask = ObjectPermissionsLogic.PERM_ALL,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            everyoneMask = ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val result = ObjectPermissionsLogic.evaluateObjectExportEligibility(
+            inspectInfo = props,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+        )
+        assertFalse(result.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.NOT_CREATOR, result.denyReason)
+    }
+
+    @Test
+    fun `second life blocks creator object missing transfer permission`() {
+        val props = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = creatorAgent,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+        )
+        val result = ObjectPermissionsLogic.evaluateObjectExportEligibility(
+            inspectInfo = props,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+        )
+        assertFalse(result.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.MISSING_FULL_PERMISSIONS, result.denyReason)
+    }
+
+    @Test
+    fun `opensim permits third-party object with PERM_EXPORT on ownerMask or everyoneMask`() {
+        val ownerExportProps = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = otherAgent,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_EXPORT or ObjectPermissionsLogic.PERM_COPY,
+        )
+        val ownerResult = ObjectPermissionsLogic.evaluateObjectExportEligibility(
+            inspectInfo = ownerExportProps,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.OPENSIM,
+        )
+        assertTrue(ownerResult.allowed)
+        assertTrue(ownerResult.grantedViaOpenSimExportFlag)
+
+        val everyoneExportProps = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = otherAgent,
+            ownerId = otherAgent,
+            everyoneMask = ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val everyoneResult = ObjectPermissionsLogic.evaluateObjectExportEligibility(
+            inspectInfo = everyoneExportProps,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.OPENSIM,
+        )
+        assertTrue(everyoneResult.allowed)
+        assertTrue(everyoneResult.grantedViaOpenSimExportFlag)
+    }
+
+    @Test
+    fun `opensim blocks third-party object without PERM_EXPORT`() {
+        val props = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = otherAgent,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+        )
+        val result = ObjectPermissionsLogic.evaluateObjectExportEligibility(
+            inspectInfo = props,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.OPENSIM,
+        )
+        assertFalse(result.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.MISSING_EXPORT_PERMISSION, result.denyReason)
+    }
+
+    @Test
+    fun `group owned object is denied on second life`() {
+        val props = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = creatorAgent,
+            ownerId = UUID(0L, 0L),
+            groupId = groupId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val result = ObjectPermissionsLogic.evaluateObjectExportEligibility(
+            inspectInfo = props,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+        )
+        assertFalse(result.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.NOT_OWNER, result.denyReason)
+    }
+
+    @Test
+    fun `task inventory item checks creator and full perms and rejects unsupported asset types`() {
+        val parentProps = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = creatorAgent,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val noTransferScript = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objectId,
+            assetId = UUID.randomUUID(),
+            name = "Locked Script",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+        )
+        val deniedScript = ObjectPermissionsLogic.evaluateTaskItemExportEligibility(
+            item = noTransferScript,
+            parentObjectProperties = parentProps,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            itemCreatorId = creatorAgent,
+        )
+        assertFalse(deniedScript.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.MISSING_FULL_PERMISSIONS, deniedScript.denyReason)
+
+        val meshItem = noTransferScript.copy(
+            name = "Mesh Asset",
+            assetType = 49,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val deniedMesh = ObjectPermissionsLogic.evaluateTaskItemExportEligibility(
+            item = meshItem,
+            parentObjectProperties = parentProps,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            itemCreatorId = creatorAgent,
+        )
+        assertFalse(deniedMesh.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.UNSUPPORTED_ASSET_TYPE, deniedMesh.denyReason)
+    }
+
+    @Test
+    fun `referenced texture checked against inventory item blocks restricted third-party texture`() {
+        val primPermitted = ObjectPermissionsLogic.ExportEligibility.permitted()
+        val restrictedTexItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Commercial Wood",
+            assetType = 0,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creatorId = otherAgent,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val result = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+            primEligibility = primPermitted,
+            matchingInventoryItem = restrictedTexItem,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+        )
+        assertFalse(result.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.NOT_CREATOR, result.denyReason)
+    }
+}

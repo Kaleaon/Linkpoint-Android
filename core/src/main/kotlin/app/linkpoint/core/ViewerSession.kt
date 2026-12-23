@@ -31009,6 +31009,94 @@ class ViewerSession(
     }
 
     /**
+     * Fetch raw JPEG 2000 texture bytes for `.oxp` backup export, checking the disk cache first,
+     * then HTTP `GetTexture` / `ViewerAsset`, and finally UDP `RequestImage` fallback.
+     */
+    suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? {
+        if (textureId.mostSignificantBits == 0L && textureId.leastSignificantBits == 0L) return null
+        val cacheKey = textureAssetCacheKey(textureId)
+        val rawTextureCache = textureDiskCache ?: assetDiskCache
+        val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
+        if (cached != null && cached.isNotEmpty()) return cached
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val expectedDirGen = rawTextureCache?.dirGeneration()
+        val textureCap = (_capabilities.value["GetTexture"] ?: _capabilities.value["ViewerAsset"])?.takeIf { it.isNotBlank() }
+        val bytes = if (textureCap != null) {
+            val sep = if ('?' in textureCap) '&' else '?'
+            val url = "${textureCap}${sep}texture_id=$textureId"
+            val resp = try {
+                http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                resp.body
+            } else {
+                fetchRawTextureBytesViaUdp(textureId)?.takeIf { it.isNotEmpty() }
+            }
+        } else {
+            fetchRawTextureBytesViaUdp(textureId)?.takeIf { it.isNotEmpty() }
+        }
+        if (bytes != null) {
+            withContext(Dispatchers.IO) {
+                rawTextureCache?.put(cacheKey, bytes, expectedDirGeneration = expectedDirGen)
+            }
+        }
+        return bytes
+    }
+
+    /**
+     * Fetch raw asset bytes (PBR material, sound, animation, notecard, or script) for `.oxp`
+     * backup export via `ViewerAsset` HTTP capability with UDP `TransferRequest` fallback.
+     */
+    suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? {
+        if (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) return null
+        if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
+            return fetchRawTextureBytesForExport(assetId)
+        }
+        val paramName = when (assetType) {
+            1, 17 -> "sound_id"
+            7 -> "notecard_id"
+            10 -> "lsltext_id"
+            20 -> "animatn_id"
+            57 -> "material_id"
+            else -> "asset_id"
+        }
+        val cacheKey = if (assetType == 10) scriptAssetCacheKey(assetId) else "${paramName}_$assetId"
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        if (cached != null && cached.isNotEmpty()) return cached
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val expectedDirGen = assetDiskCache?.dirGeneration()
+        val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+        val bytes = if (cap != null) {
+            val sep = if ('?' in cap) '&' else '?'
+            val url = "${cap}${sep}$paramName=$assetId"
+            val resp = try {
+                http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                resp.body
+            } else {
+                fetchAssetBytesViaUdp(assetId, assetType)?.takeIf { it.isNotEmpty() }
+            }
+        } else {
+            fetchAssetBytesViaUdp(assetId, assetType)?.takeIf { it.isNotEmpty() }
+        }
+        if (bytes != null) {
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put(cacheKey, bytes, expectedDirGeneration = expectedDirGen)
+            }
+        }
+        return bytes
+    }
+
+    /**
      * Fetch the raw bytes of a task-inventory asset (such as a modifiable LSL script or prim
      * notecard whose asset UUID is masked to `UUID(0, 0)` by the simulator) via UDP
      * `TransferRequest` (`LLTST_SIM_INV_ITEM = 3`).
