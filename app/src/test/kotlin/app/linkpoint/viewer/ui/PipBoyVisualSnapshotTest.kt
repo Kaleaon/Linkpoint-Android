@@ -1,0 +1,717 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.viewer.KeywordAlertConfig
+import app.linkpoint.viewer.KeywordAlertMatcher
+import app.linkpoint.viewer.KeywordAlertScope
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PaletteDef
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.TimeZone
+import java.util.UUID
+
+/**
+ * Deterministic Roborazzi visual snapshot tests for the Pip-Boy layout pack
+ * ([LayoutPacks.PIP_BOY] / [NavChrome.PIP_BOY]) across compact portrait phone
+ * (`w360dp-h800dp`), compact landscape rail (`w640dp-h360dp-land`), wide-rail tablet
+ * (`w1024dp-h768dp-land`), `1.5x` accessibility font scaling, the light `pipboy_manual`
+ * palette with CRT scanlines, the split-pane [PipBoyInventoryTerminal], Pip-Boy world HUD
+ * overlays ([WorldMinimapOverlay], [VirtualTouchJoystick], [WorldChatBar]), and Pip-Boy
+ * chat transcripts ([TranscriptList]).
+ *
+ * Baseline environment:
+ * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned
+ *   `1.0f` font scale (except the `1.5x` accessibility scaling test), UTC timezone, and
+ *   native graphics (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
+ * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) to absorb sub-pixel font
+ *   antialiasing differences across host JVMs while catching CRT scanline, telemetry bar,
+ *   notched dock, split-pane inspector, and HUD regressions.
+ *
+ * Local commands:
+ * - Record / update Pip-Boy golden PNGs under `app/src/test/snapshots/`:
+ *   `./gradlew :app:recordRoborazziDebug --tests "*PipBoyVisualSnapshotTest" --dependency-verification=strict`
+ * - Verify Pip-Boy snapshots against committed golden PNGs:
+ *   `./gradlew :app:verifyRoborazziDebug --tests "*PipBoyVisualSnapshotTest" --dependency-verification=strict`
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PipBoyVisualSnapshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val pipBoyPack by lazy { LayoutPacks.PIP_BOY }
+    private val pipBoyGreenPalette by lazy { Palettes.byKey("pipboy_green") }
+    private val pipBoyManualPalette by lazy { Palettes.byKey("pipboy_manual") }
+    private lateinit var previousTimeZone: TimeZone
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
+
+    private fun advanceDeterministicFrames(
+        frameCount: Int = 4,
+        settleTimeMs: Long = 0L,
+    ) {
+        if (settleTimeMs > 0L) {
+            composeRule.mainClock.advanceTimeBy(settleTimeMs)
+        }
+        repeat(frameCount) {
+            ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    private fun captureRootSnapshot(
+        frameCount: Int = 4,
+        settleTimeMs: Long = 0L,
+    ) {
+        advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
+        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(
+        session: ViewerSession,
+        fieldName: String,
+        value: T,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun seedDeterministicShellSession(host: ViewerHost) {
+        host.networkMonitor.setOnlineStatus(true)
+        setSessionFlow(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            host.session,
+            "_simTelemetry",
+            SimTelemetry(
+                simFps = 45.0f,
+                timeDilation = 1.0f,
+                physicsFps = 45.0f,
+                pingRttMs = 42L,
+                activeAgents = 12,
+                activeScripts = 84,
+                updatedAtMs = FIXED_TIMESTAMP_MS,
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_presenceConfig",
+            PresenceConfig(status = PresenceStatus.ONLINE),
+        )
+    }
+
+    private fun sampleInventoryState(): InventoryState {
+        val jacketItem = InventoryItem(
+            id = ITEM_JUMPSUIT_ID,
+            parentId = OUTFITS_FOLDER_ID,
+            name = "Vault Jumpsuit",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "Standard issue Vault 101 jumpsuit",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY,
+        )
+        val rifleObject = InventoryItem(
+            id = ITEM_LASER_PISTOL_ID,
+            parentId = OUTFITS_FOLDER_ID,
+            name = "Laser Pistol",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Sidearm attachment",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+        )
+        val landmarkItem = InventoryItem(
+            id = ITEM_LANDMARK_ID,
+            parentId = OUTFITS_FOLDER_ID,
+            name = "Megaton Plaza",
+            assetType = InventoryActionLogic.ASSET_LANDMARK,
+            invType = 3,
+            description = "Town square landing point",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val inboxGift = InventoryItem(
+            id = ITEM_NUKA_COLA_ID,
+            parentId = INBOX_FOLDER_ID,
+            name = "Nuka Cola Bottle",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        return InventoryState(
+            rootId = ROOT_FOLDER_ID,
+            folders = linkedMapOf(
+                ROOT_FOLDER_ID to InventoryFolder(ROOT_FOLDER_ID, null, "My Inventory", 8, 1),
+                OUTFITS_FOLDER_ID to InventoryFolder(OUTFITS_FOLDER_ID, ROOT_FOLDER_ID, "Gear Locker", -1, 1),
+                INBOX_FOLDER_ID to InventoryFolder(INBOX_FOLDER_ID, ROOT_FOLDER_ID, "Received Items", 50, 1),
+            ),
+            items = linkedMapOf(
+                OUTFITS_FOLDER_ID to listOf(jacketItem, rifleObject, landmarkItem),
+                INBOX_FOLDER_ID to listOf(inboxGift),
+            ),
+            loaded = setOf(ROOT_FOLDER_ID, OUTFITS_FOLDER_ID, INBOX_FOLDER_ID),
+        )
+    }
+
+    @Composable
+    private fun PipBoyDeterministicFixture(
+        palette: PaletteDef = pipBoyGreenPalette,
+        fontScale: Float = 1.0f,
+        crtEffectsEnabled: Boolean = true,
+        content: @Composable () -> Unit,
+    ) {
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            LocalDecorativeMotionAllowed provides false,
+            LocalCrtEffectsEnabled provides crtEffectsEnabled,
+        ) {
+            LinkpointTheme(palette = palette, layout = pipBoyPack) {
+                content()
+            }
+        }
+    }
+
+    @Composable
+    private fun PipBoyShellFixture(
+        host: ViewerHost,
+        isWide: Boolean,
+        isCompactHeight: Boolean = false,
+        palette: PaletteDef = pipBoyGreenPalette,
+        fontScale: Float = 1.0f,
+        crtEffectsEnabled: Boolean = true,
+        selectedDestination: NavDestination = NavDestination.CHAT,
+        title: String = "Local Chat",
+        subtitle: String = "Ahern (128, 128)",
+        content: @Composable () -> Unit,
+    ) {
+        PipBoyDeterministicFixture(
+            palette = palette,
+            fontScale = fontScale,
+            crtEffectsEnabled = crtEffectsEnabled,
+        ) {
+            val state = ShellChromeState(
+                title = title,
+                subtitle = subtitle,
+                balance = "L$ 1,250",
+                isWide = isWide,
+                isCompactHeight = isCompactHeight,
+                snack = remember { SnackbarHostState() },
+                host = host,
+                destinationBadges = mapOf(NavDestination.CHAT to 3),
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selectedDestination,
+                onSelectDestination = {},
+                layout = LocalLinkpointLayout.current,
+                look = LocalLinkpointLook.current,
+            )
+            LinkpointNavChromeShell(
+                navChrome = NavChrome.PIP_BOY,
+                state = state,
+                content = content,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyShell() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                selectedDestination = NavDestination.CHAT,
+                title = "Status",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Region Telemetry",
+                        subtitle = "Vault-Tec Link // Active",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "SIM FPS: 45.0 · DILATION: 1.00 · PING: 42 MS",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "SECTOR: AHERN (128, 128, 25) · CRT SCANLINES ON",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dpPipBoyShellRail() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                isCompactHeight = true,
+                selectedDestination = NavDestination.CHAT,
+                title = "Comms",
+                subtitle = "Ahern Sandbox",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Compact Landscape Rail",
+                        subtitle = "Telemetry Docked in Start Rail",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Start rail navigation and compact telemetry block fit cleanly without overlap.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPipBoyWideRailShell() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = true,
+                selectedDestination = NavDestination.INVENTORY,
+                title = "Inventory",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "PIP-OS Console",
+                        subtitle = "Wide Rail & Bottom Telemetry Strip",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "PRIMARY CHANNEL: REGION TELEMETRY & ASSET SYNC",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "ACTIVE AGENTS: 12 · SCRIPTS: 84 · BALANCE: L$ 1,250",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ThemedToolPanel(
+                        title = "Phosphor Diagnostics",
+                        subtitle = "Canonical pipboy_green Palette",
+                        collapsible = true,
+                        expanded = true,
+                        onToggleExpanded = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "CRT OVERLAY: ENABLED · CONTRAST: WCAG AA VERIFIED",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyShellFontScale150() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                fontScale = 1.5f,
+                selectedDestination = NavDestination.CHAT,
+                title = "Status",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Accessibility 1.5x",
+                        subtitle = "Telemetry & Bottom Dock Fit",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Telemetry strip and notched bottom tabs remain legible at 1.5x font scale.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyShellManualLight() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                palette = pipBoyManualPalette,
+                crtEffectsEnabled = true,
+                selectedDestination = NavDestination.CHAT,
+                title = "Field Manual",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Pip-Boy Manual Light",
+                        subtitle = "Light-Mode CRT Scanlines & Contrast",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Paper-manual palette renders light scanlines with crisp ink legibility.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "PALETTE: PIPBOY_MANUAL · CRT EFFECTS: ENABLED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPipBoyInventoryTerminalSplitPane() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        setSessionFlow(host.session, "_inventory", sampleInventoryState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    InventoryScreen(host = host)
+                }
+            }
+        }
+        advanceDeterministicFrames(frameCount = 6)
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        advanceDeterministicFrames(frameCount = 4)
+        val _ = composeRule.onNodeWithText("Vault Jumpsuit").performClick()
+        captureRootSnapshot(frameCount = 4)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldHud() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val nearbyAvatars = listOf(
+            NearbyAvatar(
+                id = AVATAR_OVERSEER_ID,
+                name = "Overseer",
+                x = 136,
+                y = 140,
+                z = 25,
+                distance = 14.4,
+            ),
+            NearbyAvatar(
+                id = AVATAR_SCOUT_ID,
+                name = "Vault Scout",
+                x = 116,
+                y = 122,
+                z = 25,
+                distance = 13.4,
+            ),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(12.dp),
+                ) {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true, showChatRings = true),
+                        selfPos = Vec3(128f, 128f, 25f),
+                        selfId = AVATAR_SELF_ID,
+                        cameraYawRad = 0f,
+                        nearbyAvatars = nearbyAvatars,
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                        compact = false,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start,
+                        ) {
+                            VirtualTouchJoystick(
+                                horizontalMode = JoystickHorizontalMode.TURN,
+                                onStateChanged = {},
+                            )
+                        }
+                        WorldChatBar(
+                            host = host,
+                            focusRequester = remember { FocusRequester() },
+                            onOpenFullChat = {},
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyChatTranscript() {
+        val contactSet = ContactSet(id = "vip", name = "VIP", colorArgb = 0xFF33FF66L)
+        val messages = listOf(
+            TranscriptMessage(
+                id = 101L,
+                senderId = CHAT_SENDER_ID,
+                senderHeader = "Vault Dweller",
+                actionSenderName = "Vault Dweller",
+                bodyText = "Found a working water chip near the sector.",
+                outgoing = false,
+                timestampMs = FIXED_TIMESTAMP_MS,
+                isObject = false,
+                isHistorical = false,
+            ),
+            TranscriptMessage(
+                id = 102L,
+                senderId = null,
+                senderHeader = "You",
+                actionSenderName = "You",
+                bodyText = "Copy that, heading back to the vault entrance.",
+                outgoing = true,
+                timestampMs = FIXED_TIMESTAMP_MS + 60_000L,
+                isObject = false,
+                isHistorical = false,
+            ),
+            TranscriptMessage(
+                id = 103L,
+                senderId = AVATAR_OVERSEER_ID,
+                senderHeader = "Overseer",
+                actionSenderName = "Overseer",
+                bodyText = "Telemetry link nominal. Report when inside the airlock.",
+                outgoing = false,
+                timestampMs = FIXED_TIMESTAMP_MS + 120_000L,
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+        val matcher = KeywordAlertMatcher.compile(
+            config = KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "water chip",
+                watchLocalChat = true,
+            ),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    TranscriptList(
+                        messages = messages,
+                        emptyMessage = "No messages",
+                        clipboardLabel = "Chat",
+                        rowTestTagPrefix = "local_chat_row_",
+                        resolveContactSet = { id, _ ->
+                            if (id == CHAT_SENDER_ID) {
+                                ResolvedContactSetInfo(
+                                    sets = listOf(contactSet),
+                                    primarySet = contactSet,
+                                    colorArgb = contactSet.colorArgb,
+                                    alias = null,
+                                )
+                            } else {
+                                ResolvedContactSetInfo()
+                            }
+                        },
+                        keywordMatcher = matcher,
+                        keywordScope = KeywordAlertScope.LOCAL_CHAT,
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    private companion object {
+        const val FIXED_TIMESTAMP_MS = 1_700_000_000_000L
+
+        val ROOT_FOLDER_ID: UUID = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val OUTFITS_FOLDER_ID: UUID = UUID.fromString("00000000-0000-4000-8000-000000000110")
+        val INBOX_FOLDER_ID: UUID = UUID.fromString("00000000-0000-4000-8000-000000000111")
+        val ITEM_JUMPSUIT_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val ITEM_LASER_PISTOL_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000002")
+        val ITEM_LANDMARK_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000003")
+        val ITEM_NUKA_COLA_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000004")
+        val AVATAR_SELF_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val AVATAR_OVERSEER_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000002")
+        val AVATAR_SCOUT_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000003")
+        val CHAT_SENDER_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000004")
+
+        val SNAPSHOT_OPTIONS = RoborazziOptions(
+            compareOptions = RoborazziOptions.CompareOptions(
+                changeThreshold = 0.01f,
+            ),
+        )
+    }
+}
