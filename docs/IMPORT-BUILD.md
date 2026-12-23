@@ -1,6 +1,6 @@
 # Slim Import Build (`import-build`) & Separated Test Suite (`tests-only`)
 
-`Kaleaon/Linkpoint-Android` on `main` contains over 3,900 tracked files (3,931 at the current baseline, with 1,350 in `import-build` and 2,375 in `tests-only`, covering production sources plus unit, Robolectric, instrumentation, live OpenSim, and benchmark test suites, CI/tooling scripts, and docs). External workspace importers that cap repositories at **1,000 files** truncate alphabetically mid-way through `app/src/test/`, dropping `core/`, `viewer-contracts/`, `world/`, `viewer-data/`, `media-audio/`, and root Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
+`Kaleaon/Linkpoint-Android` on `main` contains over 3,900 tracked files (3,935 at the current baseline, with 1,351 in `import-build` and 2,382 in `tests-only`, covering production sources plus unit, Robolectric, instrumentation, live OpenSim, and benchmark test suites, CI/tooling scripts, and docs). External workspace importers that cap repositories at **1,000 files** truncate alphabetically mid-way through `app/src/test/`, dropping `core/`, `viewer-contracts/`, `world/`, `viewer-data/`, `media-audio/`, and root Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
 
 To keep external importers working cleanly and keep app build work minimal without disrupting normal development or CI on `main`, this repository automatically maintains two companion branches mirrored from `main`:
 
