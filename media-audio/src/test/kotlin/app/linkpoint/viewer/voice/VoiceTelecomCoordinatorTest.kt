@@ -49,6 +49,7 @@ class VoiceTelecomCoordinatorTest {
         val disconnectCauses = mutableListOf<Int>()
         val requestedEndpoints = mutableListOf<TelecomCallEndpoint>()
         val completed = CompletableDeferred<Unit>()
+        var disconnectGate: CompletableDeferred<Unit>? = null
         var nextSetActiveResult: Boolean = true
 
         override suspend fun setActive(): Boolean {
@@ -68,6 +69,7 @@ class VoiceTelecomCoordinatorTest {
 
         override suspend fun disconnect(causeCode: Int): Boolean {
             disconnectCauses += causeCode
+            disconnectGate?.await()
             val _ = completed.complete(Unit)
             return true
         }
@@ -1726,5 +1728,288 @@ class VoiceTelecomCoordinatorTest {
 
         coordinator.close()
         advanceUntilIdle()
+    }
+
+    @Test
+    fun `spatial headset hook PTT suppression defers Telecom ownership release until handle disconnect completes`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val audioBridge = FakeVoiceAudioBridge()
+        var focusSuspendedCalls = 0
+        var focusRestoredCalls = 0
+        var focusLostPermanentlyCalls = 0
+        val focusController = VoiceAudioFocusController(
+            bridge = audioBridge,
+            sdkInt = 34,
+            onFocusSuspended = { focusSuspendedCalls++ },
+            onFocusRestored = { focusRestoredCalls++ },
+            onFocusLostPermanently = { focusLostPermanentlyCalls++ },
+        )
+        val ownershipHistory = mutableListOf<Boolean>()
+        var headsetHookPttActive = false
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomOwnershipChanged = { owned ->
+                ownershipHistory += owned
+                focusController.setTelecomManaged(owned)
+            },
+            shouldSuppressSpatialTelecomForHeadsetPtt = { headsetHookPttActive },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+            headsetHookPttActive = false,
+        )
+        advanceUntilIdle()
+
+        assertTrue(focusController.acquire())
+        assertTrue(focusController.isTelecomManaged)
+        assertEquals(listOf(true), ownershipHistory)
+        assertEquals(0, audioBridge.requestFocusCalls)
+
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+        val disconnectGate = CompletableDeferred<Unit>()
+        spatialHandle.disconnectGate = disconnectGate
+
+        // Simulate Android denying raw focus while Telecom still owns the call.
+        audioBridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        headsetHookPttActive = true
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+            headsetHookPttActive = true,
+        )
+        runCurrent()
+
+        // UI state clears immediately, while Telecom ownership stays active until disconnect finishes.
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+        assertNull(coordinator.activeCallDisplayName.value)
+        assertEquals(listOf(DisconnectCause.LOCAL), spatialHandle.disconnectCauses)
+        assertEquals(listOf(true), ownershipHistory)
+        assertTrue(focusController.isTelecomManaged)
+        assertEquals(0, audioBridge.requestFocusCalls)
+        assertFalse(focusController.isFocusMuted)
+        assertEquals(0, focusSuspendedCalls)
+        assertEquals(0, focusLostPermanentlyCalls)
+
+        // Once Telecom call teardown finishes, raw audio focus is requested and succeeds cleanly.
+        audioBridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        val _ = disconnectGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(true, false), ownershipHistory)
+        assertFalse(focusController.isTelecomManaged)
+        assertEquals(1, audioBridge.requestFocusCalls)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, audioBridge.currentMode)
+        assertFalse(focusController.isFocusMuted)
+        assertEquals(0, focusSuspendedCalls)
+        assertEquals(0, focusRestoredCalls)
+        assertEquals(0, focusLostPermanentlyCalls)
+
+        focusController.release()
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `spatial to multiagent switch keeps Telecom ownership without flapping across in-flight disconnect`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val audioBridge = FakeVoiceAudioBridge()
+        val focusController = VoiceAudioFocusController(
+            bridge = audioBridge,
+            sdkInt = 34,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        val ownershipHistory = mutableListOf<Boolean>()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomOwnershipChanged = { owned ->
+                ownershipHistory += owned
+                focusController.setTelecomManaged(owned)
+            },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertTrue(focusController.acquire())
+        assertEquals(listOf(true), ownershipHistory)
+        assertEquals(0, audioBridge.requestFocusCalls)
+
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+        val spatialDisconnectGate = CompletableDeferred<Unit>()
+        spatialHandle.disconnectGate = spatialDisconnectGate
+        val replacementReadyGate = CompletableDeferred<Unit>()
+        bridge.sessionReadyGate = replacementReadyGate
+
+        // Switch from spatial to multiagent while spatial disconnect is suspended and replacement
+        // call is still awaiting onSessionReady.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = false,
+            isSpatialChannel = false,
+            activeCallLabel = "Alice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        runCurrent()
+
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+        assertEquals(listOf(true), ownershipHistory)
+        assertTrue(focusController.isTelecomManaged)
+        assertEquals(0, audioBridge.requestFocusCalls)
+
+        // Prior disconnect finishes before replacement onSessionReady arrives: ownership still
+        // stays true because the replacement activeSession is present.
+        val _ = spatialDisconnectGate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(true), ownershipHistory)
+        assertTrue(focusController.isTelecomManaged)
+        assertEquals(0, audioBridge.requestFocusCalls)
+
+        // Replacement session becomes ready without any ownership flap.
+        val _ = replacementReadyGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, bridge.requests.size)
+        assertEquals(listOf(DisconnectCause.LOCAL), spatialHandle.disconnectCauses)
+        assertEquals(listOf(true), ownershipHistory)
+        assertTrue(focusController.isTelecomManaged)
+        assertEquals(0, audioBridge.requestFocusCalls)
+
+        focusController.release()
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `replacement addCall failure during in-flight disconnect releases Telecom ownership only after prior disconnect completes`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val audioBridge = FakeVoiceAudioBridge()
+        val focusController = VoiceAudioFocusController(
+            bridge = audioBridge,
+            sdkInt = 34,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        val ownershipHistory = mutableListOf<Boolean>()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomOwnershipChanged = { owned ->
+                ownershipHistory += owned
+                focusController.setTelecomManaged(owned)
+            },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertTrue(focusController.acquire())
+        assertEquals(listOf(true), ownershipHistory)
+
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+        val spatialDisconnectGate = CompletableDeferred<Unit>()
+        spatialHandle.disconnectGate = spatialDisconnectGate
+        bridge.failAddCall = true
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = false,
+            isSpatialChannel = false,
+            activeCallLabel = "Bob",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        runCurrent()
+
+        // Replacement addCall failed and cleared activeSession, but prior disconnect is still in flight.
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+        assertEquals(listOf(true), ownershipHistory)
+        assertTrue(focusController.isTelecomManaged)
+        assertEquals(0, audioBridge.requestFocusCalls)
+
+        // Completing the prior disconnect now drops ownership and hands off to raw audio focus.
+        val _ = spatialDisconnectGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(true, false), ownershipHistory)
+        assertFalse(focusController.isTelecomManaged)
+        assertEquals(1, audioBridge.requestFocusCalls)
+
+        focusController.release()
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `scope cancellation during shutdown releases Telecom ownership after NonCancellable disconnect finishes`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val ownershipHistory = mutableListOf<Boolean>()
+        val hostScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinator = VoiceTelecomCoordinator(
+            scope = hostScope,
+            bridge = bridge,
+            onTelecomOwnershipChanged = { ownershipHistory += it },
+        )
+        val _ = hostScope.coroutineContext[Job]?.invokeOnCompletion {
+            coordinator.close()
+        }
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertEquals(listOf(true), ownershipHistory)
+
+        val spatialHandle = bridge.handles.single()
+        val disconnectGate = CompletableDeferred<Unit>()
+        spatialHandle.disconnectGate = disconnectGate
+
+        // Trigger close() and immediately cancel hostScope while handle.disconnect is in flight.
+        coordinator.close()
+        runCurrent()
+        hostScope.cancel()
+        runCurrent()
+
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+        assertEquals(listOf(DisconnectCause.LOCAL), spatialHandle.disconnectCauses)
+        assertEquals(listOf(true), ownershipHistory)
+
+        val _ = disconnectGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(true, false), ownershipHistory)
     }
 }

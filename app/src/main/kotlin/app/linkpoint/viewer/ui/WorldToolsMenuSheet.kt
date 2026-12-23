@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -322,6 +321,7 @@ internal fun WorldToolsMenuSheetContent(
     onToggleGriefPanicShield: () -> Unit = {},
     liveFaceStreaming: Boolean = false,
     onToggleLiveFace: () -> Unit = {},
+    lslBridgeActive: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = currentEffectiveFontScale()
@@ -412,7 +412,7 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.settings_outfits_appearance_body_shape),
-                    icon = Icons.Filled.Tune,
+                    icon = LinkpointIcons.System.Sliders,
                     selected = activeTool == ActiveWorldTool.BODY_SHAPE,
                     onClick = { onSelectTool(ActiveWorldTool.BODY_SHAPE) },
                     modifier = Modifier.testTag("world_body_shape_chip"),
@@ -489,6 +489,19 @@ internal fun WorldToolsMenuSheetContent(
                     selected = activeTool == ActiveWorldTool.TARGET_PICKER,
                     onClick = { onSelectTool(ActiveWorldTool.TARGET_PICKER) },
                     modifier = Modifier.testTag("world_tools_target_picker_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(
+                        if (lslBridgeActive) {
+                            R.string.world_tools_lsl_bridge_active
+                        } else {
+                            R.string.world_tools_lsl_bridge
+                        },
+                    ),
+                    icon = LinkpointIcons.Avatar.Fly,
+                    selected = lslBridgeActive || activeTool == ActiveWorldTool.LSL_BRIDGE,
+                    onClick = { onSelectTool(ActiveWorldTool.LSL_BRIDGE) },
+                    modifier = Modifier.testTag("world_lsl_bridge_chip"),
                 ),
             )
             val lagMeterStateDescription = if (lagMeterVisible) {
