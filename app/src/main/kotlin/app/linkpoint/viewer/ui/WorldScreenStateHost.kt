@@ -815,6 +815,11 @@ internal class WorldScreenState(
     var pendingRoutineTrigger by mutableStateOf(host.pendingRoutineTrigger.value)
     var groupInspectorState by mutableStateOf(host.groupInspectorState.value)
     var parcelInspectorState by mutableStateOf(host.parcelInspectorState.value)
+    var pendingAgentActionPrompt by mutableStateOf(host.pendingAgentActionPrompt.value)
+    var pendingObjectImInfo by mutableStateOf(host.pendingObjectImInfo.value)
+    var experienceInspectorState by mutableStateOf(host.experienceInspectorState.value)
+    var classifiedInspectorState by mutableStateOf(host.classifiedInspectorState.value)
+    var eventInspectorState by mutableStateOf(host.eventInspectorState.value)
     var activeTeleport by mutableStateOf(host.session.teleportSession.value)
     var activeError by mutableStateOf(host.errorRecoveryManager.activeError.value)
     var inputConfig by mutableStateOf(host.worldInput.config.value)
@@ -907,6 +912,11 @@ internal class WorldScreenState(
         pendingRoutineTrigger != null ||
         groupInspectorState != null ||
         parcelInspectorState != null ||
+        pendingAgentActionPrompt != null ||
+        pendingObjectImInfo != null ||
+        experienceInspectorState != null ||
+        classifiedInspectorState != null ||
+        eventInspectorState != null ||
         activeTeleport != null ||
         activeError != null
     val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
@@ -1927,6 +1937,11 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val pendingRoutineTrigger by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val groupInspectorState by host.groupInspectorState.collectAsStateWithLifecycle()
     val parcelInspectorState by host.parcelInspectorState.collectAsStateWithLifecycle()
+    val pendingAgentActionPrompt by host.pendingAgentActionPrompt.collectAsStateWithLifecycle()
+    val pendingObjectImInfo by host.pendingObjectImInfo.collectAsStateWithLifecycle()
+    val experienceInspectorState by host.experienceInspectorState.collectAsStateWithLifecycle()
+    val classifiedInspectorState by host.classifiedInspectorState.collectAsStateWithLifecycle()
+    val eventInspectorState by host.eventInspectorState.collectAsStateWithLifecycle()
     val activeTeleport by host.session.teleportSession.collectAsStateWithLifecycle()
     val activeError by host.errorRecoveryManager.activeError.collectAsStateWithLifecycle()
     val inputConfig by host.worldInput.config.collectAsStateWithLifecycle()
@@ -2114,6 +2129,11 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.pendingRoutineTrigger = pendingRoutineTrigger
     this.groupInspectorState = groupInspectorState
     this.parcelInspectorState = parcelInspectorState
+    this.pendingAgentActionPrompt = pendingAgentActionPrompt
+    this.pendingObjectImInfo = pendingObjectImInfo
+    this.experienceInspectorState = experienceInspectorState
+    this.classifiedInspectorState = classifiedInspectorState
+    this.eventInspectorState = eventInspectorState
     this.activeTeleport = activeTeleport
     this.activeError = activeError
     this.inputConfig = inputConfig

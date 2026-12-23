@@ -546,7 +546,7 @@ internal fun TeleportScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("teleport_category_filters"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         items(
                             items = categoryPills,
@@ -805,7 +805,7 @@ private fun TeleportSlurlResolverCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onOpenKeypad,
