@@ -29,6 +29,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -41,6 +42,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class OutfitsSearchSaveAndQuickStripTest {
@@ -2340,6 +2342,160 @@ class OutfitsSearchSaveAndQuickStripTest {
                 noticeCollector.cancel()
             } finally {
                 scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceAppliesCategoryVersionsOnPartialBatchDeleteException(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val wornTarget = UUID.randomUUID()
+                val wornAsset = UUID.randomUUID()
+                val staleTarget1 = UUID.randomUUID()
+                val staleTarget2 = UUID.randomUUID()
+
+                val keptLink = testItem(
+                    parentId = activeOutfitId,
+                    name = "Kept Tattoo",
+                    assetType = 24,
+                    invType = 18,
+                    description = "@1400",
+                    assetId = wornTarget,
+                    flags = WearableType.TATTOO.code,
+                )
+                val staleLink1 = testItem(
+                    parentId = activeOutfitId,
+                    name = "Stale Link 1",
+                    assetType = 24,
+                    invType = 18,
+                    description = "",
+                    assetId = staleTarget1,
+                    flags = WearableType.TATTOO.code,
+                )
+                val staleLink2 = testItem(
+                    parentId = activeOutfitId,
+                    name = "Stale Link 2",
+                    assetType = 24,
+                    invType = 18,
+                    description = "",
+                    assetId = staleTarget2,
+                    flags = WearableType.TATTOO.code,
+                )
+                val cofKeptLink = testItem(
+                    parentId = cofId,
+                    name = "Kept Tattoo",
+                    assetType = 24,
+                    invType = 18,
+                    description = "@1400",
+                    assetId = wornTarget,
+                    flags = WearableType.TATTOO.code,
+                )
+                val cofFolderLink = testItem(
+                    parentId = cofId,
+                    name = "Formal Evening",
+                    assetType = 25,
+                    invType = 8,
+                    assetId = activeOutfitId,
+                )
+
+                val baseHttp = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to listOf(cofKeptLink, cofFolderLink),
+                        activeOutfitId to listOf(keptLink, staleLink1, staleLink2),
+                    ),
+                )
+                val failLinkId = staleLink2.id.toString()
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "DELETE" && url.contains("/ais/item/")) {
+                            calls += RecordedCall(method, url, body?.toString(Charsets.UTF_8))
+                            val itemId = url.substringAfterLast('/')
+                            if (itemId == failLinkId) {
+                                return HttpResponse(403, "Forbidden".toByteArray(Charsets.UTF_8))
+                            }
+                            val respXml = Llsd.toXml(
+                                mapOf(
+                                    "_categories_versions" to mapOf(activeOutfitId.toString() to 23),
+                                ),
+                            )
+                            return HttpResponse(200, respXml.toByteArray(Charsets.UTF_8))
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val notices = MutableStateFlow<List<ViewerNotice>>(emptyList())
+                val noticeCollector = scope.launch {
+                    session.notices.collect { notice -> notices.value = notices.value + notice }
+                }
+                val sessionId = UUID.randomUUID()
+                session.connect(testLogin(sim, sessionId = sessionId))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                // Set onFolderVersionsUpdated = null so version propagation relies on
+                // ViewerSession handling PartialBatchDeleteException.
+                session.setInventoryRepositoryForTest(
+                    InventoryRepository(
+                        aisClient = AisClient(
+                            transport = HttpAisTransport(http),
+                            capabilityUrl = "https://sim.test/ais",
+                            onFolderVersionsUpdated = null,
+                        ),
+                        udpDataSource = UdpInventoryDataSource(),
+                    ),
+                )
+
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        buildAgentWearablesUpdate(
+                            agentId = sim.agent,
+                            sessionId = sessionId,
+                            wearables = listOf(Triple(wornTarget, wornAsset, WearableType.TATTOO.code)),
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "1 tattoo worn") { it[WearableType.TATTOO]?.size == 1 }
+                calls.clear()
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+                assertTrue("Expected Failed on partial DELETE 403, got $res", res is OutfitActionResult.Failed)
+                val failed = res as OutfitActionResult.Failed
+                assertTrue("Expected firstError message in Failed reason, got: ${failed.reason}", "403" in failed.reason)
+                assertEquals(
+                    "Merged folder version from PartialBatchDeleteException must be applied",
+                    23,
+                    session.inventory.value.folders[activeOutfitId]?.version,
+                )
+                assertFalse("Outfit folder must be marked unloaded on partial DELETE failure", activeOutfitId in session.inventory.value.loaded)
+                val errorNotice = notices.awaitStateValue(what = "RemoveStaleOutfitLinksFailed notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.RemoveStaleOutfitLinksFailed }
+                }
+                val reason = errorNotice.typedReason as SessionNoticeReason.RemoveStaleOutfitLinksFailed
+                assertEquals(failed.reason, reason.detail)
+                noticeCollector.cancel()
+            } finally {
+                scope.cancel()
+                dispatcher.close()
             }
         }
     }

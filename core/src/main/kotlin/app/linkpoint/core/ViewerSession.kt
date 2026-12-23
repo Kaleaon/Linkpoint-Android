@@ -44,6 +44,7 @@ import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
+import app.linkpoint.core.inventory.PartialBatchDeleteException
 import app.linkpoint.core.inventory.PartialBatchUpdateItemPropertiesException
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
@@ -31402,10 +31403,20 @@ class ViewerSession(
                     )
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: PartialBatchDeleteException) {
+                    if (e.partialResult.updatedCategoryVersions.isNotEmpty()) {
+                        applyCategoryVersions(parseCategoryVersionUuids(e.partialResult.updatedCategoryVersions))
+                    }
+                    updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                    val detail = e.firstError.message?.takeIf { it.isNotBlank() }
+                    val msg = detail ?: "Could not remove stale outfit links."
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RemoveStaleOutfitLinksFailed(detail)))
+                    return OutfitActionResult.Failed(msg)
                 } catch (e: Exception) {
                     updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
-                    val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove stale outfit links."
-                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RemoveStaleOutfitLinksFailed(e.message?.takeIf { it.isNotBlank() })))
+                    val detail = e.message?.takeIf { it.isNotBlank() }
+                    val msg = detail ?: "Could not remove stale outfit links."
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RemoveStaleOutfitLinksFailed(detail)))
                     return OutfitActionResult.Failed(msg)
                 }
             applyCategoryVersions(parseCategoryVersionUuids(deleteResult.categoryVersions))
