@@ -1,11 +1,17 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
@@ -27,12 +33,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetSocketAddress
 import java.util.UUID
 
 class LiveSessionBuildBackendTest {
@@ -192,6 +200,186 @@ class LiveSessionBuildBackendTest {
                 errors.all { it == disconnectedMsg },
             )
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun configureConnectedSession(
+        session: ViewerSession,
+        scope: CoroutineScope,
+        agentId: UUID = UUID.randomUUID(),
+        sessionId: UUID = UUID.randomUUID(),
+        activeGroupId: UUID? = null,
+    ): Circuit {
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        agentField.isAccessible = true
+        agentField.set(session, agentId)
+
+        val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+        sessionField.isAccessible = true
+        sessionField.set(session, sessionId)
+
+        val activeGroupField = ViewerSession::class.java.getDeclaredField("_activeGroupId")
+        activeGroupField.isAccessible = true
+        (activeGroupField.get(session) as MutableStateFlow<UUID?>).value = activeGroupId
+
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", 9000),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+        circuitField.isAccessible = true
+        circuitField.set(session, circuit)
+        return circuit
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setObjectProperties(session: ViewerSession, props: Map<UUID, ObjectInspectInfo>) {
+        val field = ViewerSession::class.java.getDeclaredField("_objectProperties")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<Map<UUID, ObjectInspectInfo>>).value = props
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun pendingPacketBytes(circuit: Circuit): List<ByteArray> {
+        val pendingField = Circuit::class.java.getDeclaredField("pending")
+        pendingField.isAccessible = true
+        val pendingMap = pendingField.get(circuit) as Map<Int, Any>
+        return pendingMap.entries.sortedBy { it.key }.map { (_, entry) ->
+            val bytesField = entry.javaClass.getDeclaredField("bytes")
+            bytesField.isAccessible = true
+            bytesField.get(entry) as ByteArray
+        }
+    }
+
+    @Test
+    fun linkObjectsDeduplicatesAndOrdersLastSelectedPrimFirst() {
+        val (session, scope) = createDisconnectedSession()
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val circuit = configureConnectedSession(session, scope, agentId = agentId, sessionId = sessionId)
+        try {
+            val backend = LiveSessionBuildBackend(session = session)
+            val errors = mutableListOf<String>()
+
+            // Fewer than 2 unique IDs must return false without sending any packet.
+            assertFalse(backend.linkObjects(emptyList()) { errors += it })
+            assertFalse(backend.linkObjects(listOf(101L)) { errors += it })
+            assertFalse(backend.linkObjects(listOf(101L, 101L)) { errors += it })
+            assertTrue(errors.isEmpty())
+            assertTrue(pendingPacketBytes(circuit).isEmpty())
+
+            // Duplicates removed; last distinct selected ID (103L) is placed first as linkset root.
+            assertTrue(backend.linkObjects(listOf(101L, 102L, 101L, 103L)) { errors += it })
+            assertTrue(errors.isEmpty())
+
+            val packets = pendingPacketBytes(circuit)
+            assertEquals(1, packets.size)
+            val decoded = PacketCodec.decode(packets.single())
+            assertEquals(Msg.ObjectLink, decoded.messageId)
+            val reader = WireReader(decoded.body)
+            assertEquals(agentId, reader.uuid())
+            assertEquals(sessionId, reader.uuid())
+            assertEquals(3, reader.u8())
+            assertEquals(103L, reader.u32())
+            assertEquals(101L, reader.u32())
+            assertEquals(102L, reader.u32())
+            assertEquals(0, reader.remaining)
+        } finally {
+            circuit.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun isObjectMovableRespectsOwnerMoveLockBit() {
+        val (session, scope) = createDisconnectedSession()
+        val selfId = UUID.randomUUID()
+        val circuit = configureConnectedSession(session, scope, agentId = selfId)
+        try {
+            val lockedId = UUID.randomUUID()
+            val unlockedId = UUID.randomUUID()
+            val lockedObj = SimObject(localId = 201L, fullId = lockedId)
+            val unlockedObj = SimObject(localId = 202L, fullId = unlockedId)
+            setObjectProperties(
+                session,
+                mapOf(
+                    lockedId to ObjectInspectInfo(
+                        objectId = lockedId,
+                        ownerId = selfId,
+                        ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+                    ),
+                    unlockedId to ObjectInspectInfo(
+                        objectId = unlockedId,
+                        ownerId = selfId,
+                        ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_MOVE,
+                    ),
+                ),
+            )
+            val backend = LiveSessionBuildBackend(session = session)
+            assertFalse(backend.isObjectMovable(lockedObj))
+            assertTrue(backend.isObjectMovable(unlockedObj))
+        } finally {
+            circuit.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun contentsActionsCatchPermissionIllegalArgumentExceptionAndReportError() {
+        val (session, scope) = createDisconnectedSession()
+        val selfId = UUID.randomUUID()
+        val otherOwnerId = UUID.randomUUID()
+        val circuit = configureConnectedSession(session, scope, agentId = selfId)
+        try {
+            val objId = UUID.randomUUID()
+            val itemId = UUID.randomUUID()
+            val simObj = SimObject(localId = 301L, fullId = objId)
+            session.scene.putObject(simObj)
+            setObjectProperties(
+                session,
+                mapOf(
+                    objId to ObjectInspectInfo(
+                        objectId = objId,
+                        ownerId = otherOwnerId,
+                        ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                    ),
+                ),
+            )
+
+            val backend = LiveSessionBuildBackend(session = session)
+            val errors = mutableListOf<String>()
+            val recordError: (String) -> Unit = { errors += it }
+            val inventoryItem = InventoryItem(
+                id = itemId,
+                parentId = UUID.randomUUID(),
+                name = "TestAsset",
+                description = "",
+                assetType = 0,
+                invType = 0,
+                assetId = UUID.randomUUID(),
+            )
+
+            assertFalse(backend.createTaskScript(301L, "BlockedScript", recordError))
+            assertFalse(backend.removeTaskInventoryItem(301L, objId, itemId, recordError))
+            assertFalse(backend.setScriptRunning(objId, itemId, running = true, onError = recordError))
+            assertFalse(backend.resetScript(objId, itemId, recordError))
+            assertFalse(backend.copyInventoryToTask(301L, inventoryItem, recordError))
+
+            assertEquals(5, errors.size)
+            assertTrue(
+                "Expected non-blank permission error messages, got: $errors",
+                errors.all { it.isNotBlank() && it != backend.disconnectedMessage },
+            )
+            assertTrue(pendingPacketBytes(circuit).isEmpty())
+        } finally {
+            circuit.close()
             scope.cancel()
         }
     }
