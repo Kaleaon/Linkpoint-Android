@@ -2332,14 +2332,32 @@ object SnapshotCapture {
      */
     suspend fun capturePassthroughCompositeBitmap(
         surfaceView: SurfaceView,
-        cameraBackgroundProvider: () -> Bitmap?,
+        cameraBackgroundProvider: suspend () -> Bitmap?,
         preferredColorSpace: ColorSpace? = null,
+    ): Bitmap? = capturePassthroughCompositeBitmapInternal(
+        cameraBackgroundProvider = cameraBackgroundProvider,
+        overlayProvider = {
+            captureSurfaceBitmap(
+                surfaceView = surfaceView,
+                preferredColorSpace = preferredColorSpace,
+            )
+        },
+        preferredColorSpace = preferredColorSpace,
+    )
+
+    internal suspend fun capturePassthroughCompositeBitmapInternal(
+        cameraBackgroundProvider: suspend () -> Bitmap?,
+        overlayProvider: suspend () -> Bitmap?,
+        preferredColorSpace: ColorSpace? = null,
+        compositeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     ): Bitmap? {
         val cameraBg = cameraBackgroundProvider()
-        val overlay = captureSurfaceBitmap(
-            surfaceView = surfaceView,
-            preferredColorSpace = preferredColorSpace,
-        )
+        val overlay = try {
+            overlayProvider()
+        } catch (e: Throwable) {
+            if (cameraBg != null && !cameraBg.isRecycled) cameraBg.recycle()
+            throw e
+        }
         if (overlay == null) {
             if (cameraBg != null && !cameraBg.isRecycled) cameraBg.recycle()
             return null
@@ -2347,7 +2365,7 @@ object SnapshotCapture {
         if (cameraBg == null || cameraBg.isRecycled) {
             return overlay
         }
-        return withContext(Dispatchers.Default) {
+        return withContext(compositeDispatcher) {
             try {
                 compositePassthroughBitmaps(
                     cameraBackground = cameraBg,
