@@ -196,7 +196,7 @@ internal fun isGlesOptionalPostAllowed(
     deviceTier: DeviceTier,
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
-    thermalThrottling: Boolean = false,
+    thermalThrottling: Boolean,
 ): Boolean = !batterySaverEnabled &&
     deviceTier != DeviceTier.CONSTRAINED &&
     allowOptionalPostFx &&
@@ -288,6 +288,7 @@ fun shouldDrawGlesGodRays(
     deviceTier: DeviceTier,
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
 ): Boolean = allowScreenSpaceOverlays &&
     showSky &&
     !studioOverride &&
@@ -298,5 +299,6 @@ fun shouldDrawGlesGodRays(
         deviceTier = deviceTier,
         allowOptionalPostFx = allowOptionalPostFx,
         gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
     ) &&
     godRaysStrength > GLES_GOD_RAYS_MIN_STRENGTH

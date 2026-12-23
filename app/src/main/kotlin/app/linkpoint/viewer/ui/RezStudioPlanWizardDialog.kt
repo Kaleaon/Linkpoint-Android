@@ -777,6 +777,13 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
             blocker.required,
             blocker.available,
         )
+
+    is StudioPlanPreflightBlocker.LinksetLimitExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_limit,
+            blocker.primCount,
+            blocker.maxPrims,
+        )
 }
 
 @Composable
