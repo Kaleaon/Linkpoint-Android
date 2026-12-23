@@ -393,7 +393,7 @@
     <string name="quick_routine_photo_studio_summary">كاميرا أمامية، مظهر بورتريه، وضعية تحريرية، وطقس صافٍ</string>
     <string name="quick_routine_privacy_shield_name">درع الخصوصية</string>
     <string name="quick_routine_privacy_shield_step_0">تفعيل درع الخصوصية</string>
-    <string name="quick_routine_privacy_shield_summary">إخفاء رصيد L$ واسم المنطقة وبطاقات الأسماء والنص العائم ومعاينات التنبيهات</string>
+    <string name="quick_routine_privacy_shield_summary">إخفاء رصيد &#x2066;L$&#x2069; واسم المنطقة وبطاقات الأسماء والنص العائم ومعاينات التنبيهات</string>
     <string name="quick_routine_safety_check_name">فحص الأمان</string>
     <string name="quick_routine_safety_check_step_0">إيقاف الحركة</string>
     <string name="quick_routine_safety_check_step_1">حالة الأفاتار وRLVa</string>
@@ -672,7 +672,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
-    <string name="settings_cache_shared_linden_ledger_label">سجل معاملات L$</string>
+    <string name="settings_cache_shared_linden_ledger_label">سجل معاملات &#x2066;L$&#x2069;</string>
     <string name="settings_cache_shared_notecard_drafts_label">مسودات بطاقات الملاحظات</string>
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
@@ -2142,8 +2142,8 @@
     <string name="settings_parcel_admin_parcel_switched_notice">انتقلت إلى قطعة أخرى (%1$s) بينما لديك تعديلات غير محفوظة.</string>
     <string name="settings_parcel_admin_pass_hours_invalid">أدخل مدة موجبة بالساعات (مثلاً 1 أو 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">مدة التصريح (بالساعات)</string>
-    <string name="settings_parcel_admin_pass_price_invalid">أدخل عدداً صحيحاً أكبر من 0 L$.</string>
-    <string name="settings_parcel_admin_pass_price_label">سعر التصريح (L$)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">أدخل عدداً صحيحاً أكبر من 0 &#x2066;L$&#x2069;.</string>
+    <string name="settings_parcel_admin_pass_price_label">سعر التصريح (&#x2066;L$&#x2069;)</string>
     <string name="settings_parcel_admin_pass_sell_summary">السماح للزوار بدفع رسوم دخول للحصول على وصول مؤقت إلى قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_pass_sell_switch">بيع تصاريح الدخول</string>
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
@@ -2278,21 +2278,21 @@
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
     <string name="settings_security_biometric_account_summary_on">مفعّل — يلزم التأكيد بالبصمة أو الوجه أو بيانات اعتماد الجهاز قبل الملء التلقائي أو تسجيل الدخول إلى الحسابات المحفوظة</string>
     <string name="settings_security_biometric_account_title">فتح الحسابات المحفوظة بالقياسات الحيوية</string>
-    <string name="settings_security_biometric_payment_summary_off">متوقف — يتم تأكيد حوالات L$ عبر خطوة المراجعة داخل التطبيق فقط</string>
-    <string name="settings_security_biometric_payment_summary_on_all">مفعّل — تتطلب كل حوالة L$ تأكيداً بالبصمة أو الوجه أو بيانات اعتماد الجهاز</string>
+    <string name="settings_security_biometric_payment_summary_off">متوقف — يتم تأكيد حوالات &#x2066;L$&#x2069; عبر خطوة المراجعة داخل التطبيق فقط</string>
+    <string name="settings_security_biometric_payment_summary_on_all">مفعّل — تتطلب كل حوالة &#x2066;L$&#x2069; تأكيداً بالبصمة أو الوجه أو بيانات اعتماد الجهاز</string>
     <string name="settings_security_biometric_payment_summary_on_threshold">مفعّل — تتطلب حوالات &#x2066;L$ %1$d&#x2069; أو أكثر تأكيداً بالبصمة أو الوجه أو بيانات اعتماد الجهاز</string>
     <string name="settings_security_biometric_payment_title">تأكيد الدفع بالقياسات الحيوية</string>
     <string name="settings_security_panel_title">الأمان والقياسات الحيوية</string>
     <string name="settings_security_subtitle_off">التأكيد بالقياسات الحيوية متوقف</string>
-    <string name="settings_security_subtitle_payments_all">المدفوعات (جميع مبالغ L$)</string>
+    <string name="settings_security_subtitle_payments_all">المدفوعات (جميع مبالغ &#x2066;L$&#x2069;)</string>
     <string name="settings_security_subtitle_payments_threshold">المدفوعات (≥ &#x2066;L$ %1$d&#x2069;)</string>
     <string name="settings_security_subtitle_saved_accounts">الحسابات المحفوظة</string>
     <string name="settings_security_subtitle_unavailable">لا توجد قياسات حيوية أو قفل شاشة مسجل</string>
     <string name="settings_security_threshold_apply">تطبيق</string>
-    <string name="settings_security_threshold_custom_label">حد مخصص (L$، 0 = الكل)</string>
+    <string name="settings_security_threshold_custom_label">حد مخصص (&#x2066;L$&#x2069;، 0 = الكل)</string>
     <string name="settings_security_threshold_preset_all">الكل (&#x2066;L$ 0&#x2069;)</string>
     <string name="settings_security_threshold_preset_amount">&#x2066;L$ %1$d&#x2069;</string>
-    <string name="settings_security_threshold_section_title">حد تأكيد الدفع (L$)</string>
+    <string name="settings_security_threshold_section_title">حد تأكيد الدفع (&#x2066;L$&#x2069;)</string>
     <string name="settings_security_unavailable_notice">لا توجد بصمة إصبع أو وجه أو قفل شاشة مسجل حالياً على هذا الجهاز. سيتم تجاوز التحقق بالقياسات الحيوية تلقائياً حتى يتم إعداد قفل شاشة في إعدادات Android.</string>
     <string name="settings_sell_land_authorized_buyer">المشتري المصرّح له</string>
     <string name="settings_sell_land_buyer_required">اختر مقيماً أو أدخل معرّف UUID صالحاً للمشتري.</string>
@@ -2302,8 +2302,8 @@
     <string name="settings_sell_land_edit_title">تعديل بيع الأرض</string>
     <string name="settings_sell_land_free_public_warning">تحذير: عرض هذه القطعة مقابل &#x2066;L$ 0&#x2069; لأي شخص يتيح لأي مقيم المطالبة بأرضك مجاناً.</string>
     <string name="settings_sell_land_no_residents_found">لم يتم العثور على مقيمين مطابقين. استخدم إدخال UUID أدناه عند الحاجة.</string>
-    <string name="settings_sell_land_price_invalid">أدخل سعراً صالحاً غير سالب بعملة L$.</string>
-    <string name="settings_sell_land_price_label">سعر البيع (L$)</string>
+    <string name="settings_sell_land_price_invalid">أدخل سعراً صالحاً غير سالب بعملة &#x2066;L$&#x2069;.</string>
+    <string name="settings_sell_land_price_label">سعر البيع (&#x2066;L$&#x2069;)</string>
     <string name="settings_sell_land_saving">جارٍ تحديث إعدادات بيع القطعة…</string>
     <string name="settings_sell_land_search_residents">البحث عن المقيمين</string>
     <string name="settings_sell_land_selected_buyer">المشتري المحدد: %1$s</string>
@@ -2355,7 +2355,7 @@
     <string name="settings_world_haptics_quiet_mode_summary_on">نشط — يكتم اهتزازات أحداث العالم مع الإبقاء على اهتزاز اللمس الأساسي للواجهة</string>
     <string name="settings_world_haptics_quiet_mode_title">الوضع الهادئ</string>
     <string name="settings_world_haptics_summary_off">معطّل — لن تُطلق أحداث العالم اهتزازات الهاتف أو وحدة التحكم</string>
-    <string name="settings_world_haptics_summary_on">مفعّل — اهتزازات ملموسة للاصطدامات والانتقال الفوري ومدفوعات L$ والجلوس والهبوط</string>
+    <string name="settings_world_haptics_summary_on">مفعّل — اهتزازات ملموسة للاصطدامات والانتقال الفوري ومدفوعات &#x2066;L$&#x2069; والجلوس والهبوط</string>
     <string name="settings_world_haptics_title">اهتزازات أحداث العالم</string>
     <string name="sound_metered_audio_paused_notice">تم إيقاف صوت القطعة مؤقتاً بواسطة موفر بيانات الجوال لحماية باقة البيانات.</string>
     <string name="sound_metered_audio_play_anyway">تشغيل على أي حال</string>
@@ -2396,7 +2396,7 @@
     <string name="sound_ui_category_chat_title">الدردشة المحلية</string>
     <string name="sound_ui_category_im_groups_summary">الرسائل المباشرة ودردشة المجموعات وإشعاراتها</string>
     <string name="sound_ui_category_im_groups_title">الرسائل الخاصة والمجموعات</string>
-    <string name="sound_ui_category_inventory_summary">العروض ومدفوعات L$ وفك الصناديق</string>
+    <string name="sound_ui_category_inventory_summary">العروض ومدفوعات &#x2066;L$&#x2069; وفك الصناديق</string>
     <string name="sound_ui_category_inventory_title">المخزون والمدفوعات</string>
     <string name="sound_ui_category_world_summary">الانتقال الفوري واتصال الأصدقاء والتنبيهات</string>
     <string name="sound_ui_category_world_title">أحداث العالم</string>
