@@ -1711,7 +1711,10 @@ private fun MoreProfileCard(
             -> null
         }
     val profileCardBorder = if (look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-        look.borderStroke(cs.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
+        val frostedBorder = remember(cs.outlineVariant, cs.background, cs.surfaceContainerLow) {
+            ColorContrast.resolveXmbFrostedCardBorder(cs)
+        }
+        look.borderStroke(frostedBorder, width = 1.dp)
     } else {
         hubChrome.profileAndTileBorder
     }
