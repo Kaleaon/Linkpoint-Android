@@ -338,14 +338,16 @@ class RlvaInventoryPickersRobolectricTest {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 BuildStudioAddItemDialog(
                     host = host,
-                    session = host.session,
+                    backend = LiveSessionBuildBackend(
+                        session = host.session,
+                        disconnectedMessage = "Disconnected",
+                    ),
                     selectedObject = selected,
                     inventoryState = inv,
                     isCrawling = false,
                     canMutateContents = true,
                     canModifyObject = true,
                     readOnlyObjectMsg = "Read only",
-                    disconnectedMsg = "Disconnected",
                     onDismiss = {},
                     onRequestNoCopyMove = {},
                     onStatus = { _, _ -> },

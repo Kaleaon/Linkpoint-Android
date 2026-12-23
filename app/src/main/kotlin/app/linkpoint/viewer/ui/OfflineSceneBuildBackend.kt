@@ -1,0 +1,852 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.AlignAxis
+import app.linkpoint.core.scene.AlignEdge
+import app.linkpoint.core.scene.AlignMode
+import app.linkpoint.core.scene.AlignResult
+import app.linkpoint.core.scene.FaceNormalAlignMode
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.GeometrySnapAlignMove
+import app.linkpoint.core.scene.GeometrySnapTarget
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PlanarAlignResult
+import app.linkpoint.core.scene.PlanarTextureAlignSolver
+import app.linkpoint.core.scene.PrimAlignSolver
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransformOverride
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
+import java.util.UUID
+
+/**
+ * Pure-JVM offline [BuildMutationBackend] backed by [OfflineBuildStudioState] and [SceneStore].
+ *
+ * Intentionally carries zero `ViewerSession` or network imports so that offline Build Studio
+ * editing, solvers, and history undo/redo run identically on the JVM and inside
+ * [OfflineBuildStudioScreen].
+ */
+internal class OfflineSceneBuildBackend(
+    private val state: OfflineBuildStudioState,
+) : BuildMutationBackend {
+
+    override val scene: SceneStore
+        get() = state.scene
+
+    override val isLiveSession: Boolean = false
+
+    override val canMutate: Boolean = true
+
+    override val supportsLiveScriptExecution: Boolean = false
+
+    override val supportsGroupDeed: Boolean = false
+
+    override val supportsServerLandImpact: Boolean = false
+
+    override val supportsServerInventory: Boolean = false
+
+    override val selfId: UUID? = null
+
+    override val activeGroupId: UUID? = null
+
+    override val disconnectedMessage: String = OFFLINE_SIMULATOR_ONLY_MESSAGE
+
+    override fun inspectInfoFor(localId: Long): ObjectInspectInfo? = state.inspectInfoFor(localId)
+
+    override fun taskInventoryFor(localId: Long): List<TaskInventoryItem> = state.taskInventoryFor(localId)
+
+    override fun isObjectMovable(obj: SimObject): Boolean = true
+
+    override fun rezPrim(
+        preset: PrimPreset,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val _ = state.createPrimFromPreset(preset)
+        return true
+    }
+
+    override fun duplicateObject(
+        localId: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val source = scene.get(localId) ?: return false
+        val newLocalId = state.allocateLocalId()
+        val copyPos = Vec3(
+            x = (source.position.x + 0.5f).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
+            y = source.position.y,
+            z = source.position.z,
+        )
+        val duplicate = source.copy(
+            localId = newLocalId,
+            fullId = UUID(0L, newLocalId),
+            parentId = 0L,
+            position = copyPos,
+        )
+        val sourceOverrides = scene.overridesFor(localId)?.toMap().orEmpty()
+        val sourceInspect = state.inspectInfoFor(localId)
+        val sourceInventory = state.taskInventoryFor(localId)
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.CREATE,
+            affectedLocalIds = listOf(newLocalId),
+            label = "Duplicate #$localId",
+            beforeObjectsOverride = emptyMap(),
+            beforeOverridesOverride = emptyMap(),
+        ) {
+            scene.putObject(duplicate)
+            for ((face, ov) in sourceOverrides) {
+                scene.setLocalFaceOverride(newLocalId, face, ov)
+            }
+            if (sourceInspect != null) {
+                state.setInspectInfoInternal(
+                    newLocalId,
+                    sourceInspect.copy(objectId = duplicate.fullId ?: UUID(0L, newLocalId)),
+                )
+            }
+            if (sourceInventory.isNotEmpty()) {
+                val parentUuid = duplicate.fullId ?: UUID(0L, newLocalId)
+                state.setTaskInventoryInternal(
+                    newLocalId,
+                    sourceInventory.map { it.copy(itemId = UUID.randomUUID(), parentId = parentUuid) },
+                )
+            }
+            state.updateSelectionInternal(nextSelectedLocalIds = listOf(newLocalId))
+        }
+    }
+
+    override fun deleteObject(
+        localId: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val existing = scene.get(localId) ?: return false
+        val linksetChildren = scene.snapshot().filter { it.parentId == localId }.map { it.localId }
+        val affected = listOf(existing.localId) + linksetChildren
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.DELETE,
+            affectedLocalIds = affected,
+            label = "Delete #$localId",
+        ) {
+            for (id in affected) {
+                val _ = scene.removeObjectLocal(id)
+            }
+            val remaining = scene.snapshot().sortedBy { it.localId }
+            val nextSelected = remaining.lastOrNull()?.let { listOf(it.localId) } ?: emptyList()
+            val nextRef = state.referenceLocalId?.takeIf { scene.get(it) != null }
+                ?: remaining.firstOrNull()?.localId
+            state.updateSelectionInternal(
+                nextSelectedLocalIds = nextSelected,
+                nextReferenceLocalId = nextRef,
+                nextSelectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX,
+            )
+        }
+    }
+
+    override fun linkObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val distinct = LinkedHashSet<Long>(localIds).filter { scene.get(it) != null }
+        if (distinct.size < 2) return false
+        // In Second Life, the last selected object becomes the linkset root.
+        val rootId = distinct.last()
+        val rootObj = scene.get(rootId) ?: return false
+        val rootWorld = scene.worldTransform(rootObj) ?: (rootObj.position to rootObj.rotation)
+        val invRootRot = rootWorld.second.inverse().normalized()
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.LINK,
+            affectedLocalIds = distinct,
+            label = "Link ${distinct.size} prims",
+        ) {
+            scene.updateObjectLocal(rootId) {
+                it.copy(
+                    parentId = 0L,
+                    position = rootWorld.first,
+                    rotation = rootWorld.second,
+                )
+            }
+            for (childId in distinct) {
+                if (childId == rootId) continue
+                val child = scene.get(childId) ?: continue
+                val childWorld = scene.worldTransform(child) ?: (child.position to child.rotation)
+                val localPos = invRootRot.rotate(childWorld.first - rootWorld.first)
+                val localRot = (invRootRot * childWorld.second).normalized()
+                scene.updateObjectLocal(childId) {
+                    it.copy(
+                        parentId = rootId,
+                        position = localPos,
+                        rotation = localRot,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun delinkObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val requested = LinkedHashSet<Long>(localIds)
+        val snapshot = scene.snapshot()
+        // Unlink any requested child prims, plus any children whose parent is in requested.
+        val toUnlink = snapshot.filter { obj ->
+            obj.parentId != 0L && (obj.localId in requested || obj.parentId in requested)
+        }
+        if (toUnlink.isEmpty()) return false
+        val affectedIds = toUnlink.map { it.localId }
+        val worldById = toUnlink.associate { obj ->
+            obj.localId to (scene.worldTransform(obj) ?: (obj.position to obj.rotation))
+        }
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.LINK,
+            affectedLocalIds = affectedIds,
+            label = "Unlink ${affectedIds.size} prim(s)",
+        ) {
+            for (obj in toUnlink) {
+                val world = worldById[obj.localId] ?: continue
+                scene.updateObjectLocal(obj.localId) {
+                    it.copy(
+                        parentId = 0L,
+                        position = world.first,
+                        rotation = world.second,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun editObjectTransform(
+        localId: Long,
+        position: Vec3?,
+        rotation: Quat?,
+        scale: Vec3?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        val kind = when {
+            scale != null -> OfflineSceneEditKind.SCALE
+            rotation != null && position == null -> OfflineSceneEditKind.ROTATION
+            else -> OfflineSceneEditKind.POSITION
+        }
+        return state.commitMutation(
+            kind = kind,
+            affectedLocalIds = listOf(localId),
+        ) {
+            scene.updateObjectLocal(localId) { obj ->
+                obj.copy(
+                    position = position ?: obj.position,
+                    rotation = rotation ?: obj.rotation,
+                    scale = scale ?: obj.scale,
+                )
+            }
+        }
+    }
+
+    override fun editObjectTransformsBatch(
+        updates: List<BuildTransformUpdate>,
+        label: String?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (updates.isEmpty()) return false
+        val affectedIds = updates.map { it.localId }.filter { scene.get(it) != null }
+        if (affectedIds.isEmpty()) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.ALIGN,
+            affectedLocalIds = affectedIds,
+            label = label,
+        ) {
+            for (u in updates) {
+                if (scene.get(u.localId) == null) continue
+                scene.updateObjectLocal(u.localId) { obj ->
+                    obj.copy(
+                        position = u.position ?: obj.position,
+                        rotation = u.rotation ?: obj.rotation,
+                        scale = u.scale ?: obj.scale,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun applyAlign(
+        selectedLocalIds: List<Long>,
+        mode: AlignMode,
+        axis: AlignAxis,
+        edge: AlignEdge,
+        anchorToLastRoot: Boolean,
+        label: String,
+        onError: (String) -> Unit,
+    ): AlignResult {
+        val result = PrimAlignSolver.solve(
+            scene = scene,
+            selectedLocalIds = selectedLocalIds,
+            mode = mode,
+            axis = axis,
+            edge = edge,
+            anchorToLastRoot = anchorToLastRoot,
+            isMovable = ::isObjectMovable,
+        )
+        if (result.moves.isNotEmpty()) {
+            val updates = result.moves.map { move ->
+                BuildTransformUpdate(localId = move.localId, position = move.targetPosition)
+            }
+            val _ = editObjectTransformsBatch(updates = updates, label = label, onError = onError)
+        }
+        return result
+    }
+
+    override fun applyGeometrySnapAlign(
+        root: SimObject,
+        sourceTarget: GeometrySnapTarget,
+        destinationTarget: GeometrySnapTarget,
+        faceNormalMode: FaceNormalAlignMode,
+        label: String,
+        onError: (String) -> Unit,
+    ): GeometrySnapAlignMove? {
+        val move = PrimAlignSolver.solveGeometrySnapAlign(
+            root = root,
+            sourceTarget = sourceTarget,
+            destinationTarget = destinationTarget,
+            faceNormalMode = faceNormalMode,
+            isMovable = ::isObjectMovable,
+        ) ?: return null
+        val applied = state.commitMutation(
+            kind = OfflineSceneEditKind.ALIGN,
+            affectedLocalIds = listOf(move.localId),
+            label = label,
+        ) {
+            scene.updateObjectLocal(move.localId) { obj ->
+                obj.copy(
+                    position = move.targetPosition,
+                    rotation = move.targetRotation,
+                )
+            }
+        }
+        return if (applied || (move.targetPosition == move.previousPosition && move.targetRotation == move.previousRotation)) {
+            move
+        } else {
+            null
+        }
+    }
+
+    override fun updateObjectShape(
+        localId: Long,
+        params: PrimParams,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.PRIM_PARAMS,
+            affectedLocalIds = listOf(localId),
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(params = params) }
+        }
+    }
+
+    override fun updateObjectTextureEntry(
+        localId: Long,
+        textureEntry: TextureEntry,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.TEXTURE,
+            affectedLocalIds = listOf(localId),
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(textures = textureEntry) }
+        }
+    }
+
+    override fun applyPlanarTextureAlign(
+        selectedLocalIds: List<Long>,
+        faceIndex: Int,
+        forcePlanarOnTargets: Boolean,
+        onError: (String) -> Unit,
+    ): PlanarAlignResult {
+        val result = PlanarTextureAlignSolver.solve(
+            scene = scene,
+            selectedLocalIds = selectedLocalIds,
+            faceIndex = faceIndex,
+            forcePlanarOnTargets = forcePlanarOnTargets,
+        )
+        if (result.updates.isNotEmpty()) {
+            val affectedIds = result.updates.map { it.localId }
+            val _ = state.commitMutation(
+                kind = OfflineSceneEditKind.TEXTURE,
+                affectedLocalIds = affectedIds,
+                label = "Align Planar Faces",
+            ) {
+                for (update in result.updates) {
+                    scene.updateObjectLocal(update.localId) { it.copy(textures = update.updatedTextureEntry) }
+                }
+            }
+        }
+        return result
+    }
+
+    override suspend fun applyBaseMaterial(
+        localId: Long,
+        objectId: UUID,
+        faceIndices: Collection<Int>,
+        materialId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        val validFaces = faceIndices.filter { it >= 0 }.distinct()
+        if (validFaces.isEmpty()) return false
+        val maxFace = validFaces.max()
+        val nilUuid = UUID(0L, 0L)
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.PBR,
+            affectedLocalIds = listOf(localId),
+            label = "Base PBR Material",
+        ) {
+            val currentList = obj.materialIds.toMutableList()
+            while (currentList.size <= maxFace) {
+                val _ = currentList.add(nilUuid)
+            }
+            for (face in validFaces) {
+                currentList[face] = materialId
+                if (materialId == nilUuid) {
+                    scene.setLocalFaceOverride(localId, face, null)
+                }
+            }
+            scene.updateObjectLocal(localId) { it.copy(materialIds = currentList) }
+        }
+    }
+
+    override suspend fun commitFacesMaterialEdit(
+        localId: Long,
+        objectId: UUID,
+        faceIndices: Collection<Int>,
+        material: GltfMaterial,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        val validFaces = faceIndices.filter { it >= 0 }.distinct()
+        if (validFaces.isEmpty()) return false
+        val override = material.toMaterialOverride()
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.PBR,
+            affectedLocalIds = listOf(localId),
+            label = "PBR Material Override",
+        ) {
+            for (face in validFaces) {
+                scene.setLocalFaceOverride(localId, face, override)
+            }
+        }
+    }
+
+    override suspend fun updateObjectMedia(
+        localId: Long,
+        faceIndices: List<Int>,
+        entry: MediaEntry?,
+        onError: (String) -> Unit,
+    ): Result<Unit> {
+        val obj = scene.get(localId)
+            ?: return Result.failure(IllegalArgumentException("Object #$localId not found"))
+        val validFaces = faceIndices.filter { it >= 0 }.distinct()
+        if (validFaces.isEmpty()) {
+            return Result.failure(IllegalArgumentException("No faces selected"))
+        }
+        val maxFace = validFaces.max()
+        val _ = state.commitMutation(
+            kind = OfflineSceneEditKind.MEDIA,
+            affectedLocalIds = listOf(localId),
+            label = if (entry == null) "Clear Media" else "Update Media",
+        ) {
+            val entries = obj.mediaEntries.toMutableList()
+            while (entries.size <= maxFace) {
+                val _ = entries.add(null)
+            }
+            for (face in validFaces) {
+                entries[face] = entry
+            }
+            scene.updateObjectLocal(localId) { it.copy(mediaEntries = entries) }
+        }
+        return Result.success(Unit)
+    }
+
+    override fun updateObjectLight(
+        localId: Long,
+        light: LightParams?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Point Light",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(light = light) }
+        }
+    }
+
+    override fun updateObjectLightImage(
+        localId: Long,
+        lightImage: LightImageParams?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Projector Light",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(lightImage = lightImage) }
+        }
+    }
+
+    override fun updateObjectFlexible(
+        localId: Long,
+        flexible: FlexibleParams?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Flexible Path",
+        ) {
+            scene.updateObjectLocal(localId) {
+                it.copy(
+                    hasFlexible = flexible != null,
+                    flexible = flexible,
+                )
+            }
+        }
+    }
+
+    override suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? {
+        val obj = scene.snapshot().firstOrNull { it.fullId == objectId } ?: return null
+        return obj.physicsData ?: ObjectPhysicsData()
+    }
+
+    override fun updateObjectPhysics(
+        localId: Long,
+        data: ObjectPhysicsData,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Physics",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(physicsData = data) }
+        }
+    }
+
+    override fun updateObjectReflectionProbe(
+        localId: Long,
+        probe: ReflectionProbeParams?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Reflection Probe",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(reflectionProbe = probe) }
+        }
+    }
+
+    override fun updateObjectAnimesh(
+        localId: Long,
+        enabled: Boolean,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Animesh",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(isAnimesh = enabled) }
+        }
+    }
+
+    override fun updateObjectFlags(
+        localId: Long,
+        usePhysics: Boolean,
+        isTemporary: Boolean,
+        isPhantom: Boolean,
+        castShadows: Boolean,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.OBJECT_FLAGS,
+            affectedLocalIds = listOf(localId),
+        ) {
+            scene.updateObjectLocal(localId) { obj ->
+                var flags = obj.updateFlags
+                flags = if (usePhysics) (flags or 0x00000001L) else (flags and 0x00000001L.inv())
+                flags = if (isTemporary) (flags or 0x00000010L) else (flags and 0x00000010L.inv())
+                flags = if (isPhantom) (flags or 0x00000400L) else (flags and 0x00000400L.inv())
+                flags = if (castShadows) (flags or 0x00800000L) else (flags and 0x00800000L.inv())
+                obj.copy(updateFlags = flags)
+            }
+        }
+    }
+
+    override fun updateObjectClickAction(
+        localId: Long,
+        clickAction: Int,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.OBJECT_FLAGS,
+            affectedLocalIds = listOf(localId),
+            label = "Click Action",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(clickAction = clickAction) }
+        }
+    }
+
+    override fun updateObjectSale(
+        localId: Long,
+        saleType: Int,
+        salePrice: Int,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val info = state.inspectInfoFor(localId) ?: return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.OBJECT_SALE,
+            affectedLocalIds = listOf(localId),
+        ) {
+            state.setInspectInfoInternal(
+                localId,
+                info.copy(saleType = saleType, salePrice = salePrice.coerceAtLeast(0)),
+            )
+        }
+    }
+
+    override fun renameObject(
+        localId: Long,
+        name: String,
+        description: String,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val info = state.inspectInfoFor(localId) ?: return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.METADATA,
+            affectedLocalIds = listOf(localId),
+            label = "Rename Object",
+        ) {
+            state.setInspectInfoInternal(
+                localId,
+                info.copy(name = name, description = description),
+            )
+        }
+    }
+
+    override fun setObjectPermissionMask(
+        localId: Long,
+        field: Int,
+        newMask: Long,
+        previousMask: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val info = state.inspectInfoFor(localId) ?: return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.PERMISSIONS,
+            affectedLocalIds = listOf(localId),
+        ) {
+            val updated = when (field) {
+                ObjectPermissionsLogic.FIELD_OWNER -> info.copy(ownerMask = newMask)
+                ObjectPermissionsLogic.FIELD_GROUP -> info.copy(groupMask = newMask)
+                ObjectPermissionsLogic.FIELD_EVERYONE -> info.copy(everyoneMask = newMask)
+                ObjectPermissionsLogic.FIELD_NEXT_OWNER -> info.copy(nextOwnerMask = newMask)
+                else -> info
+            }
+            state.setInspectInfoInternal(localId, updated)
+        }
+    }
+
+    override fun setObjectGroup(
+        localId: Long,
+        groupId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE)
+        return false
+    }
+
+    override fun deedObjectToGroup(
+        localId: Long,
+        groupId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE)
+        return false
+    }
+
+    override fun requestTaskInventory(
+        localId: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        return false
+    }
+
+    override fun createTaskScript(
+        localId: Long,
+        name: String,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        val parentUuid = obj.fullId ?: UUID(0L, localId)
+        val existing = state.taskInventoryFor(localId)
+        val item = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = parentUuid,
+            assetId = UUID.randomUUID(),
+            name = name.ifBlank { "New Script" },
+            description = "Staged offline script",
+            assetType = 10,
+            invType = 10,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+            baseMask = InventoryPermissions.PERM_ALL,
+        )
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.CONTENTS,
+            affectedLocalIds = listOf(localId),
+            label = "Stage Script",
+        ) {
+            state.setTaskInventoryInternal(localId, existing + item)
+        }
+    }
+
+    override fun createTaskNotecard(
+        localId: Long,
+        name: String,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        val parentUuid = obj.fullId ?: UUID(0L, localId)
+        val existing = state.taskInventoryFor(localId)
+        val item = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = parentUuid,
+            assetId = UUID.randomUUID(),
+            name = name.ifBlank { "New Note" },
+            description = "Staged offline notecard",
+            assetType = 7,
+            invType = 7,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+            baseMask = InventoryPermissions.PERM_ALL,
+        )
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.CONTENTS,
+            affectedLocalIds = listOf(localId),
+            label = "Stage Notecard",
+        ) {
+            state.setTaskInventoryInternal(localId, existing + item)
+        }
+    }
+
+    override fun removeTaskInventoryItem(
+        localId: Long,
+        objectId: UUID,
+        itemId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val existing = state.taskInventoryFor(localId)
+        val filtered = existing.filterNot { it.itemId == itemId }
+        if (filtered.size == existing.size) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.CONTENTS,
+            affectedLocalIds = listOf(localId),
+            label = "Remove Staged Item",
+        ) {
+            state.setTaskInventoryInternal(localId, filtered)
+        }
+    }
+
+    override fun setScriptRunning(
+        objectId: UUID,
+        itemId: UUID,
+        running: Boolean,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE)
+        return false
+    }
+
+    override fun resetScript(
+        objectId: UUID,
+        itemId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE)
+        return false
+    }
+
+    override fun copyInventoryToTask(
+        localId: Long,
+        item: InventoryItem,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        return false
+    }
+
+    companion object {
+        const val OFFLINE_SIMULATOR_ONLY_MESSAGE: String =
+            "Requires a live simulator connection"
+        const val OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE: String =
+            "Group assignment and deeding require a live simulator connection"
+        const val OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE: String =
+            "Script execution, reset, and recompilation require a live simulator connection"
+
+        internal fun GltfMaterial.toMaterialOverride(): MaterialOverride {
+            val overrideTextures = WIRE_OVERRIDE_TEXTURE_SLOTS.map { slot ->
+                textures[slot]
+            }
+            val overrideTransforms = LinkedHashMap<TextureSlot, TextureTransformOverride>()
+            for (slot in WIRE_OVERRIDE_TEXTURE_SLOTS) {
+                val xform = transforms[slot] ?: continue
+                overrideTransforms[slot] = TextureTransformOverride(
+                    offsetU = xform.offsetU,
+                    offsetV = xform.offsetV,
+                    scaleU = xform.scaleU,
+                    scaleV = xform.scaleV,
+                    rotation = xform.rotation,
+                )
+            }
+            return MaterialOverride(
+                baseColor = baseColor.copyOf(),
+                emissive = emissive.copyOf(),
+                metallicFactor = metallicFactor,
+                roughnessFactor = roughnessFactor,
+                alphaMode = alphaMode,
+                alphaCutoff = alphaCutoff,
+                doubleSided = doubleSided,
+                textures = overrideTextures,
+                transforms = overrideTransforms,
+                ior = ior,
+                specularFactor = specularFactor,
+                specularColorFactor = specularColorFactor.copyOf(),
+            )
+        }
+    }
+}
