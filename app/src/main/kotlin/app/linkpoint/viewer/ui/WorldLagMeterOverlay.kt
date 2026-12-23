@@ -950,7 +950,7 @@ private fun LagMeterCollapsibleSection(
             ) {
                 Column(
                     modifier = Modifier.weight(1f).padding(end = (6f * scale).dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = title,

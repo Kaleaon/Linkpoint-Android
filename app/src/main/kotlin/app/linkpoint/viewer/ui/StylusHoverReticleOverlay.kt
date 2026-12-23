@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -158,7 +157,7 @@ internal fun StylusHoverReticleOverlay(
                 shape = look.chipShape,
                 containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,
-                border = BorderStroke(1.dp, reticleColor.copy(alpha = 0.85f)),
+                border = LocalLinkpointLook.current.borderStroke(color = reticleColor.copy(alpha = 0.85f)),
                 modifier = Modifier
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)

@@ -149,6 +149,12 @@
     <string name="commerce_grid_search_region_dialog_title">Фильтр по региону</string>
     <string name="commerce_grid_search_region_input_label">Название региона</string>
     <string name="commerce_grid_search_reset_filters">Сбросить</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s результат</item>
+        <item quantity="few">%1$s результата</item>
+        <item quantity="many">%1$s результатов</item>
+        <item quantity="other">%1$s результатов</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s роль</item>
         <item quantity="few">%1$s роли</item>
@@ -270,6 +276,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Подтвердите рассчитанную плату за загрузку в L$</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Быстрые суммы</string>
     <string name="commerce_linden_payment_modal_recipient">Получатель</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">UUID получателя</string>
     <string name="commerce_linden_payment_modal_refresh">Обновить</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Перевод резиденту</string>
     <string name="commerce_linden_payment_modal_review_amount">Проверить %1$s</string>
@@ -280,6 +287,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">История транзакций</string>
     <string name="commerce_linden_payment_modal_upload_fee">Плата за загрузку</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Суммы продавца</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">Проверка получателя…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">Ожидание проверки имени симулятором перед продолжением платежа.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Пока не удалось проверить имя получателя. Вы можете повторить попытку или отменить.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">Исходник glTF</string>
     <string name="commerce_mesh_upload_description">Описание</string>
