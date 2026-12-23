@@ -20101,9 +20101,8 @@ class ViewerSession(
         val repo = inventoryRepository()
         val beforeIds = _inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
         val confirmedIds = HashSet<UUID>()
-        val unconfirmedUdpLinks = ArrayList<AisLinkRequest>()
+        val unconfirmedLinks = ArrayList<AisLinkRequest>()
         var confirmedCount = 0
-        var unconfirmedCount = 0
         var failedCount = 0
         var needsFolderRefresh = false
         var firstError: Throwable? = null
@@ -20119,7 +20118,7 @@ class ViewerSession(
                 e.partialResult
             } catch (e: AisHttpException) {
                 if (e.statusCode in 200..299) {
-                    unconfirmedCount += chunk.size
+                    unconfirmedLinks += chunk
                     needsFolderRefresh = true
                     continue
                 }
@@ -20144,16 +20143,12 @@ class ViewerSession(
             }
 
             var chunkConfirmed = 0
-            var chunkNull = 0
             var chunkInvalid = 0
             for (index in 0 until createdCount) {
                 val rawId = batchResult.value.getOrNull(index)?.trim().orEmpty()
                 if (rawId.isEmpty()) {
-                    if (batchResult.usedAis) {
-                        chunkNull++
-                    } else {
-                        unconfirmedUdpLinks += chunk[index]
-                    }
+                    unconfirmedLinks += chunk[index]
+                    needsFolderRefresh = true
                     continue
                 }
                 val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()
@@ -20170,30 +20165,14 @@ class ViewerSession(
                         firstError = IllegalStateException("Inventory service returned invalid outfit link UUID: '$rawId'")
                     }
                 } else {
-                    unconfirmedUdpLinks += chunk[index]
+                    unconfirmedLinks += chunk[index]
+                    needsFolderRefresh = true
                 }
             }
 
             if (createdCount > 0) {
-                if (!batchResult.usedAis) {
-                    confirmedCount += chunkConfirmed
-                    failedCount += chunkInvalid
-                } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
-                    // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
-                    unconfirmedCount += createdCount
-                    needsFolderRefresh = true
-                } else {
-                    confirmedCount += chunkConfirmed
-                    val chunkFailed = chunkNull + chunkInvalid
-                    if (chunkFailed > 0) {
-                        failedCount += chunkFailed
-                        if (firstError == null) {
-                            firstError = IllegalStateException(
-                                "Inventory service confirmed $chunkConfirmed of $createdCount outfit links",
-                            )
-                        }
-                    }
-                }
+                confirmedCount += chunkConfirmed
+                failedCount += chunkInvalid
             }
 
             if (partialException != null) {
@@ -20205,7 +20184,9 @@ class ViewerSession(
                 }
                 val cause = partialException.firstError
                 if (cause is AisHttpException && cause.statusCode in 200..299) {
-                    unconfirmedCount += remainingCount
+                    if (remainingCount > 0) {
+                        unconfirmedLinks += chunk.subList(createdCount, createdCount + remainingCount)
+                    }
                     needsFolderRefresh = true
                 } else {
                     failedCount += remainingCount
@@ -20215,7 +20196,7 @@ class ViewerSession(
             }
         }
 
-        if (unconfirmedUdpLinks.isNotEmpty()) {
+        if (unconfirmedLinks.isNotEmpty()) {
             var refreshError: Throwable? = null
             val refreshed = try {
                 fetchInventoryFolder(folderId, force = true)
@@ -20227,11 +20208,11 @@ class ViewerSession(
                 false
             }
             if (!refreshed) {
-                failedCount += unconfirmedUdpLinks.size
+                failedCount += unconfirmedLinks.size
                 needsFolderRefresh = true
                 if (firstError == null) {
                     firstError = java.io.IOException(
-                        "Failed to verify ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s) via folder refresh.",
+                        "Failed to verify ${unconfirmedLinks.size} unconfirmed inventory link(s) via folder refresh.",
                         refreshError,
                     )
                 }
@@ -20239,7 +20220,7 @@ class ViewerSession(
                 val refreshedItems = _inventory.value.items[folderId].orEmpty()
                 val matchedIds = HashSet<UUID>()
                 var missingCount = 0
-                for (req in unconfirmedUdpLinks) {
+                for (req in unconfirmedLinks) {
                     val targetUuid = runCatching { UUID.fromString(req.targetId) }.getOrNull()
                     val candidates = if (targetUuid != null) {
                         refreshedItems.filter { candidate ->
@@ -20269,7 +20250,7 @@ class ViewerSession(
                     needsFolderRefresh = true
                     if (firstError == null) {
                         firstError = java.io.IOException(
-                            "Server did not confirm $missingCount of ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s).",
+                            "Server did not confirm $missingCount of ${unconfirmedLinks.size} unconfirmed inventory link(s).",
                         )
                     }
                 }
@@ -20278,7 +20259,7 @@ class ViewerSession(
 
         return BatchedLinkCreationOutcome(
             confirmedCount = confirmedCount,
-            unconfirmedCount = unconfirmedCount,
+            unconfirmedCount = 0,
             failedCount = failedCount,
             needsFolderRefresh = needsFolderRefresh,
             firstError = firstError,
