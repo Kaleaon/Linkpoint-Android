@@ -4990,6 +4990,66 @@ class LookTokenAndControlContractTest {
         }
     }
 
+    @Test
+    fun resolveFloaterChromeMacAquaEnforcesTokensAndContrastAcrossAllPalettes() {
+        val pack = CanonicalLayoutPacks.MAC_AQUA
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            val resolvedLook = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            val pinstripeBase = scheme.surfaceContainerHigh
+            val pinstripeStripe = ColorContrast.compositeOver(
+                foreground = scheme.onSurface.copy(alpha = 0.10f),
+                background = pinstripeBase,
+            )
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "${palette.key}/mac_aqua active=$isActive shaded=$isShaded"
+                    assertTrue("$tag must enable isMacAquaChrome", chrome.isMacAquaChrome)
+                    assertFalse("$tag must not be glass chrome", chrome.isGlassChrome)
+                    assertFalse("$tag must not be bevel frame", chrome.isBevelFrame)
+                    assertEquals("$tag must use TRAFFIC_LIGHT action style", FloaterActionButtonStyle.TRAFFIC_LIGHT, chrome.actionButtonStyle)
+                    assertEquals("$tag must use porcelain surfaceContainerLowest body", scheme.surfaceContainerLowest, chrome.windowSurface)
+                    val expectedShape = RoundedCornerShape(if (isShaded) pack.cornerSmall else pack.cornerMedium)
+                    assertEquals("$tag shape", expectedShape, chrome.shape)
+                    assertEquals(
+                        "$tag titleBarBackground",
+                        if (isActive) scheme.surfaceContainerHigh else scheme.surfaceContainer,
+                        chrome.titleBarBackground,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on titleBarBackground",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on pinstripeBase",
+                        chrome.titleBarForeground,
+                        pinstripeBase,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on pinstripeStripe",
+                        chrome.titleBarForeground,
+                        pinstripeStripe,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val borderBrush = chrome.border?.brush as? SolidColor
+                    assertNotNull("$tag must emit solid border", borderBrush)
+                    assertMinContrast(
+                        "$tag border on windowSurface",
+                        borderBrush!!.value,
+                        chrome.windowSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+    }
+
     private fun assertMinContrast(
         label: String,
         fg: androidx.compose.ui.graphics.Color,
