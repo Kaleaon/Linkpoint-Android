@@ -1669,6 +1669,41 @@ object LookResolver {
     fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatWireframeOverlay(layout)) ShadowPolicy.NONE else layout.shadowPolicy
 
     /**
+     * Returns true when [layout] uses flat 1dp wireframe HUD borders and angular status indicator
+     * shapes (`TERMINAL` and `BRUTALIST`), backed by [isFlatWireframeOverlay] so CRT packs like
+     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border) keep their existing HUD token policy.
+     */
+    fun usesWireframeHudChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout)
+
+    /**
+     * Shared active visual cue thickness policy for stateful HUD chips under [navChrome]:
+     * `3.dp` bottom accent bar for [NavChrome.TOP_PIVOT], [wireframeBorderWidth] (default `1.dp`)
+     * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]), and
+     * `2.dp` active border for all other framed packs.
+     */
+    fun hudChipActiveCueThicknessFor(
+        navChrome: NavChrome,
+        wireframeBorderWidth: Dp = 1.dp,
+    ): Dp = when (navChrome) {
+        NavChrome.TOP_PIVOT -> 3.dp
+        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> wireframeBorderWidth
+        else -> 2.dp
+    }
+
+    /**
+     * Resolves the active HUD chip border width for [layout] using [usesWireframeHudChrome]
+     * and the shared [hudChipActiveCueThicknessFor] policy.
+     */
+    fun hudChipActiveBorderWidthFor(
+        layout: LayoutPack,
+        controlBorderWidth: Dp = layout.borderWidth.coerceAtLeast(1.dp),
+    ): Dp = when {
+        layout.navChrome == NavChrome.TOP_PIVOT -> hudChipActiveCueThicknessFor(NavChrome.TOP_PIVOT)
+        usesWireframeHudChrome(layout) -> controlBorderWidth
+        else -> 2.dp
+    }
+
+    /**
      * Pure, JVM-testable desktop floater chrome resolver mirroring `floaterWindowChromeStyle()` in
      * `linkpoint-design/docs/shared/look.js:L577-L625` and `FloaterWindow.jsx:L90-L253`.
      *
@@ -2656,11 +2691,8 @@ object LookResolver {
         val controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp)
         val lcarsTokens = lcarsTokensFor(layout)
         val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
-        val hudChipActiveBorderWidth = when {
-            layout.navChrome == NavChrome.TOP_PIVOT -> 3.dp
-            isBrutalist -> controlBorderWidth
-            else -> 2.dp
-        }
+        val usesWireframeHud = usesWireframeHudChrome(layout)
+        val hudChipActiveBorderWidth = hudChipActiveBorderWidthFor(layout, controlBorderWidth)
         val hudChipInactiveAlpha = when {
             isBrutalist -> 1.0f
             look.card == CardStyle.CAP -> lcarsTokens.hudChipInactiveAlpha
@@ -2672,13 +2704,13 @@ object LookResolver {
             layout.uppercaseHeaders -> 0.9.sp
             else -> 0.sp
         }
-        val hudOverlayBorderWidth = if (isBrutalist) controlBorderWidth else 1.5.dp
+        val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
         val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
-        val hudStatusIndicatorShape = if (isBrutalist) badgeShape else CircleShape
+        val hudStatusIndicatorShape = if (usesWireframeHud) badgeShape else CircleShape
 
         return ResolvedLook(
             look = look,
