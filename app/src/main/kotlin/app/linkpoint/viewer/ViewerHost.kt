@@ -8326,6 +8326,8 @@ class ViewerHost(
         pinnedOutfitIds.value = emptySet()
         outfitTagsByFolder.value = emptyMap()
         session.setUserProtectedFolderIds(emptySet())
+        vipFriendIds.value = emptySet()
+        session.setVipFriendIds(emptySet())
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
         synchronized(recentPeoplePersistenceLock) {
@@ -16304,6 +16306,9 @@ class ViewerHost(
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {
             clearConnectedOutboxUiState()
+            vipFriendIds.value = emptySet()
+            session.setVipFriendIds(emptySet())
+            session.setUserProtectedFolderIds(emptySet())
             contactSetState.value = ContactSetState.EMPTY
             avatarMarkColors.value = emptyMap()
             clearInMemoryRecentPeopleForPurgedStorage()
