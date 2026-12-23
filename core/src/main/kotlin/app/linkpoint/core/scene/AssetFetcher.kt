@@ -370,14 +370,21 @@ class MeshFetcher(
         val normalizedLod = normalizeLod(preferredLod)
         val key = id to normalizedLod
         decoded[key]?.let { existing ->
-            if (!existing.isCancelled && existing.completedValueOrNull() != null) {
+            if (existing.isCancelled) {
+                val _ = decoded.remove(key, existing)
+            } else if (existing.completedValueOrNull() != null) {
                 existing.start()
                 decodeTelemetry.recordRamHit()
                 synchronized(decodedLruLock) { val _ = decodedLru[key] }
                 return existing
+            } else if (existing.completedFailureOrNull() == null) {
+                existing.start()
+                decodeTelemetry.recordCoalescedJoin()
+                return existing
             }
         }
-        val download = downloads.request(id, highPriority = highPriority, forceRetry = forceRetry) ?: return null
+        val downloadOutcome = downloads.requestWithOutcome(id, highPriority = highPriority, forceRetry = forceRetry) ?: return null
+        val download = downloadOutcome.deferred
         decoded[key]?.let { existing ->
             if (existing.isCancelled) {
                 val _ = decoded.remove(key, existing)
@@ -386,8 +393,14 @@ class MeshFetcher(
             } else {
                 existing.start()
                 if (existing.completedValueOrNull() != null) {
-                    decodeTelemetry.recordRamHit()
+                    if (!downloadOutcome.recordedRamHit) {
+                        decodeTelemetry.recordRamHit()
+                    }
                     synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                } else if (existing.completedFailureOrNull() == null) {
+                    if (!downloadOutcome.recordedCoalescedJoin) {
+                        decodeTelemetry.recordCoalescedJoin()
+                    }
                 }
                 return existing
             }
@@ -406,14 +419,18 @@ class MeshFetcher(
                 cancel(CancellationException("MeshFetcher reset for grid switch"))
             }
         }
-        return launchLazyDecodeJob(
+        val registration = launchLazyDecodeJob(
             id = id,
             normalizedLod = normalizedLod,
             key = key,
             reqGen = reqGen,
             highPriority = highPriority,
             loadBytes = { download.await() },
-        ).deferred
+        )
+        if (registration.reusedPrior && !downloadOutcome.recordedCoalescedJoin) {
+            decodeTelemetry.recordCoalescedJoin()
+        }
+        return registration.deferred
     }
 
     fun failure(id: UUID): Throwable? = decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }

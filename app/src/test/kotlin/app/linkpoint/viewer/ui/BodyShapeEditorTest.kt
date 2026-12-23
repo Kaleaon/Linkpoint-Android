@@ -137,7 +137,8 @@ class BodyShapeEditorTest {
 
     @Test
     fun outfitsAppearanceScreenWiresSaveSaveAsCategoryChipsAndLivePreview() {
-        val screenSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt").readText()
+        val screenSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
+            .joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(screenSrc.contains("appearance_save"))
         assertTrue(screenSrc.contains("shape_save_as_new"))
         assertTrue(screenSrc.contains("shape_reset_defaults"))
