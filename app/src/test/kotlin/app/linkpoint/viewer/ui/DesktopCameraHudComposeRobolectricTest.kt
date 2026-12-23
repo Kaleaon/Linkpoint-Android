@@ -245,17 +245,29 @@ class DesktopCameraHudComposeRobolectricTest {
         composeRule.waitForIdle()
         val secondZBefore = controller.frameFor("second")!!.zIndex
 
-        // Focus background floater -> raises z-order
+        // Focus background floater -> raises z-order; uncaptured arrows do not move frame
         composeRule.onNodeWithTag("desktop_floater_frame_first").requestFocus()
         composeRule.waitForIdle()
         assertTrue(controller.frameFor("first")!!.zIndex > secondZBefore)
+        composeRule.onNodeWithTag("desktop_floater_frame_first").performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        assertEquals(40f, controller.frameFor("first")!!.xDp, 0.001f)
 
-        // ArrowRight moves by 10dp; Shift+ArrowDown moves by 1dp
+        // Refocus and enter capture with DirectionCenter -> ArrowRight moves by 10dp; Shift+ArrowDown moves by 1dp
+        composeRule.onNodeWithTag("desktop_floater_frame_first").requestFocus()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_frame_first").performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_floater_frame_first").performKeyInput {
             pressKey(Key.DirectionRight)
             withKeyDown(Key.ShiftLeft) {
                 pressKey(Key.DirectionDown)
             }
+            pressKey(Key.Back)
         }
         composeRule.waitForIdle()
         assertEquals(50f, controller.frameFor("first")!!.xDp, 0.001f)
@@ -266,8 +278,12 @@ class DesktopCameraHudComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_floater_frame_first").assertIsFocused()
 
-        // Focus resize handle -> ArrowRight grows width by 10dp, Shift+ArrowDown grows height by 1dp
+        // Focus resize handle -> enter capture -> ArrowRight grows width by 10dp, Shift+ArrowDown grows height by 1dp
         composeRule.onNodeWithTag("desktop_floater_resize_handle_first").requestFocus()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_resize_handle_first").performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_floater_resize_handle_first").performKeyInput {
             pressKey(Key.DirectionRight)

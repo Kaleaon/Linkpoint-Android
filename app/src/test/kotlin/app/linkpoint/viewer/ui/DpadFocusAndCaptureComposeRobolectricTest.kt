@@ -1,15 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -29,23 +35,37 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
+import app.linkpoint.viewer.voice.VoiceCaptionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+import android.graphics.Color as AndroidColor
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalMaterial3Api::class)
 @RunWith(RobolectricTestRunner::class)
 class DpadFocusAndCaptureComposeRobolectricTest {
 
@@ -378,5 +398,522 @@ class DpadFocusAndCaptureComposeRobolectricTest {
         val _ = lastStripItem.requestFocus()
         composeRule.waitForIdle()
         val _ = lastStripItem.assertIsDisplayed()
+    }
+
+    @Test
+    fun themedModalDialogExitsCaptureBeforeDismissingOnBackAndEscape() {
+        var dismissCount = 0
+        var captured = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedModalDialog(
+                    onDismissRequest = { dismissCount++ },
+                ) { _ ->
+                    Box(
+                        modifier = Modifier
+                            .testTag("themed_modal_capture_control")
+                            .size(80.dp)
+                            .linkpointDpadCapture(
+                                onCaptureChanged = { captured = it },
+                                onCapturedKeyEvent = { true },
+                            ),
+                    )
+                }
+            }
+        }
+
+        val control = composeRule.onNodeWithTag("themed_modal_capture_control")
+        val _ = control.requestFocus()
+        composeRule.waitForIdle()
+        val _ = control.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertTrue(captured)
+
+        // First Back exits capture mode while keeping modal open.
+        val _ = control.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        assertFalse(captured)
+        assertEquals(0, dismissCount)
+
+        // Re-enter capture, then Escape exits capture mode without dismissing.
+        val _ = control.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertTrue(captured)
+        val _ = control.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertFalse(captured)
+        assertEquals(0, dismissCount)
+
+        // Second Back dismisses the modal.
+        val _ = control.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun themedDialogExitsCaptureBeforeDismissingOnBackAndEscape() {
+        var dismissCount = 0
+        var captured = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedDialog(
+                    title = "Capture Dialog",
+                    onDismissRequest = { dismissCount++ },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("themed_dialog_capture_control")
+                            .size(80.dp)
+                            .linkpointDpadCapture(
+                                onCaptureChanged = { captured = it },
+                                onCapturedKeyEvent = { true },
+                            ),
+                    )
+                }
+            }
+        }
+
+        val control = composeRule.onNodeWithTag("themed_dialog_capture_control")
+        val _ = control.requestFocus()
+        composeRule.waitForIdle()
+        val _ = control.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertTrue(captured)
+
+        // First Escape exits capture without dismissing.
+        val _ = control.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertFalse(captured)
+        assertEquals(0, dismissCount)
+
+        // Re-enter, then Back exits capture without dismissing.
+        val _ = control.performKeyInput { pressKey(Key.NumPadEnter) }
+        composeRule.waitForIdle()
+        assertTrue(captured)
+        val _ = control.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        assertFalse(captured)
+        assertEquals(0, dismissCount)
+
+        // Second Escape dismisses the dialog.
+        val _ = control.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun themedBottomSheetModalBranchExitsCaptureBeforeDismissingOnBackAndEscape() {
+        var dismissCount = 0
+        var captured = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    title = "Capture Sheet",
+                    onDismissRequest = { dismissCount++ },
+                    archetype = AdaptiveSheetArchetype.DEFAULT,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("sheet_capture_control")
+                            .size(80.dp)
+                            .linkpointDpadCapture(
+                                onCaptureChanged = { captured = it },
+                                onCapturedKeyEvent = { true },
+                            ),
+                    )
+                }
+            }
+        }
+
+        val control = composeRule.onNodeWithTag("sheet_capture_control")
+        val _ = control.requestFocus()
+        composeRule.waitForIdle()
+        val _ = control.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertTrue(captured)
+
+        val _ = control.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        assertFalse(captured)
+        assertEquals(0, dismissCount)
+
+        val _ = control.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp")
+    fun themedBottomSheetDialogBackedBranchExitsCaptureBeforeDismissingOnEscape() {
+        var dismissCount = 0
+        var captured = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    title = "Expanded Capture Sheet",
+                    onDismissRequest = { dismissCount++ },
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("expanded_sheet_capture_control")
+                            .size(80.dp)
+                            .linkpointDpadCapture(
+                                onCaptureChanged = { captured = it },
+                                onCapturedKeyEvent = { true },
+                            ),
+                    )
+                }
+            }
+        }
+
+        val control = composeRule.onNodeWithTag("expanded_sheet_capture_control")
+        val _ = control.requestFocus()
+        composeRule.waitForIdle()
+        val _ = control.performKeyInput { pressKey(Key.Spacebar) }
+        composeRule.waitForIdle()
+        assertTrue(captured)
+
+        val _ = control.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertFalse(captured)
+        assertEquals(0, dismissCount)
+
+        val _ = control.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun viewportColorLoupeCanvasUsesDpadCaptureAndConfirmsWithCenterOrNumPadEnter() {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(AndroidColor.rgb(32, 160, 224))
+            setPixel(10, 8, AndroidColor.rgb(240, 80, 40))
+        }
+        var selectedColor: SampledSrgbColor? = null
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ViewportColorLoupeDialog(
+                    snapshotBitmap = bmp,
+                    onColorSelected = { selectedColor = it },
+                    onDismiss = { dismissCount++ },
+                    recycleOnDispose = false,
+                )
+            }
+        }
+
+        val canvas = composeRule.onNodeWithTag("viewport_loupe_canvas")
+        val _ = canvas.requestFocus()
+        composeRule.waitForIdle()
+        val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+
+        // Uncaptured DirectionDown traverses focus past the canvas without trapping.
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = canvas.assertIsNotFocused()
+
+        // Refocus, enter capture with DirectionCenter, nudge right, then exit with Back without dismissing.
+        val _ = canvas.requestFocus()
+        composeRule.waitForIdle()
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = canvas.assertIsFocused()
+
+        val _ = canvas.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        assertEquals(0, dismissCount)
+
+        // Re-enter with NumPadEnter and confirm with DirectionCenter.
+        val _ = canvas.performKeyInput { pressKey(Key.NumPadEnter) }
+        composeRule.waitForIdle()
+        val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertNotNull(selectedColor)
+
+        // Exit capture with Escape, then second Escape dismisses the dialog.
+        val _ = canvas.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        val _ = canvas.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        bmp.recycle()
+    }
+
+    @Test
+    fun texturePreviewSurfaceAndHelperDoNotTrapArrowsWhenUncapturedAtHighZoom() {
+        // Pure helper contract: arrows pass through when uncaptured even at 2x zoom, while +/-/0/R still work.
+        var panCalls = 0
+        var zoomInCalls = 0
+        var resetCalls = 0
+        assertFalse(
+            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                key = Key.DirectionLeft,
+                type = KeyEventType.KeyDown,
+                zoom = 2f,
+                isCaptured = false,
+                onZoomIn = { zoomInCalls++ },
+                onZoomOut = {},
+                onPan = { _, _ -> panCalls++ },
+                onReset = { resetCalls++ },
+            ),
+        )
+        assertFalse(
+            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                key = Key.DirectionDown,
+                type = KeyEventType.KeyDown,
+                zoom = 2f,
+                isCaptured = false,
+                onZoomIn = { zoomInCalls++ },
+                onZoomOut = {},
+                onPan = { _, _ -> panCalls++ },
+                onReset = { resetCalls++ },
+            ),
+        )
+        assertEquals(0, panCalls)
+        assertTrue(
+            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                key = Key.Plus,
+                type = KeyEventType.KeyDown,
+                zoom = 2f,
+                isCaptured = false,
+                onZoomIn = { zoomInCalls++ },
+                onZoomOut = {},
+                onPan = { _, _ -> panCalls++ },
+                onReset = { resetCalls++ },
+            ),
+        )
+        assertTrue(
+            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                key = Key.R,
+                type = KeyEventType.KeyDown,
+                zoom = 2f,
+                isCaptured = false,
+                onZoomIn = { zoomInCalls++ },
+                onZoomOut = {},
+                onPan = { _, _ -> panCalls++ },
+                onReset = { resetCalls++ },
+            ),
+        )
+        assertEquals(1, zoomInCalls)
+        assertEquals(1, resetCalls)
+
+        // Compose dialog integration: zoom in while uncaptured, verify arrow traverses out, then capture & exit.
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        var dismissCount = 0
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Test Texture",
+            assetId = null,
+            assetType = 0,
+            invType = 0,
+            description = "",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryTexturePreviewDialog(
+                    host = app.host,
+                    item = item,
+                    onDismiss = { dismissCount++ },
+                )
+            }
+        }
+
+        val surface = composeRule.onNodeWithTag("texture_preview_surface")
+        val _ = surface.requestFocus()
+        composeRule.waitForIdle()
+        val _ = surface.performKeyInput { pressKey(Key.Plus) }
+        composeRule.waitForIdle()
+
+        // Even after zooming > 1.01f, uncaptured DirectionDown moves focus away from the preview surface.
+        val _ = surface.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = surface.assertIsNotFocused()
+
+        // Enter capture, Back exits capture without dismissing, second Back dismisses dialog.
+        val _ = surface.requestFocus()
+        composeRule.waitForIdle()
+        val _ = surface.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = surface.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+        val _ = surface.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        val _ = surface.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        assertEquals(0, dismissCount)
+        val _ = surface.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun voiceLiveCaptionOverlayAllowsUncapturedArrowTraversalPastOverlay() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(Modifier.size(320.dp, 533.dp)) {
+                    Button(
+                        onClick = {},
+                        modifier = Modifier.testTag("above_captions_button"),
+                    ) { Text("Above") }
+                    VoiceLiveCaptionOverlayContent(
+                        state = VoiceCaptionState(supported = true, enabled = true, active = true),
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                    )
+                    Button(
+                        onClick = {},
+                        modifier = Modifier.testTag("below_captions_button"),
+                    ) { Text("Below") }
+                }
+            }
+        }
+
+        val posBtn = composeRule.onNodeWithTag("voice_captions_position_button")
+        val _ = posBtn.requestFocus()
+        composeRule.waitForIdle()
+        val _ = posBtn.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+
+        // Uncaptured DirectionUp moves focus to the button above instead of trapping inside the overlay.
+        val _ = posBtn.performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("above_captions_button").assertIsFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp")
+    fun floaterWindowFrameAllowsChildArrowTraversalCapturesMoveResizeAndPreservesEscapeClose() {
+        var rect by mutableStateOf(LpRect(xDp = 100, yDp = 100, widthDp = 300, heightDp = 220))
+        val viewport = LpViewport(widthDp = 1024, heightDp = 768)
+        var closeCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "chat",
+                        title = "Chat",
+                        rect = rect,
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { rect = it },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = { closeCount++ },
+                    ) {
+                        Column {
+                            Button(
+                                onClick = {},
+                                modifier = Modifier.testTag("floater_child_first"),
+                            ) { Text("First") }
+                            Button(
+                                onClick = {},
+                                modifier = Modifier.testTag("floater_child_second"),
+                            ) { Text("Second") }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Child buttons inside floater can traverse with D-pad arrows without moving the floater.
+        val firstChild = composeRule.onNodeWithTag("floater_child_first")
+        val secondChild = composeRule.onNodeWithTag("floater_child_second")
+        val _ = firstChild.requestFocus()
+        composeRule.waitForIdle()
+        val _ = firstChild.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = secondChild.assertIsFocused()
+        assertEquals(100, rect.xDp)
+        assertEquals(100, rect.yDp)
+
+        // Resize handle: uncaptured arrows do not resize; captured arrows resize; Escape exits capture without closing.
+        val resizeHandle = composeRule.onNodeWithTag("floater_resize_chat")
+        val _ = resizeHandle.requestFocus()
+        composeRule.waitForIdle()
+        val _ = resizeHandle.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertEquals(300, rect.widthDp)
+
+        val _ = resizeHandle.requestFocus()
+        composeRule.waitForIdle()
+        val _ = resizeHandle.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = resizeHandle.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+        val _ = resizeHandle.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertEquals(316, rect.widthDp)
+
+        val _ = resizeHandle.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        val _ = resizeHandle.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        assertEquals(0, closeCount)
+
+        // Uncaptured Escape closes the floater as before.
+        val _ = resizeHandle.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp")
+    fun desktopFloaterFrameAllowsChildDpadTraversalWhenNotCaptured() {
+        val controller = FloaterKeyboardController(
+            DesktopWorkspaceBounds(widthDp = 1024f, heightDp = 768f, taskbarHeightDp = 48f),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    DesktopFloaterFrame(
+                        id = "tools",
+                        title = "Tools",
+                        controller = controller,
+                        initialXDp = 60f,
+                        initialYDp = 60f,
+                        initialWidthDp = 280f,
+                        initialHeightDp = 200f,
+                    ) {
+                        Column {
+                            Button(
+                                onClick = {},
+                                modifier = Modifier.testTag("desktop_child_first"),
+                            ) { Text("First") }
+                            Button(
+                                onClick = {},
+                                modifier = Modifier.testTag("desktop_child_second"),
+                            ) { Text("Second") }
+                        }
+                    }
+                }
+            }
+        }
+
+        val first = composeRule.onNodeWithTag("desktop_child_first")
+        val second = composeRule.onNodeWithTag("desktop_child_second")
+        val _ = first.requestFocus()
+        composeRule.waitForIdle()
+        val _ = first.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = second.assertIsFocused()
+        assertEquals(60f, controller.frameFor("tools")!!.xDp, 0.001f)
+        assertEquals(60f, controller.frameFor("tools")!!.yDp, 0.001f)
     }
 }

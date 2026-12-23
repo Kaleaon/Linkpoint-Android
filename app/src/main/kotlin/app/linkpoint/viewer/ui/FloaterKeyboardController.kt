@@ -31,7 +31,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -46,7 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.bevel3DFrame
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 
 internal const val FLOATER_KEY_STEP_DP: Float = 10f
 internal const val FLOATER_KEY_FINE_STEP_DP: Float = 1f
@@ -124,6 +123,9 @@ internal class FloaterKeyboardController(
     var focusTarget by mutableStateOf(FloaterKeyboardFocusTarget.FRAME)
         private set
 
+    var capturedFloaterId by mutableStateOf<String?>(null)
+        private set
+
     var pendingFrameFocusRestoreId by mutableStateOf<String?>(null)
         private set
 
@@ -173,6 +175,9 @@ internal class FloaterKeyboardController(
             focusedFloaterId = null
             focusTarget = FloaterKeyboardFocusTarget.FRAME
         }
+        if (capturedFloaterId == id) {
+            capturedFloaterId = null
+        }
         if (pendingFrameFocusRestoreId == id) {
             pendingFrameFocusRestoreId = null
         }
@@ -200,6 +205,23 @@ internal class FloaterKeyboardController(
         if (id == null || focusedFloaterId == id) {
             focusedFloaterId = null
             focusTarget = FloaterKeyboardFocusTarget.FRAME
+        }
+        if (id == null || capturedFloaterId == id) {
+            capturedFloaterId = null
+        }
+    }
+
+    fun setCaptureActive(
+        id: String,
+        target: FloaterKeyboardFocusTarget,
+        active: Boolean,
+    ) {
+        if (active) {
+            if (!framesMap.containsKey(id)) return
+            focusFloater(id, target)
+            capturedFloaterId = id
+        } else if (capturedFloaterId == id) {
+            capturedFloaterId = null
         }
     }
 
@@ -255,9 +277,10 @@ internal class FloaterKeyboardController(
         isShiftPressed: Boolean,
         textInputFocused: Boolean,
         hasOpenModal: Boolean,
+        captureActive: Boolean = capturedFloaterId != null && capturedFloaterId == focusedFloaterId,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
-        if (textInputFocused || hasOpenModal) return false
+        if (textInputFocused || hasOpenModal || !captureActive) return false
         val targetId = focusedFloaterId ?: return false
         if (!framesMap.containsKey(targetId)) return false
 
@@ -369,16 +392,23 @@ internal fun DesktopFloaterFrame(
                     }
                 }
             }
-            .onPreviewKeyEvent { keyEvent ->
-                controller.handleKeyEvent(
-                    key = keyEvent.key,
-                    type = keyEvent.type,
-                    isShiftPressed = keyEvent.isShiftPressed,
-                    textInputFocused = textInputFocused,
-                    hasOpenModal = hasOpenModal,
-                )
-            }
-            .linkpointFocusable(shape = shape)
+            .linkpointDpadCapture(
+                shape = shape,
+                captureEnabled = !textInputFocused && !hasOpenModal,
+                onCaptureChanged = { active ->
+                    controller.setCaptureActive(id, FloaterKeyboardFocusTarget.FRAME, active)
+                },
+                onCapturedKeyEvent = { keyEvent ->
+                    controller.handleKeyEvent(
+                        key = keyEvent.key,
+                        type = keyEvent.type,
+                        isShiftPressed = keyEvent.isShiftPressed,
+                        textInputFocused = textInputFocused,
+                        hasOpenModal = hasOpenModal,
+                        captureActive = true,
+                    )
+                },
+            )
             .then(
                 if (layout.shadowPolicy == ShadowPolicy.BEVEL) {
                     Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
@@ -409,7 +439,23 @@ internal fun DesktopFloaterFrame(
                             controller.focusFloater(id, FloaterKeyboardFocusTarget.RESIZE_HANDLE)
                         }
                     }
-                    .linkpointFocusable(shape = MaterialTheme.shapes.small)
+                    .linkpointDpadCapture(
+                        shape = MaterialTheme.shapes.small,
+                        captureEnabled = !textInputFocused && !hasOpenModal,
+                        onCaptureChanged = { active ->
+                            controller.setCaptureActive(id, FloaterKeyboardFocusTarget.RESIZE_HANDLE, active)
+                        },
+                        onCapturedKeyEvent = { keyEvent ->
+                            controller.handleKeyEvent(
+                                key = keyEvent.key,
+                                type = keyEvent.type,
+                                isShiftPressed = keyEvent.isShiftPressed,
+                                textInputFocused = textInputFocused,
+                                hasOpenModal = hasOpenModal,
+                                captureActive = true,
+                            )
+                        },
+                    )
                     .padding(6.dp)
                     .semantics { contentDescription = resizeCd }
                     .testTag("desktop_floater_resize_handle_$id"),

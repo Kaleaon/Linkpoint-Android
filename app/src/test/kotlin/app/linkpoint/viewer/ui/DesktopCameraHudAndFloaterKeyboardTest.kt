@@ -146,7 +146,20 @@ class DesktopCameraHudAndFloaterKeyboardTest {
         )
         controller.focusFloater("tools", FloaterKeyboardFocusTarget.FRAME)
 
-        // Arrow moves by 10dp
+        // Without active capture, directional keys pass through for D-pad focus traversal.
+        assertFalse(
+            controller.handleKeyEvent(
+                key = Key.DirectionRight,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+        assertEquals(100f, controller.frameFor("tools")!!.xDp, 0.001f)
+
+        // Enter capture mode on frame: Arrow moves by 10dp
+        controller.setCaptureActive("tools", FloaterKeyboardFocusTarget.FRAME, active = true)
         assertTrue(
             controller.handleKeyEvent(
                 key = Key.DirectionRight,
@@ -179,8 +192,8 @@ class DesktopCameraHudAndFloaterKeyboardTest {
         assertEquals(0f, controller.frameFor("tools")!!.xDp, 0.001f)
         assertEquals(0f, controller.frameFor("tools")!!.yDp, 0.001f)
 
-        // Switch focus to resize handle
-        controller.focusFloater("tools", FloaterKeyboardFocusTarget.RESIZE_HANDLE)
+        // Switch focus & capture to resize handle
+        controller.setCaptureActive("tools", FloaterKeyboardFocusTarget.RESIZE_HANDLE, active = true)
         assertTrue(
             controller.handleKeyEvent(
                 key = Key.DirectionRight,
@@ -218,7 +231,7 @@ class DesktopCameraHudAndFloaterKeyboardTest {
     fun floaterKeyboardGuardsIgnoreKeysDuringTextInputOrModalAndPreserveCtrlK() {
         val controller = FloaterKeyboardController()
         controller.registerFloater(id = "notes", initialXDp = 50f, initialYDp = 50f)
-        controller.focusFloater("notes", FloaterKeyboardFocusTarget.FRAME)
+        controller.setCaptureActive("notes", FloaterKeyboardFocusTarget.FRAME, active = true)
 
         // Ignored when text input is focused
         assertFalse(
