@@ -520,4 +520,71 @@ class OfflineBuildStudioStateTest {
         assertEquals(OfflineSceneEditKind.ROTATION, undoneRot?.kind)
         assertEquals(Quat.IDENTITY, state.scene.get(prim.localId)!!.rotation)
     }
+
+    @Test
+    fun deleteSelectedPrimsOnLinksetRootCascadesToChildrenAndUndoRestoresLinkset() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val child1 = state.createPrim(position = Vec3(10f, 20f, 25f), scale = Vec3(1f, 1f, 1f))
+        val child2 = state.createPrim(position = Vec3(12f, 20f, 25f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(14f, 20f, 25f), scale = Vec3(1f, 1f, 1f))
+
+        // Link child1 and child2 to root (last selected becomes root)
+        assertTrue(backend.linkObjects(listOf(child1.localId, child2.localId, root.localId)) {})
+        assertEquals(0L, state.scene.get(root.localId)!!.parentId)
+        assertEquals(root.localId, state.scene.get(child1.localId)!!.parentId)
+        assertEquals(root.localId, state.scene.get(child2.localId)!!.parentId)
+
+        // Select only the root prim and delete it
+        state.selectPrim(root.localId)
+        val removed = state.deleteSelectedPrims()
+        assertEquals(3, removed)
+        assertTrue(state.primsSnapshot().isEmpty())
+        assertNull(state.scene.get(root.localId))
+        assertNull(state.scene.get(child1.localId))
+        assertNull(state.scene.get(child2.localId))
+        assertEquals(OfflineSceneEditKind.DELETE, state.nextUndoEntry?.kind)
+
+        // Single Undo restores root and both children with intact parentId links
+        val undone = state.undo()
+        assertNotNull(undone)
+        assertEquals(OfflineSceneEditKind.DELETE, undone!!.kind)
+        assertEquals(3, undone.affectedPrimCount)
+        assertEquals(3, state.primsSnapshot().size)
+        assertEquals(0L, state.scene.get(root.localId)!!.parentId)
+        assertEquals(root.localId, state.scene.get(child1.localId)!!.parentId)
+        assertEquals(root.localId, state.scene.get(child2.localId)!!.parentId)
+
+        // Single Redo removes the entire linkset again
+        val redone = state.redo()
+        assertNotNull(redone)
+        assertEquals(OfflineSceneEditKind.DELETE, redone!!.kind)
+        assertTrue(state.primsSnapshot().isEmpty())
+    }
+
+    @Test
+    fun computeFocusTargetAndRadiusUsesWorldTransformForLinkedChildPrim() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val child = state.createPrim(position = Vec3(103f, 200f, 30f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 200f, 30f), scale = Vec3(1f, 1f, 1f))
+
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+        // Rotate root 90 degrees around Z so child's local (+3, 0, 0) moves to world (100, 203, 30)
+        val rot90Z = Quat.fromEulerDegrees(0f, 0f, 90f)
+        assertTrue(backend.editObjectTransform(root.localId, position = Vec3(100f, 200f, 30f), rotation = rot90Z, scale = null) {})
+
+        val linkedChild = state.scene.get(child.localId)!!
+        assertEquals(root.localId, linkedChild.parentId)
+        val expectedWorldPos = state.scene.worldTransform(linkedChild)!!.first
+
+        state.selectPrim(child.localId)
+        val (center, _) = state.computeFocusTargetAndRadius(useSelectionOnly = true)
+        assertEquals(expectedWorldPos.x, center.x, 1e-3f)
+        assertEquals(expectedWorldPos.y, center.y, 1e-3f)
+        assertEquals(expectedWorldPos.z, center.z, 1e-3f)
+        // Verify it is NOT the local offset near (3, 0, 0)
+        assertTrue(center.x > 50f)
+        assertTrue(center.y > 150f)
+    }
 }

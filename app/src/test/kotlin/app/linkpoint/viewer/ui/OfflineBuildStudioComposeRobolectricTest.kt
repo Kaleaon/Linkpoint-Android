@@ -8,7 +8,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Vec3
@@ -120,14 +124,18 @@ class OfflineBuildStudioComposeRobolectricTest {
         val textureTab = composeRule.onNodeWithTag("offline_build_tab_texture")
         val _ = textureTab.performScrollTo()
         val _ = textureTab.performClick()
-        val _ = composeRule.onNodeWithTag("offline_build_texture_panel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_legacy_texture_card").performScrollTo().assertIsDisplayed()
 
-        val planarChip = composeRule.onNodeWithTag("offline_build_mapping_planar")
+        val planarChip = composeRule.onNodeWithTag("build_legacy_mapping_planar")
         val _ = planarChip.performScrollTo()
         val _ = planarChip.performClick()
-        val highShinyChip = composeRule.onNodeWithTag("offline_build_shininess_high")
+        val highShinyChip = composeRule.onNodeWithTag("build_legacy_shininess_high")
         val _ = highShinyChip.performScrollTo()
         val _ = highShinyChip.performClick()
+        val applyTextureBtn = composeRule.onNodeWithTag("build_apply_texture")
+        val _ = applyTextureBtn.performScrollTo()
+        val _ = applyTextureBtn.assertHeightIsAtLeast(48.dp)
+        val _ = applyTextureBtn.performClick()
 
         val primaryAfterTexture = state.primarySelectedPrim()!!
         assertEquals(FaceAppearance.TEX_GEN_PLANAR, primaryAfterTexture.textures!!.default.texGen)
@@ -547,5 +555,131 @@ class OfflineBuildStudioComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineObjectTabEditsFlagsNameClickActionAndSaleWithLandImpactAndUndoRedo() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val initialPhysicsWeight = state.advisoryLandImpactEstimate().physicsWeight
+        assertTrue(initialPhysicsWeight > 0f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Toggle Phantom flag -> updates prim.updateFlags and drops Land Impact physics weight to 0.0
+        val phantomToggle = composeRule.onNodeWithTag("build_flag_phantom")
+        val _ = phantomToggle.performScrollTo()
+        val _ = phantomToggle.assertHeightIsAtLeast(48.dp)
+        val _ = phantomToggle.performClick()
+        composeRule.waitForIdle()
+        assertTrue((state.scene.get(prim.localId)!!.updateFlags and 0x00000400L) != 0L)
+        assertEquals(0.0, state.advisoryLandImpactEstimate().physicsWeight, 1e-4)
+
+        // Toggle Physical flag -> updates prim.updateFlags
+        val physicalToggle = composeRule.onNodeWithTag("build_flag_physical")
+        val _ = physicalToggle.performScrollTo()
+        val _ = physicalToggle.assertHeightIsAtLeast(48.dp)
+        val _ = physicalToggle.performClick()
+        composeRule.waitForIdle()
+        assertTrue((state.scene.get(prim.localId)!!.updateFlags and 0x00000001L) != 0L)
+
+        // Change click action to Sit -> persists in state
+        val sitChip = composeRule.onNodeWithTag("build_click_action_sit")
+        val _ = sitChip.performScrollTo()
+        val _ = sitChip.assertHeightIsAtLeast(48.dp)
+        val _ = sitChip.performClick()
+        composeRule.waitForIdle()
+        assertEquals(ClickAction.SIT, state.scene.get(prim.localId)!!.clickAction)
+
+        // Rename prim -> persists in inspectInfo and supports Undo/Redo
+        val nameField = composeRule.onNodeWithText(app.getString(R.string.world_build_studio_name))
+        val _ = nameField.performScrollTo()
+        nameField.performTextClearance()
+        nameField.performTextInput("Workshop Bench")
+        val saveMetaButton = composeRule.onNodeWithTag("build_save_meta")
+        val _ = saveMetaButton.performScrollTo()
+        val _ = saveMetaButton.assertHeightIsAtLeast(48.dp)
+        val _ = saveMetaButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals("Workshop Bench", state.inspectInfoFor(prim.localId)!!.name)
+
+        // Set sale settings (Copy for L$25) -> persists in inspectInfo
+        val copySaleChip = composeRule.onAllNodesWithText(app.getString(R.string.inventory_properties_sale_copy)).onLast()
+        val _ = copySaleChip.performScrollTo()
+        val _ = copySaleChip.performClick()
+        val priceField = composeRule.onNodeWithText(app.getString(R.string.world_build_studio_price_l))
+        val _ = priceField.performScrollTo()
+        priceField.performTextClearance()
+        priceField.performTextInput("25")
+        val saveSaleButton = composeRule.onNodeWithTag("build_save_sale")
+        val _ = saveSaleButton.performScrollTo()
+        val _ = saveSaleButton.assertHeightIsAtLeast(48.dp)
+        val _ = saveSaleButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, state.inspectInfoFor(prim.localId)!!.saleType)
+        assertEquals(25, state.inspectInfoFor(prim.localId)!!.salePrice)
+
+        // Undo reverts sale settings, then Redo reapplies them
+        val undoButton = composeRule.onNodeWithTag("offline_build_undo_button")
+        val _ = undoButton.performScrollTo()
+        val _ = undoButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, state.inspectInfoFor(prim.localId)!!.saleType)
+
+        val redoButton = composeRule.onNodeWithTag("offline_build_redo_button")
+        val _ = redoButton.performScrollTo()
+        val _ = redoButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, state.inspectInfoFor(prim.localId)!!.saleType)
+        assertEquals(25, state.inspectInfoFor(prim.localId)!!.salePrice)
+    }
+
+    @Test
+    fun offlineTextureTabWithNullHostSupportsCopyPasteAndHidesOnlineLocalTexturePicker() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val textureTab = composeRule.onNodeWithTag("offline_build_tab_texture")
+        val _ = textureTab.performScrollTo()
+        val _ = textureTab.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_legacy_texture_card").performScrollTo().assertIsDisplayed()
+        // Online-only local texture picker button and inventory browse button are hidden offline
+        composeRule.onNodeWithTag("build_legacy_tex_local").assertDoesNotExist()
+        composeRule.onNodeWithTag("build_legacy_tex_browse").assertDoesNotExist()
+
+        // Copy face enables Paste face and both meet 48dp touch targets
+        val copyFaceBtn = composeRule.onNodeWithTag("build_copy_face")
+        val pasteFaceBtn = composeRule.onNodeWithTag("build_paste_face")
+        val _ = copyFaceBtn.performScrollTo()
+        val _ = copyFaceBtn.assertHeightIsAtLeast(48.dp)
+        val _ = pasteFaceBtn.assertIsNotEnabled()
+        val _ = copyFaceBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = pasteFaceBtn.assertIsEnabled()
+        val _ = pasteFaceBtn.assertHeightIsAtLeast(48.dp)
+        val _ = pasteFaceBtn.performClick()
+        composeRule.waitForIdle()
+
+        // Apply texture edit updates scene via OfflineSceneBuildBackend
+        val planarChip = composeRule.onNodeWithTag("build_legacy_mapping_planar")
+        val _ = planarChip.performScrollTo()
+        val _ = planarChip.performClick()
+        val applyBtn = composeRule.onNodeWithTag("build_apply_texture")
+        val _ = applyBtn.performScrollTo()
+        val _ = applyBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(FaceAppearance.TEX_GEN_PLANAR, state.scene.get(prim.localId)!!.textures!!.default.texGen)
     }
 }

@@ -474,7 +474,7 @@ class UiSemanticTokenGuardrailTest {
         "NotificationAlertsPanel.kt" to 1,
         "NotificationCenterUi.kt" to 7,
         "ObjectBuySheet.kt" to 9,
-        "OfflineBuildStudioScreen.kt" to 13,
+        "OfflineBuildStudioScreen.kt" to 7,
         "OfflineCompanionHubScreen.kt" to 14,
         "OfflineOutboxUi.kt" to 10,
         "OfflineTravelJournalTab.kt" to 4,
