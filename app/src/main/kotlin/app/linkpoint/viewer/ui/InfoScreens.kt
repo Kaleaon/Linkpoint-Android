@@ -1,25 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.PendingOffer
-import app.linkpoint.core.scene.PCode
-import app.linkpoint.core.scene.PickHit
-import app.linkpoint.core.scene.SculptKind
-import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
-import app.linkpoint.viewer.ui.components.LinkpointBadge
-import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
-import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import java.util.UUID
 
 /** Full tabbed resident profile dialog (About, Picks, Classifieds, Notes, IM, Pay L$). */

@@ -9,6 +9,21 @@ internal object LayoutPackPrefsMigration {
     const val LEGACY_DEFAULT_LAYOUT_KEY = "polished"
     const val KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3 = "default_layout_migrated_to_m3"
 
+    private val LEGACY_PREFS_SENTINEL_KEYS = arrayOf(
+        "palette",
+        "grid",
+        "name",
+        "remember",
+        "start",
+        "mcp_enabled",
+        "sound_on",
+        "crt_effects_enabled",
+        "glass_effects_enabled",
+        "large_type_enabled",
+    )
+
+    fun hasLegacyPrefs(sp: SharedPreferences): Boolean = LEGACY_PREFS_SENTINEL_KEYS.any { sp.contains(it) }
+
     fun readLayoutKey(
         sp: SharedPreferences,
         startedWithEmptyPrefs: Boolean,
@@ -19,7 +34,7 @@ internal object LayoutPackPrefsMigration {
         if (sp.contains(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3)) {
             return DEFAULT_LAYOUT_KEY
         }
-        if (sp.all.orEmpty().isNotEmpty()) {
+        if (hasLegacyPrefs(sp)) {
             if (startedWithEmptyPrefs) {
                 sp.edit { putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true) }
                 return DEFAULT_LAYOUT_KEY

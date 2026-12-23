@@ -1323,6 +1323,7 @@ internal fun ShellTabBadge(
     destination: NavDestination,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    testTag: String = "nav_tab_badge_${destination.testTagKey}",
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
@@ -1337,7 +1338,7 @@ internal fun ShellTabBadge(
         contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-            .testTag("nav_tab_badge_${destination.testTagKey}")
+            .testTag(testTag)
             .clearAndSetSemantics { contentDescription = unreadSemantics },
     ) {
         Box(
@@ -2245,6 +2246,8 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     modifier: Modifier = Modifier,
     colors: NavigationRailItemColors = NavigationRailItemDefaults.colors(),
     indicatorColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    selectedIndicatorContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     selectedTextColor: Color = MaterialTheme.colorScheme.onSurface,
     unselectedTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -2260,11 +2263,13 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             modifier = modifier.railItemModifier(selected = selected, applyMinHeight = false),
         )
     } else {
+        val resolvedContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
         ShellTabSurface(
             selected = selected,
             onClick = onClick,
-            shape = LocalLinkpointLook.current.buttonShape,
+            shape = indicatorShape,
             color = if (selected) indicatorColor else Color.Transparent,
+            contentColor = resolvedContentColor,
             modifier = modifier
                 .railItemModifier(selected = selected, minHeight = itemHeight)
                 .heightIn(min = itemHeight)
@@ -2279,7 +2284,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 icon()
                 ProvideTextStyle(
                     MaterialTheme.typography.labelSmall.copy(
-                        color = if (selected) selectedTextColor else unselectedTextColor,
+                        color = resolvedContentColor,
                     ),
                 ) {
                     label()

@@ -66,6 +66,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -106,6 +107,7 @@ data class FormFactorMatrixConfig(
     val sidePaneVisible: Boolean = true,
     val densityProfile: DensityProfile? = null,
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
+    val palette: PaletteDef = Palettes.ALL.first(),
 )
 
 /**
@@ -1097,7 +1099,7 @@ object CatalogScreenRegistry {
             LocalWindowLayoutClass provides windowLayoutClass,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = effectiveLayout) {
+            LinkpointTheme(palette = config.palette, layout = effectiveLayout) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

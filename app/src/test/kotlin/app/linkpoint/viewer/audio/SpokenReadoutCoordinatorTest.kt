@@ -1090,4 +1090,110 @@ class SpokenReadoutCoordinatorTest {
         assertEquals(0, tts.stopCount)
         assertTrue(focus.isSpokenReadoutFocusActive)
     }
+
+    @Test
+    fun vipImSpokenReadoutBypassesSlBusyAndAndroidDndWhileStillRespectingCallsAndSilentVibrateRinger() {
+        val tts = FakeTtsEngine()
+        val focusBridge = FakeFocusBridge()
+        val policyBridge = FakePolicyBridge(
+            interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+        )
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        var slBusy = true
+        val (coordinator, _, focus) = createCoordinator(
+            tts = tts,
+            focusBridge = focusBridge,
+            policyGate = policyGate,
+            dnd = { slBusy },
+        )
+
+        // Non-VIP IM is suppressed under SL Busy + Android OS DND.
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 1L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Regular", text = "Blocked under DND", timestampMs = 1_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED, respectDoNotDisturb = true),
+            ),
+        )
+        assertEquals(0, tts.spoken.size)
+
+        // VIP IM (respectDoNotDisturb = false) speaks through both SL Busy and Android OS DND.
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 2L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Partner VIP", text = "Urgent VIP ping", timestampMs = 2_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED, respectDoNotDisturb = false),
+            ),
+        )
+        assertEquals(1, tts.spoken.size)
+        assertTrue(tts.spoken[0].text.contains("Urgent VIP ping"))
+        assertTrue(coordinator.state.value.isSpeaking)
+        assertTrue(focus.isSpokenReadoutFocusActive)
+
+        // Policy callback while still in OS DND must not interrupt active VIP spoken readout.
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
+        coordinator.onSystemAudioPolicyChanged()
+        assertTrue(coordinator.state.value.isSpeaking)
+        assertEquals(0, tts.stopCount)
+
+        // Switching to OS Silent ringer mode stops active VIP spoken readout immediately.
+        policyBridge.ringer = AudioManager.RINGER_MODE_SILENT
+        coordinator.onSystemAudioPolicyChanged()
+        assertFalse(coordinator.state.value.isSpeaking)
+        assertEquals(1, tts.stopCount)
+        assertFalse(focus.isSpokenReadoutFocusActive)
+
+        // Silent, Vibrate, and active call modes block new VIP spoken readouts even with respectDoNotDisturb = false.
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 3L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Partner VIP", text = "During silent", timestampMs = 3_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED, respectDoNotDisturb = false),
+            ),
+        )
+        policyBridge.ringer = AudioManager.RINGER_MODE_VIBRATE
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 4L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Partner VIP", text = "During vibrate", timestampMs = 4_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED, respectDoNotDisturb = false),
+            ),
+        )
+        policyBridge.ringer = AudioManager.RINGER_MODE_NORMAL
+        policyBridge.mode = AudioManager.MODE_IN_CALL
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 5L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Partner VIP", text = "During call", timestampMs = 5_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED, respectDoNotDisturb = false),
+            ),
+        )
+        assertEquals(1, tts.spoken.size)
+
+        // Mixed queue when OS DND activates: non-VIP queued item is skipped while queued VIP IM still drains and speaks.
+        policyBridge.mode = AudioManager.MODE_NORMAL
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        slBusy = false
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 6L, kind = ChatKind.LOCAL, fromId = UUID.randomUUID(), fromName = "Nearby", text = "First local", timestampMs = 6_000L),
+                classification = classification(AlertPriority.NORMAL, UiSoundEffect.CHAT_MESSAGE, respectDoNotDisturb = true),
+            ),
+        )
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 7L, kind = ChatKind.LOCAL, fromId = UUID.randomUUID(), fromName = "Nearby 2", text = "Queued non-VIP", timestampMs = 6_100L),
+                classification = classification(AlertPriority.NORMAL, UiSoundEffect.CHAT_MESSAGE, respectDoNotDisturb = true),
+            ),
+        )
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 8L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Partner VIP", text = "Queued VIP", timestampMs = 6_200L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED, respectDoNotDisturb = false),
+            ),
+        )
+        assertEquals(2, tts.spoken.size)
+        assertEquals(2, coordinator.state.value.queueDepth)
+
+        // OS DND turns on while non-VIP local chat is speaking -> active non-VIP stops, queued non-VIP is skipped, queued VIP speaks.
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        coordinator.onSystemAudioPolicyChanged()
+        assertEquals(3, tts.spoken.size)
+        assertTrue(tts.spoken[2].text.contains("Queued VIP"))
+    }
 }
