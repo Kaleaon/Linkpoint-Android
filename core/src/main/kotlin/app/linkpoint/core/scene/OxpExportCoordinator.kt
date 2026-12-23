@@ -571,10 +571,21 @@ class OxpExportCoordinator(
             // Build sanitized OxpPrim list containing ONLY permitted prims, permitted texture/material UUIDs, and permitted contents.
             val permittedAssetIds = audit.permittedAssets.map { it.assetId }.toHashSet()
             val primsByLocalId = audit.primEntries.associate { it.prim.localId to it.prim }
+            val auditedRootPrim = audit.primEntries.firstOrNull { it.isRoot }?.prim
+                ?: audit.primEntries.firstOrNull()?.prim
+            val rootWorldTransform = auditedRootPrim?.let { root ->
+                session.scene.worldTransform(root)?.let { (pos, rot) -> pos to rot.normalized() }
+                    ?: (root.position to root.rotation.normalized())
+            }
             val oxpPrims = audit.permittedPrims.mapIndexed { idx, entry ->
                 val prim = entry.prim
                 val props = entry.properties
-                val (worldPosition, worldRotation) = resolveRegionTransform(prim, primsByLocalId)
+                val (worldPosition, worldRotation) = resolveRegionTransform(
+                    prim = prim,
+                    primsByLocalId = primsByLocalId,
+                    auditedRootPrim = auditedRootPrim,
+                    rootWorldTransform = rootWorldTransform,
+                )
                 val sanitizedTextures = prim.textures?.let { te ->
                     sanitizeTextureEntryForExport(te, permittedAssetIds)
                 }
@@ -647,6 +658,7 @@ class OxpExportCoordinator(
                 creationDateIso = Instant.now().toString(),
                 linkset = oxpPrims,
                 assets = bundledAssets,
+                coordinateSpace = OxpArchiveCodec.COORDINATE_SPACE_REGION,
             )
             val writeResult = OxpArchiveCodec.write(archive, output)
             OxpExportOutcome.Completed(
@@ -732,6 +744,8 @@ class OxpExportCoordinator(
     private fun resolveRegionTransform(
         prim: SimObject,
         primsByLocalId: Map<Long, SimObject>,
+        auditedRootPrim: SimObject?,
+        rootWorldTransform: Pair<Vec3, Quat>?,
     ): Pair<Vec3, Quat> {
         session.scene.worldTransform(prim)?.let { (pos, rot) ->
             return pos to rot.normalized()
@@ -746,6 +760,15 @@ class OxpExportCoordinator(
             rot = parent.rotation * rot
             cur = parent
             depth++
+        }
+        if (cur.parentId != 0L &&
+            auditedRootPrim != null &&
+            cur.localId != auditedRootPrim.localId &&
+            rootWorldTransform != null
+        ) {
+            val (rootPos, rootRot) = rootWorldTransform
+            pos = rootPos + rootRot.rotate(pos)
+            rot = rootRot * rot
         }
         return pos to rot.normalized()
     }

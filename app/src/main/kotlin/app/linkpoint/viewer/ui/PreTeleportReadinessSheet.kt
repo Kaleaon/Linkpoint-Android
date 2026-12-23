@@ -1,0 +1,419 @@
+package app.linkpoint.viewer.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.viewer.CrowdReadinessLevel
+import app.linkpoint.viewer.PreTeleportReadinessPrompt
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SafeArrivalOverrideState
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+
+@StringRes
+private fun readinessRatingLabelRes(rating: RegionRatingKind): Int = when (rating) {
+    RegionRatingKind.GENERAL -> R.string.settings_maturity_option_general
+    RegionRatingKind.MODERATE -> R.string.settings_maturity_option_moderate
+    RegionRatingKind.ADULT -> R.string.settings_maturity_option_adult
+    else -> R.string.settings_maturity_option_general
+}
+
+/**
+ * Shared pre-teleport crowd readiness bottom sheet mounted at root level so all teleport entry
+ * points (`TeleportScreen`, `InventoryLandmarkInspectorSheet`, `ExternalTeleportConfirmDialog`,
+ * and `HopItineraryController`) present one consistent Material 3 Safe Arrival decision surface.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PreTeleportReadinessSheet(host: ViewerHost) {
+    val prompt by host.preTeleportReadinessPrompt.collectAsStateWithLifecycle()
+    val active = prompt ?: return
+
+    val paneTitle = stringResource(
+        if (active.crowdLevel == CrowdReadinessLevel.CROWDED) {
+            R.string.teleport_readiness_kicker_crowded
+        } else {
+            R.string.teleport_readiness_kicker_busy
+        },
+    )
+
+    ThemedBottomSheet(
+        onDismissRequest = host::cancelPreTeleportReadiness,
+        paneTitleText = paneTitle,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = Modifier.testTag("pre_teleport_readiness_sheet"),
+    ) {
+        PreTeleportReadinessSheetContent(
+            prompt = active,
+            onSafeArrival = host::confirmPreTeleportSafeArrival,
+            onTeleportNormally = host::confirmPreTeleportNormal,
+            onSkipAndRetryLater = host::skipAndRetryLaterPreTeleport,
+            onCancel = host::cancelPreTeleportReadiness,
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+        )
+    }
+}
+
+/**
+ * Stateless presentation body for [PreTeleportReadinessSheet], directly testable under
+ * Robolectric Compose rules without requiring a live network session.
+ */
+@Composable
+internal fun PreTeleportReadinessSheetContent(
+    prompt: PreTeleportReadinessPrompt,
+    onSafeArrival: () -> Unit,
+    onTeleportNormally: () -> Unit,
+    onSkipAndRetryLater: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val isCrowded = prompt.crowdLevel == CrowdReadinessLevel.CROWDED
+
+    val kickerColor = if (isCrowded) cs.error else cs.tertiary
+    val badgeContainerColor = if (isCrowded) cs.errorContainer else cs.tertiaryContainer
+    val badgeBorderColor = if (isCrowded) cs.error else cs.tertiary
+    val badgeContentColor = if (isCrowded) cs.onErrorContainer else cs.onTertiaryContainer
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = density.cardPadding, vertical = density.listSpacing)
+            .testTag("pre_teleport_readiness_content"),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+    ) {
+        // Header block: warning kicker, destination title, monospace coordinates
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(
+                    if (isCrowded) {
+                        R.string.teleport_readiness_kicker_crowded
+                    } else {
+                        R.string.teleport_readiness_kicker_busy
+                    },
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = kickerColor,
+                modifier = Modifier.testTag("pre_teleport_readiness_kicker"),
+            )
+            Text(
+                text = prompt.displayTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("pre_teleport_readiness_title"),
+            )
+            Text(
+                text = prompt.formattedLocation,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("pre_teleport_readiness_location"),
+            )
+        }
+
+        // Maturity + Crowd readiness badges
+        ThemedFlowActionRow(
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+        ) {
+            prompt.rating?.let { rating ->
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.tileShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    border = look.borderStroke(cs.outlineVariant),
+                    modifier = Modifier.testTag("pre_teleport_readiness_maturity_badge"),
+                ) {
+                    Text(
+                        text = stringResource(readinessRatingLabelRes(rating)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.tileShape,
+                containerColor = badgeContainerColor,
+                border = look.borderStroke(badgeBorderColor),
+                modifier = Modifier.testTag("pre_teleport_readiness_crowd_badge"),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (isCrowded) {
+                            R.string.teleport_readiness_badge_crowded
+                        } else {
+                            R.string.teleport_readiness_badge_busy
+                        },
+                        prompt.agentCount,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeContentColor,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+
+        // Device tier warning copy
+        Text(
+            text = stringResource(
+                if (isCrowded) {
+                    R.string.teleport_readiness_warning_crowded
+                } else {
+                    R.string.teleport_readiness_warning_busy
+                },
+                prompt.agentCount,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("pre_teleport_readiness_warning"),
+        )
+
+        // Safe Arrival protections summary card
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = cs.surfaceContainerLow,
+            border = look.borderStroke(cs.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("pre_teleport_readiness_protections_card"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.teleport_readiness_protections_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                SafeArrivalProtectionBullet(
+                    text = stringResource(R.string.teleport_readiness_protections_draw_distance),
+                )
+                SafeArrivalProtectionBullet(
+                    text = stringResource(R.string.teleport_readiness_protections_impostors),
+                )
+                SafeArrivalProtectionBullet(
+                    text = stringResource(R.string.teleport_readiness_protections_particles),
+                )
+            }
+        }
+
+        // Stacked action buttons (all >= 48.dp touch targets)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedButton(
+                onClick = onSafeArrival,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("pre_teleport_safe_arrival_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.teleport_readiness_action_safe_arrival),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            ThemedButton(
+                onClick = onTeleportNormally,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("pre_teleport_normal_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.teleport_readiness_action_normal),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (prompt.isHopItinerary) {
+                ThemedButton(
+                    onClick = onSkipAndRetryLater,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("pre_teleport_skip_retry_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.teleport_readiness_action_skip_retry),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            ThemedButton(
+                onClick = onCancel,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("pre_teleport_cancel_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.teleport_readiness_action_cancel),
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafeArrivalProtectionBullet(text: String) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = "•",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.primary,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Compact world HUD banner displayed while [SafeArrivalOverrideState.active] is true,
+ * allowing one-tap restoration of the resident's saved visual settings.
+ */
+@Composable
+internal fun SafeArrivalHudBanner(
+    safeArrivalState: SafeArrivalOverrideState,
+    onRestoreNormalVisuals: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!safeArrivalState.active) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+
+    ThemedCard(
+        containerColor = cs.secondaryContainer,
+        contentColor = cs.onSecondaryContainer,
+        accentBarColor = cs.primary,
+        contentPadding = PaddingValues(
+            horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+            vertical = density.listSpacing,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_safe_arrival_banner"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.System.PermissionsShield,
+                    contentDescription = null,
+                    tint = cs.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                ) {
+                    Text(
+                        text = stringResource(R.string.teleport_safe_arrival_banner_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.teleport_safe_arrival_banner_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSecondaryContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onRestoreNormalVisuals,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_safe_arrival_restore_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.teleport_safe_arrival_banner_restore),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}

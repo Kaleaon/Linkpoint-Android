@@ -2992,6 +2992,21 @@ class AutoBugReporter(
         /** Keep FileProvider share exports alive for 24 hours before sweeping. */
         const val SHARED_EXPORT_TTL_MS = 24L * 60L * 60L * 1000L
 
+        /** Protect freshly created FileProvider exports from automatic eviction during active sharing. */
+        const val SHARED_EXPORT_ACTIVE_GRACE_MS = 10L * 60L * 1000L
+
+        /** Returns the total bytes currently occupied by regular files in `cacheDir/shared`. */
+        fun sharedExportsBytesUsed(sharedDir: File): Long {
+            if (!sharedDir.isDirectory) return 0L
+            var total = 0L
+            for (file in sharedDir.listFiles().orEmpty()) {
+                if (file.isFile) {
+                    total += file.length().coerceAtLeast(0L)
+                }
+            }
+            return total
+        }
+
         /**
          * Deletes files in `cacheDir/shared` older than [maxAgeMs] so FileProvider exports do not
          * accumulate indefinitely while still giving external share targets time to read active URIs.
@@ -3011,6 +3026,56 @@ class AutoBugReporter(
                 }
             }
             return deleted
+        }
+
+        /**
+         * Reclaims up to [bytesToFree] bytes from `cacheDir/shared`: deletes expired exports
+         * (`age > [maxAgeMs]`) oldest-first, then deletes remaining exports outside
+         * [activeGraceMs] unless [bypassGraceWindow] is true (manual cache clear).
+         */
+        fun reclaimSharedExports(
+            sharedDir: File,
+            bytesToFree: Long,
+            nowMs: Long = System.currentTimeMillis(),
+            maxAgeMs: Long = SHARED_EXPORT_TTL_MS,
+            activeGraceMs: Long = SHARED_EXPORT_ACTIVE_GRACE_MS,
+            bypassGraceWindow: Boolean = false,
+        ): PurgeResult {
+            if (bytesToFree <= 0L || !sharedDir.isDirectory) return PurgeResult()
+            val files = sharedDir.listFiles()
+                .orEmpty()
+                .filter { it.isFile }
+                .sortedBy { it.lastModified() }
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            val remaining = ArrayList<File>()
+            for (file in files) {
+                val ageMs = nowMs - file.lastModified()
+                if (ageMs > maxAgeMs) {
+                    if (bytesFreed < bytesToFree) {
+                        val size = file.length().coerceAtLeast(0L)
+                        if (runCatching { file.delete() }.getOrDefault(false)) {
+                            filesRemoved++
+                            bytesFreed += size
+                        }
+                    }
+                } else {
+                    val _ = remaining.add(file)
+                }
+            }
+            if (bytesFreed < bytesToFree) {
+                for (file in remaining) {
+                    if (bytesFreed >= bytesToFree) break
+                    val ageMs = nowMs - file.lastModified()
+                    if (!bypassGraceWindow && ageMs <= activeGraceMs) continue
+                    val size = file.length().coerceAtLeast(0L)
+                    if (runCatching { file.delete() }.getOrDefault(false)) {
+                        filesRemoved++
+                        bytesFreed += size
+                    }
+                }
+            }
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
         }
 
         /** Lightweight marker file indicating a previous launch died pre-UI with a synced report. */

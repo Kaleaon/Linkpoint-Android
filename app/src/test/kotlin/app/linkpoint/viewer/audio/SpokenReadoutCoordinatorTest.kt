@@ -1196,4 +1196,271 @@ class SpokenReadoutCoordinatorTest {
         assertEquals(3, tts.spoken.size)
         assertTrue(tts.spoken[2].text.contains("Queued VIP"))
     }
+
+    @Test
+    fun explicitBriefingUsesConfiguredVolumeEvenWhenLiveReadoutIsDisabled() {
+        val tts = FakeTtsEngine()
+        val disabledSettings = AudioSettings(
+            spokenReadoutEnabled = false,
+            spokenReadoutVolume = 0.72f,
+            spokenReadoutHeadsetOnly = true,
+        )
+        assertEquals(0f, disabledSettings.effectiveSpokenReadoutVolume, 0.0001f)
+        assertEquals(0.72f, disabledSettings.effectiveExplicitBriefingVolume, 0.0001f)
+
+        val (coordinator, _, _) = createCoordinator(
+            tts = tts,
+            settings = { disabledSettings },
+            headsetConnected = { false },
+        )
+
+        // Regular live readout remains disabled when spokenReadoutEnabled is false.
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = UUID.randomUUID(),
+                    fromName = "Alice",
+                    text = "Live chat",
+                    timestampMs = 1_000L,
+                ),
+                classification = classification(AlertPriority.NORMAL),
+            ),
+        )
+        assertTrue(tts.spoken.isEmpty())
+
+        // Explicit briefing plays at spokenReadoutVolume instead of 0f.
+        val accepted = coordinator.enqueueBriefingItem(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.HIGH,
+                rawText = "Briefing update",
+                isExplicitBriefing = true,
+            ),
+        )
+        assertTrue(accepted)
+        assertEquals(1, tts.spoken.size)
+        assertEquals(0.72f, tts.spoken.single().volume, 0.0001f)
+    }
+
+    @Test
+    fun preRedactedExplicitBriefingPreservesPrivacyNoticeWhileLiveAndUnredactedStillRedact() {
+        val tts = FakeTtsEngine()
+        val (coordinator, _, _) = createCoordinator(
+            tts = tts,
+            privacyShield = { true },
+        )
+
+        // Pre-redacted explicit briefing keeps normalized rawText without sender metadata.
+        assertTrue(
+            coordinator.enqueueBriefingItem(
+                SpokenReadoutItem(
+                    channel = SpokenReadoutChannel.LOCAL_CHAT,
+                    priority = AlertPriority.HIGH,
+                    rawText = "  Privacy Shield is active.   Private messages are hidden. ",
+                    senderName = "ShouldBeStripped",
+                    isExplicitBriefing = true,
+                    preRedacted = true,
+                ),
+            ),
+        )
+        assertEquals(1, tts.spoken.size)
+        assertEquals("Privacy Shield is active. Private messages are hidden.", tts.spoken[0].text)
+        assertNull(tts.spoken[0].localeTag)
+        tts.completeLatest()
+
+        // Unredacted explicit briefing (preRedacted = false) still goes through PrivacyShieldPolicy.
+        assertTrue(
+            coordinator.enqueueBriefingItem(
+                SpokenReadoutItem(
+                    channel = SpokenReadoutChannel.LOCAL_CHAT,
+                    priority = AlertPriority.HIGH,
+                    rawText = "Secret local content",
+                    senderName = "SecretSender",
+                    isExplicitBriefing = true,
+                    preRedacted = false,
+                ),
+            ),
+        )
+        assertEquals(2, tts.spoken.size)
+        assertEquals("New local message", tts.spoken[1].text)
+        tts.completeLatest()
+
+        // Live readout with preRedacted = true is NOT exempt from PrivacyShieldPolicy.
+        coordinator.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Secret live content",
+                senderName = "SecretSender",
+                isExplicitBriefing = false,
+                preRedacted = true,
+            ),
+        )
+        assertEquals(3, tts.spoken.size)
+        assertEquals("New local message", tts.spoken[2].text)
+    }
+
+    @Test
+    fun onInterruptedFiresForSkipMuteClearReleaseInitFailureAndDrainAbortPaths() {
+        // 1. skipCurrent invokes onInterrupted for the active utterance.
+        val skipTts = FakeTtsEngine()
+        val (skipCoord, _, _) = createCoordinator(tts = skipTts)
+        var skipInterrupted = 0
+        skipCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "First",
+                onInterrupted = { skipInterrupted++ },
+            ),
+        )
+        skipCoord.skipCurrent()
+        assertEquals(1, skipInterrupted)
+
+        // 2. setMuted(true) invokes onInterrupted for both active and queued utterances.
+        val muteTts = FakeTtsEngine()
+        val (muteCoord, _, _) = createCoordinator(tts = muteTts)
+        var muteActiveInterrupted = 0
+        var muteQueuedInterrupted = 0
+        muteCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Active",
+                onInterrupted = { muteActiveInterrupted++ },
+            ),
+        )
+        muteCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Queued",
+                onInterrupted = { muteQueuedInterrupted++ },
+            ),
+        )
+        muteCoord.setMuted(true)
+        assertEquals(1, muteActiveInterrupted)
+        assertEquals(1, muteQueuedInterrupted)
+
+        // 3. clearQueue (stopAndClearInternal) invokes onInterrupted for active and queued utterances.
+        val clearTts = FakeTtsEngine()
+        val (clearCoord, _, _) = createCoordinator(tts = clearTts)
+        var clearActiveInterrupted = 0
+        var clearQueuedInterrupted = 0
+        clearCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Active",
+                onInterrupted = { clearActiveInterrupted++ },
+            ),
+        )
+        clearCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Queued",
+                onInterrupted = { clearQueuedInterrupted++ },
+            ),
+        )
+        clearCoord.clearQueue()
+        assertEquals(1, clearActiveInterrupted)
+        assertEquals(1, clearQueuedInterrupted)
+
+        // 4. release invokes onInterrupted for active and queued utterances.
+        val releaseTts = FakeTtsEngine()
+        val (releaseCoord, _, _) = createCoordinator(tts = releaseTts)
+        var releaseActiveInterrupted = 0
+        var releaseQueuedInterrupted = 0
+        releaseCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Active",
+                onInterrupted = { releaseActiveInterrupted++ },
+            ),
+        )
+        releaseCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Queued",
+                onInterrupted = { releaseQueuedInterrupted++ },
+            ),
+        )
+        releaseCoord.release()
+        assertEquals(1, releaseActiveInterrupted)
+        assertEquals(1, releaseQueuedInterrupted)
+
+        // 5. ensureEngineInitialized non-READY (UNAVAILABLE and LANGUAGE_MISSING) invokes onInterrupted.
+        val unavailTts = FakeTtsEngine(initStatus = SpokenReadoutEngineStatus.UNAVAILABLE)
+        val (unavailCoord, _, _) = createCoordinator(tts = unavailTts)
+        var unavailInterrupted = 0
+        val _ = unavailCoord.enqueueBriefingItem(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.HIGH,
+                rawText = "Briefing",
+                onInterrupted = { unavailInterrupted++ },
+            ),
+        )
+        assertEquals(1, unavailInterrupted)
+
+        val missingLangTts = FakeTtsEngine(initStatus = SpokenReadoutEngineStatus.LANGUAGE_MISSING)
+        val (missingLangCoord, _, _) = createCoordinator(tts = missingLangTts)
+        var missingLangInterrupted = 0
+        val _ = missingLangCoord.enqueueBriefingItem(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.HIGH,
+                rawText = "Briefing",
+                onInterrupted = { missingLangInterrupted++ },
+            ),
+        )
+        assertEquals(1, missingLangInterrupted)
+
+        // 6. drainNext DND-dropped path invokes onInterrupted.
+        val dndTts = FakeTtsEngine()
+        var slDnd = false
+        val (dndCoord, _, _) = createCoordinator(tts = dndTts, dnd = { slDnd })
+        var dndDroppedInterrupted = 0
+        dndCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Active",
+                respectDoNotDisturb = false,
+            ),
+        )
+        dndCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Will be dropped by DND",
+                respectDoNotDisturb = true,
+                onInterrupted = { dndDroppedInterrupted++ },
+            ),
+        )
+        slDnd = true
+        dndTts.completeLatest()
+        assertEquals(1, dndDroppedInterrupted)
+
+        // 7. drainNext focus-denied path invokes onInterrupted.
+        val deniedBridge = FakeFocusBridge().apply {
+            nextSpokenResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        }
+        val (deniedCoord, _, _) = createCoordinator(focusBridge = deniedBridge)
+        var focusDeniedInterrupted = 0
+        deniedCoord.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.HIGH,
+                rawText = "Denied",
+                onInterrupted = { focusDeniedInterrupted++ },
+            ),
+        )
+        assertEquals(1, focusDeniedInterrupted)
+    }
 }

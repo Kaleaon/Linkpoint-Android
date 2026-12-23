@@ -46,6 +46,9 @@ internal class IndirectLightState<T : Any> {
     private var transitionSinceLastShRebuildSeconds = 0f
     private var sinceLastShRebuildSeconds = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
     private var transitionCrossFadeWeight = 1f
+    private val lastThrottledSh = FloatArray(DynamicSH.SH_COEFFS)
+    private var hasAppliedThrottledSh = false
+    private var throttledShElapsedSeconds = 0f
     private val lastAmbient = FloatArray(3)
     private var hasAmbient = false
     private var lastSkyProbeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST
@@ -157,6 +160,8 @@ internal class IndirectLightState<T : Any> {
         if (!hasOutdoorSh || !hasAmbient) return UpdateDecision.NoOp
         val sanitizedOverride = sanitizeShOverride(shOverride)
         val targetSh = sanitizedOverride ?: outdoorSh
+        hasAppliedThrottledSh = false
+        throttledShElapsedSeconds = 0f
         val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
             lastAmbient,
             lastSkyProbeScale,
@@ -198,6 +203,19 @@ internal class IndirectLightState<T : Any> {
             return decide(targetSh, intensity, reflections)
         }
 
+        if (transitionActive && reflections === targetReflections) {
+            // Retarget an in-flight SH-only transition (e.g. continuous ARCore HDR updates)
+            // without resetting elapsed progress or the SH rebuild cadence timer so
+            // stepTransition stays bounded by MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS.
+            localProbeSh = sanitizedOverride
+            transitionDurationSeconds = transitionSeconds
+            return if (abs(intensity - lastAppliedIntensity) >= INTENSITY_UPDATE_EPSILON) {
+                UpdateDecision.UpdateIntensityOnly(intensity)
+            } else {
+                UpdateDecision.NoOp
+            }
+        }
+
         // Snapshot current active SH as the starting point of the new transition.
         blendedSh.copyInto(fromSh, destinationOffset = 0, startIndex = 0, endIndex = fromSh.size)
         fromReflections = lastReflections
@@ -209,6 +227,73 @@ internal class IndirectLightState<T : Any> {
         transitionSinceLastShRebuildSeconds = 0f
         transitionCrossFadeWeight = 1f
         return decide(blendedSh, intensity, resolveTransitionReflections())
+    }
+
+    /**
+     * Plan a cadence- and delta-throttled 3-band SH override update (used by continuous 60 Hz
+     * ARCore Environmental HDR light estimation).
+     *
+     * The first override after activation and any reflections cubemap handle change rebuild
+     * immediately; subsequent updates are gated by both [minRebuildIntervalSeconds] and a
+     * minimum max-component SH delta ([minShDelta]) against the last applied SH so Filament's
+     * [IndirectLight] is never destroyed and rebuilt at 60 Hz.
+     */
+    fun planThrottledShOverrideUpdate(
+        reflections: T?,
+        shOverride: FloatArray,
+        dtSeconds: Float,
+        minRebuildIntervalSeconds: Float = ARCORE_MIN_SH_REBUILD_INTERVAL_SECONDS,
+        minShDelta: Float = ARCORE_MIN_SH_DELTA,
+    ): UpdateDecision<T> {
+        if (!hasOutdoorSh || !hasAmbient) return UpdateDecision.NoOp
+        val sanitizedOverride = sanitizeShOverride(shOverride) ?: return UpdateDecision.NoOp
+        val safeDt = if (dtSeconds.isFinite()) dtSeconds.coerceIn(0f, MAX_TRANSITION_DT_SECONDS) else 0f
+        throttledShElapsedSeconds += safeDt
+
+        val reflectionsChanged = reflections !== lastReflections
+        val intervalSeconds = if (minRebuildIntervalSeconds.isFinite()) {
+            minRebuildIntervalSeconds.coerceAtLeast(0f)
+        } else {
+            ARCORE_MIN_SH_REBUILD_INTERVAL_SECONDS
+        }
+        val deltaThreshold = if (minShDelta.isFinite()) minShDelta.coerceAtLeast(0f) else ARCORE_MIN_SH_DELTA
+
+        val shouldRebuild = when {
+            !hasInstalledLight || !hasAppliedThrottledSh || reflectionsChanged -> true
+            throttledShElapsedSeconds < intervalSeconds -> false
+            else -> maxAbsShDelta(sanitizedOverride, lastThrottledSh) >= deltaThreshold
+        }
+        if (!shouldRebuild) return UpdateDecision.NoOp
+
+        val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
+            lastAmbient,
+            lastSkyProbeScale,
+            lastLocalProbeAmbiance,
+        )
+        localProbeSh = sanitizedOverride
+        transitionActive = false
+        transitionElapsedSeconds = 0f
+        transitionDurationSeconds = 0f
+        transitionSinceLastShRebuildSeconds = 0f
+        transitionCrossFadeWeight = 1f
+        fromReflections = reflections
+        targetReflections = reflections
+        sanitizedOverride.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
+        hasBlendedSh = true
+        sanitizedOverride.copyInto(lastThrottledSh, destinationOffset = 0, startIndex = 0, endIndex = lastThrottledSh.size)
+        hasAppliedThrottledSh = true
+        throttledShElapsedSeconds = 0f
+        return decide(sanitizedOverride, intensity, reflections)
+    }
+
+    private fun maxAbsShDelta(a: FloatArray, b: FloatArray): Float {
+        var maxDelta = 0f
+        val count = minOf(a.size, b.size)
+        for (i in 0 until count) {
+            val d = abs(a[i] - b[i])
+            if (d > maxDelta) maxDelta = d
+        }
+        return maxDelta
     }
 
     /**
@@ -365,6 +450,9 @@ internal class IndirectLightState<T : Any> {
         transitionSinceLastShRebuildSeconds = 0f
         sinceLastShRebuildSeconds = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
         transitionCrossFadeWeight = 1f
+        hasAppliedThrottledSh = false
+        throttledShElapsedSeconds = 0f
+        lastThrottledSh.fill(0f)
         hasAmbient = false
         lastAppliedIntensity = -1f
     }
@@ -400,8 +488,11 @@ internal class IndirectLightState<T : Any> {
 
     companion object {
         const val DEFAULT_TRANSITION_DURATION_SECONDS = 0.35f
+        const val ARCORE_HDR_TRANSITION_DURATION_SECONDS = 0.25f
         const val MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS = 0.075f
         const val TRANSITION_REBUILD_CADENCE_SECONDS = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
+        const val ARCORE_MIN_SH_REBUILD_INTERVAL_SECONDS = 0.15f
+        const val ARCORE_MIN_SH_DELTA = 0.015f
         private const val MAX_TRANSITION_DT_SECONDS = 0.5f
         private const val INTENSITY_UPDATE_EPSILON = 1e-3f
     }
@@ -516,6 +607,30 @@ class IndirectLightManager(
             transitionSeconds = transitionSeconds,
             dtSeconds = dtSeconds,
             minRebuildIntervalSeconds = minRebuildIntervalSeconds,
+        ),
+    )
+
+    /**
+     * Cadence- and delta-throttled live 3-band SH override update for continuous 60 Hz ARCore
+     * Environmental HDR light estimation. Returns true when [IndirectLight] was rebuilt.
+     */
+    fun updateThrottledShOverride(
+        engine: Engine,
+        scene: Scene,
+        reflections: Texture?,
+        shOverride: FloatArray,
+        dtSeconds: Float,
+        minRebuildIntervalSeconds: Float = IndirectLightState.ARCORE_MIN_SH_REBUILD_INTERVAL_SECONDS,
+        minShDelta: Float = IndirectLightState.ARCORE_MIN_SH_DELTA,
+    ): Boolean = applyDecision(
+        engine = engine,
+        scene = scene,
+        decision = state.planThrottledShOverrideUpdate(
+            reflections = reflections,
+            shOverride = shOverride,
+            dtSeconds = dtSeconds,
+            minRebuildIntervalSeconds = minRebuildIntervalSeconds,
+            minShDelta = minShDelta,
         ),
     )
 
