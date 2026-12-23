@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
 import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
@@ -3773,6 +3774,7 @@ class LookTokenAndControlContractTest {
                         assertFalse("${pack.key} CHAMFER must not be classified as LCARS sweep desk", chrome.isSweepDesk)
                     }
                     assertEquals(isTitlebarChrome, chrome.isTitlebarChrome)
+                    assertEquals(pack.navChrome == NavChrome.STARGATE_COMMAND, chrome.isStargateTacticalFrame)
                     assertEquals(pack.shadowPolicy, chrome.shadowPolicy)
                     assertEquals(resolvedLook.desktopAdaptation.windowChrome.titleBarHeight, chrome.titleBarHeight)
 
@@ -3831,7 +3833,11 @@ class LookTokenAndControlContractTest {
                                 chrome.isGlassChrome -> pack.cornerLarge
                                 else -> pack.cornerMedium
                             }
-                            val expectedShape = if (expectedRadius == 0.dp) RectangleShape else RoundedCornerShape(expectedRadius)
+                            val expectedShape = when {
+                                expectedRadius == 0.dp -> RectangleShape
+                                pack.look.card == CardStyle.CHAMFER -> CutCornerShape(expectedRadius)
+                                else -> RoundedCornerShape(expectedRadius)
+                            }
                             assertEquals("${pack.key} shape shaded=$isShaded", expectedShape, chrome.shape)
                         }
                     }
@@ -3864,6 +3870,14 @@ class LookTokenAndControlContractTest {
                             0.0001f,
                         )
                         assertFalse(chrome.actionButtonUseBevel)
+                        if (!isSweepDesk) {
+                            val expectedActionShape = when {
+                                pack.cornerSmall == 0.dp -> RectangleShape
+                                pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall)
+                                else -> RoundedCornerShape(pack.cornerSmall)
+                            }
+                            assertEquals("${pack.key} actionButtonShape", expectedActionShape, chrome.actionButtonShape)
+                        }
                     }
 
                     if (pack == LayoutPacks.BRUTALIST) {
@@ -3929,6 +3943,26 @@ class LookTokenAndControlContractTest {
                             ColorContrast.WCAG_AA_CHROME,
                         )
                     }
+                    if (chrome.isStargateTacticalFrame) {
+                        val accent = if (isActive) scheme.primary else scheme.outlineVariant
+                        val tactical = stargateTacticalColors(
+                            colorScheme = scheme,
+                            accentColor = accent,
+                            surfaceBackground = chrome.windowSurface,
+                        )
+                        assertMinContrast(
+                            "$tag stargate tactical frame border on windowSurface",
+                            tactical.border,
+                            chrome.windowSurface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertMinContrast(
+                            "$tag stargate tactical chevron on windowSurface",
+                            tactical.chevronActive,
+                            chrome.windowSurface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
                 }
             }
         }
@@ -3980,6 +4014,40 @@ class LookTokenAndControlContractTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun stargateCommandFloaterChromeResolvesCutCornerShapesAndTacticalFrameFlag() {
+        val scheme = buildLinkpointColorScheme(Palettes.byKey("ink"), LayoutPacks.STARGATE)
+        val extra = buildLinkpointExtraColors(Palettes.byKey("ink"), LayoutPacks.STARGATE, scheme)
+        val look = LookResolver.resolve(LayoutPacks.STARGATE, scheme, extra)
+
+        val expandedActive = look.resolveFloaterChrome(isActive = true, isShaded = false)
+        val shadedActive = look.resolveFloaterChrome(isActive = true, isShaded = true)
+        val expandedInactive = look.resolveFloaterChrome(isActive = false, isShaded = false)
+        val shadedInactive = look.resolveFloaterChrome(isActive = false, isShaded = true)
+
+        assertEquals(CutCornerShape(6.dp), expandedActive.shape)
+        assertEquals(CutCornerShape(4.dp), shadedActive.shape)
+        assertEquals(CutCornerShape(6.dp), expandedInactive.shape)
+        assertEquals(CutCornerShape(4.dp), shadedInactive.shape)
+        for (chrome in listOf(expandedActive, shadedActive, expandedInactive, shadedInactive)) {
+            assertEquals(CutCornerShape(4.dp), chrome.actionButtonShape)
+            assertTrue("Stargate floater must enable tactical frame", chrome.isStargateTacticalFrame)
+            assertFalse("Stargate floater must not be LCARS sweep desk", chrome.isSweepDesk)
+            assertFalse("Stargate floater must not show LCARS elbow badge", chrome.elbowBadge.visible)
+            assertFalse("Stargate floater must not be bevel frame", chrome.isBevelFrame)
+        }
+
+        val cyberpunkScheme = buildLinkpointColorScheme(Palettes.byKey("ink"), LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(Palettes.byKey("ink"), LayoutPacks.CYBERPUNK, cyberpunkScheme)
+        val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra)
+        val cyberpunkExpanded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        val cyberpunkShaded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = true)
+        assertEquals(RectangleShape, cyberpunkExpanded.shape)
+        assertEquals(RectangleShape, cyberpunkShaded.shape)
+        assertEquals(RectangleShape, cyberpunkExpanded.actionButtonShape)
+        assertFalse(cyberpunkExpanded.isStargateTacticalFrame)
     }
 
     @Test

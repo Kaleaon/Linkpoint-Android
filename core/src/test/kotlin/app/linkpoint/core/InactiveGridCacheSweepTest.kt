@@ -822,6 +822,97 @@ class InactiveGridCacheSweepTest {
         }
     }
 
+    @Test
+    fun autoPurgeStep1InvokesExternalAgePurgerInPriorityOrderAndSetsStaleAgeReason() {
+        val baseDir = File(tempRoot, "external-age-purge-order")
+        val now = 20_000_000L
+        val maxAge = 60_000L
+        val expectedCutoff = now - maxAge
+        val recordedCalls = ArrayList<Pair<CacheBucket, Long>>()
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = maxAge,
+                autoPurgeEnabled = true,
+            ),
+            externalAgePurger = { bucket, cutoff ->
+                recordedCalls += bucket to cutoff
+                when (bucket) {
+                    CacheBucket.STREAMING -> PurgeResult(filesRemoved = 2, bytesFreed = 4096L)
+                    CacheBucket.DOWNLOADS -> error("Simulated external age-purge failure")
+                    CacheBucket.SOUNDS -> PurgeResult(filesRemoved = 1, bytesFreed = 1024L)
+                    else -> PurgeResult()
+                }
+            },
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
+        )
+
+        // Fresh managed asset must remain untouched while only external buckets reclaim stale entries.
+        val freshPayload = ByteArray(2048) { 0x42 }
+        assertTrue(manager.textures.putImmediate("fresh-tex", freshPayload, timestampMs = now - 5_000L))
+
+        val summary = manager.autoPurgeIfNeeded(nowMs = now)
+        assertEquals(PurgeReason.STALE_AGE, summary.reason)
+        assertEquals(3, summary.filesRemoved)
+        assertEquals(5120L, summary.bytesFreed)
+        assertEquals(
+            CacheBucket.entries.sortedBy { it.purgePriority },
+            recordedCalls.map { it.first },
+        )
+        assertTrue(
+            "Every externalAgePurger call must receive nowMs - maxAssetAgeMs",
+            recordedCalls.all { it.second == expectedCutoff },
+        )
+        assertArrayEquals(freshPayload, manager.textures.get("fresh-tex"))
+    }
+
+    @Test
+    fun autoPurgeStep1ExternalAgePurgerHonorsShouldAbort() {
+        val baseDir = File(tempRoot, "external-age-purge-abort")
+        val now = 20_000_000L
+        val maxAge = 60_000L
+        val abortFlag = AtomicBoolean(false)
+        val recordedBuckets = ArrayList<CacheBucket>()
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = maxAge,
+                autoPurgeEnabled = true,
+            ),
+            externalAgePurger = { bucket, _ ->
+                recordedBuckets += bucket
+                abortFlag.set(true)
+                PurgeResult(filesRemoved = 1, bytesFreed = 512L)
+            },
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
+        )
+
+        val summary = manager.autoPurgeIfNeeded(
+            nowMs = now,
+            shouldAbort = { abortFlag.get() },
+        )
+        assertEquals(
+            "Only the first priority bucket should run before shouldAbort stops remaining buckets",
+            listOf(CacheBucket.entries.minBy { it.purgePriority }),
+            recordedBuckets,
+        )
+        assertEquals(PurgeReason.STALE_AGE, summary.reason)
+        assertEquals(1, summary.filesRemoved)
+        assertEquals(512L, summary.bytesFreed)
+    }
+
     private fun writeFile(file: File, sizeBytes: Int, lastModifiedMs: Long): File {
         file.parentFile?.mkdirs()
         file.writeBytes(ByteArray(sizeBytes) { 0x33 })

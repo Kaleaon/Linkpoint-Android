@@ -1,10 +1,11 @@
-import com.sun.management.OperatingSystemMXBean
+import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
-import java.lang.management.ManagementFactory
 import java.time.Duration
 
 plugins {
+    id("linkpoint.build-logic")
     alias(libs.plugins.kotlin.jvm)
     application
 }
@@ -42,28 +43,9 @@ tasks.register<JavaExec>("runOar") {
     mainClass.set("OarBuilderMainKt")
 }
 
-fun resolveConfiguredMaxTestForks(moduleProp: String): Int? {
-    val raw =
-        providers.gradleProperty(moduleProp).orNull
-            ?: providers.gradleProperty("linkpoint.maxTestForks").orNull
-            ?: return null
-    val trimmed = raw.trim()
-    val parsed =
-        trimmed.toIntOrNull()
-            ?: throw org.gradle.api.GradleException(
-                "Invalid integer value '$raw' for $moduleProp / linkpoint.maxTestForks.",
-            )
-    if (parsed < 1) {
-        throw org.gradle.api.GradleException(
-            "$moduleProp / linkpoint.maxTestForks must be >= 1, got $parsed.",
-        )
-    }
-    return parsed
-}
-
 val mockgridTestDefaultMaxForksCap = 2
 val configuredMockgridTestMaxParallelForks =
-    resolveConfiguredMaxTestForks("linkpoint.mockgridTestMaxParallelForks")
+    resolveConfiguredMaxTestForks(providers, "linkpoint.mockgridTestMaxParallelForks")
 val mockgridTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.mockgridTestMaxHeapSize")
@@ -83,27 +65,7 @@ tasks.withType<Test>().configureEach {
 tasks.test {
     useJUnit()
     maxHeapSize = mockgridTestMaxHeapSize
-    val defaultCap = mockgridTestDefaultMaxForksCap
-    if (configuredMockgridTestMaxParallelForks != null) {
-        maxParallelForks = configuredMockgridTestMaxParallelForks
-    } else {
-        doFirst(
-            org.gradle.api.Action<Task> {
-                val containerTotalMemoryBytes =
-                    (ManagementFactory.getOperatingSystemMXBean() as? OperatingSystemMXBean)
-                        ?.totalMemorySize
-                        ?: 0L
-                val isMemoryConstrainedHost =
-                    containerTotalMemoryBytes in 1L..(10L * 1024L * 1024L * 1024L)
-                (this as Test).maxParallelForks =
-                    if (isMemoryConstrainedHost) {
-                        1
-                    } else {
-                        (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, defaultCap)
-                    }
-            },
-        )
-    }
+    configureAdaptiveMaxParallelForks(this, configuredMockgridTestMaxParallelForks, mockgridTestDefaultMaxForksCap)
     timeout.set(Duration.ofMinutes(5))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
