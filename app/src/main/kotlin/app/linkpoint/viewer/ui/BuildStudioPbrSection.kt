@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +45,7 @@ import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -422,7 +421,7 @@ internal fun BuildStudioPbrSection(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Layers,
+                    imageVector = LinkpointIcons.Layout.Layers,
                     contentDescription = null,
                     tint = cs.primary,
                 )
@@ -892,7 +891,7 @@ private fun PbrTextureSlotRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Image,
+                    imageVector = LinkpointIcons.Inventory.Texture,
                     contentDescription = null,
                     tint = if (enabled) cs.primary else cs.onSurfaceVariant,
                 )
