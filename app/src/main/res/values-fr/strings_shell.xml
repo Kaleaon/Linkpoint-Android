@@ -172,7 +172,23 @@
     <string name="event_action_remind_me">Me rappeler</string>
     <string name="event_action_reminder_set">Rappel actif</string>
     <string name="event_action_save_to_calendar">Enregistrer dans l’agenda</string>
+    <string name="event_calendar_default_event_summary">Événement Second Life</string>
+    <string name="event_calendar_fallback_event_title">Événement n° %1$s</string>
+    <string name="event_calendar_meta_category">Catégorie : %1$s</string>
+    <string name="event_calendar_meta_cover">Entrée : %1$s</string>
+    <string name="event_calendar_meta_host">Hôte : %1$s</string>
+    <string name="event_calendar_rent_due_title">Loyer dû : %1$s</string>
+    <string name="event_calendar_rent_lease_fallback">Bail de location</string>
+    <string name="event_calendar_rent_meta_cycle">Cycle : %1$d j</string>
+    <string name="event_calendar_rent_meta_landlord">Propriétaire : %1$s</string>
+    <string name="event_calendar_rent_meta_parcel">Parcelle : %1$s</string>
+    <string name="event_calendar_rent_meta_rent">Loyer : %1$s</string>
     <string name="event_error_share_failed">Impossible de partager l’événement du calendrier sur cet appareil.</string>
+    <string name="event_ics_default_summary">Avis Second Life</string>
+    <string name="event_ics_from_header">De : %1$s</string>
+    <string name="event_ics_group_header">Groupe : %1$s</string>
+    <string name="event_ics_group_notice_default_summary">Avis de groupe Second Life</string>
+    <string name="event_ics_valarm_description">Rappel</string>
     <string name="event_planner_new_event_action">Nouvel événement</string>
     <string name="event_planner_new_event_title">Nouvel événement</string>
     <string name="event_planner_reminder_meta">%1$s · Alerte %2$d min avant</string>
@@ -1623,7 +1639,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">Envoyer un rapport de bogue (%1$d enregistrés)</item>
     </plurals>
     <string name="shell_login_settings">Paramètres</string>
-    <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DIALOGAGE DE L\'AGC // LIENS GRID</string>
+    <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE NUMÉROTATION SGC // LIEN GRID</string>
     <string name="shell_login_show_password_cd">Afficher le mot de passe</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Connexion de la grille</string>
     <string name="shell_login_sound">Son</string>

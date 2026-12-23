@@ -162,7 +162,23 @@
     <string name="event_action_remind_me">リマインド</string>
     <string name="event_action_reminder_set">リマインド設定済み</string>
     <string name="event_action_save_to_calendar">カレンダーに保存</string>
+    <string name="event_calendar_default_event_summary">Second Life イベント</string>
+    <string name="event_calendar_fallback_event_title">イベント #%1$s</string>
+    <string name="event_calendar_meta_category">カテゴリ: %1$s</string>
+    <string name="event_calendar_meta_cover">入場料: %1$s</string>
+    <string name="event_calendar_meta_host">主催者: %1$s</string>
+    <string name="event_calendar_rent_due_title">賃料期限: %1$s</string>
+    <string name="event_calendar_rent_lease_fallback">賃料契約</string>
+    <string name="event_calendar_rent_meta_cycle">周期: %1$d日</string>
+    <string name="event_calendar_rent_meta_landlord">大家: %1$s</string>
+    <string name="event_calendar_rent_meta_parcel">区画: %1$s</string>
+    <string name="event_calendar_rent_meta_rent">賃料: %1$s</string>
     <string name="event_error_share_failed">このデバイスではカレンダーイベントを共有できません。</string>
+    <string name="event_ics_default_summary">Second Life 通知</string>
+    <string name="event_ics_from_header">送信者: %1$s</string>
+    <string name="event_ics_group_header">グループ: %1$s</string>
+    <string name="event_ics_group_notice_default_summary">Second Life グループ通知</string>
+    <string name="event_ics_valarm_description">リマインダー</string>
     <string name="event_planner_new_event_action">新しいイベント</string>
     <string name="event_planner_new_event_title">新しいイベント</string>
     <string name="event_planner_reminder_meta">%1$s · %2$d分前に通知</string>
@@ -1515,7 +1531,7 @@
         <item quantity="other">バグ報告を送信 (%1$d件保存済み)</item>
     </plurals>
     <string name="shell_login_settings">設定</string>
-    <string name="shell_login_sgc_dialing_console_grid_link">SGCダイリングコンソル // グリッドリンク</string>
+    <string name="shell_login_sgc_dialing_console_grid_link">SGCダイヤリングコンソール // グリッドリンク</string>
     <string name="shell_login_show_password_cd">パスワードを表示</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint・グリッドサインイン</string>
     <string name="shell_login_sound">サウンド</string>

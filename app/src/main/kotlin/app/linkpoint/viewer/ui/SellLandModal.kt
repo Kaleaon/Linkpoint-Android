@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +46,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -368,7 +367,7 @@ fun SellLandModal(
                         label = { Text(stringResource(R.string.settings_sell_land_search_residents)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Search,
+                                imageVector = LinkpointIcons.Action.Search,
                                 contentDescription = null,
                                 tint = cs.onSurfaceVariant,
                             )
@@ -426,7 +425,7 @@ fun SellLandModal(
                                         )
                                         if (isSelected) {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
                                                 tint = cs.primary,
                                                 modifier = Modifier.size(20.dp),
