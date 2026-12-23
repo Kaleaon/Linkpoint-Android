@@ -44,6 +44,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -95,6 +96,7 @@ fun LanguagePickerSheet(
         paneTitleText = sheetTitle,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val effectiveMaxWidth = effectiveResponsiveMaxWidth(640.dp, LocalLinkpointLook.current.measure)
         Column(
             modifier = Modifier
@@ -117,10 +119,14 @@ fun LanguagePickerSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
                 ThemedIconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("language_sheet_close"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
