@@ -522,8 +522,10 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
  */
 internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
     look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
+
     look.cornerProfile == CornerProfile.SHARP &&
         (look.look.card == CardStyle.BOX || look.look.card == CardStyle.BEVEL) -> RectangleShape
+
     else -> CircleShape
 }
 
