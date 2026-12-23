@@ -2862,7 +2862,7 @@ class UiLocalizationCoverageTest {
     @Test
     fun viewerUiFormattingRoutesThroughLocaleFormattersWithoutUnlocalizedPatterns() {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        val privacyShieldFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
+        val privacyShieldFile = resolveAppFile("../media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
         val sceneDiagnosticsFile = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
         assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
@@ -4212,7 +4212,7 @@ class UiLocalizationCoverageTest {
         )
         assertEquals("Frutiger Aero (Localized)", localizedTile.formattedTitle)
 
-        // 4. Verify all 185 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
+        // 4. Verify all 186 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
         val localeDirs = listOf(
             "values",
             "values-ar",
@@ -4236,10 +4236,15 @@ class UiLocalizationCoverageTest {
                 add("settings_theme_palette_${palette.key}_note")
             }
             for (combo in LayoutPacks.FEATURED_COMBOS) {
-                add("settings_theme_combo_${combo.id}_label")
+                val key = if (combo.id == "m3_material_you") {
+                    "settings_theme_combo_material_you_label"
+                } else {
+                    "settings_theme_combo_${combo.id}_label"
+                }
+                add(key)
             }
         }
-        assertEquals("Expected 185 canonical theme catalog keys", 185, requiredCatalogKeys.size)
+        assertEquals("Expected 186 canonical theme catalog keys", 186, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
