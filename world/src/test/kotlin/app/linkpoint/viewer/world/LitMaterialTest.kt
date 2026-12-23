@@ -1296,6 +1296,11 @@ class LitMaterialTest {
 
     @Test
     fun litPrimAndMirrorMaterialsSuppressIblViaAmbientOcclusionAndRestoreDiffuseSh() {
+        val depthWritingProbeAndMirrorMaterials = setOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_mirror.mat",
+        )
         val probeAndMirrorMaterials = listOf(
             "prim_lit.mat",
             "prim_lit_mask.mat",
@@ -1306,8 +1311,13 @@ class LitMaterialTest {
         for (name in probeAndMirrorMaterials) {
             val src = mat(name)
             val parsed = MatFileParser.parse(src)
-            assertEquals("$name must keep bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
-            assertTrue("$name must keep multiBounceAmbientOcclusion enabled", parsed.multiBounceAmbientOcclusion)
+            if (name in depthWritingProbeAndMirrorMaterials) {
+                assertEquals("$name must keep bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
+                assertTrue("$name must keep multiBounceAmbientOcclusion enabled", parsed.multiBounceAmbientOcclusion)
+            } else {
+                assertNull("$name (depthWrite : false) must omit specularAmbientOcclusion", parsed.specularAmbientOcclusion)
+                assertFalse("$name (depthWrite : false) must disable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+            }
             assertTrue("$name must declare uIblDiffuseSh0", src.contains("name : uIblDiffuseSh0"))
             assertTrue("$name must declare uIblDiffuseSh1", src.contains("name : uIblDiffuseSh1"))
             assertTrue("$name must declare uIblDiffuseSh2", src.contains("name : uIblDiffuseSh2"))
