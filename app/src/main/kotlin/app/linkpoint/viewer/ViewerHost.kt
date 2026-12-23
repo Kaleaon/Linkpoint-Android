@@ -13,6 +13,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.BackgroundPowerProfile
@@ -323,7 +324,9 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadLslPreprocessorConfig
 import app.linkpoint.viewer.data.saveBuildGridSettings
+import app.linkpoint.viewer.data.saveLslPreprocessorConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -387,6 +390,7 @@ import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.formatStatusLocalized
+import app.linkpoint.viewer.ui.toUserFacingError
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -1876,6 +1880,7 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
+            OfflineBuildStudioController.storageContributor(app.filesDir) { prefs.deviceTierDefaults },
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
                 purgePriority = 14,
@@ -2129,6 +2134,14 @@ class ViewerHost(
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
     ).also { studioLocalAssetStoreRef = it }
 
+    /** Host-scoped Offline Build Studio state and debounced atomic `.pfs` persistence controller. */
+    internal val offlineBuildStudio: OfflineBuildStudioController = OfflineBuildStudioController(
+        filesDir = app.filesDir,
+        studioLocalAssetStore = studioLocalAssetStore,
+        tierDefaultsProvider = { prefs.deviceTierDefaults },
+        scope = scope,
+    )
+
     private val localTextureController = ViewerHostLocalTextureController(this)
 
     val session = ViewerSession(
@@ -2172,7 +2185,10 @@ class ViewerHost(
         onNotecardCached = { assetId ->
             recordCachedNotecardAsync(assetId)
         },
-    )
+    ).apply {
+        lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
+        lslLocalIncludeReader = { includeName -> readSafLslInclude(includeName) }
+    }
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
 
@@ -2184,7 +2200,7 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
     internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
 
-    internal data class MemoryTrimEvent(
+    data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
     )
@@ -2205,6 +2221,15 @@ class ViewerHost(
      * recycle thumbnails while preserving spooled payload files on disk.
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active live face puppeteering and
+     * Poser Studio camera capture sessions release CameraX pipelines and native ML detectors under
+     * memory pressure.
+     */
+    internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -3196,6 +3221,34 @@ class ViewerHost(
     )
     private val _poseStandState = MutableStateFlow(poseStandController.state)
     val poseStandState: StateFlow<PoseStandState> = _poseStandState.asStateFlow()
+    private val tryOnSandboxController = TryOnSandboxController(
+        gateway = object : TryOnSandboxGateway {
+            override fun captureSnapshot(): app.linkpoint.core.TryOnOutfitSnapshot = session.captureTryOnSnapshot(resolveSelfAvatarComplexity())
+
+            override fun computeDiff(
+                baseline: app.linkpoint.core.TryOnOutfitSnapshot,
+            ): app.linkpoint.core.TryOnOutfitDiff = session.computeTryOnDiff(baseline, resolveSelfAvatarComplexity())
+
+            override suspend fun revertToSnapshot(
+                snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
+            ): app.linkpoint.core.TryOnRevertResult = session.revertToTryOnSnapshotResult(snapshot)
+
+            override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult = session.detachInventoryItemResult(itemId, pointName)
+
+            override fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.restoreTryOnAttachmentItemResult(itemId, pointId)
+
+            override fun takeOffWearable(itemId: UUID): OutfitActionResult = session.takeOffWearableItemResult(itemId)
+
+            override fun restoreWearable(
+                itemId: UUID,
+                slot: app.linkpoint.core.model.WearableType,
+            ): OutfitActionResult = session.restoreTryOnWearableItemResult(itemId, slot)
+        },
+    )
+
+    /** Live in-memory Try-On Sandbox session state, or null when no try-on session is active. */
+    val tryOnSession: StateFlow<TryOnSessionState?> = tryOnSandboxController.session
+
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
         gateway = object : BoxUnpackGateway {
@@ -3224,6 +3277,9 @@ class ViewerHost(
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
             override fun takeObject(localId: Long) = session.takeObject(localId)
             override suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = session.wearFolderOutfitItemsResult(folderId)
+            override suspend fun tryOnFolderOutfitItemsResult(folderId: UUID, demoName: String): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
+                session.wearFolderOutfitItemsResult(folderId)
+            }
         },
         messages = BoxUnpackMessages(),
         onUnpackSucceeded = {
@@ -3816,6 +3872,9 @@ class ViewerHost(
         wakeAutoReconnect = {
             autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
         },
+        onPauseTransitionDue = {
+            session.completePendingBackgroundPause()
+        },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
@@ -3871,6 +3930,9 @@ class ViewerHost(
 
     internal fun updateSelfAvatarComplexity(report: AvatarComplexityReport?) {
         _selfAvatarComplexity.value = report
+        if (tryOnSandboxController.session.value != null) {
+            tryOnSandboxController.refreshDiff()
+        }
     }
 
     internal fun updateNearbyAvatarComplexity(reports: Map<UUID, AvatarComplexityReport>) {
@@ -5304,6 +5366,81 @@ class ViewerHost(
         buildGridSettings.value = next
     }
 
+    val lslPreprocessorConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())
+
+    fun updateLslPreprocessorConfig(
+        transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
+    ) {
+        val next = transform(lslPreprocessorConfig.value).sanitized()
+        if (next == lslPreprocessorConfig.value) return
+        prefs.saveLslPreprocessorConfig(next)
+        lslPreprocessorConfig.value = next
+    }
+
+    private fun readSafLslInclude(includeName: String): String? {
+        val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
+        val treeUri = runCatching { android.net.Uri.parse(treeUriStr) }.getOrNull() ?: return null
+        val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
+        if (segments.isEmpty()) return null
+        val cr = app.contentResolver
+        var currentDocId = runCatching {
+            android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+        }.getOrNull() ?: return null
+
+        val leafName = segments.last()
+        val leafCandidates = buildSet {
+            val _ = add(leafName)
+            if (leafName.endsWith(".lsl", ignoreCase = true)) {
+                val _ = add(leafName.dropLast(4))
+            } else {
+                val _ = add("$leafName.lsl")
+            }
+        }
+
+        for ((index, segment) in segments.withIndex()) {
+            val isLast = index == segments.lastIndex
+            val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentDocId)
+            val projection = arrayOf(
+                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+            )
+            var matchedDocId: String? = null
+            val _ = runCatching {
+                cr.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val docId = cursor.getString(0) ?: continue
+                        val displayName = cursor.getString(1) ?: continue
+                        val mimeType = cursor.getString(2) ?: ""
+                        val isDir = mimeType == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+                        if (!isLast) {
+                            if (isDir && displayName.equals(segment, ignoreCase = true)) {
+                                matchedDocId = docId
+                                break
+                            }
+                        } else if (!isDir) {
+                            if (displayName == leafName) {
+                                matchedDocId = docId
+                                break
+                            }
+                            if (matchedDocId == null && leafCandidates.any { it.equals(displayName, ignoreCase = true) }) {
+                                matchedDocId = docId
+                            }
+                        }
+                    }
+                }
+            }
+            currentDocId = matchedDocId ?: return null
+        }
+
+        val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
+        return runCatching {
+            cr.openInputStream(docUri)?.use { stream ->
+                stream.bufferedReader(Charsets.UTF_8).readText()
+            }
+        }.getOrNull()
+    }
+
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
@@ -5313,6 +5450,8 @@ class ViewerHost(
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
+    val pendingDesktopBuildCommand = MutableStateFlow<PendingDesktopBuildCommand?>(null)
+    val buildUndoRedoAvailability = MutableStateFlow(BuildUndoRedoAvailability())
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val pendingGroupLandNavigation = MutableStateFlow<Pair<Long, UUID>?>(null)
@@ -5337,6 +5476,7 @@ class ViewerHost(
         } else {
             syncSystemAudioPolicyObservation(uiAudioSurfaceActive = false)
             uiSounds.onAppBackgrounded()
+            offlineBuildStudio.flushPendingAutosave()
         }
     }
 
@@ -5449,6 +5589,9 @@ class ViewerHost(
     }
 
     init {
+        studioLocalAssetStore.setOnDiskEvictedListener { evictedIds ->
+            localTextureController.handleStudioLocalTexturesDiskEvicted(evictedIds)
+        }
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             releaseResources()
         }
@@ -5679,6 +5822,14 @@ class ViewerHost(
                     inForeground = inForeground,
                 )
             }.distinctUntilChanged().collect { inputs ->
+                val _ = syncBackgroundPauseWakeLockForState(
+                    state = inputs.state,
+                    inForeground = inputs.inForeground,
+                    agentPaused = inputs.agentPaused,
+                    isOnline = inputs.online,
+                    currentlyHeld = powerAndWifiLocks.isWakeLockReasonHeld(BACKGROUND_PAUSE_WAKE_LOCK_REASON),
+                    locks = powerAndWifiLocks,
+                )
                 backgroundKeepaliveScheduler.sync(
                     state = inputs.state,
                     agentPaused = inputs.agentPaused,
@@ -6254,6 +6405,7 @@ class ViewerHost(
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                             subViews.reset()
                             boxUnpackCoordinator.reset()
+                            tryOnSandboxController.clear()
                             _activeAssetUpload.value = null
                             miniMapState.update {
                                 it.copy(
@@ -6991,12 +7143,14 @@ class ViewerHost(
                 session.doNotDisturb,
                 notifyIncomingVoiceCalls,
                 silencedIncomingCallId,
-            ) { incoming, dnd, notifyCalls, silencedId ->
+                vipFriendIds,
+            ) { incoming, dnd, notifyCalls, silencedId, vips ->
                 resolveTelecomIncomingCall(
                     incoming = incoming,
                     doNotDisturb = dnd,
                     notifyIncomingVoiceCalls = notifyCalls,
                     silencedCallId = silencedId,
+                    isVipCaller = isVipIncomingVoiceCall(incoming, vips),
                 )
             }
             val headsetHookPttFlow = kotlinx.coroutines.flow.combine(
@@ -7193,6 +7347,7 @@ class ViewerHost(
                 appInForeground = appInForeground,
                 silencedIncomingCallId = silencedIncomingCallId,
                 audioPolicyState = systemAudioPolicyGate.policyState,
+                vipFriendIds = vipFriendIds,
             ).collect { snap ->
                 val incoming = snap.incoming
                 if (incoming == null || (snap.silencedCallId != null && snap.silencedCallId != incoming.callId)) {
@@ -7207,6 +7362,7 @@ class ViewerHost(
                     appInForeground = snap.appInForeground,
                     silencedCallId = snap.silencedCallId,
                     audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
+                    isVipCaller = snap.isVipCaller,
                 )
                 when (mode) {
                     IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
@@ -7220,7 +7376,7 @@ class ViewerHost(
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
                                 spokenReadout.onVoiceOrRingtoneBecameActive()
-                                incomingCallRingtone.start(incoming.callId)
+                                incomingCallRingtone.start(incoming.callId, bypassDnd = snap.isVipCaller)
                             }
                         }
                     }
@@ -7244,6 +7400,7 @@ class ViewerHost(
                                     call = incoming,
                                     channelRevision = revision,
                                     toneUri = toneUri,
+                                    isVipCaller = snap.isVipCaller,
                                 )
                             }
                             if (!posted) {
@@ -7601,15 +7758,21 @@ class ViewerHost(
     internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
         voiceTelecomCoordinator.onIncomingCallTimedOut(call.callId)
         val _ = session.recordMissedVoiceCall(call)
+        val isVipCaller = isVipIncomingVoiceCall(call, vipFriendIds.value)
         val shouldPostMissed = shouldPostMissedVoiceCallNotification(
             doNotDisturb = session.doNotDisturb.value,
             notifyMissedVoiceCalls = notifyMissedVoiceCalls.value,
             appInForeground = appInForeground.value,
+            isVipCaller = isVipCaller,
         )
         withContext(Dispatchers.IO) {
             VoiceCallNotifications.dismissIncomingCall(app)
             if (shouldPostMissed) {
-                val _ = VoiceCallNotifications.showMissedCall(app, call)
+                val _ = VoiceCallNotifications.showMissedCall(
+                    context = app,
+                    call = call,
+                    isVipCaller = isVipCaller,
+                )
             }
         }
     }
@@ -8462,9 +8625,12 @@ class ViewerHost(
         ) {
             withContext(Dispatchers.IO) {
                 backgroundCache.resetPendingWrites()
-                clearInMemoryAssetCaches(clearStagedSoundFiles = false)
-                caches.switchGrid(targetKey)
-                backgroundCache.resetPendingWrites()
+                try {
+                    caches.switchGrid(targetKey)
+                } finally {
+                    backgroundCache.resetPendingWrites()
+                    clearInMemoryAssetCaches(clearStagedSoundFiles = false)
+                }
                 val newGridRoot = caches.rootDirectory()
                 inventorySoundPreview.stop()
                 soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
@@ -8650,9 +8816,17 @@ class ViewerHost(
                 withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                     try {
                         backgroundCache.resetPendingWrites()
+                        if (bucket == CacheBucket.SOUNDS) {
+                            inventorySoundPreview.stop()
+                        }
+                        caches.clearBucket(bucket)
+                        cacheOperationMessage(
+                            R.string.settings_cache_operation_clear_success,
+                            cacheBucketLabel(bucket),
+                        )
+                    } finally {
                         when (bucket) {
                             CacheBucket.SOUNDS -> {
-                                inventorySoundPreview.stop()
                                 sounds.clear()
                             }
 
@@ -8690,12 +8864,6 @@ class ViewerHost(
 
                             CacheBucket.STREAMING -> Unit
                         }
-                        caches.clearBucket(bucket)
-                        cacheOperationMessage(
-                            R.string.settings_cache_operation_clear_success,
-                            cacheBucketLabel(bucket),
-                        )
-                    } finally {
                         val _ = runCatching { publishCacheOverview(caches.overview()) }
                     }
                 }
@@ -8728,10 +8896,14 @@ class ViewerHost(
                     webViewStorage.clearGridStorage(activeKey)
                 }
                 backgroundCache.resetPendingWrites()
-                clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                inventorySoundPreview.stop()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
-                caches.clearAll()
+                try {
+                    caches.clearAll()
+                } finally {
+                    clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                }
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
@@ -8766,10 +8938,14 @@ class ViewerHost(
                             webViewStorage.clearAllGridsStorage()
                         }
                         backgroundCache.resetPendingWrites()
-                        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                        inventorySoundPreview.stop()
                         chatTranslationController.resetSessionState()
                         chatIntelligenceController.resetSessionState()
-                        caches.clearAllGrids()
+                        try {
+                            caches.clearAllGrids()
+                        } finally {
+                            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                        }
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
@@ -8837,6 +9013,7 @@ class ViewerHost(
             offlineInventorySnapshotStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
+            cachedFavoritesRevision.value += 1L
             val _ = appSearchIndexManager.clearGrid(targetKey)
             refreshOutfitLookbookState(syncAppSearch = false)
         } finally {
@@ -9212,6 +9389,8 @@ class ViewerHost(
         inventoryShareFeedback.value = null
         pendingInventoryReveal.value = null
         pendingBuildStudioEdit.value = null
+        pendingDesktopBuildCommand.value = null
+        buildUndoRedoAvailability.value = BuildUndoRedoAvailability()
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -10571,23 +10750,56 @@ class ViewerHost(
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
     fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean = uriRouter.route(rawUri, sourceLabel = sourceLabel)
 
-    fun openGroupInspector(groupId: UUID) {
-        groupInspectorJob?.cancel()
-        groupInspectorState.value = UriGroupInspectorState.Loading(groupId)
-        groupInspectorJob = scope.launch {
-            val result = runCatching { session.requestGroupProfileAsync(groupId) }
+    internal fun <T, S> launchUriInspectorLoad(
+        priorJob: Job?,
+        stateFlow: MutableStateFlow<S?>,
+        loadingState: S,
+        @StringRes fallbackErrorResId: Int,
+        logTag: String,
+        load: suspend () -> T?,
+        onLoaded: (T) -> S,
+        onError: (String) -> S,
+    ): Job {
+        priorJob?.cancel()
+        stateFlow.value = loadingState
+        return scope.launch {
+            val result = runCatching { load() }
             val failure = result.exceptionOrNull()
             if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val profile = result.getOrNull()
-            groupInspectorState.value = if (profile != null) {
-                UriGroupInspectorState.Loaded(profile)
+            val loaded = result.getOrNull()
+            stateFlow.value = if (loaded != null) {
+                onLoaded(loaded)
             } else {
-                UriGroupInspectorState.Error(
-                    groupId = groupId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                val localizedContext = resolveLocalizedContext(
+                    languageTag = appLanguageTag.value,
+                    forceTarget = false,
                 )
+                val message = failure?.toUserFacingError(
+                    context = localizedContext,
+                    fallbackResId = fallbackErrorResId,
+                    logTag = logTag,
+                ) ?: localizedContext.getString(fallbackErrorResId)
+                onError(message)
             }
         }
+    }
+
+    fun openGroupInspector(groupId: UUID) {
+        groupInspectorJob = launchUriInspectorLoad(
+            priorJob = groupInspectorJob,
+            stateFlow = groupInspectorState,
+            loadingState = UriGroupInspectorState.Loading(groupId),
+            fallbackErrorResId = R.string.uri_group_inspector_unavailable,
+            logTag = "UriGroupInspector",
+            load = { session.requestGroupProfileAsync(groupId) },
+            onLoaded = { profile -> UriGroupInspectorState.Loaded(profile) },
+            onError = { message ->
+                UriGroupInspectorState.Error(
+                    groupId = groupId,
+                    message = message,
+                )
+            },
+        )
     }
 
     fun dismissGroupInspector() {
@@ -10596,22 +10808,21 @@ class ViewerHost(
     }
 
     fun openParcelInspector(parcelId: UUID) {
-        parcelInspectorJob?.cancel()
-        parcelInspectorState.value = UriParcelInspectorState.Loading(parcelId)
-        parcelInspectorJob = scope.launch {
-            val result = runCatching { session.requestParcelInfo(parcelId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val info = result.getOrNull()
-            parcelInspectorState.value = if (info != null) {
-                UriParcelInspectorState.Loaded(info)
-            } else {
+        parcelInspectorJob = launchUriInspectorLoad(
+            priorJob = parcelInspectorJob,
+            stateFlow = parcelInspectorState,
+            loadingState = UriParcelInspectorState.Loading(parcelId),
+            fallbackErrorResId = R.string.uri_parcel_inspector_unavailable,
+            logTag = "UriParcelInspector",
+            load = { session.requestParcelInfo(parcelId) },
+            onLoaded = { info -> UriParcelInspectorState.Loaded(info) },
+            onError = { message ->
                 UriParcelInspectorState.Error(
                     parcelId = parcelId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissParcelInspector() {
@@ -10684,22 +10895,21 @@ class ViewerHost(
     }
 
     fun openExperienceInspector(experienceId: UUID) {
-        experienceInspectorJob?.cancel()
-        experienceInspectorState.value = UriExperienceInspectorState.Loading(experienceId)
-        experienceInspectorJob = scope.launch {
-            val result = runCatching { session.requestExperienceSummary(experienceId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val summary = result.getOrNull()
-            experienceInspectorState.value = if (summary != null) {
-                UriExperienceInspectorState.Loaded(summary)
-            } else {
+        experienceInspectorJob = launchUriInspectorLoad(
+            priorJob = experienceInspectorJob,
+            stateFlow = experienceInspectorState,
+            loadingState = UriExperienceInspectorState.Loading(experienceId),
+            fallbackErrorResId = R.string.uri_experience_inspector_unavailable,
+            logTag = "UriExperienceInspector",
+            load = { session.requestExperienceSummary(experienceId) },
+            onLoaded = { summary -> UriExperienceInspectorState.Loaded(summary) },
+            onError = { message ->
                 UriExperienceInspectorState.Error(
                     experienceId = experienceId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissExperienceInspector() {
@@ -10708,22 +10918,21 @@ class ViewerHost(
     }
 
     fun openClassifiedInspector(classifiedId: UUID) {
-        classifiedInspectorJob?.cancel()
-        classifiedInspectorState.value = UriClassifiedInspectorState.Loading(classifiedId)
-        classifiedInspectorJob = scope.launch {
-            val result = runCatching { session.requestClassifiedDetail(classifiedId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val detail = result.getOrNull()
-            classifiedInspectorState.value = if (detail != null) {
-                UriClassifiedInspectorState.Loaded(detail)
-            } else {
+        classifiedInspectorJob = launchUriInspectorLoad(
+            priorJob = classifiedInspectorJob,
+            stateFlow = classifiedInspectorState,
+            loadingState = UriClassifiedInspectorState.Loading(classifiedId),
+            fallbackErrorResId = R.string.uri_classified_inspector_unavailable,
+            logTag = "UriClassifiedInspector",
+            load = { session.requestClassifiedDetail(classifiedId) },
+            onLoaded = { detail -> UriClassifiedInspectorState.Loaded(detail) },
+            onError = { message ->
                 UriClassifiedInspectorState.Error(
                     classifiedId = classifiedId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissClassifiedInspector() {
@@ -10732,22 +10941,21 @@ class ViewerHost(
     }
 
     fun openEventInspector(eventId: Long) {
-        eventInspectorJob?.cancel()
-        eventInspectorState.value = UriEventInspectorState.Loading(eventId)
-        eventInspectorJob = scope.launch {
-            val result = runCatching { session.requestEventInfo(eventId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val info = result.getOrNull()
-            eventInspectorState.value = if (info != null) {
-                UriEventInspectorState.Loaded(info)
-            } else {
+        eventInspectorJob = launchUriInspectorLoad(
+            priorJob = eventInspectorJob,
+            stateFlow = eventInspectorState,
+            loadingState = UriEventInspectorState.Loading(eventId),
+            fallbackErrorResId = R.string.uri_event_inspector_unavailable,
+            logTag = "UriEventInspector",
+            load = { session.requestEventInfo(eventId) },
+            onLoaded = { info -> UriEventInspectorState.Loaded(info) },
+            onError = { message ->
                 UriEventInspectorState.Error(
                     eventId = eventId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissEventInspector() {
@@ -11026,6 +11234,10 @@ class ViewerHost(
 
     fun refreshVoiceTelecomLocale(refreshContext: Context = app) {
         voiceTelecomCoordinator.refreshLocale(refreshContext)
+    }
+
+    fun refreshRentRemindersLocale(refreshContext: Context = app) {
+        landWatchdog.refreshLocale(refreshContext)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -13122,6 +13334,70 @@ class ViewerHost(
         if (pendingBuildStudioEdit.value?.requestId == requestId) pendingBuildStudioEdit.value = null
     }
 
+    /**
+     * Queues a one-shot desktop build command for `WorldScreen` / `BuildStudioSheet`.
+     *
+     * `UNDO` and `REDO` are ignored when Build Studio is closed or has no available history so
+     * they never unexpectedly open Build Studio. `TOGGLE_BUILD_TOOLS` only navigates to `WORLD`
+     * when opening Build Studio.
+     */
+    fun requestDesktopBuildCommand(command: DesktopBuildCommand) {
+        val isBuildStudioOpen = activeWorldToolName.value.equals("BUILD_STUDIO", ignoreCase = true)
+        when (command) {
+            DesktopBuildCommand.UNDO -> {
+                if (!isBuildStudioOpen || !buildUndoRedoAvailability.value.canUndo) return
+            }
+
+            DesktopBuildCommand.REDO -> {
+                if (!isBuildStudioOpen || !buildUndoRedoAvailability.value.canRedo) return
+            }
+
+            DesktopBuildCommand.TOGGLE_BUILD_TOOLS -> {
+                val requestId = navigationRequestSeq.incrementAndGet()
+                pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+                    requestId = requestId,
+                    command = command,
+                )
+                if (!isBuildStudioOpen) {
+                    val _ = requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+                }
+                return
+            }
+
+            DesktopBuildCommand.MODE_FOCUS,
+            DesktopBuildCommand.MODE_MOVE,
+            DesktopBuildCommand.MODE_ROTATE,
+            DesktopBuildCommand.MODE_STRETCH,
+            -> {
+                val requestId = navigationRequestSeq.incrementAndGet()
+                pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+                    requestId = requestId,
+                    command = command,
+                )
+                val _ = requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+                return
+            }
+        }
+        val requestId = navigationRequestSeq.incrementAndGet()
+        pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+            requestId = requestId,
+            command = command,
+        )
+    }
+
+    fun consumeDesktopBuildCommand(requestId: Long) {
+        if (pendingDesktopBuildCommand.value?.requestId == requestId) {
+            pendingDesktopBuildCommand.value = null
+        }
+    }
+
+    fun reportBuildUndoRedoAvailability(canUndo: Boolean, canRedo: Boolean) {
+        val next = BuildUndoRedoAvailability(canUndo = canUndo, canRedo = canRedo)
+        if (buildUndoRedoAvailability.value != next) {
+            buildUndoRedoAvailability.value = next
+        }
+    }
+
     fun reportMoreSubscreen(screenName: String?) {
         val pending = pendingMoreNavigation.value
         if (pending != null && !pending.second.equals(screenName, ignoreCase = true)) {
@@ -14533,6 +14809,10 @@ class ViewerHost(
         )
         _bulkUploadTrimEvent.value = MemoryTrimEvent(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _poserCaptureTrimEvent.value = MemoryTrimEvent(
+            sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
@@ -16856,8 +17136,11 @@ class ViewerHost(
      * Unpacks a boxed Inventory object (`assetType == 6`) via [BoxUnpackCoordinator].
      * Never calls `deleteObject`.
      */
-    fun unpackBoxItem(item: InventoryItem) {
-        boxUnpackCoordinator.unpackBoxItem(item)
+    fun unpackBoxItem(
+        item: InventoryItem,
+        alsoTryOn: Boolean = false,
+    ) {
+        boxUnpackCoordinator.unpackBoxItem(item, alsoTryOn = alsoTryOn)
     }
 
     /**
@@ -16868,8 +17151,49 @@ class ViewerHost(
         obj: SimObject,
         displayName: String? = null,
         alsoWear: Boolean = false,
+        tryOn: Boolean = false,
     ) {
-        boxUnpackCoordinator.unpackRezzedObject(obj, displayName, alsoWear)
+        boxUnpackCoordinator.unpackRezzedObject(obj, displayName, alsoWear = alsoWear, tryOn = tryOn)
+    }
+
+    /**
+     * Start or chain an in-memory Try-On Sandbox session for [folderId] without creating any
+     * temporary inventory folders or links.
+     */
+    suspend fun tryOnOutfitFolderResult(
+        folderId: UUID,
+        demoName: String,
+        replace: Boolean = false,
+    ): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
+        session.wearOutfitFolderResult(folderId, replace = replace)
+    }
+
+    /** Refresh the active try-on diff against the latest appearance and ARC state. */
+    fun refreshTryOnDiff() {
+        tryOnSandboxController.refreshDiff()
+    }
+
+    /** Keep the currently worn demo items and clear the in-memory try-on baseline. */
+    fun keepTryOnSession() {
+        tryOnSandboxController.keep()
+    }
+
+    /** Revert the avatar back to the original pre-try-on baseline snapshot (RLVa-gated per slot). */
+    suspend fun revertTryOnSession(): app.linkpoint.core.TryOnRevertResult = tryOnSandboxController.revert()
+
+    /** Toggle a single attachment diff entry (remove added or restore displaced item). */
+    suspend fun toggleTryOnAttachmentDiff(
+        entry: app.linkpoint.core.TryOnAttachmentDiffEntry,
+    ): OutfitActionResult = tryOnSandboxController.toggleAttachmentDiff(entry)
+
+    /** Toggle a single wearable/alpha diff entry (remove added or restore displaced item). */
+    suspend fun toggleTryOnWearableDiff(
+        entry: app.linkpoint.core.TryOnWearableDiffEntry,
+    ): OutfitActionResult = tryOnSandboxController.toggleWearableDiff(entry)
+
+    /** Dismiss any transient notice banner on the active try-on session. */
+    fun dismissTryOnNotice() {
+        tryOnSandboxController.clearNotice()
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */

@@ -1,0 +1,414 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.CheckboxControlStyle
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.RadioControlStyle
+import app.linkpoint.viewer.theme.SliderThumbStyle
+import app.linkpoint.viewer.theme.SliderTrackStyle
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
+import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.SkinRadioIndicator
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
+import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Behavioral Compose Robolectric tests for [LayoutPacks.TERMINAL] ([NavChrome.BOTTOM_TERMINAL]),
+ * covering:
+ * - [TerminalWireframeShell] start rail (`shell_terminal_rail`), compact-height merged rail
+ *   header (`shell_compact_rail_header`), compact bottom bar (`shell_terminal_bar`), and active
+ *   tab selection
+ * - [ThemedDialog] and [ThemedBottomSheet] Terminal CRT chrome tokens, `adaptive_bottom_sheet`,
+ *   and [SheetDragHandleStyle.TERMINAL_RULE]
+ * - [LayoutWireframePreview] with [NavChrome.BOTTOM_TERMINAL] across standard and high-density
+ *   [LocalDensity] configurations
+ * - [SkinCheckboxIndicator] (`skin_checkbox_terminal`), [SkinRadioIndicator]
+ *   (`skin_radio_terminal`), and [SkinSlider] (`skin_slider_thumb_terminal`)
+ */
+@RunWith(RobolectricTestRunner::class)
+class TerminalShellAndControlsComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val darkPalette by lazy { Palettes.ALL.first { !it.light } }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun terminalWireframeShellRendersStartRailAndSwitchesActiveTabOnWideLayout() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                    val state = ShellChromeState(
+                        title = "Local Chat",
+                        subtitle = "Ahern",
+                        balance = "L$ 1,250",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = { selectedDestination = it },
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor(LayoutPacks.TERMINAL.key),
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = state,
+                    ) {
+                        Text("TERMINAL_BODY")
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell_terminal_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_rail_header").assertDoesNotExist()
+        composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
+            .assertIsDisplayed()
+            .assertIsSelected()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, selectedDestination)
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+            .assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun terminalWireframeShellMergesCompactHeightHeaderIntoStartRail() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                    val state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern",
+                        balance = "L$ 1,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        snack = remember { SnackbarHostState() },
+                        host = host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor(LayoutPacks.TERMINAL.key),
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = state,
+                    ) {
+                        Text("COMPACT_LANDSCAPE_BODY")
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell_terminal_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_rail_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_rail_header_actions_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_terminal_bar").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun terminalWireframeShellRendersBottomBarOnCompactPhone() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                    val state = ShellChromeState(
+                        title = "Local Chat",
+                        subtitle = "Ahern",
+                        balance = "L$ 1,250",
+                        isWide = false,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = { selectedDestination = it },
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor(LayoutPacks.TERMINAL.key),
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = state,
+                    ) {
+                        Text("PHONE_BODY")
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell_terminal_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_terminal_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_terminal_bar_top_divider").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
+            .assertIsDisplayed()
+            .assertIsSelected()
+    }
+
+    @Test
+    fun terminalThemedDialogResolvesCrtChromeTokensAndHandlesActions() {
+        val cs = buildLinkpointColorScheme(darkPalette, LayoutPacks.TERMINAL)
+        val extra = buildLinkpointExtraColors(darkPalette, LayoutPacks.TERMINAL)
+        val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra)
+        assertEquals(ChromeProfile.TERMINAL_CRT, look.chromeProfile)
+
+        val tokens = modalChromeTokens(
+            pack = LayoutPacks.TERMINAL,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = Typography(),
+            extra = extra,
+            resolvedLook = look,
+        )
+        assertEquals(cs.background, tokens.opaqueSurfaceRef)
+        assertEquals(1.dp, tokens.borderWidth)
+        assertNotNull(tokens.border)
+
+        var confirmed = false
+        var dismissed = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                    ThemedDialog(
+                        title = "Terminal Command",
+                        subtitle = "TTY0",
+                        onDismissRequest = { dismissed = true },
+                        playTransitionSound = false,
+                        closeTestTag = "terminal_dialog_close",
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = { confirmed = true },
+                                variant = ThemedButtonVariant.PRIMARY,
+                            ) {
+                                Text("Confirm")
+                            }
+                        },
+                    ) {
+                        Text("Execute diagnostic probe")
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("[ TERMINAL COMMAND ]").assertIsDisplayed()
+        composeRule.onNodeWithText("Execute diagnostic probe").assertIsDisplayed()
+        composeRule.onNodeWithText("Confirm").assertIsDisplayed().performClick()
+        assertTrue(confirmed)
+        composeRule.onNodeWithTag("tool_panel_close").assertIsDisplayed().performClick()
+        assertTrue(dismissed)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun terminalThemedBottomSheetRendersAdaptiveSheetAndTerminalRuleHandle() {
+        val cs = buildLinkpointColorScheme(darkPalette, LayoutPacks.TERMINAL)
+        val extra = buildLinkpointExtraColors(darkPalette, LayoutPacks.TERMINAL)
+        val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra)
+
+        assertEquals(SheetDragHandleStyle.TERMINAL_RULE, sheetDragHandleStyleFor(LayoutPacks.TERMINAL))
+        assertNull(sheetDragHandleShapeFor(SheetDragHandleStyle.TERMINAL_RULE, look))
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        title = "Terminal Sheet",
+                        subtitle = "Wireframe Drawer",
+                        sheetState = sheetState,
+                        playTransitionSound = false,
+                        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    ) {
+                        Text("TERMINAL_SHEET_CONTENT")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("[ TERMINAL SHEET ]").assertIsDisplayed()
+        composeRule.onNodeWithText("TERMINAL_SHEET_CONTENT").assertIsDisplayed()
+    }
+
+    @Test
+    fun layoutWireframePreviewRendersBottomTerminalAcrossStandardAndHighDensity() {
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                    CompositionLocalProvider(LocalDensity provides Density(density = 2.0f, fontScale = 1.0f)) {
+                        LayoutWireframePreview(
+                            chrome = NavChrome.BOTTOM_TERMINAL,
+                            selected = true,
+                            modifier = Modifier
+                                .size(width = 72.dp, height = 52.dp)
+                                .testTag("wireframe_terminal_standard_density"),
+                        )
+                    }
+                    CompositionLocalProvider(LocalDensity provides Density(density = 4.0f, fontScale = 1.5f)) {
+                        LayoutWireframePreview(
+                            chrome = NavChrome.BOTTOM_TERMINAL,
+                            selected = false,
+                            modifier = Modifier
+                                .size(width = 72.dp, height = 52.dp)
+                                .testTag("wireframe_terminal_high_density"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("wireframe_terminal_standard_density")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(70.dp)
+            .assertHeightIsAtLeast(50.dp)
+        composeRule.onNodeWithTag("wireframe_terminal_high_density")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(70.dp)
+            .assertHeightIsAtLeast(50.dp)
+    }
+
+    @Test
+    fun terminalSkinNativeControlsRenderCheckboxRadioAndSliderThumb() {
+        val cs = buildLinkpointColorScheme(darkPalette, LayoutPacks.TERMINAL)
+        val extra = buildLinkpointExtraColors(darkPalette, LayoutPacks.TERMINAL)
+        val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra)
+
+        assertEquals(CheckboxControlStyle.TERMINAL_BOX, look.controlProfile.checkboxStyle)
+        assertEquals(RadioControlStyle.TERMINAL_RING, look.controlProfile.radioStyle)
+        assertEquals(SliderThumbStyle.TERMINAL_BLOCK, look.controlProfile.sliderThumbStyle)
+        assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, look.controlProfile.sliderTrackStyle)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Box(modifier = Modifier.padding(4.dp)) {
+                            SkinCheckboxIndicator(checked = true, enabled = true)
+                        }
+                        Box(modifier = Modifier.padding(4.dp)) {
+                            SkinRadioIndicator(selected = true, enabled = true)
+                        }
+                        SkinSlider(
+                            value = 0.5f,
+                            onValueChange = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("skin_checkbox_terminal", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("skin_radio_terminal", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("skin_slider_thumb_terminal", useUnmergedTree = true).assertIsDisplayed()
+    }
+}

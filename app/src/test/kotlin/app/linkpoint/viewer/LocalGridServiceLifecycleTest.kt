@@ -1,8 +1,10 @@
 package app.linkpoint.viewer
 
 import android.app.Service
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -644,6 +646,206 @@ class LocalGridServiceLifecycleTest {
         } finally {
             service.onDestroy()
         }
+    }
+
+    @Test
+    fun `createAndStartServer passes resolved DeviceTierDefaults config into LocalGridServer`() {
+        val capturedConfigs = mutableListOf<app.linkpoint.core.sim.LocalGridServerConfig>()
+        val service = object : LocalGridService() {
+            override fun resolveDeviceTierDefaults(): DeviceTierDefaults = DeviceTierDefaults.CONSTRAINED
+
+            override fun createServer(
+                storageFile: File,
+                advertisedHost: String,
+                bindAddress: String,
+                inviteCode: String,
+                serverConfig: app.linkpoint.core.sim.LocalGridServerConfig,
+            ): LocalGridServer {
+                capturedConfigs += serverConfig
+                return LocalGridServer(
+                    storageFile = storageFile,
+                    advertisedHost = advertisedHost,
+                    bindAddress = bindAddress,
+                    httpPort = 0,
+                    udpPort = 0,
+                    inviteCode = inviteCode,
+                    clock = ::nowMs,
+                    config = serverConfig,
+                )
+            }
+        }
+        val started = service.createAndStartServer(
+            storageFile = File(tempDir, "residents.properties"),
+            advertisedHost = "127.0.0.1",
+            bindAddress = "127.0.0.1",
+            inviteCode = "12345678",
+        )
+        try {
+            assertEquals(listOf(DeviceTierDefaults.CONSTRAINED.localGridServerConfig), capturedConfigs)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.localGridServerConfig, started.config)
+        } finally {
+            started.close()
+        }
+    }
+
+    @Test
+    fun `onTrimMemory moderate and normal keep server alive while aggressive stops idle zero-peer server`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 201)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            val active = service.server
+            assertNotNull(active)
+            assertEquals(0, active!!.connectedPeerCount)
+
+            // MODERATE (level 5) and NORMAL (level 10) must not stop the server.
+            service.onTrimMemory(5)
+            assertTrue(LocalGridRuntime.status.value is LocalGridStatus.Hosting)
+            assertNotNull(service.server)
+            assertEquals(0, service.stopSelfCount)
+
+            service.onTrimMemory(10)
+            assertTrue(LocalGridRuntime.status.value is LocalGridStatus.Hosting)
+            assertNotNull(service.server)
+            assertEquals(0, service.stopSelfCount)
+
+            // AGGRESSIVE (onLowMemory / TRIM_MEMORY_BACKGROUND) with 0 peers stops cleanly.
+            service.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+            assertEquals(LocalGridStatus.Stopped, LocalGridRuntime.status.value)
+            assertNull(service.server)
+            assertEquals(false, service.lastEnabledPref)
+            assertEquals(1, service.stopSelfCount)
+        } finally {
+            service.onDestroy()
+        }
+    }
+
+    @Test
+    fun `onLowMemory keeps server running when a peer is connected`(): Unit = runBlocking {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 202)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            val active = service.server!!
+            val secret = LocalGridRuntime.activeSecret()!!
+            val grid = Grid("local", "Local Region", active.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Active Resident", secret, deviceId = "active-peer"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val target = InetAddress.getByName(login.simIp)
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 3_000
+                val msg = Messages.useCircuitCode(login.circuitCode, sid, aid)
+                val bytes = PacketCodec.encode(1, PacketFlags.RELIABLE, msg.id, msg.body)
+                socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+                val buf = ByteArray(65_507)
+                val deadline = System.currentTimeMillis() + 3_000L
+                var acked = false
+                while (System.currentTimeMillis() < deadline && !acked) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val packet = PacketCodec.decode(buf, dp.length)
+                    if (packet.messageId == Msg.PacketAck) {
+                        acked = true
+                    }
+                }
+                assertTrue("Expected PacketAck for UseCircuitCode", acked)
+            }
+            assertEquals(1, active.connectedPeerCount)
+
+            service.onLowMemory()
+
+            assertTrue(
+                "Aggressive trim must not stop server while peers are connected",
+                LocalGridRuntime.status.value is LocalGridStatus.Hosting,
+            )
+            assertNotNull(service.server)
+            assertEquals(1, active.connectedPeerCount)
+            assertEquals(0, service.stopSelfCount)
+        } finally {
+            service.onDestroy()
+        }
+    }
+
+    @Test
+    fun `onTimeout autosaves active LocalGrid scene before stopping`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 201)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            val store = LocalGridRuntime.studioProjectStore(tempDir)
+            assertFalse(store.projectFile.isFile)
+
+            service.onTimeout(201, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+
+            assertTrue("onTimeout must persist .pfs autosave", store.projectFile.isFile)
+            assertNull(service.server)
+        } finally {
+            service.onDestroy()
+        }
+    }
+
+    @Test
+    fun `onTaskRemoved autosaves active LocalGrid scene before stopping`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 202)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            val store = LocalGridRuntime.studioProjectStore(tempDir)
+            assertFalse(store.projectFile.isFile)
+
+            service.onTaskRemoved(Intent())
+
+            assertTrue("onTaskRemoved must persist .pfs autosave", store.projectFile.isFile)
+            assertNull(service.server)
+        } finally {
+            service.onDestroy()
+        }
+    }
+
+    @Test
+    fun `onDestroy and periodic autosave tick persist active LocalGrid scene`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        val _ = service.onStartCommand(Intent(), 0, 203)
+        assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+        val store = LocalGridRuntime.studioProjectStore(tempDir)
+
+        // Periodic autosave tick writes initial projectFile
+        val periodicResult = service.autosaveActiveProjectNow()
+        assertNotNull("Periodic autosave must succeed while server is active", periodicResult)
+        assertTrue(store.projectFile.isFile)
+
+        // onDestroy writes another autosave (rotating previous into .bak.1) before stopping server
+        service.onDestroy()
+        assertTrue(store.projectFile.isFile)
+        assertTrue("onDestroy autosave should rotate prior autosave to .bak.1", store.backupFile(1).isFile)
+        assertNull(service.server)
     }
 
     private fun resolveAppFile(relativePath: String): File {

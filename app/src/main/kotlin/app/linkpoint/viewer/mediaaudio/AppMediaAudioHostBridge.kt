@@ -104,6 +104,8 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.VOICE_MISSED_CALL_TITLE -> R.string.voice_missed_call_title
             MediaAudioStringKey.VOICE_MISSED_CHANNEL -> R.string.voice_missed_channel
             MediaAudioStringKey.VOICE_MISSED_GROUP_CALL_TITLE -> R.string.voice_missed_group_call_title
+            MediaAudioStringKey.VOICE_VIP_INCOMING_CHANNEL -> R.string.voice_vip_incoming_channel
+            MediaAudioStringKey.VOICE_VIP_MISSED_CHANNEL -> R.string.voice_vip_missed_channel
             MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS -> R.string.world_sound_media_filter_blocked_status
             MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS -> R.string.world_sound_media_filter_pending_status
             MediaAudioStringKey.WORLD_SOUND_STREAM_ACCESS_DENIED_HTTP -> R.string.world_sound_stream_access_denied_http
