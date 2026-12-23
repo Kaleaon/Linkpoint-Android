@@ -1198,6 +1198,7 @@ internal class MeshSliceDownloader(
         lod: String,
         evictHeader: Boolean,
         evictSkin: Boolean,
+        expectedDirGeneration: Long? = null,
     ) {
         removeRamSlice(id, lod)
         if (evictSkin) removeRamSlice(id, SKIN_SLICE_NAME)
@@ -1209,17 +1210,22 @@ internal class MeshSliceDownloader(
         ramOpaque.remove(id)
 
         val dc = diskCache?.takeIf { it.enabled } ?: return
+        val dirGen = expectedDirGeneration ?: dc.dirGeneration()
         val keys = ArrayList<String>(3)
         keys += lodSliceDiskKey(id, lod)
         if (evictSkin) keys += skinSliceDiskKey(id)
         if (evictHeader) keys += headerDiskKey(id)
         withContext(ioDispatcher) {
-            val _ = runCatching { dc.removeKeys(keys) }
+            val _ = runCatching { dc.removeKeys(keys, expectedDirGeneration = dirGen) }
         }
     }
 
     /** Non-suspending eviction used after a non-recoverable decode failure. */
-    fun evictAsync(id: UUID, lod: String? = null) {
+    fun evictAsync(
+        id: UUID,
+        lod: String? = null,
+        expectedDirGeneration: Long? = null,
+    ) {
         if (lod != null) {
             removeRamSlice(id, lod)
         } else {
@@ -1232,6 +1238,7 @@ internal class MeshSliceDownloader(
         ramOpaque.remove(id)
 
         val dc = diskCache?.takeIf { it.enabled } ?: return
+        val dirGen = expectedDirGeneration ?: dc.dirGeneration()
         val keys = if (lod != null) {
             listOf(lodSliceDiskKey(id, lod))
         } else {
@@ -1242,7 +1249,7 @@ internal class MeshSliceDownloader(
             }
         }
         scope.launch(ioDispatcher) {
-            val _ = runCatching { dc.removeKeys(keys) }
+            val _ = runCatching { dc.removeKeys(keys, expectedDirGeneration = dirGen) }
         }
     }
 
