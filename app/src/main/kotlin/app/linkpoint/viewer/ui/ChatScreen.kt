@@ -965,6 +965,8 @@ private fun LocalChat(
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val localTypingPeers by host.session.localTypingPeers.collectAsStateWithLifecycle()
     val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
@@ -1173,6 +1175,18 @@ private fun LocalChat(
         val activeChannel = resolveActiveChatChannel(text)
         val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
         val activeInputDescription = resolveWorldChatInputDescription(text, range)
+        val localTypingText = rememberLocalTypingText(
+            typingPeers = localTypingPeers,
+            redactNames = hideNearbyNames || privacyShield.isActive,
+        )
+        if (localTypingText != null) {
+            LocalTypingIndicatorRow(
+                text = localTypingText,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("local_typing_indicator"),
+            )
+        }
         Composer(
             host = host,
             text = text,

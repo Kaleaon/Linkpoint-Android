@@ -620,6 +620,10 @@
     <string name="social_chat_logs_chip">Logs</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s and %2$d other are typing…</item>
+        <item quantity="other">%1$s and %2$d others are typing…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Mention %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mention %1$s, %2$d meter away</item>
@@ -649,6 +653,7 @@
     <string name="social_chat_send_im">Send IM</string>
     <string name="social_chat_show_original">Show original</string>
     <string name="social_chat_show_translation">Show translation</string>
+    <string name="social_chat_someone_is_typing">Someone is typing…</string>
     <string name="social_chat_switch_range_action">Switch to %1$s range</string>
     <string name="social_chat_tap_to_open_conversation">Tap to open conversation</string>
     <string name="social_chat_teleport_offer">Teleport Offer</string>
@@ -664,6 +669,7 @@
     <string name="social_chat_translation_error_translation_failed">Translation failed</string>
     <string name="social_chat_translation_pack_required">Language pack required</string>
     <string name="social_chat_translation_retry">Retry</string>
+    <string name="social_chat_two_typing">%1$s and %2$s are typing…</string>
     <string name="social_chat_unblock_resident">Unblock Resident</string>
     <string name="social_conference_cancel">Cancel</string>
     <string name="social_conference_select">Conference</string>

@@ -650,6 +650,10 @@
     <string name="social_chat_logs_chip">Journaux</string>
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
     <string name="social_chat_lure_from">À partir de %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s et %2$d autre personne écrivent…</item>
+        <item quantity="other">%1$s et %2$d autres personnes écrivent…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Mentionner %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mentionner %1$s, à %2$d mètre</item>
@@ -680,6 +684,7 @@
     <string name="social_chat_send_im">Envoyer un IM</string>
     <string name="social_chat_show_original">Afficher l\'original</string>
     <string name="social_chat_show_translation">Afficher la traduction</string>
+    <string name="social_chat_someone_is_typing">Quelqu’un est en train d’écrire…</string>
     <string name="social_chat_switch_range_action">Passer à la portée %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Touchez pour ouvrir la conversation</string>
     <string name="social_chat_teleport_offer">Offre de téléportation</string>
@@ -695,6 +700,7 @@
     <string name="social_chat_translation_error_translation_failed">Échec de la traduction</string>
     <string name="social_chat_translation_pack_required">Pack de langue requis</string>
     <string name="social_chat_translation_retry">Réessayer</string>
+    <string name="social_chat_two_typing">%1$s et %2$s sont en train d’écrire…</string>
     <string name="social_chat_unblock_resident">Débloquer le résident</string>
     <string name="social_conference_cancel">Annuler</string>
     <string name="social_conference_select">Conférence</string>
