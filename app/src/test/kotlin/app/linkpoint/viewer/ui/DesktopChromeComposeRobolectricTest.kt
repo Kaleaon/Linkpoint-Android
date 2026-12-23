@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
@@ -309,9 +312,12 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
         assertTrue(camHudActive)
 
-        // All 8 default dock buttons exist and fire callbacks
+        // All 8 default dock buttons exist, expose localized contentDescription, and fire callbacks
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { id ->
-            val _ = composeRule.onNodeWithTag("desktop_dock_btn_${id.id}").performClick()
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_${id.id}")
+                .assertContentDescriptionEquals(appContext.getString(id.contentDescriptionRes))
+                .performClick()
         }
         assertEquals(DesktopDockButtonId.DEFAULT_DOCK_IDS, clickedDockButtons)
     }
@@ -505,6 +511,24 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals(android.view.KeyEvent.KEYCODE_F, allItems["Search"]?.keycode)
         assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Search"]?.modifiers)
+    }
+
+    @Test
+    fun buildDesktopKeyboardShortcutGroups_localizesHeadersAndLabelsForNonEnglishLocale() {
+        val baseContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val germanConfig = Configuration(baseContext.resources.configuration).apply {
+            setLocale(java.util.Locale.GERMAN)
+        }
+        val germanContext = baseContext.createConfigurationContext(germanConfig)
+        val groups = buildDesktopKeyboardShortcutGroups(germanContext)
+        assertEquals(
+            listOf("Desktop-Menü", "Baumodus", "Floater & Fenster"),
+            groups.map { it.label.toString() },
+        )
+        val allItems = groups.flatMap { it.items }.associateBy { it.label.toString() }
+        assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Schnappschuss aufnehmen"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_B, allItems["Build-Tools umschalten"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Sitzen / Stehen"]?.keycode)
     }
 
     @Test
@@ -812,7 +836,7 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(ToggleableState.On, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
 
-        // 4. All 8 default dock buttons expose their localized content description, ToggleableState, and non-color cues.
+        // 4. All 8 default dock buttons expose their localized contentDescriptionRes, ToggleableState, and non-color cues.
         val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { dockId ->
             val btnNode = composeRule.onNodeWithTag("desktop_dock_btn_${dockId.id}")
@@ -2052,8 +2076,8 @@ class DesktopChromeComposeRobolectricTest {
         )
 
         val floaters = listOf(
-            DesktopFloaterEntry(id = "inventory", title = "Inventory", isOpen = true, isFocused = true),
-            DesktopFloaterEntry(id = "chat", title = "Chat", isOpen = true, isMinimized = true),
+            DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
+            DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
         )
         val dockButtons = defaultDesktopDockButtons().map { btn ->
             if (btn.id == DesktopDockButtonId.FLY) btn.copy(active = true) else btn

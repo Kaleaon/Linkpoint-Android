@@ -460,7 +460,7 @@ internal fun DesktopMenuButtonsRow(
                                 }
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
-                                label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
+                                label = item.labelRes?.let { stringResource(it) }.orEmpty(),
                                 shortcutLabel = item.shortcutLabel,
                                 checked = item.checked,
                                 isActive = isActive,
@@ -506,8 +506,8 @@ internal fun DesktopMenuTelemetryStrip(
     val maturity = telemetry?.regionMaturity?.trim()?.takeIf { it.isNotEmpty() && isConnected }
     val regionText = if (maturity != null) "$regionName [$maturity]" else regionName
     val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
-    val fpsText = if (fpsValue != null) "$fpsValue FPS" else "— FPS"
-    val balanceLabel = state.balance.ifBlank { "L$ —" }
+    val fpsText = stringResource(R.string.world_lag_meter_fps_value, fpsValue?.toString() ?: "—")
+    val balanceLabel = state.balance.ifBlank { stringResource(R.string.commerce_linden_placeholder) }
     val clockLabel = state.desktopChrome.clockText.ifBlank { "—" }
 
     val balanceColor = if (aeroColors != null) {
@@ -823,7 +823,7 @@ internal fun DesktopTaskbar(
                             UiInteractionSound.BUTTON_TAP
                         }
                         DesktopTaskbarWindowPill(
-                            title = if (floater.titleRes != 0) stringResource(floater.titleRes) else floater.title,
+                            title = stringResource(floater.titleRes),
                             isFocused = floater.isFocused,
                             isMinimized = floater.isMinimized,
                             onClick = { desktop.onFloaterPillClick(floater.id) },
