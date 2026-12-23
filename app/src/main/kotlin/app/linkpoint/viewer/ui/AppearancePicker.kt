@@ -93,6 +93,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
+import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -1260,14 +1261,10 @@ private fun LiveDesignPreviewCard(
         PreviewCardChrome.SWISS_HAIRLINE -> if (useEditorialInkRules) {
             Modifier
                 .fillMaxWidth()
+                .drawTopHairlineRule(width = 1.dp, color = previewLook.headerDividerColor)
                 .drawWithContent {
                     drawContent()
                     val rulePx = 1.dp.toPx()
-                    drawRect(
-                        color = previewLook.headerDividerColor,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, rulePx),
-                    )
                     drawRect(
                         color = previewLook.headerDividerColor,
                         topLeft = Offset(0f, size.height - rulePx),
@@ -1360,7 +1357,10 @@ private fun LiveDesignPreviewCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(topRuleWidth)
-                                    .background(previewLook.headerDividerColor)
+                                    .drawTopHairlineRule(
+                                        width = topRuleWidth,
+                                        color = previewLook.headerDividerColor,
+                                    )
                                     .align(Alignment.TopCenter)
                                     .testTag("appearance_live_preview_top_rule"),
                             )

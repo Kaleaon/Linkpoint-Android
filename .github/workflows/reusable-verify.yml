@@ -1236,6 +1236,7 @@ jobs:
             --title "Multi-Teleport PSS Soak & Trim Report" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
             --baseline tools/ci/pss_soak_baseline.json \
+            --fail-on-new \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload thermal stability and SceneDiagnostics reports
@@ -1259,6 +1260,7 @@ jobs:
             --title "On-Device Thermal Stability & Telemetry Report" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
             --baseline tools/ci/thermal_stability_baseline.json \
+            --fail-on-new \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Warn that instrumentation failure was overridden for this manual Publish
