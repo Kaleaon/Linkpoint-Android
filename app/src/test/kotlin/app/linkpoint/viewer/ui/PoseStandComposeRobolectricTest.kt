@@ -6,12 +6,15 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -34,7 +38,9 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -144,8 +150,8 @@ class PoseStandComposeRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("quick_prefs_pose_stand_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("quick_prefs_pose_stand_toggle").performClick()
+        composeRule.onNodeWithTag("quick_prefs_pose_stand_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_prefs_pose_stand_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertTrue(host.poseStandState.value.active)
@@ -306,6 +312,72 @@ class PoseStandComposeRobolectricTest {
                 abs(polishedCorner.blue - outerBackdrop.blue) <= 0.04f,
         )
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun poseStandActiveStatusDotUsesSquareCornersInArtDecoAndCircularInLiquidGlass() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandEnabled(true)
+        var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var observedLook: ResolvedLook? = null
+        var observedPrimary = Color.Unspecified
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("deco"),
+                    layout = activePack,
+                ) {
+                    observedLook = LocalLinkpointLook.current
+                    observedPrimary = MaterialTheme.colorScheme.primary
+                    PoseStandControlCard(host = host, tagPrefix = "dot_shape_check")
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("dot_shape_check_pose_stand_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("dot_shape_check_pose_stand_toggle").assertIsDisplayed()
+        assertEquals(RectangleShape, observedLook?.statusDotShape)
+
+        val artDecoToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_toggle")
+        val artDecoDotLeft = 12
+        val artDecoDotTop = ((artDecoToggle.height - 8) / 2).coerceAtLeast(0)
+        val artDecoCorner = Color(artDecoToggle.getPixel(artDecoDotLeft, artDecoDotTop))
+        val artDecoCenter = Color(artDecoToggle.getPixel(artDecoDotLeft + 4, artDecoDotTop + 4))
+        assertTrue(
+            "Art Deco PoseStand active status dot center must be filled with primary color",
+            colorsClose(artDecoCenter, observedPrimary),
+        )
+        assertTrue(
+            "Art Deco PoseStand active status dot must have 0dp sharp corners (top-left pixel matches primary)",
+            colorsClose(artDecoCorner, observedPrimary),
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.LIQUID_GLASS }
+        val _ = composeRule.onNodeWithTag("dot_shape_check_pose_stand_toggle").assertIsDisplayed()
+        assertEquals(CircleShape, observedLook?.statusDotShape)
+
+        val lgToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_toggle")
+        val lgDotLeft = 12
+        val lgDotTop = ((lgToggle.height - 8) / 2).coerceAtLeast(0)
+        val lgCorner = Color(lgToggle.getPixel(lgDotLeft, lgDotTop))
+        val lgCenter = Color(lgToggle.getPixel(lgDotLeft + 4, lgDotTop + 4))
+        assertTrue(
+            "Liquid Glass PoseStand active status dot center must be filled with primary color",
+            colorsClose(lgCenter, observedPrimary),
+        )
+        assertTrue(
+            "Liquid Glass PoseStand active status dot must keep circular corners (top-left pixel must not be primary)",
+            !colorsClose(lgCorner, observedPrimary),
+        )
+    }
+
+    private fun colorsClose(a: Color, b: Color, tolerance: Float = 0.08f): Boolean = abs(a.red - b.red) <= tolerance &&
+        abs(a.green - b.green) <= tolerance &&
+        abs(a.blue - b.blue) <= tolerance
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
