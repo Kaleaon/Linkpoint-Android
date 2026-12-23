@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
@@ -189,7 +190,7 @@ internal fun Composer(
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val look = LocalLinkpointLook.current
     val isCommandPromptChrome = look.isCommandPromptChrome
-    val readingMeasure = look.measure
+    val readingMeasure = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)
     val composerBarModifier = if (isPipBoy) {
         Modifier
             .fillMaxWidth()
@@ -217,7 +218,7 @@ internal fun Composer(
             ThemedHorizontalDivider()
             Column(
                 modifier = Modifier
-                    .then(if (readingMeasure != null) Modifier.widthIn(max = readingMeasure) else Modifier)
+                    .widthIn(max = readingMeasure)
                     .fillMaxWidth(),
             ) {
                 val listeningState = dictationState as? DictationState.Listening
