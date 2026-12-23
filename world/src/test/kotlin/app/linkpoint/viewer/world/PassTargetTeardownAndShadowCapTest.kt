@@ -318,7 +318,20 @@ class PassTargetTeardownAndShadowCapTest {
             assertTrue(env.shadowActiveThisFrame)
             assertTrue(env.shadowRedrawnThisFrame)
 
-            // Constrained + BALANCED throttles dynamic motion (cadence = 3: skip 2 frames, redraw on 3rd).
+            // Switching to Constrained + BALANCED narrows shadow halfExtent, forcing an immediate
+            // redraw on the transition frame before throttling dynamic motion (cadence = 3: skip 2
+            // frames, redraw on 3rd).
+            runShadowPass(
+                focusPos = Vec3(132f, 128f, 25f),
+                structuralVersion = 11L,
+                renderTerrain = false,
+                hasDynamicSceneMotion = true,
+                sunCascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(env.shadowActiveThisFrame)
+            assertTrue(env.shadowRedrawnThisFrame)
+
             runShadowPass(
                 focusPos = Vec3(132f, 128f, 25f),
                 structuralVersion = 11L,

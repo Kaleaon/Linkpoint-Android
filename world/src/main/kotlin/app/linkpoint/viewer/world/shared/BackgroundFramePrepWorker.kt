@@ -52,6 +52,8 @@ class BackgroundFramePrepWorker(
         val minWorldGeometryShare: Float = 0f,
         val reflectionEnabled: Boolean = false,
         val waterHeight: Float = Float.NaN,
+        val localProbeLocalId: Long? = null,
+        val planarMirrorLocalId: Long? = null,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -75,6 +77,8 @@ class BackgroundFramePrepWorker(
             minWorldGeometryShare: Float = 0f,
             reflectionEnabled: Boolean = false,
             waterHeight: Float = Float.NaN,
+            localProbeLocalId: Long? = null,
+            planarMirrorLocalId: Long? = null,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -95,6 +99,8 @@ class BackgroundFramePrepWorker(
             cachedMinWorldGeometryShare = this.minWorldGeometryShare,
             cachedReflectionEnabled = this.reflectionEnabled,
             cachedWaterHeight = this.waterHeight,
+            cachedLocalProbeLocalId = this.localProbeLocalId,
+            cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -116,6 +122,8 @@ class BackgroundFramePrepWorker(
             minWorldGeometryShare = minWorldGeometryShare,
             reflectionEnabled = reflectionEnabled,
             waterHeight = waterHeight,
+            localProbeLocalId = localProbeLocalId,
+            planarMirrorLocalId = planarMirrorLocalId,
         )
     }
 
@@ -139,6 +147,8 @@ class BackgroundFramePrepWorker(
         val minWorldGeometryShare: Float,
         val reflectionEnabled: Boolean = false,
         val waterHeight: Float = Float.NaN,
+        val localProbeLocalId: Long? = null,
+        val planarMirrorLocalId: Long? = null,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -160,6 +170,8 @@ class BackgroundFramePrepWorker(
             minWorldGeometryShare: Float,
             reflectionEnabled: Boolean = false,
             waterHeight: Float = Float.NaN,
+            localProbeLocalId: Long? = null,
+            planarMirrorLocalId: Long? = null,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -180,6 +192,8 @@ class BackgroundFramePrepWorker(
             cachedMinWorldGeometryShare = this.minWorldGeometryShare,
             cachedReflectionEnabled = this.reflectionEnabled,
             cachedWaterHeight = this.waterHeight,
+            cachedLocalProbeLocalId = this.localProbeLocalId,
+            cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -201,6 +215,8 @@ class BackgroundFramePrepWorker(
             minWorldGeometryShare = minWorldGeometryShare,
             reflectionEnabled = reflectionEnabled,
             waterHeight = waterHeight,
+            localProbeLocalId = localProbeLocalId,
+            planarMirrorLocalId = planarMirrorLocalId,
         )
     }
 
@@ -215,6 +231,8 @@ class BackgroundFramePrepWorker(
         val priorVisibleLocalIds: Set<Long>,
         val isHeadRiggedMesh: (UUID) -> Boolean,
         val reflectionCuller: FrustumCuller? = null,
+        val localProbeVolume: LocalProbeCullingVolume? = null,
+        val planarMirrorCuller: FrustumCuller? = null,
     )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
@@ -286,6 +304,8 @@ class BackgroundFramePrepWorker(
         minWorldGeometryShare: Float = 0f,
         reflectionEnabled: Boolean = false,
         waterHeight: Float = Float.NaN,
+        localProbeLocalId: Long? = null,
+        planarMirrorLocalId: Long? = null,
     ): Boolean {
         if (closed) return false
         val targetKey: CullingKey? =
@@ -313,6 +333,8 @@ class BackgroundFramePrepWorker(
                 minWorldGeometryShare = minWorldGeometryShare,
                 reflectionEnabled = reflectionEnabled,
                 waterHeight = waterHeight,
+                localProbeLocalId = localProbeLocalId,
+                planarMirrorLocalId = planarMirrorLocalId,
             )
         }
         val snap = latest ?: return false
@@ -336,6 +358,8 @@ class BackgroundFramePrepWorker(
             minWorldGeometryShare = minWorldGeometryShare,
             reflectionEnabled = reflectionEnabled,
             waterHeight = waterHeight,
+            localProbeLocalId = localProbeLocalId,
+            planarMirrorLocalId = planarMirrorLocalId,
         )
     }
 
@@ -366,6 +390,9 @@ class BackgroundFramePrepWorker(
         maxDrawnObjects: Int = 0,
         reflectionCuller: FrustumCuller? = null,
         waterHeight: Float = Float.NaN,
+        localProbeVolume: LocalProbeCullingVolume? = null,
+        planarMirrorCuller: FrustumCuller? = null,
+        planarMirrorLocalId: Long? = null,
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
         if (hasFreshOrInFlight(
@@ -388,6 +415,8 @@ class BackgroundFramePrepWorker(
                 minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                 reflectionEnabled = reflectionCuller != null,
                 waterHeight = waterHeight,
+                localProbeLocalId = localProbeVolume?.probeLocalId,
+                planarMirrorLocalId = if (planarMirrorCuller != null) planarMirrorLocalId else null,
             )
         ) {
             return
@@ -423,6 +452,9 @@ class BackgroundFramePrepWorker(
             minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
             reflectionCuller = reflectionCuller,
             waterHeight = waterHeight,
+            localProbeVolume = localProbeVolume,
+            planarMirrorCuller = planarMirrorCuller,
+            planarMirrorLocalId = if (planarMirrorCuller != null) planarMirrorLocalId else null,
         )
     }
 
@@ -458,6 +490,9 @@ class BackgroundFramePrepWorker(
         minWorldGeometryShare: Float = 0f,
         reflectionCuller: FrustumCuller? = null,
         waterHeight: Float = Float.NaN,
+        localProbeVolume: LocalProbeCullingVolume? = null,
+        planarMirrorCuller: FrustumCuller? = null,
+        planarMirrorLocalId: Long? = null,
     ) {
         if (closed) return
         val versionAtSchedule = scene.structuralVersion
@@ -467,6 +502,7 @@ class BackgroundFramePrepWorker(
         val exemptCopy = if (exemptLocalIds.isEmpty()) emptySet() else HashSet(exemptLocalIds)
         val priorVisibleCopy = if (priorVisibleLocalIds.isEmpty()) emptySet() else HashSet(priorVisibleLocalIds)
         val reflectionEnabled = reflectionCuller != null
+        val effectiveMirrorId = if (planarMirrorCuller != null) planarMirrorLocalId else null
         val request =
             PendingCullRequest(
                 key =
@@ -490,6 +526,8 @@ class BackgroundFramePrepWorker(
                     minWorldGeometryShare = minWorldGeometryShare,
                     reflectionEnabled = reflectionEnabled,
                     waterHeight = waterHeight,
+                    localProbeLocalId = localProbeVolume?.probeLocalId,
+                    planarMirrorLocalId = effectiveMirrorId,
                 ),
                 scene = scene,
                 culler = culler,
@@ -500,6 +538,8 @@ class BackgroundFramePrepWorker(
                 priorVisibleLocalIds = priorVisibleCopy,
                 isHeadRiggedMesh = isHeadRiggedMesh,
                 reflectionCuller = reflectionCuller,
+                localProbeVolume = localProbeVolume,
+                planarMirrorCuller = planarMirrorCuller,
             )
         val taskToSubmit: Pair<PendingCullRequest, Long>? =
             synchronized(cullLock) {
@@ -562,6 +602,8 @@ class BackgroundFramePrepWorker(
                     isHeadRiggedMesh = request.isHeadRiggedMesh,
                     cullWorldAnimeshByScreenSize = key.cullWorldAnimeshByScreenSize,
                     reflectionCuller = request.reflectionCuller,
+                    localProbeVolume = request.localProbeVolume,
+                    planarMirrorCuller = request.planarMirrorCuller,
                 )
             val prepared =
                 PreparedScene(
@@ -585,6 +627,8 @@ class BackgroundFramePrepWorker(
                     minWorldGeometryShare = key.minWorldGeometryShare,
                     reflectionEnabled = key.reflectionEnabled,
                     waterHeight = key.waterHeight,
+                    localProbeLocalId = key.localProbeLocalId,
+                    planarMirrorLocalId = key.planarMirrorLocalId,
                 )
             synchronized(cullLock) {
                 if (!closed && generation == cullGeneration) {
@@ -632,6 +676,8 @@ class BackgroundFramePrepWorker(
         minWorldGeometryShare: Float = 0f,
         reflectionEnabled: Boolean = false,
         waterHeight: Float = Float.NaN,
+        localProbeLocalId: Long? = null,
+        planarMirrorLocalId: Long? = null,
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -654,6 +700,8 @@ class BackgroundFramePrepWorker(
                 minWorldGeometryShare = minWorldGeometryShare,
                 reflectionEnabled = reflectionEnabled,
                 waterHeight = waterHeight,
+                localProbeLocalId = localProbeLocalId,
+                planarMirrorLocalId = planarMirrorLocalId,
             )
         ) {
             return null
@@ -885,6 +933,8 @@ class BackgroundFramePrepWorker(
             cachedMinWorldGeometryShare: Float,
             cachedReflectionEnabled: Boolean,
             cachedWaterHeight: Float,
+            cachedLocalProbeLocalId: Long?,
+            cachedPlanarMirrorLocalId: Long?,
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -906,6 +956,8 @@ class BackgroundFramePrepWorker(
             minWorldGeometryShare: Float,
             reflectionEnabled: Boolean,
             waterHeight: Float,
+            localProbeLocalId: Long?,
+            planarMirrorLocalId: Long?,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false
@@ -915,6 +967,8 @@ class BackgroundFramePrepWorker(
             if (cachedMaxDrawnObjects != maxDrawnObjects) return false
             if (cachedReflectionEnabled != reflectionEnabled) return false
             if (reflectionEnabled && !(abs(cachedWaterHeight - waterHeight) <= WATER_HEIGHT_TOLERANCE_METERS)) return false
+            if (cachedLocalProbeLocalId != localProbeLocalId) return false
+            if (cachedPlanarMirrorLocalId != planarMirrorLocalId) return false
             if (!(abs(cachedMinWorldGeometryShare - minWorldGeometryShare) <= MIN_WORLD_GEOMETRY_SHARE_TOLERANCE)) return false
             if (cachedDrawDistanceMeters != drawDistanceMeters) return false
             if (cachedIsMouselook != isMouselook) return false
