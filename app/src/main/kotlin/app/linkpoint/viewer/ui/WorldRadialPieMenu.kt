@@ -648,7 +648,6 @@ internal fun WorldRadialPieMenuContent(
     val containerFocusRequester = remember { FocusRequester() }
     val moreActionsFocusRequester = remember { FocusRequester() }
     var moreActionsFocused by remember { mutableStateOf(false) }
-    val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val transitionAudio = rememberModalTransitionAudioController()
