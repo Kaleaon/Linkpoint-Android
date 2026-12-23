@@ -3001,9 +3001,35 @@ fun ThemedLinearTrack(
     decorative: Boolean = false,
 ) {
     val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
     val resolvedShape = shape ?: look.progressTrackShape
     val borderWidth = look.controlBorderWidth
     val clamped = if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f)
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else height / 2
+    val recessedWellBrush = if (isSkeuomorphBevel) {
+        skeuomorphRecessedWellBrush(
+            resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                specularHighlight = lp.specularHighlight,
+            ),
+        )
+    } else {
+        null
+    }
+    val fillSheenBrush = if (isSkeuomorphBevel) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
+                0.5f to Color.Transparent,
+                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
+            ),
+        )
+    } else {
+        null
+    }
     val semanticsModifier = if (decorative) {
         Modifier.clearAndSetSemantics {}
     } else {
@@ -3024,6 +3050,19 @@ fun ThemedLinearTrack(
             .height(height)
             .clip(resolvedShape)
             .background(trackFillColor)
+            .then(
+                if (recessedWellBrush != null) {
+                    Modifier
+                        .background(recessedWellBrush)
+                        .roundedTactileBevel(
+                            cornerRadius = grooveCornerRadius,
+                            raised = false,
+                            drawRim = false,
+                        )
+                } else {
+                    Modifier
+                },
+            )
             .border(borderWidth, borderColor, resolvedShape),
     ) {
         if (clamped > 0f) {
@@ -3031,7 +3070,14 @@ fun ThemedLinearTrack(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(fraction = clamped)
-                    .background(fillColor),
+                    .background(fillColor)
+                    .then(
+                        if (fillSheenBrush != null) {
+                            Modifier.background(fillSheenBrush)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
     }
@@ -3053,14 +3099,53 @@ fun ThemedStackedTrack(
     minSegmentWidth: Dp = 3.dp,
 ) {
     val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
     val resolvedShape = shape ?: look.progressTrackShape
     val borderWidth = look.controlBorderWidth
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else height / 2
+    val recessedWellBrush = if (isSkeuomorphBevel) {
+        skeuomorphRecessedWellBrush(
+            resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                specularHighlight = lp.specularHighlight,
+            ),
+        )
+    } else {
+        null
+    }
+    val segmentSheenBrush = if (isSkeuomorphBevel) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
+                0.5f to Color.Transparent,
+                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
+            ),
+        )
+    } else {
+        null
+    }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .clip(resolvedShape)
             .background(trackFillColor)
+            .then(
+                if (recessedWellBrush != null) {
+                    Modifier
+                        .background(recessedWellBrush)
+                        .roundedTactileBevel(
+                            cornerRadius = grooveCornerRadius,
+                            raised = false,
+                            drawRim = false,
+                        )
+                } else {
+                    Modifier
+                },
+            )
             .border(borderWidth, borderColor, resolvedShape),
     ) {
         var cursorX = 0f
@@ -3075,6 +3160,13 @@ fun ThemedStackedTrack(
                     topLeft = Offset(cursorX, 0f),
                     size = Size(w, size.height),
                 )
+                if (segmentSheenBrush != null) {
+                    drawRect(
+                        brush = segmentSheenBrush,
+                        topLeft = Offset(cursorX, 0f),
+                        size = Size(w, size.height),
+                    )
+                }
                 cursorX += w
             }
         }
