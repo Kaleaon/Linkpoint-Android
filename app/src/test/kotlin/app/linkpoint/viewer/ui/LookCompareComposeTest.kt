@@ -11,18 +11,26 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -739,5 +747,64 @@ class LookCompareComposeTest {
             host.latestWorldStats.value = prevStats
             host.stereoPreviewEnabled.value = prevStereo
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun compareHoldChipSupportsDpadCenterAndNumPadEnterHoldAndBlocksWhenDisabled() {
+        var bypassActive by mutableStateOf(false)
+        var compareEnabled by mutableStateOf(true)
+        val bypassEvents = mutableListOf<Boolean>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsLookCompareBar(
+                    comparison = CinematicLookComparisonState(bypassActive = bypassActive),
+                    compareEnabled = compareEnabled,
+                    liveSplitAvailability = LiveSplitWipeAvailability(available = true),
+                    onBypassChange = { active ->
+                        bypassActive = active
+                        bypassEvents += active
+                    },
+                    onSplitWipeToggle = {},
+                    onTogglePinReference = {},
+                    onResetLook = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val holdChip = composeRule.onNodeWithTag("phototools_compare_hold")
+        val _ = holdChip.requestFocus().assertIsFocused()
+
+        val _ = holdChip.performKeyInput { keyDown(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+
+        val _ = holdChip.performKeyInput { keyUp(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+
+        val _ = holdChip.performKeyInput { keyDown(Key.NumPadEnter) }
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+
+        val _ = holdChip.performKeyInput { keyUp(Key.NumPadEnter) }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertEquals(listOf(true, false, true, false), bypassEvents)
+
+        // When disabled, the chip cannot be focused and ignores key activation.
+        bypassEvents.clear()
+        composeRule.runOnUiThread {
+            compareEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        val _ = holdChip.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Focused))
+        val _ = holdChip.performKeyInput { keyDown(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertTrue(bypassEvents.isEmpty())
     }
 }
