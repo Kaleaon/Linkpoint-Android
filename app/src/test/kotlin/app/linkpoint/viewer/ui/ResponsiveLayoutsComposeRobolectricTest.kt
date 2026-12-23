@@ -84,6 +84,7 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
@@ -4308,6 +4309,146 @@ class ResponsiveLayoutsComposeRobolectricTest {
             "Standard rail detail inspector inner width must be >= 550dp, got ${standardInspectorBounds.width}",
             standardInspectorBounds.width >= 550.dp,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHostTabletop600dpMapAndRadarRenderInteractiveControlsWithoutCollapse() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val avatarId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(
+                name = "Ahern",
+                access = 13,
+                handle = (1000L * 256L shl 32) or (1000L * 256L),
+            ),
+        )
+        setSessionFlow(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = avatarId,
+                    name = "Elena Vance",
+                    x = 134,
+                    y = 130,
+                    z = 25,
+                    distance = 7.0,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "nearby")
+
+        var currentDestination by mutableStateOf(NavDestination.MAP)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        NonWorldSplitHost(
+                            host = host,
+                            destination = currentDestination,
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = 800f,
+                            paneMode = PersistentSidePaneMode.BOTH,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = {},
+                            sidePaneVisible = true,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            when (currentDestination) {
+                                NavDestination.MAP -> MapScreen(host = host)
+                                else -> RadarScreen(host = host)
+                            }
+                        }
+                    }
+                }
+            }
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+
+            // 1. MAP primary + direct compact RADAR secondary (scrollable filter header inside LazyColumn)
+            assertTrue(
+                "Expected direct PersistentRadarMapPane without NonWorldDetailSidePane summary chrome",
+                composeRule.onAllNodesWithTag("non_world_detail_summary").fetchSemanticsNodes().isEmpty(),
+            )
+            val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+            val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+            assertTrue(toggleBounds.height.value >= 48f - 0.5f)
+            assertTrue(toggleBounds.top.value >= secondaryBounds.top.value - 1f)
+            assertTrue(toggleBounds.bottom.value <= secondaryBounds.bottom.value + 1f)
+
+            for (tag in listOf(
+                "radar_search_input",
+                "radar_filter_all",
+                "radar_filter_chat",
+                "radar_filter_friends",
+                "radar_filter_same_altitude",
+                "radar_filter_heavy",
+            )) {
+                val b = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                assertTrue("Expected $tag height >= 48dp, got ${b.height}", b.height.value >= 48f - 0.5f)
+                assertTrue("Expected $tag width > 0dp, got ${b.width}", b.width.value > 0f)
+            }
+            val rowBounds = composeRule
+                .onNodeWithTag("radar_row_$avatarId", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue("Expected avatar row height > 0dp, got ${rowBounds.height}", rowBounds.height.value > 0f)
+            assertTrue("Expected avatar row width > 0dp, got ${rowBounds.width}", rowBounds.width.value > 0f)
+
+            // 2. RADAR primary + direct compact MAP secondary (deferred portrait action footer for full canvas height)
+            composeRule.runOnUiThread { currentDestination = NavDestination.RADAR }
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            assertTrue(
+                "Expected direct PersistentRadarMapPane without NonWorldDetailSidePane summary chrome on RADAR",
+                composeRule.onAllNodesWithTag("non_world_detail_summary").fetchSemanticsNodes().isEmpty(),
+            )
+            assertTrue(
+                "Expected compact-height MapScreen to defer MapPortraitActionFooter in tabletop secondary pane",
+                composeRule.onAllNodesWithTag("map_portrait_action_footer", useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty(),
+            )
+            for (tag in listOf(
+                "map_destination_input",
+                "map_jump_grid_button",
+                "map_refresh_blocks_button",
+                "map_pan_pad_toggle",
+                "map_zoom_in",
+                "map_zoom_out",
+                "map_recenter",
+                "map_legend_button",
+            )) {
+                val b = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                assertTrue("Expected $tag height >= 48dp, got ${b.height}", b.height.value >= 48f - 0.5f)
+                assertTrue("Expected $tag width >= 48dp, got ${b.width}", b.width.value >= 48f - 0.5f)
+            }
+            val youBounds = composeRule.onNodeWithTag("map_center_badge", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue("Expected YOU badge non-zero height, got ${youBounds.height}", youBounds.height.value > 0f)
+            assertTrue("Expected YOU badge inside viewport, got $youBounds", youBounds.bottom.value <= 800f + 1f)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
+        }
     }
 
     @Test
