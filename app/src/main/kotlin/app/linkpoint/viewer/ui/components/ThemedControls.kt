@@ -690,6 +690,63 @@ fun ThemedTextField(
     )
 }
 
+internal data class FrostedControlSurfaceSpec(
+    val tint: Color,
+    val effectiveTint: Color,
+    val compositeEnvelope: List<Color>,
+    val rimBorderColor: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for translucent frosted control tints and contrast-clamped rim borders.
+ * Routes [baseContainer] through [ColorContrast.resolveLiquidGlassTint] and clamps [rawBorderColor]
+ * against the full [ColorContrast.liquidGlassCompositeEnvelope] (including any active palette overlay).
+ */
+internal fun resolveFrostedControlSurface(
+    baseContainer: Color,
+    alpha: Float,
+    refractionStrength: Float,
+    rawBorderColor: Color,
+    look: ResolvedLook,
+    highlight: Color,
+    isLight: Boolean,
+): FrostedControlSurfaceSpec {
+    val tint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = baseContainer,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
+    val effectiveTint = if (look.paletteOverlayEnabled) {
+        applyLiquidGlassOverlayTint(
+            tint = tint,
+            overlayColor = look.paletteOverlayColor,
+            overlayOpacity = look.paletteOverlayOpacity,
+            overlayBlendMode = look.paletteOverlayBlendMode,
+        )
+    } else {
+        tint
+    }
+    val envelope = listOf(baseContainer.copy(alpha = 1f)) + ColorContrast.liquidGlassCompositeEnvelope(
+        tint = effectiveTint,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
+    val rimBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = rawBorderColor,
+        backgrounds = envelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedControlSurfaceSpec(
+        tint = tint,
+        effectiveTint = effectiveTint,
+        compositeEnvelope = envelope,
+        rimBorderColor = rimBorderColor,
+    )
+}
+
 @Composable
 private fun Modifier.themedTextFieldChromeModifier(
     look: ResolvedLook,
@@ -749,18 +806,31 @@ private fun Modifier.themedTextFieldChromeModifier(
                 isError -> stateTokens.errorContainerColor
                 else -> look.inputContainer
             }
+            val frostedSurface = resolveFrostedControlSurface(
+                baseContainer = baseContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                rawBorderColor = look.inputUnfocusedBorder,
+                look = look,
+                highlight = lp.specularHighlight,
+                isLight = lp.isLight,
+            )
             val frostedRimColor = when {
-                isError -> stateTokens.errorBorderColor
+                isError -> ColorContrast.ensureMinContrastAgainstAll(
+                    fg = stateTokens.errorBorderColor,
+                    backgrounds = frostedSurface.compositeEnvelope,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
 
-                isFocused -> look.inputFocusedBorder
+                isFocused -> ColorContrast.ensureMinContrastAgainstAll(
+                    fg = look.inputFocusedBorder,
+                    backgrounds = frostedSurface.compositeEnvelope,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
 
                 !enabled -> stateTokens.disabledBorderColor
 
-                else -> ColorContrast.ensureMinContrast(
-                    fg = look.inputUnfocusedBorder,
-                    bg = baseContainer.copy(alpha = 1f),
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
+                else -> frostedSurface.rimBorderColor
             }
             val frostedRimWidth = if (isError || isFocused) 2.dp else look.controlBorderWidth
             val frostedCornerRadius = if (resolvedShape == RectangleShape) {
@@ -769,7 +839,7 @@ private fun Modifier.themedTextFieldChromeModifier(
                 layout.cornerSmall.coerceAtLeast(10.dp)
             }
             liquidGlassSurface(
-                tint = baseContainer.copy(alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA),
+                tint = frostedSurface.tint,
                 accent = colorScheme.primary,
                 highlight = lp.specularHighlight,
                 cornerRadius = frostedCornerRadius,
@@ -1197,18 +1267,21 @@ fun ThemedChip(
             selected == true -> look.chipActiveContainer
             else -> look.chipInactiveContainer
         }
+        val frostedAlpha = if (selected == true) 0.88f else 0.76f
+        val frostedChipSurface = resolveFrostedControlSurface(
+            baseContainer = baseChipContainer,
+            alpha = frostedAlpha,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rawBorderColor = look.chipBorderColor,
+            look = look,
+            highlight = lp.specularHighlight,
+            isLight = lp.isLight,
+        )
         val chipRimColor = when {
             !enabled && selected == true -> stateTokens.chipDisabledSelectedBorderColor
-
             !enabled -> stateTokens.chipDisabledBorderColor
-
             selected == true -> look.chipActiveContainer
-
-            else -> ColorContrast.ensureMinContrast(
-                fg = look.chipBorderColor,
-                bg = baseChipContainer.copy(alpha = 1f),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
+            else -> frostedChipSurface.rimBorderColor
         }
         val chipCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
         val frostedCornerRadius = chipCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
@@ -1216,16 +1289,15 @@ fun ThemedChip(
             ?: layout.cornerSmall.coerceAtLeast(10.dp)
         val frostedBottomCornerRadius = chipCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
             ?: frostedCornerRadius
-        val frostedAlpha = if (selected == true) 0.88f else 0.76f
         Modifier
             .clip(resolvedShape)
             .liquidGlassSurface(
-                tint = baseChipContainer.copy(alpha = frostedAlpha),
+                tint = frostedChipSurface.tint,
                 accent = cs.primary,
                 highlight = lp.specularHighlight,
                 cornerRadius = frostedCornerRadius,
                 isLight = lp.isLight,
-                refractionStrength = 0.85f,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
                 borderColor = chipRimColor,
                 bottomCornerRadius = frostedBottomCornerRadius,
@@ -1857,15 +1929,24 @@ fun ThemedTabRow(
         else -> containerColor
     }
     val frostedTabRowModifier = if (useFrostedGlass) {
+        val frostedTabRowSurface = resolveFrostedControlSurface(
+            baseContainer = containerColor,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rawBorderColor = dividerColor,
+            look = look,
+            highlight = lp.specularHighlight,
+            isLight = lp.isLight,
+        )
         Modifier.liquidGlassSurface(
-            tint = containerColor.copy(alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA),
+            tint = frostedTabRowSurface.tint,
             accent = cs.primary,
             highlight = lp.specularHighlight,
             cornerRadius = 0.dp,
             isLight = lp.isLight,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             glassEnabled = true,
-            borderColor = dividerColor,
+            borderColor = frostedTabRowSurface.rimBorderColor,
             rimWidth = tabRowStyle.dividerThickness,
             overlayColor = look.paletteOverlayColor,
             overlayOpacity = look.paletteOverlayOpacity,
@@ -3052,24 +3133,31 @@ fun ThemedFilledTonalIconButton(
     } else {
         null
     }
-    val frostedBorderColor = ColorContrast.ensureMinContrast(
-        fg = cs.outlineVariant,
-        bg = baseContainer.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
     val frostedCornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerLarge
     val frostedModifier = if (useFrostedGlass && baseContainer != Color.Transparent) {
+        val frostedButtonSurface = resolveFrostedControlSurface(
+            baseContainer = baseContainer,
+            alpha = 0.80f,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rawBorderColor = cs.outlineVariant,
+            look = look,
+            highlight = lp.specularHighlight,
+            isLight = lp.isLight,
+        )
         Modifier
             .clip(shape)
             .liquidGlassSurface(
-                tint = baseContainer.copy(alpha = 0.80f),
+                tint = frostedButtonSurface.tint,
                 accent = cs.primary,
                 highlight = lp.specularHighlight,
                 cornerRadius = frostedCornerRadius,
                 isLight = lp.isLight,
-                refractionStrength = 0.85f,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
-                borderColor = frostedBorderColor,
+                borderColor = frostedButtonSurface.rimBorderColor,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
             )
     } else {
         Modifier
