@@ -2642,7 +2642,13 @@ class TextureFetcher(
         val cache = diskCache?.takeIf { it.enabled } ?: return
         val keys = listOfNotNull(cacheKey, compCacheKey)
         scope.launch(Dispatchers.IO) {
-            runCatching { cache.removeKeys(keys) }
+            try {
+                cache.removeKeys(keys)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort disk eviction
+            }
         }
     }
 
