@@ -2047,40 +2047,44 @@ internal fun RadarScreenContent(
             selectedAvatarId?.let { id -> displayedNearby.firstOrNull { it.id == id } }
         }
 
-        val radarPlot: @Composable (Modifier, Boolean) -> Unit = { mod, compactLayout ->
-            RadarPlotPanel(
-                host = host,
-                uiState = uiState,
-                modifier = mod,
-                compactLayout = compactLayout,
-                onRadarPlotRecompose = onRadarPlotRecompose,
-                nearby = nearby,
-                contactSetState = contactSetState,
-                avatarMarkColors = avatarMarkColors,
-                isObjectMode = isObjectMode,
-                refPos = refPos,
-                nearbyObjects = nearbyObjects,
-                mutedIds = mutedIds,
-                hideNames = hideNames,
-                hideLocation = hideLocation,
-                decorativeMotionAllowed = decorativeMotionAllowed,
-                tapToTeleportMode = tapToTeleportMode,
-                onTapToTeleportModeChange = { tapToTeleportMode = it },
-                listState = listState,
-                objectListState = objectListState,
-                uiScope = uiScope,
-                friendIdSet = friendIdSet,
-                displayedNearby = displayedNearby,
-                selectedAvatar = selectedAvatar,
-            )
-        }
+        val radarPlot: @Composable (Modifier, Boolean, Dp?, (@Composable () -> Unit)?) -> Unit =
+            { mod, compactLayout, portraitScopeHeight, portraitToggle ->
+                RadarPlotPanel(
+                    host = host,
+                    uiState = uiState,
+                    modifier = mod,
+                    compactLayout = compactLayout,
+                    portraitScopeHeight = portraitScopeHeight,
+                    portraitCollapseToggle = portraitToggle,
+                    onRadarPlotRecompose = onRadarPlotRecompose,
+                    nearby = nearby,
+                    contactSetState = contactSetState,
+                    avatarMarkColors = avatarMarkColors,
+                    isObjectMode = isObjectMode,
+                    refPos = refPos,
+                    nearbyObjects = nearbyObjects,
+                    mutedIds = mutedIds,
+                    hideNames = hideNames,
+                    hideLocation = hideLocation,
+                    decorativeMotionAllowed = decorativeMotionAllowed,
+                    tapToTeleportMode = tapToTeleportMode,
+                    onTapToTeleportModeChange = { tapToTeleportMode = it },
+                    listState = listState,
+                    objectListState = objectListState,
+                    uiScope = uiScope,
+                    friendIdSet = friendIdSet,
+                    displayedNearby = displayedNearby,
+                    selectedAvatar = selectedAvatar,
+                )
+            }
 
-        val nearbyList: @Composable (Modifier, Boolean) -> Unit = { mod, isPortrait ->
+        val nearbyList: @Composable (Modifier, Boolean, Boolean) -> Unit = { mod, isPortrait, showFilterChips ->
             Column(mod) {
                 RadarNearbyFilterHeader(
                     host = host,
                     uiState = uiState,
                     isPortrait = isPortrait,
+                    showFilterChips = showFilterChips,
                     nearby = nearby,
                     isObjectMode = isObjectMode,
                     refPos = refPos,
@@ -2197,13 +2201,14 @@ internal fun RadarScreenContent(
                 if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotSize = minOf(availH, availW * 0.45f)
-                        radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically), false)
+                        radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically), false, null, null)
                         ThemedVerticalDivider()
-                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false)
+                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true)
                     }
                 } else {
-                    val isCompactHeight = availH < 460.dp
-                    val compactPortraitPlot = availW < 360.dp || isCompactHeight
+                    val fontScale = LocalDensity.current.fontScale
+                    val isCompactHeight = availH < 460.dp || (fontScale >= 1.5f && availH < 680.dp)
+                    val compactPortraitPlot = fontScale < 1.5f
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2213,11 +2218,19 @@ internal fun RadarScreenContent(
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (showPortraitPlot) {
                             val plotModifier = if (compactPortraitPlot) {
-                                val compactHeight = minOf(availH, 180.dp)
+                                val compactHeight = if (isCompactHeight) {
+                                    minOf(availH, 180.dp)
+                                } else {
+                                    minOf(availH * 0.27f, 180.dp).coerceAtLeast(164.dp)
+                                }
                                 Modifier.fillMaxWidth().height(compactHeight)
                             } else {
-                                val plotSize = minOf(availW, availH * 0.30f, 180.dp)
-                                Modifier.size(plotSize)
+                                Modifier.fillMaxWidth()
+                            }
+                            val scopeHeight = if (compactPortraitPlot) {
+                                null
+                            } else {
+                                minOf(availH * 0.28f, 152.dp).coerceAtLeast(136.dp)
                             }
                             Box(
                                 modifier = Modifier
@@ -2225,22 +2238,26 @@ internal fun RadarScreenContent(
                                     .testTag("radar_portrait_plot_container"),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
-                                radarPlot(plotModifier, compactPortraitPlot)
-                                ThemedIconButton(
-                                    onClick = { portraitPlotExpanded = false },
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .semantics { stateDescription = toggleStateDesc }
-                                        .testTag("radar_portrait_plot_toggle"),
+                                radarPlot(
+                                    plotModifier,
+                                    compactPortraitPlot,
+                                    scopeHeight,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ExpandLess,
-                                        contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
-                                    )
+                                    ThemedIconButton(
+                                        onClick = { portraitPlotExpanded = false },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .semantics { stateDescription = toggleStateDesc }
+                                            .testTag("radar_portrait_plot_toggle"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ExpandLess,
+                                            contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                                        )
+                                    }
                                 }
                             }
-                        } else {
+                        } else if (availH >= 260.dp) {
                             val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
                             val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
                                 RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
@@ -2318,7 +2335,7 @@ internal fun RadarScreenContent(
                                 }
                             }
                         }
-                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true)
+                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, availH >= 240.dp)
                     }
                 }
             }
@@ -2352,6 +2369,8 @@ private fun RadarPlotPanel(
     uiState: RadarUiState,
     modifier: Modifier,
     compactLayout: Boolean = false,
+    portraitScopeHeight: Dp? = null,
+    portraitCollapseToggle: (@Composable () -> Unit)? = null,
     onRadarPlotRecompose: (() -> Unit)?,
     nearby: List<NearbyAvatar>,
     contactSetState: ContactSetState,
@@ -2465,6 +2484,8 @@ private fun RadarPlotPanel(
             pulseAlphaState = null
         }
 
+        val fontScale = LocalDensity.current.fontScale
+        val placeOverlaysBelowScope = fontScale >= 1.5f
         val look = LocalLinkpointLook.current
         val listSpacing = look.densityTokens.listSpacing
         val radarShape = look.cardShape
@@ -2519,6 +2540,35 @@ private fun RadarPlotPanel(
                 modifier = mod.padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(compactGap),
             ) {
+                if (!isObjectMode || portraitCollapseToggle != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        if (!isObjectMode) {
+                            ThemedChip(
+                                selected = tapToTeleportMode,
+                                onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
+                                label = {
+                                    Text(
+                                        text = if (tapToTeleportMode) {
+                                            stringResource(R.string.social_people_tap_radar_teleport)
+                                        } else {
+                                            stringResource(R.string.social_people_tap_radar_walk_to)
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier.testTag("radar_toggle_tap_mode"),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        portraitCollapseToggle?.invoke()
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -2560,54 +2610,30 @@ private fun RadarPlotPanel(
                             }
                         }
                     }
-                    Column(
-                        modifier = Modifier.fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
-                        horizontalAlignment = Alignment.End,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        modifier = Modifier.testTag("radar_ring_legend"),
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
-                        if (!isObjectMode) {
-                            ThemedChip(
-                                selected = tapToTeleportMode,
-                                onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
-                                label = {
-                                    Text(
-                                        text = if (tapToTeleportMode) {
-                                            stringResource(R.string.social_people_tap_radar_teleport)
-                                        } else {
-                                            stringResource(R.string.social_people_tap_radar_walk_to)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier.testTag("radar_toggle_tap_mode"),
-                            )
-                        }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            modifier = Modifier.testTag("radar_ring_legend"),
-                            shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                        Column(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
-                            ) {
-                                RadarRingLegendRow(
-                                    label = stringResource(R.string.radar_ring_whisper_label),
-                                    color = legendWhisperColor,
-                                )
-                                RadarRingLegendRow(
-                                    label = stringResource(R.string.radar_ring_chat_label),
-                                    color = legendChatColor,
-                                )
-                                RadarRingLegendRow(
-                                    label = stringResource(R.string.radar_ring_shout_label),
-                                    color = legendShoutColor,
-                                )
-                            }
+                            RadarRingLegendRow(
+                                label = stringResource(R.string.radar_ring_whisper_label),
+                                color = legendWhisperColor,
+                            )
+                            RadarRingLegendRow(
+                                label = stringResource(R.string.radar_ring_chat_label),
+                                color = legendChatColor,
+                            )
+                            RadarRingLegendRow(
+                                label = stringResource(R.string.radar_ring_shout_label),
+                                color = legendShoutColor,
+                            )
                         }
                     }
                 }
@@ -2621,35 +2647,55 @@ private fun RadarPlotPanel(
             }
         } else {
             Column(mod.padding(10.dp), verticalArrangement = Arrangement.spacedBy(listSpacing)) {
-                if (!isObjectMode) {
-                    ThemedFlowActionRow(
+                if (!isObjectMode || portraitCollapseToggle != null) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        ThemedChip(
-                            selected = tapToTeleportMode,
-                            onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
-                            label = {
-                                Text(
-                                    if (tapToTeleportMode) {
-                                        stringResource(R.string.social_people_tap_radar_teleport)
-                                    } else {
-                                        stringResource(R.string.social_people_tap_radar_walk_to)
+                        if (!isObjectMode) {
+                            ThemedFlowActionRow(
+                                modifier = Modifier.weight(1f),
+                                fillMaxWidth = false,
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 6.dp,
+                            ) {
+                                ThemedChip(
+                                    selected = tapToTeleportMode,
+                                    onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
+                                    label = {
+                                        Text(
+                                            if (tapToTeleportMode) {
+                                                stringResource(R.string.social_people_tap_radar_teleport)
+                                            } else {
+                                                stringResource(R.string.social_people_tap_radar_walk_to)
+                                            },
+                                        )
                                     },
+                                    modifier = Modifier.testTag("radar_toggle_tap_mode"),
                                 )
-                            },
-                            modifier = Modifier.testTag("radar_toggle_tap_mode"),
-                        )
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        portraitCollapseToggle?.invoke()
                     }
                 }
 
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    modifier = Modifier
+                val scopeFrameModifier = if (portraitScopeHeight != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .height(portraitScopeHeight)
+                        .testTag("radar_scope_frame")
+                } else {
+                    Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .testTag("radar_scope_frame"),
+                        .testTag("radar_scope_frame")
+                }
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    modifier = scopeFrameModifier,
                     shape = radarShape,
                     containerColor = radarSurfaceColor,
                     border = look.cardBorder,
@@ -2657,21 +2703,78 @@ private fun RadarPlotPanel(
                 ) {
                     Box(Modifier.fillMaxSize().padding(6.dp)) {
                         plotCanvas()
-                        // Top-right stacked micro ring legend
+                        if (!placeOverlaysBelowScope) {
+                            // Top-right stacked micro ring legend
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .testTag("radar_ring_legend"),
+                                shape = MaterialTheme.shapes.small,
+                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                                ) {
+                                    RadarRingLegendRow(
+                                        label = stringResource(R.string.radar_ring_whisper_label),
+                                        color = legendWhisperColor,
+                                    )
+                                    RadarRingLegendRow(
+                                        label = stringResource(R.string.radar_ring_chat_label),
+                                        color = legendChatColor,
+                                    )
+                                    RadarRingLegendRow(
+                                        label = stringResource(R.string.radar_ring_shout_label),
+                                        color = legendShoutColor,
+                                    )
+                                }
+                            }
+
+                            // Bottom-left quiet nearest-target readout
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(4.dp)
+                                    .testTag("radar_nearest_readout"),
+                                shape = MaterialTheme.shapes.small,
+                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            ) {
+                                Text(
+                                    text = nearestReadoutText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (placeOverlaysBelowScope) {
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 4.dp,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .testTag("radar_ring_legend"),
+                            modifier = Modifier.testTag("radar_ring_legend"),
                             shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
                             borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                            ThemedFlowActionRow(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                fillMaxWidth = false,
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 2.dp,
                             ) {
                                 RadarRingLegendRow(
                                     label = stringResource(R.string.radar_ring_whisper_label),
@@ -2687,14 +2790,9 @@ private fun RadarPlotPanel(
                                 )
                             }
                         }
-
-                        // Bottom-left quiet nearest-target readout
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(4.dp)
-                                .testTag("radar_nearest_readout"),
+                            modifier = Modifier.testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
                             borderColor = cs.outlineVariant.copy(alpha = 0.6f),
@@ -3278,6 +3376,7 @@ private fun RadarNearbyFilterHeader(
     host: ViewerHost,
     uiState: RadarUiState,
     isPortrait: Boolean,
+    showFilterChips: Boolean = true,
     nearby: List<NearbyAvatar>,
     isObjectMode: Boolean,
     refPos: Vec3,
@@ -3648,24 +3747,27 @@ private fun RadarNearbyFilterHeader(
                     },
                 )
             }
-            if (isPortrait) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("radar_filter_chip_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(chipItems.size) { index ->
-                        chipItems[index]()
+            if (showFilterChips) {
+                if (isPortrait) {
+                    LazyRow(
+                        state = remember { LazyListState() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_filter_chip_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(chipItems.size) { index ->
+                            chipItems[index]()
+                        }
                     }
-                }
-            } else {
-                ThemedFlowActionRow(
-                    horizontalSpacing = 6.dp,
-                    verticalSpacing = 4.dp,
-                ) {
-                    chipItems.forEach { it() }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 4.dp,
+                    ) {
+                        chipItems.forEach { it() }
+                    }
                 }
             }
         }

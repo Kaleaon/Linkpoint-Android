@@ -539,6 +539,7 @@ private fun StudioSecondaryFooterButton(
                 color = cs.onSurface,
                 maxLines = 2,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

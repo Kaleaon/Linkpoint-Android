@@ -20,11 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
@@ -64,7 +61,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -119,7 +115,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -714,6 +709,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                     }
                 },
+                scrollableBody = true,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -791,11 +787,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     )
                 }
 
-                ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    modifier = Modifier.testTag("parcel_hero_actions_row"),
-                ) {
+                val parcelHeroActions: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = {
                             val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
@@ -854,6 +846,24 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             .testTag("parcel_action_about_region"),
                     ) {
                         Text(stringResource(R.string.parcel_action_about_region))
+                    }
+                }
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("parcel_hero_actions_row"),
+                    ) {
+                        parcelHeroActions()
+                    }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        modifier = Modifier.testTag("parcel_hero_actions_row"),
+                    ) {
+                        parcelHeroActions()
                     }
                 }
 
@@ -1005,7 +1015,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 )
 
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {
