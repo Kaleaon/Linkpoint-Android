@@ -790,31 +790,36 @@ private fun Modifier.themedTextFieldChromeModifier(
                 isError -> stateTokens.errorContainerColor
                 else -> look.inputContainer
             }
-            val frostedSurface = resolveFrostedControlSurface(
-                baseContainer = baseContainer,
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                rawBorderColor = look.inputUnfocusedBorder,
-                look = look,
+            val inputEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = baseContainer,
+                alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
                 highlight = lp.specularHighlight,
                 isLight = lp.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
             )
             val frostedRimColor = when {
                 isError -> ColorContrast.ensureMinContrastAgainstAll(
                     fg = stateTokens.errorBorderColor,
-                    backgrounds = frostedSurface.compositeEnvelope,
+                    backgrounds = inputEnvelope,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
 
                 isFocused -> ColorContrast.ensureMinContrastAgainstAll(
                     fg = look.inputFocusedBorder,
-                    backgrounds = frostedSurface.compositeEnvelope,
+                    backgrounds = inputEnvelope,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
 
                 !enabled -> stateTokens.disabledBorderColor
 
-                else -> frostedSurface.rimBorderColor
+                else -> ColorContrast.ensureMinContrastAgainstAll(
+                    fg = look.inputUnfocusedBorder,
+                    backgrounds = inputEnvelope,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
             }
             val frostedRimWidth = if (isError || isFocused) 2.dp else look.controlBorderWidth
             val frostedCornerRadius = if (resolvedShape == RectangleShape) {
@@ -822,19 +827,13 @@ private fun Modifier.themedTextFieldChromeModifier(
             } else {
                 layout.cornerSmall.coerceAtLeast(10.dp)
             }
-            liquidGlassSurface(
-                tint = frostedSurface.tint,
-                accent = colorScheme.primary,
-                highlight = lp.specularHighlight,
+            themedLiquidGlass(
                 cornerRadius = frostedCornerRadius,
-                isLight = lp.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                glassEnabled = true,
+                alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
                 borderColor = frostedRimColor,
+                tintOverride = baseContainer,
                 rimWidth = frostedRimWidth,
-                overlayColor = look.paletteOverlayColor,
-                overlayOpacity = look.paletteOverlayOpacity,
-                overlayBlendMode = look.paletteOverlayBlendMode,
             )
         }
 
@@ -883,7 +882,7 @@ internal fun resolveThemedTextFieldColors(
         unfocusedPlaceholderColor = look.inputPlaceholderColor,
         disabledPlaceholderColor = stateTokens.disabledPlaceholderColor,
         errorPlaceholderColor = stateTokens.errorPlaceholderColor,
-        focusedLabelColor = look.inputFocusedBorder,
+        focusedLabelColor = look.inputFocusedLabelColor,
         unfocusedLabelColor = look.inputPlaceholderColor,
         disabledLabelColor = stateTokens.disabledLabelColor,
         errorLabelColor = stateTokens.errorLabelColor,
@@ -895,8 +894,8 @@ internal fun resolveThemedTextFieldColors(
         unfocusedTrailingIconColor = look.inputPlaceholderColor,
         disabledTrailingIconColor = stateTokens.disabledTrailingIconColor,
         errorTrailingIconColor = stateTokens.errorTrailingIconColor,
-        focusedSupportingTextColor = colorScheme.onSurfaceVariant,
-        unfocusedSupportingTextColor = colorScheme.onSurfaceVariant,
+        focusedSupportingTextColor = look.inputSupportingTextColor,
+        unfocusedSupportingTextColor = look.inputSupportingTextColor,
         disabledSupportingTextColor = stateTokens.disabledSupportingTextColor,
         errorSupportingTextColor = stateTokens.errorSupportingTextColor,
         cursorColor = look.inputFocusedBorder,
@@ -1843,8 +1842,6 @@ fun ThemedTabRow(
 ) {
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
-    val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isPivot = look.look.seg == SegStyle.PIVOT
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
@@ -1857,28 +1854,13 @@ fun ThemedTabRow(
         else -> containerColor
     }
     val frostedTabRowModifier = if (useFrostedGlass) {
-        val frostedTabRowSurface = resolveFrostedControlSurface(
-            baseContainer = containerColor,
-            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            rawBorderColor = dividerColor,
-            look = look,
-            highlight = lp.specularHighlight,
-            isLight = lp.isLight,
-        )
-        Modifier.liquidGlassSurface(
-            tint = frostedTabRowSurface.tint,
-            accent = cs.primary,
-            highlight = lp.specularHighlight,
+        Modifier.themedLiquidGlass(
             cornerRadius = 0.dp,
-            isLight = lp.isLight,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            glassEnabled = true,
-            borderColor = frostedTabRowSurface.rimBorderColor,
+            alpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
+            borderColor = dividerColor,
+            tintOverride = containerColor,
             rimWidth = tabRowStyle.dividerThickness,
-            overlayColor = look.paletteOverlayColor,
-            overlayOpacity = look.paletteOverlayOpacity,
-            overlayBlendMode = look.paletteOverlayBlendMode,
         )
     } else {
         Modifier
@@ -2656,6 +2638,80 @@ internal fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? 
         bottomEnd = bottomEnd,
         bottomStart = bottomStart,
     )
+}
+
+@Immutable
+internal data class ThemedBorderSpec(
+    val width: Dp,
+    val color: Color,
+    val shape: Shape,
+)
+
+internal fun resolveThemedBorderShape(
+    look: ResolvedLook,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+): Shape = when (role) {
+    ThemedSurfaceRole.CARD -> look.cardShape
+    ThemedSurfaceRole.TILE -> look.tileShape
+    ThemedSurfaceRole.BADGE -> look.badgeShape
+    ThemedSurfaceRole.PANEL -> look.panelShape
+}
+
+internal fun resolveThemedBorderSpec(
+    look: ResolvedLook,
+    color: Color? = null,
+    width: Dp? = null,
+    shape: Shape? = null,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+): ThemedBorderSpec = ThemedBorderSpec(
+    width = width ?: look.controlBorderWidth,
+    color = color ?: look.controlBorder,
+    shape = shape ?: resolveThemedBorderShape(look, role),
+)
+
+/**
+ * Draws a look-driven border reading [LocalLinkpointLook.current] border width
+ * ([ResolvedLook.controlBorderWidth]), border color ([ResolvedLook.controlBorder]),
+ * and semantic shape ([ThemedSurfaceRole]) unless explicitly overridden.
+ */
+@Composable
+fun Modifier.themedBorder(
+    color: Color? = null,
+    width: Dp? = null,
+    shape: Shape? = null,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+): Modifier {
+    val spec = resolveThemedBorderSpec(
+        look = LocalLinkpointLook.current,
+        color = color,
+        width = width,
+        shape = shape,
+        role = role,
+    )
+    return if (spec.width > 0.dp) {
+        this.border(width = spec.width, color = spec.color, shape = spec.shape)
+    } else {
+        this
+    }
+}
+
+/**
+ * Draws a look-driven border using an explicit [BorderStroke] (for example from
+ * [ResolvedLook.borderStroke] or [ResolvedLook.cardBorder]) and semantic shape
+ * ([ThemedSurfaceRole]) unless [shape] is explicitly provided.
+ */
+@Composable
+fun Modifier.themedBorder(
+    border: BorderStroke,
+    shape: Shape? = null,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+): Modifier {
+    val resolvedShape = shape ?: resolveThemedBorderShape(LocalLinkpointLook.current, role)
+    return if (border.width > 0.dp) {
+        this.border(border = border, shape = resolvedShape)
+    } else {
+        this
+    }
 }
 
 /**

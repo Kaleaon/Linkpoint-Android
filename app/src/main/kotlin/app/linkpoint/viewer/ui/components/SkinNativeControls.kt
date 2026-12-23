@@ -401,7 +401,7 @@ fun SkinSwitchIndicator(
                     .alpha(disabledAlpha)
                     .testTag("skin_switch_metro"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(
@@ -455,7 +455,7 @@ fun SkinSwitchIndicator(
                     .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
             ) {
                 if (checked) {
                     Text(
@@ -527,7 +527,7 @@ fun SkinSwitchIndicator(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_winamp"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Box(
                     modifier = Modifier

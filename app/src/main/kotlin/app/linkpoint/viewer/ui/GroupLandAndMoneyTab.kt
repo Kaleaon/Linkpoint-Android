@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +39,7 @@ import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -76,7 +76,7 @@ internal fun GroupLandAndMoneyTab(
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("group_land_and_money_tab"),
         contentPadding = PaddingValues(12.dp).withShellOverlayBottom(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         groupLandAndMoneyTabContent(
             groupId = groupId,
@@ -180,15 +180,15 @@ private fun GroupLandTierContributionCard(
         title = stringResource(R.string.group_land_tier_panel_title),
         modifier = Modifier.testTag("group_land_tier_panel"),
     ) {
-        Surface(
+        ThemedSurface(
             shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_in_use),
@@ -213,7 +213,7 @@ private fun GroupLandTierContributionCard(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.Bottom,
         ) {
             ThemedTextField(
@@ -304,7 +304,7 @@ private fun LandTierMetricColumn(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Text(
             text = label,
@@ -397,12 +397,12 @@ private fun GroupParcelsCard(
                                 .fillMaxWidth()
                                 .padding(vertical = 8.dp)
                                 .testTag("group_land_parcel_row_$index"),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = parcel.name.ifBlank { "—" },
@@ -506,10 +506,10 @@ private fun GroupAccountingCard(
             stringResource(R.string.group_land_accounting_period_weeks_ago, currentInterval)
         }
 
-        Surface(
+        ThemedSurface(
             shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -770,12 +770,12 @@ private fun GroupAccountingSalesView(
                             .defaultMinSize(minHeight = 48.dp)
                             .padding(vertical = 8.dp)
                             .testTag("group_accounting_sale_row_$index"),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = tx.item.ifBlank { "—" },

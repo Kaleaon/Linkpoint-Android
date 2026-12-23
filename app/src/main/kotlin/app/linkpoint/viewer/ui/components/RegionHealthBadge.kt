@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +34,8 @@ fun RegionHealthBadge(
 ) {
     if (!MapTiles.showsDestinationBadge(health)) return
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val healthLabel = stringResource(
         if (health == MapTiles.RegionHealth.ONLINE) {
             R.string.world_map_sim_status_online
@@ -55,7 +55,7 @@ fun RegionHealthBadge(
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .clip(CircleShape)
+                .clip(look.statusDotShape)
                 .background(
                     if (health == MapTiles.RegionHealth.ONLINE) {
                         cs.primary

@@ -70,6 +70,7 @@ data class WindowPostureState(
 enum class SplitCockpitMode {
     NONE,
     WIDE_HORIZONTAL,
+    PORTRAIT_STACKED,
     TABLETOP,
     BOOK,
     DESKTOP_FLOATERS,
@@ -337,7 +338,9 @@ val LocalLinkpointWindowClass = compositionLocalOf<LinkpointWindowClass?> { null
  *   the full left half beside the vertical hinge.
  * - Tablet HUD activates at `>= 800dp`; compact phone HUD applies below `600dp`.
  * - Split layouts activate for separating `TABLETOP`/`BOOK` postures, portrait tablets
- *   (`>= 768dp` wide and `>= 900dp` tall), and landscape/square tablets (`>= 840dp` wide).
+ *   (`>= 768dp` wide and `>= 900dp` tall, routing to [SplitCockpitMode.PORTRAIT_STACKED] when
+ *   available width is below `840dp`), and landscape/square tablets (`>= 840dp` wide and
+ *   `>= 480dp` tall).
  * - Header actions stay expanded on wide and portrait-tablet viewports (`>= 720dp`) unless
  *   `effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f`.
  */
@@ -369,7 +372,9 @@ internal fun classifyLinkpointWindowClass(
             !isCompactHeight &&
             safeWidth >= DESKTOP_FLOATERS_MIN_WIDTH_DP -> SplitCockpitMode.DESKTOP_FLOATERS
 
-        isPortraitTablet || (!isCompactHeight && safeWidth >= WIDE_SPLIT_MIN_WIDTH_DP) -> SplitCockpitMode.WIDE_HORIZONTAL
+        !isCompactHeight && safeWidth >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
+
+        isPortraitTablet -> SplitCockpitMode.PORTRAIT_STACKED
 
         else -> SplitCockpitMode.NONE
     }
@@ -486,22 +491,36 @@ internal fun shouldUseWideNavChrome(
 }
 
 /**
- * Resolves the active [SplitCockpitMode] from the centralized [LinkpointWindowClass] and whether
- * Desktop Floaters mode is enabled.
+ * Resolves the active [SplitCockpitMode] from the centralized [LinkpointWindowClass], whether
+ * Desktop Floaters mode is enabled, and the post-rail [containerWidthDp] available to the split
+ * host.
+ *
+ * Compact-height and portrait-tablet checks are derived from [LinkpointWindowClass] (window-level
+ * dimensions from `LocalWindowInfo`), while flat [SplitCockpitMode.WIDE_HORIZONTAL] eligibility is
+ * gated by [containerWidthDp] `>= 840dp` so wide navigation rails never squeeze side-by-side panes.
  */
 internal fun resolveSplitCockpitMode(
     windowClass: LinkpointWindowClass,
     desktopFloatersEnabled: Boolean = false,
-): SplitCockpitMode = when {
-    windowClass.posture.isTabletop -> SplitCockpitMode.TABLETOP
+    containerWidthDp: Float = windowClass.widthDp,
+): SplitCockpitMode {
+    val safeContainerWidth = containerWidthDp.coerceAtLeast(0f)
+    val isCompactHeight = windowClass.heightDp < COMPACT_HEIGHT_MIN_DP
+    return when {
+        windowClass.posture.isTabletop -> SplitCockpitMode.TABLETOP
 
-    windowClass.posture.isBook -> SplitCockpitMode.BOOK
+        windowClass.posture.isBook -> SplitCockpitMode.BOOK
 
-    desktopFloatersEnabled &&
-        windowClass.heightDp >= COMPACT_HEIGHT_MIN_DP &&
-        windowClass.widthDp >= DESKTOP_FLOATERS_MIN_WIDTH_DP -> SplitCockpitMode.DESKTOP_FLOATERS
+        desktopFloatersEnabled &&
+            !isCompactHeight &&
+            windowClass.widthDp >= DESKTOP_FLOATERS_MIN_WIDTH_DP -> SplitCockpitMode.DESKTOP_FLOATERS
 
-    else -> windowClass.splitMode
+        !isCompactHeight && safeContainerWidth >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
+
+        windowClass.isPortraitTablet -> SplitCockpitMode.PORTRAIT_STACKED
+
+        else -> SplitCockpitMode.NONE
+    }
 }
 
 /**
@@ -510,10 +529,10 @@ internal fun resolveSplitCockpitMode(
  *
  * Separating tabletop and book postures take precedence regardless of flat-screen thresholds.
  * On flat viewports with `availHeightDp >= 480dp`, widths `>= 1440dp` route to
- * [SplitCockpitMode.DESKTOP_FLOATERS] when [desktopFloatersEnabled] is true; otherwise portrait
- * tablets (`>= 768dp x >= 900dp`) and landscape/square tablets (`>= 840dp` wide and
- * `>= 480dp` tall) activate [SplitCockpitMode.WIDE_HORIZONTAL], keeping compact-height landscape
- * phones single-pane.
+ * [SplitCockpitMode.DESKTOP_FLOATERS] when [desktopFloatersEnabled] is true; widths `>= 840dp`
+ * activate [SplitCockpitMode.WIDE_HORIZONTAL]; portrait tablets (`>= 768dp x >= 900dp`) below
+ * `840dp` route to [SplitCockpitMode.PORTRAIT_STACKED]; compact-height landscape phones stay
+ * single-pane.
  */
 internal fun resolveSplitCockpitMode(
     availWidthDp: Float,
