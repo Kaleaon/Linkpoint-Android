@@ -185,6 +185,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
                 deviceTier = deviceTier,
                 allowOptionalPostFx = allowOptionalPostFx,
                 gpuOverloaded = gpuOverloaded,
+                thermalThrottling = false,
             ),
             pictureInPictureMode = pip,
             stereoPreviewEnabled = stereo,
@@ -234,6 +235,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
                     deviceTier = deviceTier,
                     allowOptionalPostFx = allowOptionalPostFx,
                     gpuOverloaded = gpuOverloaded,
+                    thermalThrottling = false,
                 ) && !pip
             return shouldUseGlesWaterRefraction(
                 isEs3 = isEs3,
