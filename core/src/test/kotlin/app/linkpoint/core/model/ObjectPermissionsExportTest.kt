@@ -204,4 +204,113 @@ class ObjectPermissionsExportTest {
         assertFalse(result.allowed)
         assertEquals(ObjectPermissionsLogic.ExportDenyReason.NOT_CREATOR, result.denyReason)
     }
+
+    @Test
+    fun `second life fails closed with MISSING_METADATA when referenced asset inventory metadata or creator is missing`() {
+        val primPermitted = ObjectPermissionsLogic.ExportEligibility.permitted()
+        val missingItemResult = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+            primEligibility = primPermitted,
+            matchingInventoryItem = null,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+        )
+        assertFalse(missingItemResult.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA, missingItemResult.denyReason)
+
+        val zeroCreatorItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Unknown Creator Texture",
+            assetType = 0,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creatorId = UUID(0L, 0L),
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val zeroCreatorResult = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+            primEligibility = primPermitted,
+            matchingInventoryItem = zeroCreatorItem,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+        )
+        assertFalse(zeroCreatorResult.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA, zeroCreatorResult.denyReason)
+    }
+
+    @Test
+    fun `second life fails closed with MISSING_METADATA when task item creator is missing even if parent prim is self-created`() {
+        val parentProps = ObjectInspectInfo(
+            objectId = objectId,
+            creatorId = creatorAgent,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objectId,
+            assetId = UUID.randomUUID(),
+            name = "UnloadedCreator.lsl",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+
+        val missingCreatorResult = ObjectPermissionsLogic.evaluateTaskItemExportEligibility(
+            item = scriptItem,
+            parentObjectProperties = parentProps,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            itemCreatorId = null,
+        )
+        assertFalse(missingCreatorResult.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA, missingCreatorResult.denyReason)
+
+        val zeroCreatorResult = ObjectPermissionsLogic.evaluateTaskItemExportEligibility(
+            item = scriptItem,
+            parentObjectProperties = parentProps,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            itemCreatorId = UUID(0L, 0L),
+        )
+        assertFalse(zeroCreatorResult.allowed)
+        assertEquals(ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA, zeroCreatorResult.denyReason)
+    }
+
+    @Test
+    fun `opensim preserves PERM_EXPORT rules for referenced assets and task items when creator metadata is absent`() {
+        val primViaExport = ObjectPermissionsLogic.ExportEligibility.permitted(viaOpenSimExportFlag = true)
+        val referencedResult = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+            primEligibility = primViaExport,
+            matchingInventoryItem = null,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.OPENSIM,
+        )
+        assertTrue(referencedResult.allowed)
+        assertTrue(referencedResult.grantedViaOpenSimExportFlag)
+
+        val openSimTaskItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objectId,
+            assetId = UUID.randomUUID(),
+            name = "OpenSimExportable.lsl",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerId = creatorAgent,
+            ownerMask = ObjectPermissionsLogic.PERM_EXPORT or ObjectPermissionsLogic.PERM_COPY,
+        )
+        val taskResult = ObjectPermissionsLogic.evaluateTaskItemExportEligibility(
+            item = openSimTaskItem,
+            parentObjectProperties = null,
+            agentId = creatorAgent,
+            gridPlatform = GridPlatform.OPENSIM,
+            itemCreatorId = null,
+        )
+        assertTrue(taskResult.allowed)
+        assertTrue(taskResult.grantedViaOpenSimExportFlag)
+    }
 }
