@@ -13,6 +13,7 @@ import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureStreamState
+import app.linkpoint.viewer.world.shared.toTextureStreamerTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -800,6 +801,43 @@ class SharedTextureStreamerWorkerPoolTest {
                 "SharedTextureStreamer must not revert to single-thread execution on HIGH_END",
                 pool.textureStreamer.currentWorkerPoolMaxSize() >= 2,
             )
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun statsAndDiagnosticsTelemetryExposeLiveWorkerPoolSizing() {
+        val pool = SharedRenderResourcePool()
+        try {
+            val constrainedProfile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 256L * 1024L * 1024L,
+                totalDeviceRamBytes = 3L * 1024L * 1024L * 1024L,
+                isLowRamDevice = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            pool.applyBudgetProfile(constrainedProfile)
+            assertEquals(1, pool.textureStreamer.stats().workerPoolCoreSize)
+            assertEquals(1, pool.textureStreamer.stats().workerPoolMaxSize)
+            val constrainedStats = pool.stats()
+            assertEquals(1, constrainedStats.workerPoolCoreSize)
+            assertEquals(1, constrainedStats.workerPoolMaxSize)
+            val constrainedDiag = constrainedStats.toTextureStreamerTelemetry()
+            assertEquals(1, constrainedDiag.workerPoolCoreSize)
+            assertEquals(1, constrainedDiag.workerPoolMaxSize)
+
+            val expectedHighEnd = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.HIGH_END)
+            val highEndProfile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * 1024L * 1024L,
+                totalDeviceRamBytes = 12L * 1024L * 1024L * 1024L,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            pool.applyBudgetProfile(highEndProfile)
+            assertEquals(expectedHighEnd, pool.textureStreamer.stats().workerPoolCoreSize)
+            assertEquals(expectedHighEnd, pool.textureStreamer.stats().workerPoolMaxSize)
+            val highEndDiag = pool.stats().toTextureStreamerTelemetry()
+            assertEquals(expectedHighEnd, highEndDiag.workerPoolCoreSize)
+            assertEquals(expectedHighEnd, highEndDiag.workerPoolMaxSize)
         } finally {
             pool.shutdown()
         }

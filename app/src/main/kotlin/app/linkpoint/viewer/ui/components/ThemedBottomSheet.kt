@@ -920,6 +920,7 @@ private fun ThemedBottomSheetImpl(
                 right = if (canDismiss) {
                     app.linkpoint.viewer.ui.SoftKeyAction(
                         label = sheetCloseSoftKeyLabel,
+                        sound = null,
                         onInvoke = handleDismissRequest,
                     )
                 } else {
