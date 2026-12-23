@@ -4177,8 +4177,10 @@
     <string name="outfits_collapse_contents_cd">Hide outfit contents</string>
     <string name="outfits_detach_all">Detach All</string>
     <string name="outfits_detach_all_confirm_body">Detaches all worn body attachments in one step. HUDs and RLVa-locked attachments stay worn.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Detaches all worn body attachments and HUDs in one step. RLVa-locked attachments stay worn.</string>
     <string name="outfits_detach_all_confirm_title">Detach all attachments?</string>
     <string name="outfits_detach_all_fallback_success">Detached attachments</string>
+    <string name="outfits_detach_all_include_huds_label">Also detach worn HUDs</string>
     <string name="outfits_diagnostics_collapse_cd">Collapse appearance diagnostics</string>
     <string name="outfits_diagnostics_expand_cd">Expand appearance diagnostics</string>
     <string name="outfits_diagnostics_section_subtitle">BoM texture rebake &amp; avatar health tools</string>
@@ -12070,6 +12072,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_complexity_xray_cd">Toggle live avatar complexity X-Ray badges</string>
     <string name="world_hud_complexity_xray_chip">ARC X-Ray</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
+    <string name="world_hud_detach_all">Detach All</string>
+    <string name="world_hud_detach_all_confirm_body">Detaches all worn HUDs in one step. Body attachments and RLVa-locked HUDs stay worn.</string>
+    <string name="world_hud_detach_all_confirm_title">Detach all HUDs?</string>
     <string name="world_hud_detached_section">Detached</string>
     <string name="world_hud_drop_confirm_action">Drop HUD</string>
     <string name="world_hud_drop_confirm_body">Drop \"%1$s\" onto the ground? You can pick it up or attach it again in world if the parcel allows building.</string>
