@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -707,6 +708,32 @@ private fun Modifier.themedTextFieldChromeModifier(
             doubleBevel = false,
         )
 
+        look.usesSkeuomorphTactileBevel() -> {
+            val layout = LocalLinkpointLayout.current
+            val lp = LocalLinkpoint.current
+            val recessedLighting = resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = colorScheme.scrim,
+                specularHighlight = lp.specularHighlight,
+            )
+            val wellBrush = skeuomorphRecessedWellBrush(recessedLighting)
+            val wellCornerRadius = if (resolvedShape == RectangleShape) {
+                0.dp
+            } else {
+                layout.cornerSmall.coerceAtLeast(8.dp)
+            }
+            drawWithContent {
+                drawContent()
+                val outline = resolvedShape.createOutline(size, layoutDirection, this)
+                drawOutline(outline = outline, brush = wellBrush)
+            }
+                .roundedTactileBevel(
+                    cornerRadius = wellCornerRadius,
+                    raised = false,
+                    drawRim = false,
+                )
+        }
+
         useFrostedGlass -> {
             val layout = LocalLinkpointLayout.current
             val lp = LocalLinkpoint.current
@@ -1117,8 +1144,9 @@ fun ThemedChip(
     val resolvedShape = shape ?: look.chipShape
     val interactionSource = remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val retroBevel = look.retroControlBevel
-    val isPressed = if (retroBevel.enabled || isRetroBevel) {
+    val isPressed = if (retroBevel.enabled || isRetroBevel || isSkeuomorphBevel) {
         interactionSource.collectIsPressedAsState().value
     } else {
         false
@@ -1195,6 +1223,21 @@ fun ThemedChip(
                     polarity = chipBevelPolarity,
                     doubleBevel = false,
                 )
+
+                isSkeuomorphBevel && look.chipsEnabled -> {
+                    val chipCornerRadius = when {
+                        resolvedShape == RectangleShape -> 0.dp
+                        shape == null -> 999.dp
+                        else -> layout.cornerSmall.coerceAtLeast(10.dp)
+                    }
+                    Modifier
+                        .clip(resolvedShape)
+                        .roundedTactileBevel(
+                            cornerRadius = chipCornerRadius,
+                            raised = selected != true && !isPressed,
+                            drawRim = false,
+                        )
+                }
 
                 useFrostedGlass -> frostedChipModifier
 
@@ -1534,19 +1577,19 @@ internal fun resolveThemedDividerStyle(
     surfaceColor: Color = look.cardSurface,
 ): ResolvedThemedDividerStyle {
     val bgRef = when {
-        surfaceColor == Color.Transparent -> null
-        surfaceColor.alpha < 1f -> ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
+        surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
+            look.cardContrastSurface.copy(alpha = 1f)
+
+        surfaceColor.alpha < 1f ->
+            ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
+
         else -> surfaceColor
     }
-    val verifiedColor = if (bgRef != null) {
-        ColorContrast.ensureMinContrast(
-            look.headerDividerColor,
-            bgRef,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-    } else {
-        look.headerDividerColor
-    }
+    val verifiedColor = ColorContrast.ensureMinContrast(
+        look.headerDividerColor,
+        bgRef,
+        ColorContrast.WCAG_AA_CHROME,
+    )
     val baseThickness = look.controlBorderWidth
     return when (style) {
         ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
@@ -1557,15 +1600,11 @@ internal fun resolveThemedDividerStyle(
         )
 
         ThemedDividerStyle.DOUBLE_EDITORIAL -> {
-            val primaryColor = if (bgRef != null) {
-                ColorContrast.ensureMinContrast(
-                    look.cardContentColor,
-                    bgRef,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-            } else {
-                look.cardContentColor
-            }
+            val primaryColor = ColorContrast.ensureMinContrast(
+                look.cardContentColor,
+                bgRef,
+                ColorContrast.WCAG_AA_CHROME,
+            )
             ResolvedThemedDividerStyle(
                 color = primaryColor,
                 thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
@@ -1688,9 +1727,11 @@ fun ThemedTabRow(
     tabs: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrostedSurface && glassEnabled && containerColor != Color.Transparent
     val tabRowStyle = resolveThemedTabRowStyle(look)
@@ -1723,6 +1764,17 @@ fun ThemedTabRow(
             look = look,
             polarity = RetroBevelPolarity.SUNKEN,
             doubleBevel = false,
+        )
+        .then(
+            if (isSkeuomorphBevel) {
+                Modifier.roundedTactileBevel(
+                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    raised = false,
+                    drawRim = false,
+                )
+            } else {
+                Modifier
+            },
         )
     val tabRowDivider: @Composable () -> Unit = if (useFrostedGlass) {
         {}
@@ -1791,10 +1843,17 @@ fun ThemedTab(
     sound: UiInteractionSound? = UiInteractionSound.TAB_SWITCH,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val performUiAudio = LocalUiAudioFeedback.current
     val baseLabelStyle = MaterialTheme.typography.labelLarge
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val tabBevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource, selectedOrChecked = selected)
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val isTabPressed = if (isSkeuomorphBevel) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
             val tabTextStyle = baseLabelStyle.copy(
@@ -1821,6 +1880,19 @@ fun ThemedTab(
                     look = look,
                     polarity = tabBevelPolarity,
                     doubleBevel = false,
+                )
+                .then(
+                    if (isSkeuomorphBevel) {
+                        Modifier
+                            .clip(look.navIndicatorShape)
+                            .roundedTactileBevel(
+                                cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                raised = !selected && !isTabPressed,
+                                drawRim = true,
+                            )
+                    } else {
+                        Modifier
+                    },
                 )
                 .themedEnabledState(enabled),
             enabled = enabled,
@@ -2506,6 +2578,7 @@ fun ThemedIconButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val defaultColors = IconButtonDefaults.iconButtonColors()
@@ -2523,11 +2596,18 @@ fun ThemedIconButton(
     )
     val buttonShape = containerStyle.shape
     val isRetroBevel = look.usesRetroBevelChrome()
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val bevelPolarity = rememberRetroBevelPolarity(
         look = look,
         interactionSource = resolvedInteractionSource,
         selectedOrChecked = checked == true || activeContainer,
     )
+    val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val hasVisibleContainer = containerStyle.containerColor != Color.Transparent || containerStyle.borderColor != null
     val sizedModifier = modifier
         .then(
             if (stateDescription != null) {
@@ -2561,6 +2641,19 @@ fun ThemedIconButton(
                     containerStyle.borderColor,
                     buttonShape,
                 )
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (isSkeuomorphBevel && hasVisibleContainer) {
+                Modifier
+                    .clip(buttonShape)
+                    .roundedTactileBevel(
+                        cornerRadius = if (buttonShape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
+                        raised = !(checked == true || activeContainer || isSkeuomorphPressed),
+                        drawRim = containerStyle.borderColor == null,
+                    )
             } else {
                 Modifier
             },
@@ -2638,6 +2731,12 @@ fun ThemedFilledTonalIconButton(
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val baseContainer = if (enabled) colors.containerColor else colors.disabledContainerColor
     val frostedBorderColor = ColorContrast.ensureMinContrast(
@@ -2679,6 +2778,19 @@ fun ThemedFilledTonalIconButton(
             look = look,
             polarity = bevelPolarity,
             doubleBevel = true,
+        )
+        .then(
+            if (isSkeuomorphBevel && baseContainer != Color.Transparent) {
+                Modifier
+                    .clip(shape)
+                    .roundedTactileBevel(
+                        cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
+                        raised = !isSkeuomorphPressed,
+                        drawRim = true,
+                    )
+            } else {
+                Modifier
+            },
         )
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
@@ -2777,30 +2889,29 @@ internal fun resolveThemedDropdownSurfacePolicy(
 }
 
 @Composable
-private fun Modifier.themedDropdownSurfaceTreatment(
+internal fun Modifier.themedDropdownSurfaceTreatment(
     style: ThemedDropdownContainerStyle,
-    shape: Shape,
     containerColor: Color,
     surfacePolicy: ThemedSurfaceBackdropPolicy,
+    shape: Shape,
 ): Modifier {
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val fallbackCornerRadius = if (layout.cornerMedium > 0.dp) layout.cornerMedium else 12.dp
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
-    val cornerRadius = asymmetricCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+    val effectiveCornerRadius = asymmetricCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
         ?: resolveThemedSurfaceUniformCornerRadius(shape)
-        ?: fallbackCornerRadius
-    val bottomCornerRadius = asymmetricCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
-        ?: cornerRadius
+        ?: layout.cornerLarge
+    val effectiveBottomCornerRadius = asymmetricCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+        ?: effectiveCornerRadius
     val treatmentModifier = Modifier.themedSurfaceTreatment(
         surfaceTreatment = style.surfaceTreatment,
         resolvedContainer = containerColor,
         isLight = lp.isLight,
         colorScheme = cs,
-        cornerRadius = cornerRadius,
+        cornerRadius = effectiveCornerRadius,
         bevelThickness = bevelThicknessFor(look, layout),
         glassEnabled = glassEnabled,
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
@@ -2810,7 +2921,7 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         overlayOpacity = look.paletteOverlayOpacity,
         overlayBlendMode = look.paletteOverlayBlendMode,
         isSharpBevel = LookResolver.isSharpBevel(layout),
-        bottomCornerRadius = bottomCornerRadius,
+        bottomCornerRadius = effectiveBottomCornerRadius,
         drawRim = surfacePolicy.surfaceBorder == null,
         cornerRadii = asymmetricCornerRadii,
     )
@@ -2860,9 +2971,9 @@ fun ThemedDropdownMenu(
     )
     val surfaceModifier = Modifier.themedDropdownSurfaceTreatment(
         style = style,
-        shape = shape,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
+        shape = shape,
     )
     DropdownMenu(
         expanded = expanded,
@@ -2926,9 +3037,9 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     )
     val surfaceModifier = Modifier.themedDropdownSurfaceTreatment(
         style = style,
-        shape = shape,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
+        shape = shape,
     )
     ExposedDropdownMenu(
         expanded = expanded,

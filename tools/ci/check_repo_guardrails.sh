@@ -655,7 +655,9 @@ python3 ./tools/ci/report_pss_soak.py \
 python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
-python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
+python3 ./tools/ci/report_junit.py \
+  --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
+  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
 
 # Verify app/src/main/baseline-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
@@ -1792,19 +1794,88 @@ else
     end
   end
 
-  app_test_and_lint_job = reusable_jobs["app-test-and-lint"]
-  if !app_test_and_lint_job.is_a?(Hash)
-    errors << "reusable-verify.yml: must define an app-test-and-lint job"
+  app_checks_job = reusable_jobs["app-checks"]
+  if !app_checks_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-checks job"
   else
-    app_steps = app_test_and_lint_job["steps"].is_a?(Array) ? app_test_and_lint_job["steps"] : []
-    app_tests_step = app_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-tests" }
-    if app_tests_step.nil?
-      errors << "reusable-verify.yml (job app-test-and-lint): must define an app-tests step"
+    app_checks_needs = Array(app_checks_job["needs"])
+    if app_checks_needs != ["preflight"]
+      errors << "reusable-verify.yml (job app-checks): needs must be [\"preflight\"] (got #{app_checks_needs.inspect})"
+    end
+    app_checks_steps = app_checks_job["steps"].is_a?(Array) ? app_checks_job["steps"] : []
+    app_checks_step = app_checks_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-checks" }
+    if app_checks_step.nil?
+      errors << "reusable-verify.yml (job app-checks): must define an app-checks step"
     else
-      app_tests_run = app_tests_step["run"].to_s
-      unless app_tests_run.match?(/(?:^|\s)--continue(?:\s|$)/)
-        errors << "reusable-verify.yml (job app-test-and-lint, step app-tests): must pass --continue so all test and guardrail tasks run before failing"
+      app_checks_run = app_checks_step["run"].to_s
+      unless app_checks_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-checks, step app-checks): must pass --continue so all test and guardrail tasks run before failing"
       end
+    end
+  end
+
+  app_unit_tests_job = reusable_jobs["app-unit-tests"]
+  if !app_unit_tests_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-unit-tests job"
+  else
+    app_unit_needs = Array(app_unit_tests_job["needs"])
+    if app_unit_needs != ["preflight"]
+      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"preflight\"] (got #{app_unit_needs.inspect})"
+    end
+    app_unit_steps = app_unit_tests_job["steps"].is_a?(Array) ? app_unit_tests_job["steps"] : []
+    app_unit_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-unit-tests" }
+    if app_unit_step.nil?
+      errors << "reusable-verify.yml (job app-unit-tests): must define an app-unit-tests step"
+    else
+      app_unit_run = app_unit_step["run"].to_s
+      unless app_unit_run.match?(/(?:^|\s):app:testDebugUnitTest(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must run :app:testDebugUnitTest"
+      end
+      unless app_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass --continue"
+      end
+    end
+  end
+
+  lib_lint_debug_job = reusable_jobs["lib-lint-debug"]
+  if !lib_lint_debug_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a parallel lib-lint-debug job running library :lintDebug tasks"
+  else
+    lib_lint_needs = Array(lib_lint_debug_job["needs"])
+    if lib_lint_needs != ["preflight"]
+      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"preflight\"] so library debug lint runs in parallel (got #{lib_lint_needs.inspect})"
+    end
+    lib_lint_if = lib_lint_debug_job["if"].to_s
+    unless lib_lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
+      errors << "reusable-verify.yml (job lib-lint-debug): \"if\" condition must gate on needs.preflight.outputs.app == '\''true'\'' (got #{lib_lint_if.inspect})"
+    end
+    lib_lint_steps = lib_lint_debug_job["steps"].is_a?(Array) ? lib_lint_debug_job["steps"] : []
+    lib_lint_gradle_step = lib_lint_steps.find do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("./gradlew")
+    end
+    lib_lint_run = lib_lint_gradle_step ? lib_lint_gradle_step["run"].to_s : ""
+    %w[:world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
+      unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+        errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
+      end
+    end
+    unless lib_lint_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+      errors << "reusable-verify.yml (job lib-lint-debug): must pass --continue so all library lint modules report errors in one run"
+    end
+    lib_lint_upload_steps = lib_lint_steps.select do |s|
+      s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
+    end
+    has_lib_lint_report_upload = lib_lint_upload_steps.any? do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_path = with_cfg["path"].to_s
+      upload_if = step["if"].to_s
+      upload_path.include?("world/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
+        upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
+        upload_if.include?("failure()")
+    end
+    unless has_lib_lint_report_upload
+      errors << "reusable-verify.yml (job lib-lint-debug): must upload library lint-results-*.* reports on failure()"
     end
   end
 
@@ -1814,18 +1885,20 @@ else
   else
     lint_needs = Array(app_lint_debug_job["needs"])
     if lint_needs != ["preflight"]
-      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"preflight\"] so :app:lintDebug runs in parallel independent of app-test-and-lint (got #{lint_needs.inspect})"
+      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"preflight\"] so :app:lintDebug runs in parallel independent of app-checks and app-unit-tests (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
     unless lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
       errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.preflight.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
     end
     lint_steps = app_lint_debug_job["steps"].is_a?(Array) ? app_lint_debug_job["steps"] : []
-    has_lint_debug_run = lint_steps.any? do |step|
+    lint_gradle_step = lint_steps.find do |step|
       step.is_a?(Hash) && step["run"].to_s.match?(/(?:^|\s):app:lintDebug(?:\s|$)/)
     end
-    unless has_lint_debug_run
+    if lint_gradle_step.nil?
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
+    elsif !lint_gradle_step["run"].to_s.match?(/(?:^|\s)--continue(?:\s|$)/)
+      errors << "reusable-verify.yml (job app-lint-debug): must pass --continue"
     end
     lint_upload_steps = lint_steps.select do |s|
       s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
@@ -2342,7 +2415,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["app-checks", "app-unit-tests", "lib-lint-debug", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
