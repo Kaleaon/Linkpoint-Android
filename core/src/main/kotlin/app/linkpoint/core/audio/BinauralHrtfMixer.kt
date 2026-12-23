@@ -67,10 +67,11 @@ class BinauralHrtfMixer(
     private var headQw = 1f
     private var hasHeadRotation = false
 
-    private val slots = Array(maxSources) { SourceSlot() }
+    private val slots = Array(maxSources.coerceAtLeast(1)) { SourceSlot() }
+    private var activeSourceLimit: Int = slots.size
     private val mixFloatScratch = FloatArray(BLOCK_FRAMES * 2)
     private val nonSpatialFloatScratch = FloatArray(BLOCK_FRAMES * 2)
-    private val finishedScratch = IntArray(maxSources)
+    private val finishedScratch = IntArray(slots.size)
 
     // Environmental acoustics control state (guarded by lock).
     private var environmentAcousticsEnabled = true
@@ -93,13 +94,53 @@ class BinauralHrtfMixer(
     private var lpfZ1R = 0f
     private var lpfZ2R = 0f
 
-    // Pre-allocated lightweight stereo Schroeder/Freeverb reverb tail.
-    private val reverb = StereoSchroederReverb(sampleRateHz)
+    // Lazily allocated lightweight stereo Schroeder/Freeverb reverb tail (allocated only when indoor reverb activates).
+    @Volatile
+    private var reverb: StereoSchroederReverb? = null
+
+    /** Exposed internally for unit tests verifying lazy reverb allocation and teardown. */
+    internal val isReverbAllocated: Boolean
+        get() = reverb != null
+
+    /** Current active source slot cap (in `1..slots.size`). */
+    val currentActiveSourceLimit: Int
+        get() = synchronized(lock) { activeSourceLimit }
+
+    /**
+     * Dynamically caps active binaural source slots without recreating the mixer or audio render
+     * thread. Any active slots above [limit] are relocated into free slots below [limit] or cleared.
+     */
+    fun setActiveSourceLimit(limit: Int) {
+        synchronized(lock) {
+            val clamped = limit.coerceIn(1, slots.size)
+            activeSourceLimit = clamped
+            for (i in clamped until slots.size) {
+                val slot = slots[i]
+                if (!slot.active) continue
+                var freeIdx = -1
+                for (j in 0 until clamped) {
+                    if (!slots[j].active) {
+                        freeIdx = j
+                        break
+                    }
+                }
+                if (freeIdx >= 0) {
+                    val tmp = slots[freeIdx]
+                    slots[freeIdx] = slot
+                    slots[i] = tmp
+                } else {
+                    slot.clear()
+                }
+            }
+        }
+    }
 
     val activeSourceCount: Int
         get() = synchronized(lock) {
             var count = 0
-            for (s in slots) if (s.active) count++
+            for (i in 0 until activeSourceLimit) {
+                if (slots[i].active) count++
+            }
             count
         }
 
@@ -193,16 +234,19 @@ class BinauralHrtfMixer(
         if (pcmMono44k.isEmpty()) return false
         synchronized(lock) {
             // Reuse existing slot for the same channel, otherwise take a free slot,
-            // otherwise steal the quietest active slot.
+            // otherwise steal the quietest active slot within activeSourceLimit.
+            val limit = activeSourceLimit
             var target: SourceSlot? = null
-            for (s in slots) {
+            for (i in 0 until limit) {
+                val s = slots[i]
                 if (s.active && s.channel == channel) {
                     target = s
                     break
                 }
             }
             if (target == null) {
-                for (s in slots) {
+                for (i in 0 until limit) {
+                    val s = slots[i]
                     if (!s.active) {
                         target = s
                         break
@@ -211,7 +255,7 @@ class BinauralHrtfMixer(
             }
             if (target == null) {
                 var quietest = slots[0]
-                for (i in 1 until slots.size) {
+                for (i in 1 until limit) {
                     if (slots[i].targetGain < quietest.targetGain) {
                         quietest = slots[i]
                     }
@@ -232,7 +276,8 @@ class BinauralHrtfMixer(
 
     fun updateSourcePose(channel: Int, pose: SpatialSourcePose) {
         synchronized(lock) {
-            for (s in slots) {
+            for (i in 0 until activeSourceLimit) {
+                val s = slots[i]
                 if (s.active && s.channel == channel) {
                     if (s.nonSpatial) {
                         s.targetGain = pose.gain.coerceIn(0f, 1f)
@@ -247,7 +292,8 @@ class BinauralHrtfMixer(
 
     fun updateStereoFallback(channel: Int, left: Float, right: Float) {
         synchronized(lock) {
-            for (s in slots) {
+            for (i in 0 until activeSourceLimit) {
+                val s = slots[i]
                 if (s.active && s.channel == channel) {
                     if (s.nonSpatial) {
                         s.applyNonSpatialGain(left, right)
@@ -262,7 +308,8 @@ class BinauralHrtfMixer(
 
     fun stopSource(channel: Int) {
         synchronized(lock) {
-            for (s in slots) {
+            for (i in 0 until activeSourceLimit) {
+                val s = slots[i]
                 if (s.active && s.channel == channel) {
                     s.clear()
                     return
@@ -326,7 +373,8 @@ class BinauralHrtfMixer(
             shouldResetEnv = resetEnvStatePending
             resetEnvStatePending = false
 
-            for (slot in slots) {
+            for (slotIdx in 0 until activeSourceLimit) {
+                val slot = slots[slotIdx]
                 if (!slot.active) continue
                 val pcm = slot.pcm ?: continue
                 mixedSources++
@@ -393,7 +441,7 @@ class BinauralHrtfMixer(
 
         // Post-mix environmental acoustics (spatial sources only) outside mixer lock.
         if (shouldResetEnv) {
-            resetEnvironmentalDspState(tRoom)
+            resetEnvironmentalDspState(tRoom, releaseReverb = !envEnabled)
         }
         if (envEnabled) {
             applyEnvironmentalDsp(
@@ -667,7 +715,10 @@ class BinauralHrtfMixer(
         return finished
     }
 
-    private fun resetEnvironmentalDspState(roomSize: Float) {
+    private fun resetEnvironmentalDspState(
+        roomSize: Float,
+        releaseReverb: Boolean,
+    ) {
         smoothUnderwater = 0f
         smoothIndoor = 0f
         smoothRoomSize = roomSize
@@ -677,7 +728,11 @@ class BinauralHrtfMixer(
         lpfZ2L = 0f
         lpfZ1R = 0f
         lpfZ2R = 0f
-        reverb.reset()
+        if (releaseReverb) {
+            reverb = null
+        } else {
+            reverb?.reset()
+        }
     }
 
     /**
@@ -778,6 +833,7 @@ class BinauralHrtfMixer(
 
         // 2. Lightweight stereo Schroeder/Freeverb-style indoor room reverb tail.
         if (reverbWanted) {
+            val activeReverb = reverb ?: StereoSchroederReverb(sampleRateHz).also { reverb = it }
             val roomNorm = (
                 (nextRoom - AcousticEnvironmentState.MIN_ROOM_SIZE_METERS) /
                     (AcousticEnvironmentState.MAX_ROOM_SIZE_METERS - AcousticEnvironmentState.MIN_ROOM_SIZE_METERS)
@@ -791,7 +847,7 @@ class BinauralHrtfMixer(
             val endWet = (nextIn * (1f - 0.65f * nextUw) * REVERB_MAX_WET_MIX).coerceIn(0f, REVERB_MAX_WET_MIX)
             val wetStep = (endWet - startWet) * invFrames
 
-            val stillAudible = reverb.processBlock(
+            val stillAudible = activeReverb.processBlock(
                 stereoInterleaved = mixFloatScratch,
                 frameCount = frameCount,
                 feedback = feedback,

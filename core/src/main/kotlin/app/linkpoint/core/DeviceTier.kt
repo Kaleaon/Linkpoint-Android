@@ -169,6 +169,8 @@ data class DeviceTierDefaults(
     val buildStudioJournalMaxEntries: Int = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
     val buildStudioMaxTrackedUndoObjects: Int = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
     val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
+    val environmentAcousticsEnabled: Boolean = true,
+    val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -398,6 +400,9 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 12
         const val STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 32
         const val HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 64
+        const val CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES: Int = 8
+        const val STANDARD_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
+        const val HIGH_END_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -538,6 +543,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = false,
+            maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -658,6 +665,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = STANDARD_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = true,
+            maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -778,6 +787,8 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = HIGH_END_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
+            environmentAcousticsEnabled = true,
+            maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
