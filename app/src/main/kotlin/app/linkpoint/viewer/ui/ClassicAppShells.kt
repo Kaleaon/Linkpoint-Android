@@ -872,7 +872,7 @@ internal fun resolveFrutigerAeroChromeBase(
 ): Color = color.copy(alpha = if (glassEnabled) glassAlpha else 1f)
 
 @Composable
-private fun FrutigerAeroStartOrb(
+internal fun FrutigerAeroStartOrb(
     selected: Boolean,
     glassEnabled: Boolean,
     rimWidth: Dp,
