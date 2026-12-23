@@ -916,6 +916,7 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="inventory_clipboard_open_folder_hint">Open a folder to paste</string>
     <string name="inventory_clipboard_paste_as_link_failed">Could not paste as link</string>
     <string name="inventory_clipboard_paste_cd">Paste %1$s into %2$s</string>
     <string name="inventory_clipboard_paste_failed">Could not paste</string>
