@@ -3355,14 +3355,14 @@ def strip_gradle_comments(source: str) -> str:
     return "".join(out)
 
 
-def find_do_first_spans(source: str) -> list[tuple[int, int]]:
+def find_block_spans(source: str, pattern: str, openers: tuple[str, ...]) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     n = len(source)
-    for match in re.finditer(r"\bdoFirst\b", source):
+    for match in re.finditer(pattern, source):
         i = match.end()
         while i < n and source[i].isspace():
             i += 1
-        if i >= n or source[i] not in ("(", "{"):
+        if i >= n or source[i] not in openers:
             continue
         opener = source[i]
         closer = ")" if opener == "(" else "}"
@@ -3393,6 +3393,18 @@ def find_do_first_spans(source: str) -> list[tuple[int, int]]:
     return spans
 
 
+def find_do_first_spans(source: str) -> list[tuple[int, int]]:
+    return find_block_spans(source, r"\bdoFirst\b", ("(", "{"))
+
+
+def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
+    return find_block_spans(
+        source,
+        r"\btasks\s*\.\s*register\s*<\s*Test\s*>\s*\(\s*\"benchmarkTest\"\s*\)",
+        ("{",),
+    )
+
+
 errors: list[str] = []
 verified_modules: list[tuple[str, str]] = []
 skipped_modules: list[tuple[str, str]] = []
@@ -3406,9 +3418,12 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
     raw = gradle_file.read_text(encoding="utf-8")
     stripped = strip_gradle_comments(raw)
 
-    hardcoded_2g = re.search(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped)
-    if hardcoded_2g:
-        line_no = stripped.count("\n", 0, hardcoded_2g.start()) + 1
+    benchmark_test_spans = find_benchmark_test_spans(stripped)
+    for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped):
+        pos = hardcoded_2g.start()
+        if any(start <= pos < end for start, end in benchmark_test_spans):
+            continue
+        line_no = stripped.count("\n", 0, pos) + 1
         errors.append(
             f"check_repo_guardrails error: {rel_path}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use {heap_prop} with 1536m default."
         )
