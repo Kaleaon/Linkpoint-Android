@@ -44,11 +44,12 @@ def make_passing_checks(
 
 
 def make_pr(**overrides: Any) -> audit.PullRequestSnapshot:
+    number = overrides.get("number", 101)
     defaults: dict[str, Any] = {
         "node_id": "PR_kwDO_test_1",
-        "number": 101,
-        "title": "Improve HUD layout spacing",
-        "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/101",
+        "number": number,
+        "title": f"Improve HUD layout spacing (#{number})",
+        "url": f"https://github.com/Kaleaon/Linkpoint-Android/pull/{number}",
         "is_draft": False,
         "is_cross_repository": False,
         "mergeable": "MERGEABLE",
@@ -2829,6 +2830,7 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
         pr_node_1 = self._make_open_pr_node(contexts_page1=list(make_passing_checks()))
         pr_node_1["number"] = 201
         pr_node_1["id"] = "PR_node_201"
+        pr_node_1["title"] = "Update bot triage comment handling"
         pr_node_1["comments"] = {
             "pageInfo": {"hasNextPage": False, "endCursor": None},
             "nodes": [
@@ -2849,6 +2851,7 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
         pr_node_2 = self._make_open_pr_node(contexts_page1=list(make_passing_checks()))
         pr_node_2["number"] = 202
         pr_node_2["id"] = "PR_node_202"
+        pr_node_2["title"] = "Enable auto-merge for second PR"
 
         class FakeGraphQLAuditClient(audit.GitHubClient):
             def __init__(self) -> None:
@@ -5385,6 +5388,527 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                         recover_stalled=True,
                     )
                 )
+
+
+class DuplicatePrDetectionTest(unittest.TestCase):
+    def test_duplicate_pr_label_is_registered_in_managed_labels(self) -> None:
+        self.assertEqual(audit.LABEL_DUPLICATE_PR, "duplicate-pr")
+        self.assertIn(audit.LABEL_DUPLICATE_PR, audit.MANAGED_LABELS)
+        meta = audit.MANAGED_LABELS[audit.LABEL_DUPLICATE_PR]
+        self.assertTrue(meta.get("color"))
+        self.assertTrue(meta.get("description"))
+
+    def test_normalize_pr_title_strips_draft_wip_prefixes_and_normalizes_whitespace(self) -> None:
+        self.assertEqual(
+            audit.normalize_pr_title("  [WIP]   Fix   GPU   duration trackers "),
+            "fix gpu duration trackers",
+        )
+        self.assertEqual(
+            audit.normalize_pr_title("Draft: [WIP] Fix GPU duration trackers"),
+            "fix gpu duration trackers",
+        )
+        self.assertEqual(
+            audit.normalize_pr_title("(Draft) WIP - Fix GPU duration trackers"),
+            "fix gpu duration trackers",
+        )
+        self.assertEqual(
+            audit.normalize_pr_title("WIP Fix GPU duration trackers"),
+            "fix gpu duration trackers",
+        )
+        # Does not strip ordinary words starting with "draft" or "wip".
+        self.assertEqual(
+            audit.normalize_pr_title("Wipe stale cache entries"),
+            "wipe stale cache entries",
+        )
+        self.assertEqual(
+            audit.normalize_pr_title("Drafting mode support"),
+            "drafting mode support",
+        )
+
+    def test_exact_title_duplicates_modeled_after_real_pairs_mark_canonical_and_pause_siblings(self) -> None:
+        now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+        gpu_files = tuple(f"world/src/main/kotlin/GpuTracker{i}.kt" for i in range(9))
+        pipboy_files = tuple(f"app/src/main/kotlin/ui/PipBoyToken{i}.kt" for i in range(25))
+
+        pr_2797 = make_pr(
+            number=2797,
+            node_id="PR_2797",
+            title="Track GPU frame duration per pass",
+            changed_files=gpu_files,
+            behind_by=28,
+            merge_state_status="BEHIND",
+        )
+        pr_2853 = make_pr(
+            number=2853,
+            node_id="PR_2853",
+            title="  [WIP] track gpu frame duration per pass  ",
+            changed_files=gpu_files,
+            behind_by=26,
+            merge_state_status="BEHIND",
+        )
+        pr_2867 = make_pr(
+            number=2867,
+            node_id="PR_2867",
+            title="Migrate Pip-Boy color tokens to theme palette",
+            changed_files=pipboy_files,
+            behind_by=25,
+            merge_state_status="BEHIND",
+        )
+        pr_2933 = make_pr(
+            number=2933,
+            node_id="PR_2933",
+            title="Draft: Migrate Pip-Boy color tokens to theme palette",
+            changed_files=pipboy_files,
+            behind_by=27,
+            merge_state_status="BEHIND",
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr_2933, pr_2853, pr_2867, pr_2797],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            now=now,
+            max_branch_updates=4,
+            branch_update_client=branch_client,
+        )
+        by_num = {item["number"]: item for item in results}
+
+        # Canonical PRs (#2797 and #2867) are NOT marked duplicate-pr and stay eligible.
+        for canonical_num in (2797, 2867):
+            item = by_num[canonical_num]
+            self.assertFalse(item["is_duplicate"])
+            self.assertIsNone(item["duplicate_of"])
+            self.assertEqual(item["duplicate_siblings"], [])
+            self.assertNotIn(audit.LABEL_DUPLICATE_PR, item["desired_labels"])
+            self.assertTrue(item["enable_auto_merge"])
+            self.assertTrue(item["branch_updated"])
+
+        # Non-canonical duplicates (#2853 and #2933) get duplicate-pr, triage comment,
+        # and have auto-merge, direct-merge, and branch updates paused.
+        for dup_num, canonical_num in ((2853, 2797), (2933, 2867)):
+            item = by_num[dup_num]
+            self.assertTrue(item["is_duplicate"])
+            self.assertEqual(item["duplicate_of"], canonical_num)
+            self.assertEqual(item["duplicate_siblings"], [canonical_num])
+            self.assertIn("identical normalized title", item["duplicate_reason"])
+            self.assertIn(audit.LABEL_DUPLICATE_PR, item["desired_labels"])
+            self.assertFalse(item["enable_auto_merge"])
+            self.assertFalse(item["direct_merge"])
+            self.assertFalse(item["branch_updated"])
+
+        # Only canonical PRs received update_branch calls.
+        updated_prs = [call[1] for call in branch_client.calls if call[0] == "update_branch"]
+        self.assertEqual(updated_prs, [2797, 2867])
+
+        # Non-canonical duplicates received triage comments linking their canonical sibling.
+        comments_by_pr = {
+            call[1]: call[2] for call in client.calls if call[0] == "create_comment"
+        }
+        self.assertIn("#### Duplicate Pull Request Detected", comments_by_pr[2853])
+        self.assertIn("#2797", comments_by_pr[2853])
+        self.assertIn("identical normalized title", comments_by_pr[2853])
+        self.assertIn("#### Duplicate Pull Request Detected", comments_by_pr[2933])
+        self.assertIn("#2867", comments_by_pr[2933])
+
+        # Step summary includes duplicate-pr label and Duplicate Pull Requests section.
+        summary = audit.format_step_summary(results, dry_run=False)
+        self.assertIn("### Duplicate Pull Requests", summary)
+        self.assertIn("PR #2853 duplicates canonical PR #2797", summary)
+        self.assertIn("PR #2933 duplicates canonical PR #2867", summary)
+
+    def test_jaccard_file_overlap_detection_and_guards(self) -> None:
+        shared_7 = tuple(f"app/src/main/kotlin/File{i}.kt" for i in range(7))
+        # 7/10 = 0.70 Jaccard (exact threshold, >= 2 overlapping files) -> duplicate
+        pr_a = make_pr(
+            number=301,
+            title="Refactor inventory filter layout",
+            changed_files=shared_7 + ("app/src/main/kotlin/OnlyA.kt",),
+            files_complete=True,
+        )
+        pr_b = make_pr(
+            number=302,
+            title="Update inventory screen spacing",
+            changed_files=shared_7 + ("app/src/main/kotlin/OnlyB1.kt", "app/src/main/kotlin/OnlyB2.kt"),
+            files_complete=True,
+        )
+        dup_map = audit.detect_duplicate_prs([pr_a, pr_b])
+        self.assertNotIn(301, dup_map)
+        self.assertIn(302, dup_map)
+        self.assertEqual(dup_map[302].canonical_pr_number, 301)
+        self.assertFalse(dup_map[302].matched_by_title)
+        self.assertAlmostEqual(dup_map[302].file_overlap_ratio or 0.0, 0.70, places=4)
+        self.assertEqual(dup_map[302].overlapping_file_count, 7)
+
+        # Low overlap (< 0.70 Jaccard) and distinct titles -> NOT duplicate
+        pr_low = make_pr(
+            number=303,
+            title="Unrelated chat drawer polish",
+            changed_files=("app/src/main/kotlin/File0.kt", "app/src/main/kotlin/ChatA.kt", "app/src/main/kotlin/ChatB.kt"),
+            files_complete=True,
+        )
+        self.assertEqual(audit.detect_duplicate_prs([pr_a, pr_low]), {})
+
+        # Only 1 overlapping file even with 1.0 Jaccard -> NOT duplicate (requires >= 2 files)
+        pr_single_1 = make_pr(
+            number=304,
+            title="Tweak README badge",
+            changed_files=("README.md",),
+            files_complete=True,
+        )
+        pr_single_2 = make_pr(
+            number=305,
+            title="Fix typo in README",
+            changed_files=("README.md",),
+            files_complete=True,
+        )
+        self.assertEqual(audit.detect_duplicate_prs([pr_single_1, pr_single_2]), {})
+
+        # Truncated file list (files_complete=False) skips Jaccard but still matches identical title.
+        pr_trunc_1 = make_pr(
+            number=306,
+            title="Big refactor alpha",
+            changed_files=shared_7,
+            files_complete=False,
+        )
+        pr_trunc_2 = make_pr(
+            number=307,
+            title="Big refactor beta",
+            changed_files=shared_7,
+            files_complete=True,
+        )
+        self.assertEqual(audit.detect_duplicate_prs([pr_trunc_1, pr_trunc_2]), {})
+
+        pr_trunc_same_title = make_pr(
+            number=308,
+            title="Big refactor alpha",
+            changed_files=shared_7,
+            files_complete=False,
+        )
+        trunc_map = audit.detect_duplicate_prs([pr_trunc_1, pr_trunc_same_title])
+        self.assertIn(308, trunc_map)
+        self.assertTrue(trunc_map[308].matched_by_title)
+        self.assertIsNone(trunc_map[308].file_overlap_ratio)
+
+        # Zero changed files skips Jaccard.
+        pr_empty_1 = make_pr(number=309, title="Empty one", changed_files=(), files_complete=True)
+        pr_empty_2 = make_pr(number=310, title="Empty two", changed_files=(), files_complete=True)
+        self.assertEqual(audit.detect_duplicate_prs([pr_empty_1, pr_empty_2]), {})
+
+    def test_base_branch_isolation_draft_exclusion_and_canonical_tie_breaking(self) -> None:
+        files = ("app/A.kt", "app/B.kt", "app/C.kt")
+        # Different base branches are never grouped.
+        pr_main = make_pr(number=401, title="Shared title", base_ref_name="main", changed_files=files)
+        pr_release = make_pr(number=402, title="Shared title", base_ref_name="release/1.0", changed_files=files)
+        self.assertEqual(audit.detect_duplicate_prs([pr_main, pr_release]), {})
+
+        # Draft PRs are ignored.
+        pr_draft = make_pr(number=400, title="Shared title", is_draft=True, changed_files=files)
+        self.assertEqual(audit.detect_duplicate_prs([pr_draft, pr_main]), {})
+
+        # Canonical tie-breaking prefers in_merge_queue over lower PR number, and lists all other siblings.
+        pr_low = make_pr(number=410, title="Fix crash on login", in_merge_queue=False, changed_files=files)
+        pr_queued = make_pr(number=415, title="Fix crash on login", in_merge_queue=True, changed_files=files)
+        pr_high = make_pr(number=420, title="Fix crash on login", in_merge_queue=False, changed_files=files)
+        dup_map = audit.detect_duplicate_prs([pr_low, pr_queued, pr_high])
+        self.assertNotIn(415, dup_map)
+        self.assertEqual(dup_map[410].canonical_pr_number, 415)
+        self.assertEqual(dup_map[410].sibling_pr_numbers, (415, 420))
+        self.assertEqual(dup_map[420].canonical_pr_number, 415)
+        self.assertEqual(dup_map[420].sibling_pr_numbers, (410, 415))
+
+        decision_420 = audit.classify_pr(
+            pr_high,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+            duplicate_info=dup_map[420],
+        )
+        comment_420 = audit.render_triage_comment(decision_420, pr_high)
+        self.assertIn("- **Canonical PR**: #415", comment_420)
+        self.assertIn("- **Other duplicate sibling(s)**: #410", comment_420)
+
+    def test_duplicate_suppresses_branch_updates_dependabot_rebase_and_disables_auto_merge(self) -> None:
+        now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+        dup_info = audit.DuplicatePrInfo(
+            canonical_pr_number=500,
+            sibling_pr_numbers=(500,),
+            matched_by_title=True,
+        )
+        dup_pr = make_pr(
+            number=501,
+            author_login="dependabot[bot]",
+            behind_by=30,
+            merge_state_status="CLEAN",
+            auto_merge_enabled=True,
+            check_contexts=make_passing_checks(),
+        )
+        decision = audit.classify_pr(
+            dup_pr,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+            duplicate_info=dup_info,
+        )
+        self.assertTrue(decision.is_duplicate)
+        self.assertIn(audit.LABEL_DUPLICATE_PR, decision.desired_labels)
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_direct_merge)
+        self.assertTrue(decision.should_disable_auto_merge)
+        self.assertFalse(
+            audit.should_update_stale_branch(
+                dup_pr,
+                decision,
+                now=now,
+                branch_update_client_configured=True,
+                recover_stalled=True,
+            )
+        )
+        self.assertFalse(
+            audit.should_request_dependabot_rebase(
+                dup_pr,
+                decision,
+                now=now,
+                use_update_branch=False,
+            )
+        )
+        self.assertFalse(
+            audit.should_request_dependabot_rebase(
+                dup_pr,
+                decision,
+                now=now,
+                use_update_branch=True,
+            )
+        )
+
+        # Even a non-stale, clean duplicate with no other issues creates a triage comment.
+        fresh_dup_pr = make_pr(
+            number=502,
+            behind_by=0,
+            merge_state_status="CLEAN",
+            auto_merge_enabled=False,
+        )
+        fresh_decision = audit.classify_pr(
+            fresh_dup_pr,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+            duplicate_info=dup_info,
+        )
+        plan = audit.plan_actions(fresh_dup_pr, fresh_decision, now=now)
+        self.assertEqual(plan.comment_action, "create")
+        self.assertIn("#### Duplicate Pull Request Detected", plan.comment_body or "")
+        self.assertFalse(plan.request_branch_update)
+        self.assertFalse(plan.enable_auto_merge)
+        self.assertFalse(plan.direct_merge)
+
+    def test_closing_canonical_pr_removes_duplicate_label_and_restores_branch_updates(self) -> None:
+        now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+        existing_dup_comment = audit.ExistingComment(
+            database_id=9001,
+            author_login="github-actions[bot]",
+            created_at="2026-12-22T01:00:00Z",
+            body=(
+                f"{audit.COMMENT_MARKER}\n"
+                "### Automated PR Conflict & Merge Queue Triage\n\n"
+                "- **Status**: `waiting`\n"
+                "- **Drift behind `main`**: 25 commit(s) (stale)\n\n"
+                "#### Duplicate Pull Request Detected\n"
+                "This PR appears to duplicate canonical PR #2797.\n"
+            ),
+        )
+        surviving_pr = make_pr(
+            number=2853,
+            node_id="PR_2853",
+            title="Track GPU frame duration per pass",
+            labels=(audit.LABEL_DUPLICATE_PR, audit.LABEL_STALE_BRANCH),
+            behind_by=25,
+            merge_state_status="BEHIND",
+            comments=(existing_dup_comment,),
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[surviving_pr],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            now=now,
+            branch_update_client=branch_client,
+        )
+        self.assertEqual(len(results), 1)
+        item = results[0]
+        self.assertFalse(item["is_duplicate"])
+        self.assertIsNone(item["duplicate_of"])
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, item["desired_labels"])
+        self.assertTrue(item["branch_updated"])
+        self.assertTrue(item["enable_auto_merge"])
+        self.assertIn(("remove_label", 2853, audit.LABEL_DUPLICATE_PR), client.calls)
+        self.assertIn(("update_branch", 2853, surviving_pr.head_ref_oid), branch_client.calls)
+        updated_comments = [call[2] for call in client.calls if call[0] == "update_comment"]
+        self.assertEqual(len(updated_comments), 1)
+        self.assertNotIn("Duplicate Pull Request Detected", updated_comments[0])
+
+    def test_single_pr_mode_uses_graphql_siblings_without_extra_api_calls_and_preserves_when_absent(self) -> None:
+        # Part 1: GitHubClient.fetch_open_pull_requests(pr_number=2853) records sibling candidates
+        # from the already-fetched GraphQL page with zero extra GraphQL or compare calls for siblings.
+        graphql_calls: list[str] = []
+        compare_calls: list[str] = []
+
+        class SinglePrGraphQLClient(audit.GitHubClient):
+            def __init__(self) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                graphql_calls.append(query)
+                return {
+                    "repository": {
+                        "pullRequests": {
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            "nodes": [
+                                {
+                                    "id": "PR_2797",
+                                    "number": 2797,
+                                    "title": "Track GPU frame duration per pass",
+                                    "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/2797",
+                                    "author": {"login": "octocat"},
+                                    "isDraft": False,
+                                    "isCrossRepository": False,
+                                    "mergeable": "MERGEABLE",
+                                    "mergeStateStatus": "BEHIND",
+                                    "reviewDecision": "",
+                                    "baseRefName": "main",
+                                    "baseRefOid": "1" * 40,
+                                    "headRefName": "fix/gpu-1",
+                                    "headRefOid": "a" * 40,
+                                    "autoMergeRequest": None,
+                                    "mergeQueueEntry": None,
+                                    "labels": {"nodes": []},
+                                    "files": {
+                                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                        "nodes": [{"path": "world/A.kt"}, {"path": "world/B.kt"}],
+                                    },
+                                    "reviewThreads": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                    "latestReviews": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                    "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                    "commits": {"nodes": []},
+                                },
+                                {
+                                    "id": "PR_2853",
+                                    "number": 2853,
+                                    "title": "Track GPU frame duration per pass",
+                                    "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/2853",
+                                    "author": {"login": "octocat"},
+                                    "isDraft": False,
+                                    "isCrossRepository": False,
+                                    "mergeable": "MERGEABLE",
+                                    "mergeStateStatus": "BEHIND",
+                                    "reviewDecision": "",
+                                    "baseRefName": "main",
+                                    "baseRefOid": "1" * 40,
+                                    "headRefName": "fix/gpu-2",
+                                    "headRefOid": "b" * 40,
+                                    "autoMergeRequest": None,
+                                    "mergeQueueEntry": None,
+                                    "labels": {"nodes": [{"name": audit.LABEL_DUPLICATE_PR}]},
+                                    "files": {
+                                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                        "nodes": [{"path": "world/A.kt"}, {"path": "world/B.kt"}],
+                                    },
+                                    "reviewThreads": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                    "latestReviews": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                    "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                    "commits": {
+                                        "nodes": [
+                                            {
+                                                "commit": {
+                                                    "oid": "b" * 40,
+                                                    "statusCheckRollup": {
+                                                        "contexts": {
+                                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                                            "nodes": list(make_passing_checks()),
+                                                        }
+                                                    },
+                                                }
+                                            }
+                                        ]
+                                    },
+                                },
+                            ],
+                        }
+                    }
+                }
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                compare_calls.append(head_sha)
+                return 25
+
+        gh_client = SinglePrGraphQLClient()
+        fetched = gh_client.fetch_open_pull_requests(base_branch="main", pr_number=2853)
+        self.assertEqual([p.number for p in fetched], [2853])
+        self.assertEqual([c.number for c in gh_client.last_open_pr_candidates], [2797, 2853])
+        self.assertEqual(len(graphql_calls), 1)
+        self.assertEqual(compare_calls, ["b" * 40])
+
+        rec_client = RecordingClient()
+        branch_client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=rec_client,
+            pull_requests=fetched,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            branch_update_client=branch_client,
+            all_open_prs=gh_client.last_open_pr_candidates,
+        )
+        self.assertEqual(len(results), 1)
+        self.assertTrue(results[0]["is_duplicate"])
+        self.assertEqual(results[0]["duplicate_of"], 2797)
+        self.assertIn(audit.LABEL_DUPLICATE_PR, results[0]["desired_labels"])
+        self.assertFalse(results[0]["branch_updated"])
+        self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertNotIn(("remove_label", 2853, audit.LABEL_DUPLICATE_PR), rec_client.calls)
+
+        # Part 2: When sibling data is absent in single-PR mode (preserve_duplicate_state=True),
+        # existing duplicate-pr label and triage comment are preserved without flapping.
+        existing_comment = audit.ExistingComment(
+            database_id=777,
+            author_login="github-actions[bot]",
+            created_at="2026-12-22T01:00:00Z",
+            body=(
+                f"{audit.COMMENT_MARKER}\n"
+                "### Automated PR Conflict & Merge Queue Triage\n\n"
+                "- **Status**: `waiting`\n\n"
+                "#### Duplicate Pull Request Detected\n"
+                "This PR appears to duplicate canonical PR #2797.\n"
+            ),
+        )
+        labeled_single_pr = make_pr(
+            number=2853,
+            labels=(audit.LABEL_DUPLICATE_PR,),
+            behind_by=25,
+            comments=(existing_comment,),
+        )
+        rec_client_2 = RecordingClient()
+        branch_client_2 = RecordingClient()
+        preserved_results = audit.audit_pull_requests(
+            client=rec_client_2,
+            pull_requests=[labeled_single_pr],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            branch_update_client=branch_client_2,
+            all_open_prs=None,
+            preserve_duplicate_state=True,
+        )
+        self.assertTrue(preserved_results[0]["is_duplicate"])
+        self.assertIn(audit.LABEL_DUPLICATE_PR, preserved_results[0]["desired_labels"])
+        self.assertFalse(preserved_results[0]["branch_updated"])
+        self.assertFalse(preserved_results[0]["enable_auto_merge"])
+        self.assertNotIn(("remove_label", 2853, audit.LABEL_DUPLICATE_PR), rec_client_2.calls)
+        self.assertEqual([c for c in rec_client_2.calls if c[0] == "update_comment"], [])
 
 
 if __name__ == "__main__":
