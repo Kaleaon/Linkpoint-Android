@@ -1207,6 +1207,10 @@ internal fun executeDesktopMenuAction(
             }
         }
 
+        DesktopMenuAction.OpenCommandPalette -> {
+            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "COMMAND_PALETTE")
+        }
+
         DesktopMenuAction.OpenAppearance -> onOpenAppearance()
 
         DesktopMenuAction.Logout -> host.logout()

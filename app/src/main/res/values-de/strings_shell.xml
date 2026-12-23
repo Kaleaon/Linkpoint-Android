@@ -1314,6 +1314,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Verschieben</string>
     <string name="shell_desktop_shortcut_build_rotate">Drehen</string>
     <string name="shell_desktop_shortcut_build_stretch">Strecken</string>
+    <string name="shell_desktop_shortcut_command_palette">Befehlspalette</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Seitenbereich wechseln</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnose &amp; Statistiken</string>
     <string name="shell_desktop_shortcut_friends">Freunde</string>

@@ -1265,6 +1265,7 @@
     <string name="shell_desktop_shortcut_build_move">이동</string>
     <string name="shell_desktop_shortcut_build_rotate">회전</string>
     <string name="shell_desktop_shortcut_build_stretch">늘리기</string>
+    <string name="shell_desktop_shortcut_command_palette">명령 팔레트</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">사이드 패널 전환</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
     <string name="shell_desktop_shortcut_friends">친구</string>
