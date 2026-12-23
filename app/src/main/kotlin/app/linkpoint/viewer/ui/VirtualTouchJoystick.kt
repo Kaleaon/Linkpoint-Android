@@ -608,6 +608,7 @@ fun VirtualTouchJoystick(
             extra = lp,
             isPressed = isPressed,
             isRunDetent = isRunDetent,
+            opaqueBaseFill = look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled,
         )
         if (useFrostedGlass) {
             val frostedDiameter = diameter * 0.92f
@@ -799,9 +800,14 @@ internal fun resolveJoystickContrastColors(
     extra: LinkpointColors,
     isPressed: Boolean,
     isRunDetent: Boolean,
+    opaqueBaseFill: Boolean = false,
 ): JoystickContrastColors {
     val baseFill = colorScheme.surface.copy(
-        alpha = if (isPressed) JOYSTICK_BASE_FILL_PRESSED_ALPHA else JOYSTICK_BASE_FILL_IDLE_ALPHA,
+        alpha = when {
+            opaqueBaseFill -> 1f
+            isPressed -> JOYSTICK_BASE_FILL_PRESSED_ALPHA
+            else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
+        },
     )
     val outerBorder = when {
         isRunDetent -> colorScheme.tertiary

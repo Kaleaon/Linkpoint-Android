@@ -93,7 +93,7 @@ fun HopItineraryHudPill(
             .widthIn(max = maxWidth)
             .fillMaxWidth()
             .testTag("hop_itinerary_hud_pill"),
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.PANEL,
         shape = look.panelShape,
         containerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
         contentColor = cs.onSurface,

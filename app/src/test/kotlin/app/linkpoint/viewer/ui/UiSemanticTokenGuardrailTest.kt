@@ -304,6 +304,22 @@ class UiSemanticTokenGuardrailTest {
     )
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
     private val fixedHeightModifierRegex = Regex("""\.height\s*\(\s*(?!IntrinsicSize\.)[^)]+\)""")
+    private val rawFontScaleReadRegex = Regex("""\.\s*fontScale\b""")
+
+    /**
+     * Verified non-buggy raw `.fontScale` call sites under `app/src/main/kotlin/app/linkpoint/viewer/ui/`:
+     * - `components/AccessibleControls.kt`: single-row guard checks `fontScale < 1.5f` (above the
+     *   `1.35f` Large Type floor, so behavior at 1.0x + Large Type is intentionally unchanged).
+     * - `components/ConfirmDestructiveDialog.kt`: `buttonMinWidth` checks `fontScale >= 1.5f`
+     *   (above the `1.35f` Large Type floor).
+     * - `VoiceUi.kt`: reads `MeasureScope.fontScale` inside a custom `Layout` alongside
+     *   `maxIntrinsicWidth` measurement rather than a raw `LocalDensity.current.fontScale` breakpoint.
+     */
+    private val rawFontScaleAllowedFiles = setOf(
+        "components/AccessibleControls.kt",
+        "components/ConfirmDestructiveDialog.kt",
+        "VoiceUi.kt",
+    )
 
     /**
      * Ratcheted legacy allowlist of UI files calling `Arrangement.spacedBy(` that have not yet
@@ -494,7 +510,7 @@ class UiSemanticTokenGuardrailTest {
         "LoginFailedErrorCard.kt" to 2,
         "LoginScreen.kt" to 5,
         "LoginTopBar.kt" to 2,
-        "LslScriptEditorDialog.kt" to 14,
+        "LslScriptEditorDialog.kt" to 13,
         "MapScreen.kt" to 12,
         "McpControlCenterScreen.kt" to 15,
         "McpHudOverlays.kt" to 4,
@@ -505,7 +521,7 @@ class UiSemanticTokenGuardrailTest {
         "NotecardReaderSheet.kt" to 7,
         "NotificationCenterUi.kt" to 7,
         "ObjectBuySheet.kt" to 9,
-        "OfflineBuildStudioScreen.kt" to 12,
+        "OfflineBuildStudioScreen.kt" to 10,
         "OfflineCompanionHubScreen.kt" to 14,
         "OfflineOutboxUi.kt" to 10,
         "OfflineTravelJournalTab.kt" to 4,
@@ -515,9 +531,9 @@ class UiSemanticTokenGuardrailTest {
         "OutfitTagsUi.kt" to 9,
         "ParcelBanDurationDialog.kt" to 10,
         "PbrPackUploadCoordinator.kt" to 1,
-        "PhototoolsDrawer.kt" to 26,
+        "PhototoolsDrawer.kt" to 25,
         "PipBoyInventoryTerminal.kt" to 11,
-        "PlacesDrawer.kt" to 22,
+        "PlacesDrawer.kt" to 21,
         "PlanetScreen.kt" to 11,
         "PoserDrawer.kt" to 5,
         "PostDisconnectChatSheet.kt" to 2,
@@ -532,8 +548,8 @@ class UiSemanticTokenGuardrailTest {
         "RegionRestartEvacuationUi.kt" to 1,
         "ReportAbuseDialog.kt" to 4,
         "ResourceInfoComponents.kt" to 2,
-        "Root.kt" to 17,
-        "RoutinesAndRulesScreen.kt" to 11,
+        "Root.kt" to 16,
+        "RoutinesAndRulesScreen.kt" to 10,
         "SavedOutfitContentsList.kt" to 6,
         "ScriptDebugConsoleSheet.kt" to 4,
         "ScriptDialogInteractionContent.kt" to 5,
@@ -566,7 +582,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldToolsMenuSheet.kt" to 12,
         "WorldTouchCockpit.kt" to 9,
         "WornAttachmentRowCard.kt" to 1,
-        "WornHudPanel.kt" to 14,
+        "WornHudPanel.kt" to 13,
         "components/AccessibleControls.kt" to 12,
         "components/KeywordAlertBadge.kt" to 1,
         "components/LinkpointAsyncStateView.kt" to 1,
@@ -4016,6 +4032,79 @@ class UiSemanticTokenGuardrailTest {
             ),
             violations,
         )
+    }
+
+    private fun findRawFontScaleViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (relPath in rawFontScaleAllowedFiles || lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(rawFontScaleReadRegex.find(code)) { it.next() }.forEach { match ->
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun uiScreensUseCurrentEffectiveFontScaleInsteadOfRawDensityFontScale() {
+        val uiDir = resolveUiDir()
+        val violations = listUiKotlinFiles(uiDir).flatMap { (relPath, file) ->
+            findRawFontScaleViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found raw `.fontScale` read(s) under app/src/main/kotlin/app/linkpoint/viewer/ui/ " +
+                "outside the verified allowlist ($rawFontScaleAllowedFiles). " +
+                "Use `currentEffectiveFontScale()` from `app.linkpoint.viewer.theme` so in-app Large Type " +
+                "activates responsive layouts and touch targets at 1.0x OS font scale:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawFontScaleGuardrailRejectsUnallowlistedReadsAndAllowsCommentsAndAllowlistedFiles() {
+        val sampleLines = listOf(
+            "val scale = LocalDensity.current.fontScale",
+            "val expanded = density.fontScale > 1.0f",
+            "val multiline = LocalDensity.current",
+            "    .fontScale",
+            "val effective = currentEffectiveFontScale()",
+            "// val commented = LocalDensity.current.fontScale",
+            "/* val blockCommented = density.fontScale */",
+        )
+        val violations = findRawFontScaleViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 3 raw .fontScale violations, got: $violations",
+            listOf(
+                "SampleScreen.kt:1: val scale = LocalDensity.current.fontScale",
+                "SampleScreen.kt:2: val expanded = density.fontScale > 1.0f",
+                "SampleScreen.kt:4: .fontScale",
+            ),
+            violations,
+        )
+
+        for (allowedPath in rawFontScaleAllowedFiles) {
+            assertTrue(
+                "Expected allowlisted file $allowedPath to pass raw .fontScale guardrail",
+                findRawFontScaleViolations(allowedPath, sampleLines).isEmpty(),
+            )
+        }
     }
 
     @Test

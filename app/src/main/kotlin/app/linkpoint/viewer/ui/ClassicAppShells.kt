@@ -284,11 +284,20 @@ internal fun WinampClassicShell(
                             } else {
                                 null
                             },
+                            trailingActions = {
+                                HeaderActionIcons(
+                                    state = state,
+                                    showBalance = !state.isDesktopMode,
+                                    showAppearance = !state.isDesktopMode,
+                                    compactDesktop = state.isDesktopMode,
+                                )
+                            },
+                            minHeight = if (state.isDesktopMode) 32.dp else state.packGeometry.toolbarHeightDp.dp,
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
                                 .padding(
                                     horizontal = 6.dp,
-                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    vertical = if (compactPolicy.collapseHeaderToSingleLine || state.isDesktopMode) 0.dp else 2.dp,
                                 )
                                 .background(cs.background)
                                 .bevel3DFrame(sunken = true, doubleBevel = false)
@@ -899,6 +908,7 @@ internal fun FrutigerAeroStartOrb(
     rimWidth: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -914,11 +924,12 @@ internal fun FrutigerAeroStartOrb(
     val orbRimColor = resolveFrutigerAeroOuterRimColor(orbCoreColor, cs.primary)
     val orbHighlight = lp.specularHighlight
     val iconTint = if (selected) cs.onPrimary else cs.onPrimaryContainer
+    val iconSize = if (size < 40.dp) 16.dp else 18.dp
 
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .size(48.dp)
+            .defaultMinSize(minWidth = size, minHeight = size)
+            .size(size)
             .semantics {
                 contentDescription = startMenuCd
                 this.selected = selected
@@ -932,8 +943,8 @@ internal fun FrutigerAeroStartOrb(
                 onClick = onClick,
             )
             .drawBehind {
-                val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                val fullRadius = size.minDimension * 0.5f
+                val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                val fullRadius = this.size.minDimension * 0.5f
                 val orbRadius = (fullRadius - 4.dp.toPx()).coerceAtLeast(14.dp.toPx())
                 if (selected || glassEnabled) {
                     val haloAlpha = when {
@@ -988,7 +999,7 @@ internal fun FrutigerAeroStartOrb(
             imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
