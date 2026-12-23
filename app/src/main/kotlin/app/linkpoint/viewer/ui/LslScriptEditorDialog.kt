@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -115,6 +114,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -1849,7 +1849,7 @@ private fun LslScriptEditorDialogContent(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ErrorOutline,
+                                    imageVector = LinkpointIcons.Status.BadgeAlert,
                                     contentDescription = null,
                                     tint = cs.error,
                                     modifier = Modifier.size(16.dp),
@@ -1914,7 +1914,7 @@ private fun LslScriptEditorDialogContent(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    imageVector = LinkpointIcons.Nav.ChevronRight,
                                     contentDescription = null,
                                     tint = cs.error.copy(alpha = 0.8f),
                                     modifier = Modifier.size(16.dp),
@@ -2562,7 +2562,7 @@ private fun ScriptEditorToolbar(
                             modifier = Modifier.testTag("lsl_dictate_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Stop,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.world_lsl_script_editor_dictate_stop),
                             )
                         }
@@ -2572,7 +2572,7 @@ private fun ScriptEditorToolbar(
                             modifier = Modifier.testTag("lsl_dictate_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Mic,
+                                imageVector = LinkpointIcons.Media.VoiceMic,
                                 contentDescription = stringResource(R.string.world_lsl_script_editor_dictate_start),
                             )
                         }

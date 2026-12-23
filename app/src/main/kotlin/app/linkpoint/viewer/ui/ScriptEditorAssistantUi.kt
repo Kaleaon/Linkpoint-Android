@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.script.ScriptCompletionItem
 import app.linkpoint.core.script.ScriptSignatureHint
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -97,7 +95,7 @@ internal fun ScriptLintStatusBadge(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Icon(
-                    imageVector = if (issueCount > 0) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                    imageVector = if (issueCount > 0) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier.size(14.dp),
