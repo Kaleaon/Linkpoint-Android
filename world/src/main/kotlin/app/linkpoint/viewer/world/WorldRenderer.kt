@@ -1769,6 +1769,7 @@ class WorldRenderer(
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
+        var skinningBuffer: SkinningBuffer? = null,
         val activeJointIndices: IntArray? = null,
         var appliedCastShadows: Boolean = true,
         val isSelfAvatar: Boolean = false,
@@ -7872,6 +7873,7 @@ class WorldRenderer(
                 sceneRemoveBatch.flushRemoveAndDestroy(
                     removeBatch = { entities -> scene.removeEntities(entities) },
                     destroyEntity = { ent ->
+                        if (rm.hasComponent(ent)) rm.destroy(ent)
                         engine.destroyEntity(ent)
                         EntityManager.get().destroy(ent)
                     },
@@ -10085,7 +10087,12 @@ class WorldRenderer(
         }
         val b = RenderableManager.Builder(faceIndices.size)
         if (d.isGpuSkinned && d.boneCount > 0) {
-            b.skinning(d.boneCount)
+            val sb = d.skinningBuffer
+            if (sb != null) {
+                b.skinning(sb, d.boneCount, 0)
+            } else {
+                b.skinning(d.boneCount)
+            }
         }
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
@@ -10149,6 +10156,7 @@ class WorldRenderer(
             destroyCompanionEntity = { ent ->
                 if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
                 d.owner.remove(ent)
+                if (rm.hasComponent(ent)) rm.destroy(ent)
                 engine.destroyEntity(ent)
                 EntityManager.get().destroy(ent)
             },
@@ -10182,7 +10190,7 @@ class WorldRenderer(
                 tm.setTransform(tm.getInstance(ent), d.tx)
             },
             syncSkinningBones = { ent ->
-                if (d.isGpuSkinned && d.boneCount > 0) {
+                if (d.isGpuSkinned && d.boneCount > 0 && (d.skinningBuffer == null || ent == d.entity)) {
                     val fallbackScaleZ = if (o.isAvatar) {
                         o.scale.z
                     } else {
@@ -11780,9 +11788,17 @@ class WorldRenderer(
             isMirror = isMirror,
             hud = hud,
         )
+        val skinningBuffer = if (isGpuSkinned && boneCount > 0) {
+            SkinningBuffer.Builder()
+                .boneCount(boneCount)
+                .initialize(true)
+                .build(engine)
+        } else {
+            null
+        }
         val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
-        if (isGpuSkinned && boneCount > 0) {
-            b.skinning(boneCount)
+        if (skinningBuffer != null) {
+            b.skinning(skinningBuffer, boneCount, 0)
         }
         for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
             val f = faces[faceIdx]
@@ -11813,8 +11829,8 @@ class WorldRenderer(
             blendEntity = EntityManager.get().create()
             tm.create(blendEntity)
             val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
-            if (isGpuSkinned && boneCount > 0) {
-                bb.skinning(boneCount)
+            if (skinningBuffer != null) {
+                bb.skinning(skinningBuffer, boneCount, 0)
             }
             for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
@@ -11853,6 +11869,7 @@ class WorldRenderer(
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
             boneCount = boneCount,
+            skinningBuffer = skinningBuffer,
             activeJointIndices = activeJointIndices,
             appliedCastShadows = effectiveCastShadows,
             isSelfAvatar = isSelfAvatar,
@@ -13375,16 +13392,32 @@ class WorldRenderer(
 
     internal fun destroyDrawn(d: Drawn) {
         touchDrawnTextures(d)
-        WorldRenderOptimization.SplitRenderableLifecycle.destroyEntities(d.entity, d.blendEntity) { ent ->
-            if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
-            d.owner.remove(ent)
-            engine.destroyEntity(ent)
-            EntityManager.get().destroy(ent)
-        }
+        WorldRenderOptimization.SplitRenderableLifecycle.destroyEntitiesAndSkinningBuffer(
+            primaryEntity = d.entity,
+            blendEntity = d.blendEntity,
+            destroyEntity = { ent ->
+                if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
+                d.owner.remove(ent)
+                if (rm.hasComponent(ent)) rm.destroy(ent)
+                engine.destroyEntity(ent)
+                EntityManager.get().destroy(ent)
+            },
+            destroySkinningBuffer = {
+                destroyDrawnSkinningBuffer(d)
+            },
+        )
         finishDestroyDrawn(d)
     }
 
+    private fun destroyDrawnSkinningBuffer(d: Drawn) {
+        d.skinningBuffer?.let { sb ->
+            d.skinningBuffer = null
+            engine.destroySkinningBuffer(sb)
+        }
+    }
+
     private fun finishDestroyDrawn(d: Drawn) {
+        destroyDrawnSkinningBuffer(d)
         d.blendEntity = 0
         if (d.isolatedMaterialKey != 0L) {
             val _ = materials.retireIsolated(d.isolatedMaterialKey)
