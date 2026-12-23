@@ -61,7 +61,9 @@ internal fun resolveWorldChatBarSurfaceConfig(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
-    val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
+    val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS ||
+        navChrome == NavChrome.ORBITAL_HUD ||
+        navChrome == NavChrome.BOTTOM_DOCK
     val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
@@ -84,7 +86,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
         else -> look.panelSurface
     }
     val border = when {
-        isFrostedGlassBarActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
+        isFrostedGlassBarActive -> null
 
         navChrome == NavChrome.STARGATE_COMMAND -> null
 
@@ -148,6 +150,8 @@ internal fun resolveWorldChatBarBorder(
 ): BorderStroke? = when {
     pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+    pack.navChrome == NavChrome.STARGATE_COMMAND -> null
 
     pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
 
