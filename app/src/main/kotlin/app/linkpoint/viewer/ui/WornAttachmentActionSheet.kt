@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -122,7 +121,7 @@ internal fun WornAttachmentActionSheet(
                 },
                 leadingContent = {
                     Icon(
-                        imageVector = Icons.Filled.Tune,
+                        imageVector = LinkpointIcons.System.Sliders,
                         contentDescription = null,
                         tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
                     )
@@ -172,7 +171,7 @@ internal fun WornAttachmentActionSheet(
                     },
                     leadingContent = {
                         Icon(
-                            imageVector = Icons.Filled.MyLocation,
+                            imageVector = LinkpointIcons.World.TargetCrosshair,
                             contentDescription = null,
                             tint = cs.onSurfaceVariant,
                         )

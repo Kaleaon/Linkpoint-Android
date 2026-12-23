@@ -167,14 +167,35 @@ internal data class DesktopChromeState(
 )
 
 /**
+ * Resolves the currently focused desktop floater ID from [layoutState] as the open,
+ * non-minimized, non-`world_3d` canonical panel with the highest `stackIndex`.
+ */
+internal fun resolveFocusedDesktopFloaterId(layoutState: LpLayoutState?): String? {
+    if (layoutState == null) return null
+    var topId: String? = null
+    var topStack = Int.MIN_VALUE
+    for (def in LpLayoutModel.REGISTRY) {
+        if (def.bridgeExtra || def.id == "world_3d") continue
+        val panelState = layoutState.panels[def.id] ?: continue
+        if (!panelState.open || panelState.minimised) continue
+        if (panelState.stackIndex >= topStack) {
+            topStack = panelState.stackIndex
+            topId = def.id
+        }
+    }
+    return topId
+}
+
+/**
  * Builds the 20 desktop floater entries from [LpLayoutModel.REGISTRY] (all non-`world_3d`
- * design panels) merged with live [LpLayoutState.panels] open/minimized flags.
+ * design panels) merged with live [LpLayoutState.panels] open/minimized flags and
+ * `stackIndex`-derived focus state.
  */
 internal fun buildDesktopFloatersFromLayout(
     layoutState: LpLayoutState? = null,
-    focusedFloaterId: String? = null,
 ): List<DesktopFloaterEntry> {
     val definitions = LpLayoutModel.REGISTRY.filter { !it.bridgeExtra && it.id != "world_3d" }
+    val focusedFloaterId = resolveFocusedDesktopFloaterId(layoutState)
     return definitions.map { def ->
         val panelState = layoutState?.panels?.get(def.id)
         val isOpen = panelState?.open ?: def.defaultOpen
