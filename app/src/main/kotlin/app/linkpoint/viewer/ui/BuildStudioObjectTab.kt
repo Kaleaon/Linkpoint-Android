@@ -664,7 +664,7 @@ private fun BuildStudioPrimFlagsSection(
     ThemedSectionTitle(stringResource(R.string.world_build_section_prim_flags))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         FlagToggle(
             label = stringResource(R.string.world_build_studio_flag_physical),
@@ -882,7 +882,7 @@ internal fun BuildStudioAddItemDialog(
             } else {
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     for (invItem in candidates) {
                         val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType, context)

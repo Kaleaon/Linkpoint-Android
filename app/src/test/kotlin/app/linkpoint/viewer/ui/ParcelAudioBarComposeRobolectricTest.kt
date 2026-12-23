@@ -45,8 +45,10 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import org.junit.Assert.assertEquals
@@ -397,5 +399,79 @@ class ParcelAudioBarComposeRobolectricTest {
             "Expected inner bar height ($innerHeightDp) to be >= $dockBarHeight above 24dp bottom nav inset",
             innerHeightDp >= dockBarHeight - 0.5.dp,
         )
+    }
+
+    @Test
+    fun skeuomorphParcelAudioBarUsesRoundedBevelTokensAndInteractiveControls() {
+        assertEquals(
+            SurfaceTreatment.BEVEL,
+            LookResolver.surfaceTreatmentFor(LayoutPacks.SKEUOMORPH),
+        )
+        assertFalse(
+            "SKEUOMORPH must not resolve as a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.SKEUOMORPH),
+        )
+        assertTrue(
+            "WIN95 must remain a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.WIN95),
+        )
+        assertTrue(
+            "WINAMP must remain a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.WINAMP),
+        )
+
+        val state = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/live",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Skeuomorph Lounge", station = "Tactile FM"),
+        )
+        var settings by mutableStateOf(AudioSettings(musicOn = true, musicVolume = 0.60f))
+        var primaryClicks = 0
+        var muteClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("midcentury"),
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                ParcelAudioBarContent(
+                    audioState = state,
+                    audioSettings = settings,
+                    compact = false,
+                    onPrimaryAction = { primaryClicks++ },
+                    onToggleMusicMute = {
+                        muteClicks++
+                        settings = settings.copy(musicOn = !settings.musicOn)
+                    },
+                    onVolumeChange = { volume -> settings = settings.copy(musicVolume = volume) },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedToolbarHeight = LpLayoutModel.geometryFor(LayoutPacks.SKEUOMORPH.key).toolbarHeightDp.dp
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(expectedToolbarHeight)
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_title")
+            .assertTextEquals("Skeuomorph Lounge")
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_badge")
+            .assertTextContains("LIVE")
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_percent")
+            .assertTextEquals("60%")
+
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_primary_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_mute_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, primaryClicks)
+        assertEquals(1, muteClicks)
+        assertFalse(settings.musicOn)
     }
 }

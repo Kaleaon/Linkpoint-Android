@@ -803,7 +803,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                    .clip(LocalLinkpointLook.current.statusDotShape)
                     .background(fgColor),
             )
             Text(
