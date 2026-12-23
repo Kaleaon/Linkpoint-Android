@@ -30,6 +30,7 @@ TEST_ROOT_REL_PATHS = (
     Path("app/src/test/kotlin"),
     Path("app/src/androidTest/kotlin"),
     Path("app/src/benchmarkTest/kotlin"),
+    Path("viewer-contracts/src/test/kotlin"),
     Path("world/src/test/kotlin"),
     Path("world/src/benchmarkTest/kotlin"),
     Path("viewer-data/src/test/kotlin"),

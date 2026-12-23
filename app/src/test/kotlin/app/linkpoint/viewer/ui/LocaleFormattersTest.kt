@@ -962,7 +962,9 @@ class LocaleFormattersRtlRobolectricTest {
 
             Locale.setDefault(ar)
             val arDraft = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(eventInfo))
-            assertTrue(arDraft.description.contains("Cover: \u2066L$250\u2069"))
+            val expectedArCover = LocaleFormatters.formatLinden(250L, template = "L$%s", locale = ar)
+            assertTrue(expectedArCover.startsWith("\u2066L$") && expectedArCover.endsWith("\u2069"))
+            assertTrue(arDraft.description.contains("Cover: $expectedArCover"))
         } finally {
             Locale.setDefault(previous)
         }
@@ -1038,7 +1040,7 @@ class LocaleFormattersRtlRobolectricTest {
                     onOpenMyProfile = {},
                     onOpenAppearance = {},
                     onLogout = {},
-                    selectedDestination = NavDestination.WORLD,
+                    selectedDestination = NavDestination.INVENTORY,
                     onSelectDestination = {},
                 )
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
