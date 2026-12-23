@@ -319,6 +319,95 @@ class RezStudioPlanWizardComposeRobolectricTest {
         assertTrue(session.linkedCalls.isEmpty())
     }
 
+    @Test
+    fun disconnectedReviewShowsAdvisoryLandImpactAndBudgetWarningWhileBlockingRez() {
+        val session = FakeUiRezSession(initialParcel = null)
+        session.state.value = ConnectionState.DISCONNECTED
+        val complexPlan = StudioPlan(
+            name = "Twisted Arch",
+            prims = List(3) { idx ->
+                StudioPlanPrim(
+                    name = "Torus $idx",
+                    preset = PrimPreset.TORUS,
+                    params = PrimParams(
+                        pathCurve = 0x20,
+                        profileCurve = 0,
+                        profileHollow = 0.5f,
+                        twist = 0.9f,
+                    ),
+                    scale = Vec3(2f, 2f, 2f),
+                )
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = complexPlan,
+                    initialTargetParcelBudget = 5,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_li").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_weights").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_budget_status").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_li_warning").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_blocker_0").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun connectedPreflightShowsAdvisoryLandImpactWarningWhenEstimateExceedsRemainingCapacity() {
+        val tightParcel = ParcelInfo(
+            localId = 1,
+            name = "Small Parcel",
+            description = "",
+            areaSqm = 512,
+            ownerId = SELF_ID,
+            maxPrims = 100,
+            totalPrims = 92, // 8 remaining slots: raw prim count (3) fits, but twisted tori LI > 8
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(tightParcel)
+        val complexPlan = StudioPlan(
+            name = "Twisted Fountain",
+            prims = List(3) { idx ->
+                StudioPlanPrim(
+                    name = "Torus $idx",
+                    preset = PrimPreset.TORUS,
+                    params = PrimParams(
+                        pathCurve = 0x20,
+                        profileCurve = 0,
+                        profileHollow = 0.5f,
+                        twist = 0.9f,
+                    ),
+                    scale = Vec3(2f, 2f, 2f),
+                )
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = complexPlan,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_li").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_li_warning").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+    }
+
     private class FakeStudioPlanSafProvider : ContentProvider() {
         var openFileCount: Int = 0
         var queryBehavior: (Uri) -> Cursor? = { null }

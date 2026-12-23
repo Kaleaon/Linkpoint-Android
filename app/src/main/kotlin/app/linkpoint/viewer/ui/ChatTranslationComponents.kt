@@ -14,7 +14,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.TranslationExclusionPolicy
 import app.linkpoint.core.chat.TranslationResult
@@ -187,11 +187,11 @@ internal fun rememberOutgoingTranslationPreview(
     if (!enabled) {
         return EMPTY_OUTGOING_TRANSLATION_PREVIEW
     }
-    val activeGestures by host.session.activeGestures.collectAsState()
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
-    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsState()
-    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsState()
-    val sessionEpoch by host.chatTranslationController.sessionEpoch.collectAsState()
+    val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
+    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
+    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsStateWithLifecycle()
+    val sessionEpoch by host.chatTranslationController.sessionEpoch.collectAsStateWithLifecycle()
     var previewState by remember { mutableStateOf(OutgoingTranslationPreviewState()) }
 
     val packRequiredMessage = stringResource(R.string.social_chat_translation_pack_required)

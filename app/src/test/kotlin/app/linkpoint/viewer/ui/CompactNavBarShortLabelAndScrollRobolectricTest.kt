@@ -24,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -146,8 +147,9 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.3f)
+    @Config(qualifiers = "w360dp-h800dp")
     fun m3ExpressiveShell_at360dpLargeFont13x_switchesToScrollableBarWithFullInventoryLabel() {
+        RuntimeEnvironment.setFontScale(1.3f)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "m3_expressive",
