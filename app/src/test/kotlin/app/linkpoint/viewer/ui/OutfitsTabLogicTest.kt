@@ -216,7 +216,7 @@ class OutfitsTabLogicTest {
                 File("src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
             ),
-        ).joinToString("\n") { it.first(File::exists).readText() }
+        ).joinToString("\n") { candidates -> candidates.first { it.exists() }.readText() }
         assertTrue(src.contains("outfits_search_field"))
         assertTrue(src.contains("outfits_save_in_place_button"))
         assertTrue(src.contains("outfits_save_as_button"))

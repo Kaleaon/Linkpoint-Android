@@ -2326,7 +2326,11 @@ class WorldRenderer(
 
     private val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()
     private val loadingAvatarSilhouetteMaterials = HashMap<Long, Pair<MaterialInstance, Boolean>>()
-    private val ibl = IndirectLightManager()
+    private val ibl = IndirectLightManager(
+        onDiffuseShIrradianceChanged = { sh12 ->
+            materials.rebindIblDiffuseSh(sh12)
+        },
+    )
     private val reflections = ReflectionsManager(
         Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
         stagingPool = sharedPool.textureStagingPool,
@@ -3399,9 +3403,13 @@ class WorldRenderer(
      * Returns true when this device, OS version (API 34+), power mode, and Filament GPU backend
      * support on-demand offscreen `RGBA16F` linear HDR snapshot capture.
      */
-    override fun isHdrSnapshotEligible(batterySaverActive: Boolean): Boolean = isHdrSnapshotRenderStateEligible(
+    override fun isHdrSnapshotEligible(
+        batterySaverActive: Boolean,
+        thermalProtectionActive: Boolean,
+    ): Boolean = isHdrSnapshotRenderStateEligible(
         deviceTier = deviceTier,
-        batterySaverActive = batterySaverActive,
+        batterySaverActive = batterySaverActive || effectiveBatterySaver,
+        thermalProtectionActive = thermalProtectionActive || appliedThermalTier == ThermalHeadroomTier.THROTTLED,
         started = started,
         destroyed = destroyed,
         viewportWidth = viewportWidth,
@@ -3435,7 +3443,7 @@ class WorldRenderer(
         maxEdgePx: Int,
         timeoutMs: Long,
     ): HdrLinearFrame? {
-        if (!isHdrSnapshotEligible(effectiveBatterySaver)) return null
+        if (!isHdrSnapshotEligible(effectiveBatterySaver, appliedThermalTier == ThermalHeadroomTier.THROTTLED)) return null
         val clampedMaxEdge = maxEdgePx.coerceIn(64, 2048)
         return withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine<HdrLinearFrame?> { cont ->
@@ -3463,7 +3471,11 @@ class WorldRenderer(
         srcW: Int,
         srcH: Int,
     ) {
-        if (request.cancelled.get() || destroyed || !isHdrSnapshotEligible(effectiveBatterySaver)) {
+        if (
+            request.cancelled.get() ||
+            destroyed ||
+            !isHdrSnapshotEligible(effectiveBatterySaver, appliedThermalTier == ThermalHeadroomTier.THROTTLED)
+        ) {
             request.finish(null)
             return
         }
@@ -6138,6 +6150,10 @@ class WorldRenderer(
             projectorShadowSceneMotionDirty = true
             forceSync = true
         }
+        val regionHandleForFrame = session.region.value?.handle ?: 0L
+        if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
+            forceSync = true
+        }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
@@ -6203,7 +6219,7 @@ class WorldRenderer(
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-        syncLights(dt, shouldSyncNow)
+        syncLights(dt, shouldSyncNow, regionHandleForFrame)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
@@ -8837,8 +8853,11 @@ class WorldRenderer(
      * rare, and the entity reconcile only re-issues what moved (spec
      * change) or what faded (intensity change).
      */
-    private fun syncLights(dt: Float, shouldSyncNow: Boolean) {
-        val regionHandle = session.region.value?.handle ?: 0L
+    private fun syncLights(
+        dt: Float,
+        shouldSyncNow: Boolean,
+        regionHandle: Long = session.region.value?.handle ?: 0L,
+    ) {
         if (regionHandle != lastLightRegionHandle) {
             val previousRegion = lastLightRegionHandle
             lastLightRegionHandle = regionHandle
@@ -14651,6 +14670,7 @@ class WorldRenderer(
         materials.trimCaches(aggressive = true)
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
+        gpuTextures.evictInactiveOnRegionChange()
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive = true, activeFaces = activeFaces)
         foliageCache.trim(aggressive = true, activeFaces = activeFaces)
@@ -15884,8 +15904,16 @@ fun isHdrSnapshotRenderStateEligible(
     externalViewportWidth: Int = viewportWidth,
     externalViewportHeight: Int = viewportHeight,
     sdkInt: Int = Build.VERSION.SDK_INT,
+    thermalProtectionActive: Boolean = false,
 ): Boolean {
-    if (!SnapshotCapture.isUltraHdrSupported(deviceTier = deviceTier, batterySaverEnabled = batterySaverActive, sdkInt = sdkInt)) {
+    if (
+        !SnapshotCapture.isUltraHdrSupported(
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverActive,
+            sdkInt = sdkInt,
+            thermalProtectionActive = thermalProtectionActive,
+        )
+    ) {
         return false
     }
     val activeWidth = if (externalDisplayOnlyMode) externalViewportWidth else viewportWidth
