@@ -273,7 +273,12 @@ internal fun DesktopMenuBar(
     } else {
         cs.surfaceContainer
     }
-    val barColors = resolveDesktopBarForegroundColors(
+    val aquaMenuColors = if (isAquaPorcelain) {
+        resolveMacAquaMenuBarColors(cs)
+    } else {
+        null
+    }
+    val baseBarColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
         colorScheme = cs,
@@ -281,10 +286,14 @@ internal fun DesktopMenuBar(
         isLight = lp.isLight,
         glassEnabled = glassEnabled,
     )
-    val aquaMenuColors = if (isAquaPorcelain) {
-        resolveMacAquaMenuBarColors(cs)
+    val barColors = if (aquaMenuColors != null) {
+        baseBarColors.copy(
+            primaryText = aquaMenuColors.contentColor,
+            secondaryText = aquaMenuColors.secondaryContentColor,
+            accentText = aquaMenuColors.balanceColor,
+        )
     } else {
-        null
+        baseBarColors
     }
     val barBorder = if (isGloss) {
         null
@@ -299,12 +308,12 @@ internal fun DesktopMenuBar(
             .testTag("desktop_menu_bar"),
         shape = RectangleShape,
         containerColor = if (isAquaPorcelain) Color.Transparent else barContainerColor,
-        contentColor = aquaMenuColors?.contentColor ?: barColors.primaryText,
+        contentColor = barColors.primaryText,
         border = barBorder,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        applySurfaceTreatment = true,
+        applySurfaceTreatment = !isAquaPorcelain,
     ) {
         Row(
             modifier = Modifier
@@ -318,7 +327,7 @@ internal fun DesktopMenuBar(
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
                 isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
-                barContentColor = aquaMenuColors?.contentColor ?: barColors.primaryText,
+                barContentColor = barColors.primaryText,
                 barExpandedContentColor = barColors.expandedContent,
                 triggerMinHeight = triggerMinHeight,
                 modifier = Modifier.weight(1f),
@@ -326,7 +335,6 @@ internal fun DesktopMenuBar(
             DesktopMenuTelemetryStrip(
                 state = state,
                 barColors = barColors,
-                aquaMenuColors = aquaMenuColors,
             )
         }
     }
@@ -637,7 +645,6 @@ internal fun DesktopMenuButtonsRow(
 internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
     barColors: DesktopBarForegroundColors? = null,
-    aquaMenuColors: MacAquaMenuBarColors? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -652,9 +659,9 @@ internal fun DesktopMenuTelemetryStrip(
     val balanceLabel = state.balance.ifBlank { stringResource(R.string.commerce_linden_placeholder) }
     val clockLabel = state.desktopChrome.clockText.ifBlank { "—" }
 
-    val balanceColor = aquaMenuColors?.balanceColor ?: barColors?.accentText ?: cs.primary
-    val regionColor = aquaMenuColors?.contentColor ?: barColors?.primaryText ?: cs.onSurface
-    val secondaryTelemetryColor = aquaMenuColors?.secondaryContentColor ?: barColors?.secondaryText ?: cs.onSurfaceVariant
+    val balanceColor = barColors?.accentText ?: cs.primary
+    val regionColor = barColors?.primaryText ?: cs.onSurface
+    val secondaryTelemetryColor = barColors?.secondaryText ?: cs.onSurfaceVariant
 
     val isSharpBevel = LookResolver.isSharpBevel(look)
     val controlShape = LookResolver.resolveDesktopMenuBarChrome(

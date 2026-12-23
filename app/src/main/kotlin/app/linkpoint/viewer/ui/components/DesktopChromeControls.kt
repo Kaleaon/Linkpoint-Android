@@ -906,7 +906,7 @@ internal fun DesktopTaskbarWindowPill(
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && !hasCustomFrameModifier
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
-    val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL)
+    val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useAquaGel
     val pillContainerColor = when {
         useAquaGel -> Color.Transparent
         isFocused -> cs.primaryContainer
@@ -1056,7 +1056,7 @@ internal fun DesktopTaskbarToggleButton(
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && !hasCustomFrameModifier
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
-    val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL)
+    val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useAquaGel
     val containerColor = when {
         useAquaGel -> Color.Transparent
         active -> cs.primaryContainer
