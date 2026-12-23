@@ -35,8 +35,6 @@ object CoilImageHttpGuard {
         "secondlife.com",
         "secondlife.io",
         "secondlifegrid.net",
-        "osgrid.org",
-        "kitely.com",
         "github.com",
         "api.github.com",
         "githubusercontent.com",

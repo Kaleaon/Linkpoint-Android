@@ -178,7 +178,7 @@ class GridSearchFilterAndLandTest {
                         placesQueries += CapturedPlacesQuery(qid, text, flags, catByte, start)
                     }
 
-                    Msg.DirEventsQuery -> {
+                    Msg.DirFindQuery -> {
                         r.uuid()
                         r.uuid()
                         val qid = r.uuid()

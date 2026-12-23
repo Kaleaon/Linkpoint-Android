@@ -245,6 +245,7 @@ enum class SurfaceCornerFrame {
     PIP_BOY_BRACKETS,
     STARGATE_TACTICAL_FRAME,
     CYBERPUNK_CORNER_TICKS,
+    ART_DECO_STEPPED_FRAME,
 }
 
 /**
@@ -2041,7 +2042,7 @@ object LookResolver {
         NavChrome.LEFT_RAIL -> ToolPanelChromeTokens(
             leadingBadge = ToolPanelLeadingBadge.ART_DECO_DIAMOND,
             topStripHeight = 0.dp,
-            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+            surfaceCornerFrame = SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
         )
 
         NavChrome.TOP_PIVOT,
@@ -3603,6 +3604,7 @@ object LookResolver {
             CardStyle.CAP -> colorScheme.surfaceContainerLow
             CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerLow else colorScheme.background
             CardStyle.CRT -> colorScheme.background
+            CardStyle.TONAL -> colorScheme.surfaceContainerHighest
             else -> colorScheme.surfaceContainerLowest
         }
         val inputFrostedEnvelope = if (isFrosted) {
