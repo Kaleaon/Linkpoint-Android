@@ -1251,12 +1251,17 @@
     <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">プリム容量が不足しています：プランには %1$d 個必要ですが、区画の残りは %2$d 個です。</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">この区画ではオブジェクトを作成できません。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">スタジオプランをRezする前にリージョンへ再接続してください。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">このスタジオプランにはRezするプリムが含まれていません。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">現在RLVaによってオブジェクトのRezが制限されています。</string>
+    <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">参考推定値 (~%1$d LI) が目標予算 (%2$d LI) を %3$d LI 超過しています。</string>
     <string name="world_build_rez_studio_plan_cancel_button">キャンセル</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">Rezをキャンセルしました。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
@@ -1274,6 +1279,7 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">%1$d 個のプリムをRezしました。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">参考推定値 (~%1$d LI) が区画の残り容量 (%2$d) を超えています。レズ後に GetObjectCost を確認してください。</string>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
     <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>

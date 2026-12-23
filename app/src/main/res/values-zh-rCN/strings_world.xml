@@ -1251,12 +1251,17 @@
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_refresh_contents_cd">刷新内容</string>
     <string name="world_build_remove_item_cd">移除物品</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">估算土地影响（参考）：~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">参考权重 — 下载：%1$s · 物理：%2$s · 服务器：%3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">图元容量不足：方案需要 %1$d 个，地块剩余 %2$d 个。</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">此地块不允许你在此创建对象。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">生成工作室方案前请先重新连接到区域。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">此工作室方案不包含可生成的图元。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">正在等待模拟器返回当前地块信息。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">当前受 RLVa 限制，无法生成对象。</string>
+    <string name="world_build_rez_studio_plan_budget_label">目标预算：%1$d LI（剩余 %2$d）</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">参考估算（~%1$d LI）超出目标预算（%2$d LI）%3$d LI。</string>
     <string name="world_build_rez_studio_plan_cancel_button">取消</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">已取消生成。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
@@ -1274,6 +1279,7 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">已生成 %1$d 个图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">参考估算（~%1$d LI）超出地块剩余容量（%2$d）。释放后请以模拟器 GetObjectCost 为准。</string>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>

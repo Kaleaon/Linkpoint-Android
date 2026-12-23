@@ -1404,12 +1404,17 @@
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Недостаточно примов на участке: нужно %1$d, свободно %2$d.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">На этом участке запрещено создавать объекты.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Создание объектов сейчас ограничено правилами RLVa.</string>
+    <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">Справочная оценка (~%1$d LI) превышает целевой бюджет (%2$d LI) на %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Отмена</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Создание отменено. В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
@@ -1439,6 +1444,7 @@
         <item quantity="many">Создано %1$d примов.</item>
         <item quantity="other">Создано %1$d примов.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">Справочная оценка (~%1$d LI) превышает свободную ёмкость участка (%2$d). Проверьте GetObjectCost после создания.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>

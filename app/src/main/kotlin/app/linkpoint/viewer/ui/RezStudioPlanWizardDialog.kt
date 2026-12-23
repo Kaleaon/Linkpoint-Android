@@ -56,6 +56,7 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -84,6 +85,7 @@ fun RezStudioPlanWizardDialog(
     onDismiss: () -> Unit,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
     initialPlan: StudioPlan? = null,
+    initialTargetParcelBudget: Int? = null,
 ) {
     val adapter = remember(session) { ViewerSessionStudioPlanAdapter(session) }
     var routedOxpArchive by remember { mutableStateOf<Pair<OxpArchive, String?>?>(null) }
@@ -107,6 +109,7 @@ fun RezStudioPlanWizardDialog(
             onDismiss = onDismiss,
             onStatus = onStatus,
             initialPlan = initialPlan,
+            initialTargetParcelBudget = initialTargetParcelBudget,
             onOpenOxpArchive = { archive, fileName ->
                 routedOxpArchive = archive to fileName
             },
@@ -121,6 +124,7 @@ internal fun RezStudioPlanWizardDialog(
     onDismiss: () -> Unit,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
     initialPlan: StudioPlan? = null,
+    initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     onOpenOxpArchive: ((OxpArchive, String?) -> Unit)? = null,
 ) {
@@ -138,6 +142,7 @@ internal fun RezStudioPlanWizardDialog(
     val groups by rezSession.groups.collectAsStateWithLifecycle()
 
     var selectedPlan by remember(initialPlan) { mutableStateOf(initialPlan) }
+    val targetParcelBudget = remember(initialTargetParcelBudget) { initialTargetParcelBudget?.takeIf { it > 0 } }
     var loadError by remember { mutableStateOf<String?>(null) }
     var uploadLocalTextures by remember { mutableStateOf(true) }
     var isQuoting by remember { mutableStateOf(false) }
@@ -149,7 +154,15 @@ internal fun RezStudioPlanWizardDialog(
     var progress by remember { mutableStateOf<StudioPlanRezProgress?>(null) }
     var outcome by remember { mutableStateOf<StudioPlanRezOutcome?>(null) }
 
-    val preflight = remember(selectedPlan, connectionState, parcel, activeGroupId, groups, rlvaAllowsRez) {
+    val preflight = remember(
+        selectedPlan,
+        connectionState,
+        parcel,
+        activeGroupId,
+        groups,
+        rlvaAllowsRez,
+        targetParcelBudget,
+    ) {
         selectedPlan?.let { plan ->
             evaluateStudioPlanPreflight(
                 connectionState = connectionState,
@@ -159,6 +172,7 @@ internal fun RezStudioPlanWizardDialog(
                 groups = groups,
                 rlvaAllowsRez = rlvaAllowsRez && rezSession.rlvaAllowsRez,
                 plan = plan,
+                targetParcelBudget = targetParcelBudget,
             )
         }
     }
@@ -360,7 +374,11 @@ internal fun RezStudioPlanWizardDialog(
                 RezStudioPlanPickerSection(
                     plan = selectedPlan,
                     loadError = loadError,
-                    onPickPlan = { filePicker.launch(arrayOf("*/*")) },
+                    onPickPlan = {
+                        val _ = filePicker.safeLaunch(arrayOf("*/*")) {
+                            loadError = resources.getString(R.string.picker_file_unavailable)
+                        }
+                    },
                 )
             }
 
@@ -532,7 +550,69 @@ private fun RezStudioPlanPreflightSection(
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_capacity_status"),
             )
+            Text(
+                text = stringResource(
+                    R.string.world_build_rez_studio_plan_advisory_li_label,
+                    preflight.advisoryLandImpact.landImpact,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (preflight.hasAdvisoryLandImpactWarning) cs.error else cs.onSurface,
+                modifier = Modifier.testTag("rez_studio_plan_advisory_li"),
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_build_rez_studio_plan_advisory_weights_label,
+                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.downloadWeight, decimals = 1),
+                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.physicsWeight, decimals = 1),
+                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.serverWeight, decimals = 1),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("rez_studio_plan_advisory_weights"),
+            )
+            preflight.offlineBudgetEvaluation?.let { budget ->
+                Text(
+                    text = stringResource(
+                        R.string.world_build_rez_studio_plan_budget_label,
+                        budget.targetBudget,
+                        budget.remainingBudget,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (budget.isOverBudget) cs.error else cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("rez_studio_plan_budget_status"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.world_build_rez_studio_plan_advisory_li_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("rez_studio_plan_advisory_li_note"),
+            )
         }
+    }
+    if (preflight.exceedsConnectedRemainingCapacity) {
+        ThemedInlineStatusBanner(
+            message = stringResource(
+                R.string.world_build_rez_studio_plan_connected_li_warning,
+                preflight.advisoryLandImpact.landImpact,
+                preflight.remainingPrims!!,
+            ),
+            tone = StatusBadgeTone.WARNING,
+            modifier = Modifier.testTag("rez_studio_plan_advisory_li_warning"),
+        )
+    } else if (preflight.offlineBudgetEvaluation?.isOverBudget == true) {
+        val budget = preflight.offlineBudgetEvaluation!!
+        ThemedInlineStatusBanner(
+            message = stringResource(
+                R.string.world_build_rez_studio_plan_budget_over_warning,
+                budget.estimatedLandImpact,
+                budget.targetBudget,
+                budget.overBudgetBy,
+            ),
+            tone = StatusBadgeTone.WARNING,
+            modifier = Modifier.testTag("rez_studio_plan_advisory_li_warning"),
+        )
     }
     for ((idx, blocker) in preflight.blockers.withIndex()) {
         ThemedInlineStatusBanner(
