@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +34,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
@@ -91,8 +91,8 @@ internal fun AssetBlacklistScreen(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val snapshot by host.assetBlacklist.collectAsState()
-    val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsState()
+    val snapshot by host.assetBlacklist.collectAsStateWithLifecycle()
+    val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
     ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
     var scopeFilter by rememberSaveable { mutableStateOf(BlacklistScopeFilter.ALL) }
     var typeFilter by rememberSaveable { mutableStateOf<AssetBlacklistType?>(null) }

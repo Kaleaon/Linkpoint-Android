@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.MaturityRating
@@ -204,10 +204,10 @@ fun TeleportModalSheet(
     onSkipAndRetryLater: (() -> Unit)? = null,
     suppressErrorBanner: Boolean = false,
 ) {
-    val teleportState by session.teleportSession.collectAsState()
-    val accountMaturity by session.accountMaturity.collectAsState()
-    val mapBlocks by session.mapBlocks.collectAsState()
-    val mapBlocksFetchedAtMs by session.mapBlocksFetchedAtMs.collectAsState()
+    val teleportState by session.teleportSession.collectAsStateWithLifecycle()
+    val accountMaturity by session.accountMaturity.collectAsStateWithLifecycle()
+    val mapBlocks by session.mapBlocks.collectAsStateWithLifecycle()
+    val mapBlocksFetchedAtMs by session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
     val shouldShow = TeleportBannerTransitionDefaults.shouldShowBanner(
         state = teleportState,
         suppressErrorBanner = suppressErrorBanner,
