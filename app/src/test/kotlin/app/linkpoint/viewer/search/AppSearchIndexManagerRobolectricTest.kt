@@ -17,9 +17,12 @@ import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -728,12 +731,13 @@ class AppSearchIndexManagerRobolectricTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun togglingOneFriendOnlineOutOf512SkipsQueryDocumentIdsAndWritesOnlyOneDocument() = runBlocking {
+    fun togglingOneFriendOnlineOutOf512SkipsQueryDocumentIdsAndWritesOnlyOneDocument() = runTest {
         val backend = InstrumentedAppSearchBackend()
         val manager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             backendFactory = { backend },
             initialMaxLandmarks = 256,
             initialMaxFriends = 512,
@@ -778,12 +782,13 @@ class AppSearchIndexManagerRobolectricTest {
         assertEquals(0, backend.putDocumentsCalls.get())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun searchAndDistinctNamespaceSyncsMakeProgressWhileFriendSyncIsPausedInBinderIo() = runBlocking {
+    fun searchAndDistinctNamespaceSyncsMakeProgressWhileFriendSyncIsPausedInBinderIo() = runTest {
         val backend = InstrumentedAppSearchBackend()
         val manager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             backendFactory = { backend },
         )
         val accountScope = "agni_concurrent"
@@ -814,7 +819,7 @@ class AppSearchIndexManagerRobolectricTest {
 
         val friendId = UUID.randomUUID()
         val outfitId = UUID.randomUUID()
-        val friendSyncJob = launch(Dispatchers.IO) {
+        val friendSyncJob = launch {
             assertTrue(
                 manager.syncFriends(
                     accountScope,
@@ -850,12 +855,13 @@ class AppSearchIndexManagerRobolectricTest {
         assertEquals(3, allDocs.size)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun closeDrainsInFlightCallsPreventsPostCloseBackendAccessAndPurgesInvalidateSnapshots() = runBlocking {
+    fun closeDrainsInFlightCallsPreventsPostCloseBackendAccessAndPurgesInvalidateSnapshots() = runTest {
         val backends = CopyOnWriteArrayList<InstrumentedAppSearchBackend>()
         val manager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             backendFactory = {
                 InstrumentedAppSearchBackend().also { backends.add(it) }
             },
@@ -879,12 +885,12 @@ class AppSearchIndexManagerRobolectricTest {
         firstBackend.putRelease = release
 
         val oldGeneration = manager.currentCloseGeneration
-        val inFlightSync = async(Dispatchers.IO) {
+        val inFlightSync = async {
             manager.syncFriends(accountScope, listOf(friendEntry.copy(online = false)), oldGeneration)
         }
         withTimeout(5_000L) { entered.await() }
 
-        val closeJob = launch(Dispatchers.IO) {
+        val closeJob = launch {
             manager.close()
         }
 
@@ -936,12 +942,13 @@ class AppSearchIndexManagerRobolectricTest {
         assertEquals(1, secondBackend.putDocumentsCalls.get())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun transientPutOrRemoveErrorInvalidatesSnapshotSoNextSyncReconciles() = runBlocking {
+    fun transientPutOrRemoveErrorInvalidatesSnapshotSoNextSyncReconciles() = runTest {
         val backend = InstrumentedAppSearchBackend()
         val manager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             backendFactory = { backend },
         )
         val accountScope = "agni_recovery"

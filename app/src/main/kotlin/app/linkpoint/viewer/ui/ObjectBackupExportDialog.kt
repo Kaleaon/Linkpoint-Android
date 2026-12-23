@@ -196,7 +196,9 @@ internal fun ObjectBackupExportDialog(
         if (exportSinkOverride != null) {
             runExportToStream { exportSinkOverride(suggestedFileName) }
         } else {
-            createDocumentLauncher.launch(suggestedFileName)
+            val _ = createDocumentLauncher.safeLaunch(suggestedFileName) {
+                writeError = resources.getString(R.string.picker_file_unavailable)
+            }
         }
     }
 
