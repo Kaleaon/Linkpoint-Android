@@ -6,17 +6,14 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.UploadedAssetResult
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeout
 import java.util.UUID
 
 /** Aggregated server fee quote for cross-grid `.oxp` asset uploads. */
@@ -92,15 +89,12 @@ sealed interface OxpImportOutcome {
  * Minimal session contract required by [OxpImportCoordinator], backed directly by
  * [ViewerSession]'s existing upload, prim editing, task inventory, and linking APIs.
  */
-interface OxpImportSession {
-    val state: StateFlow<ConnectionState>
+interface OxpImportSession : PrimRezSession {
     val parcel: StateFlow<ParcelInfo?>
     val agentPosition: StateFlow<Vec3?>
-    val selfId: UUID?
     val activeGroupId: StateFlow<UUID?>
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
-    val scene: SceneStore
 
     suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote
     suspend fun requestMaterialUploadQuote(name: String, description: String): AssetUploadQuote
@@ -116,7 +110,6 @@ interface OxpImportSession {
     suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote? = null): UploadedAssetResult
     suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote? = null): UploadedAssetResult
 
-    fun rezPrim(preset: PrimPreset): Boolean
     fun updateObjectShape(localId: Long, params: PrimParams)
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null)
     fun renameObject(localId: Long, name: String, description: String)
@@ -143,6 +136,7 @@ class ViewerSessionOxpImportAdapter(
     override val groups: StateFlow<List<GroupInfo>> get() = session.groups
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
     override val scene: SceneStore get() = session.scene
+    override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
 
     override suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote = session.requestTextureUploadQuote(name = name, description = description)
 
@@ -198,7 +192,11 @@ class ViewerSessionOxpImportAdapter(
         quote: AssetUploadQuote?,
     ): UploadedAssetResult = session.uploadScriptAsset(name = name, scriptBytes = scriptBytes, description = description, quote = quote)
 
-    override fun rezPrim(preset: PrimPreset): Boolean = session.rezPrim(preset)
+    override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? = session.rezPrim(preset, addFlags)
+
+    override fun inspectObject(localId: Long) = session.inspectObject(localId)
+
+    override fun deselectObject(localId: Long) = session.deselectObject(localId)
 
     override fun updateObjectShape(localId: Long, params: PrimParams) = session.updateObjectShape(localId, params)
 
@@ -241,8 +239,13 @@ class ViewerSessionOxpImportAdapter(
  */
 class OxpImportCoordinator(
     private val session: OxpImportSession,
-    private val rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    private val rezObjectTimeoutMs: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
 ) {
+    private val primCorrelator = RezzedPrimCorrelator(
+        session = session,
+        rezObjectTimeoutMs = rezObjectTimeoutMs,
+    )
+
     /** Evaluate current parcel eligibility and remaining prim capacity for [archive]. */
     fun evaluatePreflight(archive: OxpArchive): StudioPlanPreflightResult = evaluateOxpImportPreflight(
         connectionState = session.state.value,
@@ -449,37 +452,42 @@ class OxpImportCoordinator(
                     ),
                 )
 
-                val sent = session.rezPrim(inferPrimPreset(prim.params))
-                if (!sent) {
-                    return OxpImportOutcome.Failed(
+                val preset = inferPrimPreset(prim.params)
+                val rezTarget = primCorrelator.rezPrim(
+                    preset = preset,
+                    addFlags = SimObject.FLAGS_CREATE_SELECTED,
+                ) ?: return OxpImportOutcome.Failed(
+                    rezzedPrimsCount = rezzedLocalIds.size,
+                    uploadedAssetsCount = uploadedAssetsCount,
+                    restoredItemsCount = restoredItemsCount,
+                    localIds = rezzedLocalIds.toList(),
+                    cause = IllegalStateException("Session blocked rezzing prim ${prim.name}"),
+                )
+
+                val matched = primCorrelator.awaitNextRezzedPrim(
+                    knownLocalIds = knownLocalIds,
+                    rezTarget = rezTarget,
+                    preset = preset,
+                ) ?: return if (session.state.value != ConnectionState.CONNECTED) {
+                    OxpImportOutcome.Interrupted(
                         rezzedPrimsCount = rezzedLocalIds.size,
                         uploadedAssetsCount = uploadedAssetsCount,
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
-                        cause = IllegalStateException("Session blocked rezzing prim ${prim.name}"),
+                        reason = "Disconnected awaiting ObjectUpdate for ${prim.name}",
+                    )
+                } else {
+                    OxpImportOutcome.Failed(
+                        rezzedPrimsCount = rezzedLocalIds.size,
+                        uploadedAssetsCount = uploadedAssetsCount,
+                        restoredItemsCount = restoredItemsCount,
+                        localIds = rezzedLocalIds.toList(),
+                        cause = IllegalStateException("Timed out awaiting ObjectUpdate for ${prim.name}"),
                     )
                 }
 
-                val assignedLocalId = awaitNextRezzedPrimLocalId(knownLocalIds)
-                    ?: return if (session.state.value != ConnectionState.CONNECTED) {
-                        OxpImportOutcome.Interrupted(
-                            rezzedPrimsCount = rezzedLocalIds.size,
-                            uploadedAssetsCount = uploadedAssetsCount,
-                            restoredItemsCount = restoredItemsCount,
-                            localIds = rezzedLocalIds.toList(),
-                            reason = "Disconnected awaiting ObjectUpdate for ${prim.name}",
-                        )
-                    } else {
-                        OxpImportOutcome.Failed(
-                            rezzedPrimsCount = rezzedLocalIds.size,
-                            uploadedAssetsCount = uploadedAssetsCount,
-                            restoredItemsCount = restoredItemsCount,
-                            localIds = rezzedLocalIds.toList(),
-                            cause = IllegalStateException("Timed out awaiting ObjectUpdate for ${prim.name}"),
-                        )
-                    }
-
-                knownLocalIds += assignedLocalId
+                val assignedLocalId = matched.localId
+                val _ = knownLocalIds.add(assignedLocalId)
                 rezzedLocalIds += assignedLocalId
 
                 val offset = if (index == archive.rootIndex) {
@@ -539,6 +547,7 @@ class OxpImportCoordinator(
                     }
                 }
 
+                primCorrelator.deselectIfNeeded(matched)
                 completedSteps++
 
                 // Phase 3 (per prim): Restore exported object contents via copyInventoryToTask.
@@ -695,38 +704,6 @@ class OxpImportCoordinator(
             it.assetType == OxpArchiveCodec.ASSET_TYPE_LSL_TEXT ||
                 it.assetType == OxpArchiveCodec.ASSET_TYPE_NOTECARD
         }
-    }
-
-    private suspend fun awaitNextRezzedPrimLocalId(knownLocalIds: Set<Long>): Long? {
-        findNewPrimLocalId(knownLocalIds)?.let { return it }
-        return try {
-            withTimeout(rezObjectTimeoutMs) {
-                var matchedId: Long? = null
-                val _ = combine(session.state, session.scene.structuralRevision) { connState, _ ->
-                    connState
-                }.first { connState ->
-                    if (connState != ConnectionState.CONNECTED) {
-                        true
-                    } else {
-                        matchedId = findNewPrimLocalId(knownLocalIds)
-                        matchedId != null
-                    }
-                }
-                matchedId
-            }
-        } catch (_: TimeoutCancellationException) {
-            null
-        }
-    }
-
-    private fun findNewPrimLocalId(knownLocalIds: Set<Long>): Long? {
-        var found: Long? = null
-        session.scene.forEachObject { obj ->
-            if (found == null && obj.pcode == PCode.PRIM && obj.localId !in knownLocalIds) {
-                found = obj.localId
-            }
-        }
-        return found
     }
 
     private fun remapTextureEntry(entry: TextureEntry, remapped: Map<UUID, UUID>): TextureEntry {
