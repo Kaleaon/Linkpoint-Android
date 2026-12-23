@@ -66,6 +66,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -112,6 +113,7 @@ internal fun WorldLagMeterOverlay(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+    val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
     var expanded by rememberSaveable { mutableStateOf(initialExpanded) }
     var clientExpanded by rememberSaveable { mutableStateOf(false) }
     var networkExpanded by rememberSaveable { mutableStateOf(true) }
@@ -177,7 +179,27 @@ internal fun WorldLagMeterOverlay(
         showTopStrip = true,
     ) {
         Column {
-            if (isPipBoy) {
+            if (isStargate) {
+                val isLive = assessment.freshness == SimStatsFreshness.LIVE
+                val chevronAccentColor = if (isLive) accentColor else cs.onSurfaceVariant
+                StargateChevronTelemetryAccent(
+                    activeIndex = resolveStargateLagChevronActiveIndex(
+                        severity = assessment.overallSeverity,
+                        isLive = isLive,
+                    ),
+                    accentColor = chevronAccentColor,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = (10f * clampedScale).dp,
+                            end = (10f * clampedScale).dp,
+                            top = (6f * clampedScale).dp,
+                        )
+                        .height((4f * clampedScale).dp)
+                        .testTag("world_lag_meter_stargate_chevron_accent"),
+                )
+            } else if (isPipBoy) {
                 val isLive = assessment.freshness == SimStatsFreshness.LIVE
                 val gaugeAccent = if (isLive) accentColor else cs.onSurfaceVariant
                 PipBoySegmentedPhosphorGauge(
@@ -1000,6 +1022,19 @@ internal fun resolvePipBoyLagGaugeSegments(
         LagSeverity.NORMAL -> segmentCount
         LagSeverity.WARNING -> (segmentCount / 2).coerceAtLeast(1)
         LagSeverity.CRITICAL -> (segmentCount / 4).coerceAtLeast(1)
+        LagSeverity.UNKNOWN -> 0
+    }
+}
+
+internal fun resolveStargateLagChevronActiveIndex(
+    severity: LagSeverity,
+    isLive: Boolean,
+): Int {
+    if (!isLive) return 0
+    return when (severity) {
+        LagSeverity.NORMAL -> 6
+        LagSeverity.WARNING -> 3
+        LagSeverity.CRITICAL -> 1
         LagSeverity.UNKNOWN -> 0
     }
 }
