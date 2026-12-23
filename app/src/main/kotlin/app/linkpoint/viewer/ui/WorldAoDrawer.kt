@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -112,6 +113,7 @@ fun WorldAoDrawer(
     onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val profile by host.aoProfile.collectAsState()
     val runtime by host.aoRuntime.collectAsState()
     val inv by host.session.inventory.collectAsState()
@@ -676,10 +678,11 @@ fun WorldAoDrawer(
                                             } catch (e: kotlinx.coroutines.CancellationException) {
                                                 throw e
                                             } catch (e: Exception) {
-                                                importError =
-                                                    e.message?.takeIf { it.isNotBlank() }
-                                                        ?: e::class.simpleName
-                                                        ?: genericImportError
+                                                importError = e.toUserFacingError(
+                                                    context = context,
+                                                    fallbackMessage = genericImportError,
+                                                    logTag = "WorldAoDrawer",
+                                                )
                                             } finally {
                                                 importingNotecard = false
                                             }
@@ -851,7 +854,7 @@ internal fun AoNotecardImportStatus(
             label = stringResource(R.string.world_world_ao_importing_notecard),
             labelStyle = MaterialTheme.typography.bodySmall,
             labelColor = cs.primary,
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside padded drawer
             modifier = Modifier.testTag("ao_notecard_importing"),
         )
     }

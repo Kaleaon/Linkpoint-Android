@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -239,7 +240,7 @@ private fun LagMeterHeaderRow(
     val density = LocalLinkpointLook.current.densityTokens
     val indicatorTextStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = LocalLinkpointLook.current.monoFontFamily,
-    ).scaledForHudOverlay(scale)
+    ).scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
     val clientColor = lagSeverityColor(assessment.client.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val networkColor = lagSeverityColor(assessment.network.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val serverColor = lagSeverityColor(assessment.server.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
@@ -480,6 +481,7 @@ private fun LagMeterCauseSection(
         ageLabel = ageLabel,
     )
 
+    val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -504,7 +506,7 @@ private fun LagMeterCauseSection(
             }
             Text(
                 text = stringResource(R.string.world_lag_meter_section_causes),
-                style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale),
+                style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale, minMetadataDp),
                 fontWeight = FontWeight.SemiBold,
                 color = headingColor,
                 modifier = Modifier.semantics { heading() },
@@ -512,7 +514,7 @@ private fun LagMeterCauseSection(
         }
         Text(
             text = causeText,
-            style = MaterialTheme.typography.bodySmall.scaledForHudOverlay(scale),
+            style = MaterialTheme.typography.bodySmall.scaledForHudOverlay(scale, minMetadataDp),
             color = bodyTextColor,
             modifier = Modifier.testTag("world_lag_meter_cause_text"),
         )
@@ -530,7 +532,7 @@ private fun LagMeterClientSection(
     val cs = MaterialTheme.colorScheme
     val monoSmall = MaterialTheme.typography.labelSmall.copy(
         fontFamily = LocalLinkpointLook.current.monoFontFamily,
-    ).scaledForHudOverlay(scale)
+    ).scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
     val fpsText = if (worldStats.fps > 0) "${worldStats.fps}" else "—"
     val frameTimeText = if (worldStats.frameTimeMs > 0f && worldStats.fps > 0) {
         LocaleFormatters.formatMilliseconds(worldStats.frameTimeMs)
@@ -608,7 +610,7 @@ private fun LagMeterNetworkSection(
     val lp = LocalLinkpoint.current
     val monoSmall = MaterialTheme.typography.labelSmall.copy(
         fontFamily = LocalLinkpointLook.current.monoFontFamily,
-    ).scaledForHudOverlay(scale)
+    ).scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
     val pingText = assessment.effectivePingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
     val lossText = assessment.effectivePacketLossRatio?.let { ratio ->
         "${LocaleFormatters.formatDecimal((ratio * 100f).coerceIn(0f, 100f), decimals = 1)}%"
@@ -660,7 +662,7 @@ private fun LagMeterSimulatorSection(
     val density = LocalLinkpointLook.current.densityTokens
     val monoSmall = MaterialTheme.typography.labelSmall.copy(
         fontFamily = LocalLinkpointLook.current.monoFontFamily,
-    ).scaledForHudOverlay(scale)
+    ).scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
     val simFpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
     val physicsFpsText = simTelemetry.physicsFps?.let {
@@ -771,7 +773,10 @@ private fun LagSubsystemTile(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
-    val labelSmallScaled = MaterialTheme.typography.labelSmall.scaledForHudOverlay(scale)
+    val labelSmallScaled = MaterialTheme.typography.labelSmall.scaledForHudOverlay(
+        scale,
+        LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
     val valueText = valueMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     val highlightedColors = if (highlighted) {
         AccessibleControlsDefaults.resolveTintedSurfaceColors(
@@ -870,6 +875,7 @@ private fun LagMeterCollapsibleSection(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val density = LocalLinkpointLook.current.densityTokens
+    val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
     val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
     val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
     val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
@@ -907,7 +913,7 @@ private fun LagMeterCollapsibleSection(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale),
+                    style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale, minMetadataDp),
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                     modifier = Modifier.semantics { heading() },
@@ -917,7 +923,7 @@ private fun LagMeterCollapsibleSection(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                        ).scaledForHudOverlay(scale),
+                        ).scaledForHudOverlay(scale, minMetadataDp),
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

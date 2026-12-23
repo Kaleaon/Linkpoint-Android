@@ -624,14 +624,14 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
     elif job == "app-lint-debug":
         if not flags["app"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and debug lint.")
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")
         else:
-            lines.append("Running Android SDK, Filament matc setup, and Android debug lint.")
+            lines.append("Running Android SDK setup and Android debug lint.")
     elif job == "app-lint-release":
         if not flags["app"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and release lint.")
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and release lint.")
         else:
-            lines.append("Running Android SDK, Filament matc setup, and Android release lint.")
+            lines.append("Running Android SDK setup and Android release lint.")
     elif job == "app-build":
         if not flags["app_build"]:
             lines.append("No production app, core main, material, or build changes detected; skipping Android SDK and release APK build.")

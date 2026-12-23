@@ -198,7 +198,9 @@
     <string name="commerce_inv_texture_zoom_state">缩放 %1$s</string>
     <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_inventory_properties_discard_title">放弃未保存的更改？</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d 字节</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="other">%1$d / %2$d 字节</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">关闭</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">记事卡正文</string>
     <string name="commerce_inventory_shopping_too_notecard_title">纸牌标题</string>
@@ -454,7 +456,9 @@
     <string name="transactions_guardrails_button">消费护栏</string>
     <string name="transactions_guardrails_daily_cap_label">每日消费上限（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_duplicate_window_label">重复付款提醒窗口（秒，0 = 关闭）</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">请输入 0 至 %1$d 秒。</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="other">请输入 0 至 %1$d 秒。</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">请输入 0 至 L$ %1$d。</string>
     <string name="transactions_guardrails_mode_hard">硬拦截</string>
     <string name="transactions_guardrails_mode_label">限制方式</string>
