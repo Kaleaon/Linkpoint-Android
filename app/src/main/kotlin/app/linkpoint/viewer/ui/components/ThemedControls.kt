@@ -59,6 +59,7 @@ import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.VerticalDivider
@@ -87,6 +88,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -103,6 +105,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -125,11 +128,13 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import java.util.Locale
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
@@ -1581,6 +1586,7 @@ internal data class ResolvedThemedDividerStyle(
     val secondaryColor: Color,
     val secondaryThickness: Dp,
     val doubleRuleGap: Dp = 2.dp,
+    val isEtchedBevel: Boolean = false,
 )
 
 internal fun resolveThemedDividerStyle(
@@ -1609,6 +1615,7 @@ internal fun resolveThemedDividerStyle(
             thickness = baseThickness,
             secondaryColor = verifiedColor,
             secondaryThickness = baseThickness,
+            isEtchedBevel = look.usesRetroBevelChrome(),
         )
 
         ThemedDividerStyle.DOUBLE_EDITORIAL -> {
@@ -1642,7 +1649,9 @@ internal fun resolveThemedDividerStyle(
  * Pack-tokenized horizontal divider driven by [LocalLinkpointLook] for border thickness
  * (`controlBorderWidth`, `1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`,
  * supporting [ThemedDividerStyle.SINGLE], [ThemedDividerStyle.DOUBLE_EDITORIAL], and
- * [ThemedDividerStyle.SUBTLE] variants.
+ * [ThemedDividerStyle.SUBTLE] variants. Under retro bevel packs (`WIN95_CLASSIC`,
+ * `WINAMP_CLASSIC`), default [ThemedDividerStyle.SINGLE] dividers render a 2-layer
+ * etched 3D groove (shadow rule followed by highlight rule).
  */
 @Composable
 fun ThemedHorizontalDivider(
@@ -1654,8 +1663,11 @@ fun ThemedHorizontalDivider(
     val resolvedStyle = resolveThemedDividerStyle(LocalLinkpointLook.current, style = style)
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
-    when (style) {
-        ThemedDividerStyle.DOUBLE_EDITORIAL -> {
+    val useEtchedBevel = resolvedStyle.isEtchedBevel &&
+        color == Color.Unspecified &&
+        thickness == Dp.Unspecified
+    when {
+        style == ThemedDividerStyle.DOUBLE_EDITORIAL -> {
             Column(modifier = modifier) {
                 HorizontalDivider(
                     thickness = effectiveThickness,
@@ -1669,9 +1681,29 @@ fun ThemedHorizontalDivider(
             }
         }
 
-        ThemedDividerStyle.SINGLE,
-        ThemedDividerStyle.SUBTLE,
-        -> HorizontalDivider(
+        useEtchedBevel -> {
+            val lp = LocalLinkpoint.current
+            val cs = MaterialTheme.colorScheme
+            val bevelColors = resolveBevel3DColors(
+                isLight = lp.isLight,
+                specularHighlight = lp.specularHighlight,
+                surfaceBright = cs.surfaceBright,
+                scrim = cs.scrim,
+            )
+            val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
+            Column(modifier = modifier) {
+                HorizontalDivider(
+                    thickness = layerThickness,
+                    color = bevelColors.outerDark,
+                )
+                HorizontalDivider(
+                    thickness = layerThickness,
+                    color = bevelColors.outerLight,
+                )
+            }
+        }
+
+        else -> HorizontalDivider(
             modifier = modifier,
             thickness = effectiveThickness,
             color = effectiveColor,
@@ -1683,7 +1715,9 @@ fun ThemedHorizontalDivider(
  * Pack-tokenized vertical divider driven by [LocalLinkpointLook] for border thickness
  * (`controlBorderWidth`, `1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`,
  * supporting [ThemedDividerStyle.SINGLE], [ThemedDividerStyle.DOUBLE_EDITORIAL], and
- * [ThemedDividerStyle.SUBTLE] variants.
+ * [ThemedDividerStyle.SUBTLE] variants. Under retro bevel packs (`WIN95_CLASSIC`,
+ * `WINAMP_CLASSIC`), default [ThemedDividerStyle.SINGLE] dividers render a 2-layer
+ * etched 3D groove (shadow rule followed by highlight rule).
  */
 @Composable
 fun ThemedVerticalDivider(
@@ -1695,8 +1729,11 @@ fun ThemedVerticalDivider(
     val resolvedStyle = resolveThemedDividerStyle(LocalLinkpointLook.current, style = style)
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
-    when (style) {
-        ThemedDividerStyle.DOUBLE_EDITORIAL -> {
+    val useEtchedBevel = resolvedStyle.isEtchedBevel &&
+        color == Color.Unspecified &&
+        thickness == Dp.Unspecified
+    when {
+        style == ThemedDividerStyle.DOUBLE_EDITORIAL -> {
             Row(modifier = modifier) {
                 VerticalDivider(
                     thickness = effectiveThickness,
@@ -1710,9 +1747,29 @@ fun ThemedVerticalDivider(
             }
         }
 
-        ThemedDividerStyle.SINGLE,
-        ThemedDividerStyle.SUBTLE,
-        -> VerticalDivider(
+        useEtchedBevel -> {
+            val lp = LocalLinkpoint.current
+            val cs = MaterialTheme.colorScheme
+            val bevelColors = resolveBevel3DColors(
+                isLight = lp.isLight,
+                specularHighlight = lp.specularHighlight,
+                surfaceBright = cs.surfaceBright,
+                scrim = cs.scrim,
+            )
+            val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
+            Row(modifier = modifier) {
+                VerticalDivider(
+                    thickness = layerThickness,
+                    color = bevelColors.outerDark,
+                )
+                VerticalDivider(
+                    thickness = layerThickness,
+                    color = bevelColors.outerLight,
+                )
+            }
+        }
+
+        else -> VerticalDivider(
             modifier = modifier,
             thickness = effectiveThickness,
             color = effectiveColor,
@@ -1743,6 +1800,7 @@ fun ThemedTabRow(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isPivot = look.look.seg == SegStyle.PIVOT
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrostedSurface && glassEnabled && containerColor != Color.Transparent
@@ -1788,7 +1846,7 @@ fun ThemedTabRow(
                 Modifier
             },
         )
-    val tabRowDivider: @Composable () -> Unit = if (useFrostedGlass) {
+    val tabRowDivider: @Composable () -> Unit = if (useFrostedGlass || !tabRowStyle.showDivider) {
         {}
     } else {
         {
@@ -1806,12 +1864,22 @@ fun ThemedTabRow(
             contentColor = contentColor,
             edgePadding = 0.dp,
             indicator = {
-                TabRowDefaults.PrimaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                    width = Dp.Unspecified,
-                    color = contentColor,
-                    shape = indicatorShape,
-                )
+                if (isPivot) {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                        width = Dp.Unspecified,
+                        height = 2.dp,
+                        color = contentColor,
+                        shape = RectangleShape,
+                    )
+                } else {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                        width = Dp.Unspecified,
+                        color = contentColor,
+                        shape = indicatorShape,
+                    )
+                }
             },
             divider = tabRowDivider,
             tabs = tabs,
@@ -1823,12 +1891,22 @@ fun ThemedTabRow(
             containerColor = effectiveContainerColor,
             contentColor = contentColor,
             indicator = {
-                TabRowDefaults.PrimaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                    width = Dp.Unspecified,
-                    color = contentColor,
-                    shape = indicatorShape,
-                )
+                if (isPivot) {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                        width = Dp.Unspecified,
+                        height = 2.dp,
+                        color = contentColor,
+                        shape = RectangleShape,
+                    )
+                } else {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                        width = Dp.Unspecified,
+                        color = contentColor,
+                        shape = indicatorShape,
+                    )
+                }
             },
             divider = tabRowDivider,
             tabs = tabs,
@@ -1857,7 +1935,12 @@ fun ThemedTab(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val performUiAudio = LocalUiAudioFeedback.current
-    val baseLabelStyle = MaterialTheme.typography.labelLarge
+    val isPivot = look.look.seg == SegStyle.PIVOT
+    val baseLabelStyle = if (isPivot) {
+        MaterialTheme.typography.titleSmall
+    } else {
+        MaterialTheme.typography.labelLarge
+    }
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val tabBevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource, selectedOrChecked = selected)
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
@@ -1869,7 +1952,12 @@ fun ThemedTab(
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
             val tabTextStyle = baseLabelStyle.copy(
-                fontWeight = if (selected) FontWeight.Bold else baseLabelStyle.fontWeight,
+                fontWeight = when {
+                    isPivot && selected -> FontWeight.SemiBold
+                    isPivot -> FontWeight.Normal
+                    selected -> FontWeight.Bold
+                    else -> baseLabelStyle.fontWeight
+                },
             )
             CompositionLocalProvider(LocalTextStyle provides tabTextStyle) {
                 content()
@@ -1915,6 +2003,50 @@ fun ThemedTab(
             interactionSource = resolvedInteractionSource,
         )
     }
+}
+
+/**
+ * String-label overload of [ThemedTab] that automatically applies locale-aware lowercasing
+ * under [SegStyle.PIVOT] while keeping single-line ellipsized labels.
+ */
+@Composable
+fun ThemedTab(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: (@Composable () -> Unit)? = null,
+    selectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
+    unselectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).unselectedContentColor,
+    interactionSource: MutableInteractionSource? = null,
+    sound: UiInteractionSound? = UiInteractionSound.TAB_SWITCH,
+) {
+    val look = LocalLinkpointLook.current
+    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val displayLabel = if (look.look.seg == SegStyle.PIVOT) {
+        label.lowercase(currentLocale)
+    } else {
+        label
+    }
+    ThemedTab(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        text = {
+            Text(
+                text = displayLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        icon = icon,
+        selectedContentColor = selectedContentColor,
+        unselectedContentColor = unselectedContentColor,
+        interactionSource = interactionSource,
+        sound = sound,
+    )
 }
 
 /**
