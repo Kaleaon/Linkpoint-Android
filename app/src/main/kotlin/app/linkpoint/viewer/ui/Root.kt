@@ -5756,14 +5756,12 @@ private fun CompactDockShell(
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
-            ScrollableShellRail(
+            DecoratedScrollableShellRail(
+                color = cs.surfaceContainerLow,
+                shadowElevation = chromeElevation,
+                applySurfaceTreatment = false,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
-                modifier =
-                Modifier
-                    .fillMaxHeight()
-                    .background(cs.surfaceContainerLow)
-                    .shadow(chromeElevation, RectangleShape)
-                    .testTag("shell_compact_rail"),
+                modifier = Modifier.testTag("shell_compact_rail"),
                 contentPadding = PaddingValues(
                     vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
                     horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
