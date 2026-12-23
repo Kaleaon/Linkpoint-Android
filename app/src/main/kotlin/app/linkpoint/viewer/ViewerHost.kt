@@ -5611,6 +5611,22 @@ class ViewerHost(
                 }
                 btState to effectiveTransport
             }
+            val localClockFlow = kotlinx.coroutines.flow.flow {
+                while (true) {
+                    val now = java.time.ZonedDateTime.now()
+                    emit((now.hour * 60 + now.minute) to now.dayOfWeek.value)
+                    val delayMs = ((60 - now.second) * 1_000L - (now.nano / 1_000_000L)).coerceAtLeast(1_000L)
+                    kotlinx.coroutines.delay(delayMs)
+                }
+            }.distinctUntilChanged()
+            val socialContextFlow = kotlinx.coroutines.flow.combine(
+                session.nearby,
+                session.friends,
+                contactSetState,
+                localClockFlow,
+            ) { nearbyAvatars, friendsList, contactSets, (minuteOfDay, dayOfWeek) ->
+                Triple(nearbyAvatars to friendsList, contactSets, minuteOfDay to dayOfWeek)
+            }
             val sessionContextFlow = kotlinx.coroutines.flow.combine(
                 session.region,
                 session.parcel,
@@ -5621,6 +5637,7 @@ class ViewerHost(
                 buildAutomationContextSnapshot(
                     regionName = region?.name,
                     regionHandle = region?.handle,
+                    regionAccess = region?.access,
                     parcelLocalId = parcel?.localId,
                     parcelName = parcel?.name,
                     powerState = telemetry.powerState,
@@ -5628,11 +5645,40 @@ class ViewerHost(
                     gridScope = gridScope,
                 )
             }
-            kotlinx.coroutines.flow.combine(sessionContextFlow, deviceContextFlow) { base, (btState, transport) ->
+            kotlinx.coroutines.flow.combine(
+                sessionContextFlow,
+                socialContextFlow,
+                deviceContextFlow,
+            ) { base, (socialPair, contactSets, clockPair), (btState, transport) ->
+                val (nearbyAvatars, friendsList) = socialPair
+                val (minuteOfDay, dayOfWeek) = clockPair
+                val enriched = buildAutomationContextSnapshot(
+                    regionName = base.regionName,
+                    regionHandle = base.regionHandle,
+                    regionAccess = null,
+                    parcelLocalId = base.parcelLocalId,
+                    parcelName = base.parcelName,
+                    appInForeground = base.appInForeground,
+                    gridScope = base.gridScope,
+                    nearbyAvatars = nearbyAvatars,
+                    friends = friendsList,
+                    contactSetState = contactSets,
+                    localMinuteOfDay = minuteOfDay,
+                    localDayOfWeek = dayOfWeek,
+                )
                 base.copy(
                     bluetoothAudioConnected = btState.connected,
                     bluetoothAudioDeviceLabel = btState.deviceLabel,
                     networkTransport = transport,
+                    nearbyAvatarCount = enriched.nearbyAvatarCount,
+                    nearbyFriendIds = enriched.nearbyFriendIds,
+                    nearbyFriendNames = enriched.nearbyFriendNames,
+                    onlineFriendIds = enriched.onlineFriendIds,
+                    onlineFriendNames = enriched.onlineFriendNames,
+                    nearbyContactSetIds = enriched.nearbyContactSetIds,
+                    onlineContactSetIds = enriched.onlineContactSetIds,
+                    localMinuteOfDay = enriched.localMinuteOfDay,
+                    localDayOfWeek = enriched.localDayOfWeek,
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
