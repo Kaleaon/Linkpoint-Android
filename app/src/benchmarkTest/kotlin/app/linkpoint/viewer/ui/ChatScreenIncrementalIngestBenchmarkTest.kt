@@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -158,6 +159,8 @@ class ChatScreenIncrementalIngestBenchmarkTest {
         val samples = 41
         val legacyNanos = LongArray(samples)
         val incrementalNanos = LongArray(samples)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         for (i in 0 until samples) {
             val snapshot = nextSnapshot()
@@ -168,17 +171,23 @@ class ChatScreenIncrementalIngestBenchmarkTest {
                 snapshot.values.flatten().sortedBy { it.id },
                 groupNames,
             )
+            blackhole.consume(legacyQueued)
             legacyNanos[i] = System.nanoTime() - t0
             val legacyOut = legacyCoalescer.flush(nowMs = nowMs)
 
             val t1 = System.nanoTime()
             val incrementalQueued = incrementalCoalescer.ingestGroupChat(snapshot, groupNames)
+            blackhole.consume(incrementalQueued)
             incrementalNanos[i] = System.nanoTime() - t1
             val incrementalOut = incrementalCoalescer.flush(nowMs = nowMs)
 
             assertTrue(legacyQueued && incrementalQueued)
             assertEquals(legacyOut, incrementalOut)
         }
+
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume group chat ingest results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         legacyNanos.sort()
         incrementalNanos.sort()
@@ -349,16 +358,24 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             val scopedNanos = LongArray(runs)
             var legacyRecompositions = 0
             var scopedRecompositions = 0
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
 
             for (r in 0 until runs) {
                 val (legNs, legRecomp) = runLegacyUnscopedBurst()
                 legacyNanos[r] = legNs
                 legacyRecompositions = legRecomp
+                blackhole.consume(legRecomp)
 
                 val (scpNs, scpRecomp) = runScopedBurst()
                 scopedNanos[r] = scpNs
                 scopedRecompositions = scpRecomp
+                blackhole.consume(scpRecomp)
             }
+
+            val flushedBlackhole = blackhole.flush()
+            assertTrue("Expected blackhole to consume scoped chat collector results", blackhole.consumedCount > 0L)
+            assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
             legacyNanos.sort()
             scopedNanos.sort()
