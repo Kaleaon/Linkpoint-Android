@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +45,7 @@ import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlinx.coroutines.Dispatchers
@@ -184,7 +180,7 @@ internal fun ProfileTexturePreview(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (isAvatarPortrait) Icons.Filled.Person else Icons.Filled.Image,
+                    imageVector = if (isAvatarPortrait) LinkpointIcons.Avatar.Profile else LinkpointIcons.Inventory.Texture,
                     contentDescription = contentDescription,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(28.dp),
@@ -328,7 +324,7 @@ internal fun ProfileAddFriendActionButton(
         variant = ThemedButtonVariant.OUTLINED,
     ) {
         Icon(
-            if (isFriendOfferSent) Icons.Filled.Schedule else Icons.Filled.PersonAdd,
+            if (isFriendOfferSent) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Avatar.AddFriend,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
         )

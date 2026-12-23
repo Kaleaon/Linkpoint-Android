@@ -48,6 +48,7 @@
 /mockgrid/build.gradle.kts @Kaleaon
 /wear/build.gradle.kts @Kaleaon
 /macrobenchmark/build.gradle.kts @Kaleaon
+/build-logic/ @Kaleaon
 /.github/CODEOWNERS @Kaleaon
 /.github/sensitive-paths.json @Kaleaon
 /.github/main-push-guardrail-baseline.json @Kaleaon

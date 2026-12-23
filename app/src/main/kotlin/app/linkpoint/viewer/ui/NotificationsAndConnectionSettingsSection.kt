@@ -28,10 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -79,6 +75,7 @@ import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -466,7 +463,7 @@ internal fun KeywordAlertsSettingsPanel(
                     .testTag("settings_keyword_alerts_preview_tone"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    imageVector = LinkpointIcons.Media.VolumeOn,
                     contentDescription = previewCd,
                     modifier = Modifier.size(18.dp),
                 )
@@ -693,7 +690,7 @@ internal fun NotificationsSettingsPanel(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.NotificationsOff,
+                            imageVector = LinkpointIcons.Comms.NotificationsMuted,
                             contentDescription = null,
                             tint = errorColors.content,
                             modifier = Modifier.size(20.dp),
@@ -759,7 +756,7 @@ internal fun NotificationsSettingsPanel(
             variant = ThemedButtonVariant.TONAL,
         ) {
             Icon(
-                imageVector = Icons.Filled.Notifications,
+                imageVector = LinkpointIcons.Comms.Notifications,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -787,7 +784,7 @@ internal fun NotificationsSettingsPanel(
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Notifications,
+                    imageVector = LinkpointIcons.Comms.Notifications,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
