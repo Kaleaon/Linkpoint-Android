@@ -1926,6 +1926,9 @@ internal class ViewerSessionInventoryFetchHandler(
                     loaded = nextLoaded,
                     removedFolderIds = removedFolders,
                     updatedFolders = combinedNewItems,
+                    removedTreeFolderIds = removedFolders,
+                    updatedTreeFolderIds = mergedFolders.keys,
+                    addedLoadedIds = allRefreshedParents,
                 )
                 // Clear pending no-copy rez guards before publishing the refreshed folder state
                 // so observers reacting to the reloaded folder can retry immediately without racing.

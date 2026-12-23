@@ -1780,11 +1780,30 @@ class ViewerSession(
             val prev = _inventory.value
             val transformed = transform(prev, itemParentIndex)
             if (transformed !== prev) {
-                val next = if (transformed.items === prev.items && transformed.landmarkIndexIfInitialized() == null) {
-                    val prevIndex = prev.landmarkIndexIfInitialized()
-                    if (prevIndex != null) transformed.withLandmarkIndex(prevIndex) else transformed
-                } else {
-                    transformed
+                var next = transformed
+                if (next.items === prev.items) {
+                    if (next.landmarkIndexIfInitialized() == null) {
+                        prev.landmarkIndexIfInitialized()?.let { next = next.withLandmarkIndex(it) }
+                    }
+                    if (next.itemIndexIfInitialized() == null) {
+                        prev.itemIndexIfInitialized()?.let { next = next.withItemIndex(it) }
+                    }
+                }
+                if (next.folderIndexIfInitialized() == null && next.libraryRootId == prev.libraryRootId) {
+                    val prevFolderIndex = prev.folderIndexIfInitialized()
+                    if (prevFolderIndex != null) {
+                        if (next.folders === prev.folders && next.loaded === prev.loaded) {
+                            next = next.withFolderIndex(prevFolderIndex)
+                        } else if (next.folders === prev.folders) {
+                            next = next.withFolderIndex(
+                                prevFolderIndex.applyLoadedDelta(
+                                    folders = next.folders,
+                                    prevLoaded = prev.loaded,
+                                    nextLoaded = next.loaded,
+                                ),
+                            )
+                        }
+                    }
                 }
                 if (!folderIndexMaintained && next.folders !== prev.folders) {
                     folderIndexDirty = true
@@ -12515,7 +12534,7 @@ class ViewerSession(
     fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? = inv.personalSystemFolderId(FT_LANDMARK)
 
     /** Resolve the effective landmark asset UUID for [item], following `AT_LINK` targets when loaded. */
-    fun resolveLandmarkAssetId(item: InventoryItem): UUID? = _inventory.value.resolveItem(item).assetId ?: item.assetId
+    fun resolveLandmarkAssetId(item: InventoryItem): UUID? = _inventory.value.resolveLandmarkItem(item).assetId ?: item.assetId
 
     /** Lazily hydrate both the `Favorites` (`typeDefault == 23`) and `Landmarks` (`typeDefault == 3`) folders. */
     suspend fun ensurePlacesFoldersLoaded() {
