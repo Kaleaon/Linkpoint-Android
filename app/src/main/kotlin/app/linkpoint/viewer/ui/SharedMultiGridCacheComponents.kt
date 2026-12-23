@@ -67,7 +67,7 @@ internal fun SharedCachePurgeActionRow(
         stateTokens = stateTokens,
     )
     val destructiveBorder = BorderStroke(
-        1.dp,
+        look.controlBorderWidth,
         if (enabled) cs.error else stateTokens.buttonOutlinedDisabledBorderColor,
     )
     Row(
