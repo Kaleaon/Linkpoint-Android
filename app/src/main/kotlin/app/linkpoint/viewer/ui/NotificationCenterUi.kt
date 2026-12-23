@@ -1104,7 +1104,7 @@ fun NotificationCenterDrawer(
 }
 
 @Composable
-private fun NotificationHubSummaryBanner(
+internal fun NotificationHubSummaryBanner(
     unreadCount: Int,
     totalCount: Int,
     hasClearableNotifications: Boolean,
@@ -1187,10 +1187,12 @@ private fun NotificationHubSummaryBanner(
                 }
 
                 // Utility action row: Mark All Read & Clear Read
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = onMarkAllRead,

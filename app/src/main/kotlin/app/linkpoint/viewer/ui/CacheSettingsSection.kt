@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -75,6 +77,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -87,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TrackSegment
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -715,23 +719,19 @@ private fun CacheBudgetAndLocationControls(
         onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) },
         sliderTestTag = "settings_cache_budget_slider",
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val limitErrorMessage =
-            if (inputInvalid) {
-                stringResource(
-                    if (inputInGb) {
-                        R.string.settings_cache_limit_error_gb
-                    } else {
-                        R.string.settings_cache_limit_error_mb
-                    },
-                )
-            } else {
-                null
-            }
+    val limitErrorMessage =
+        if (inputInvalid) {
+            stringResource(
+                if (inputInGb) {
+                    R.string.settings_cache_limit_error_gb
+                } else {
+                    R.string.settings_cache_limit_error_mb
+                },
+            )
+        } else {
+            null
+        }
+    val cacheLimitField: @Composable (Modifier) -> Unit = { fieldModifier ->
         ThemedTextField(
             value = limitInput,
             onValueChange = { limitInput = it },
@@ -758,35 +758,73 @@ private fun CacheBudgetAndLocationControls(
                 imeAction = ImeAction.Done,
             ),
             keyboardActions = KeyboardActions(onDone = { applyTypedLimit() }),
-            modifier = Modifier.weight(1f).testTag("settings_cache_limit_input"),
+            modifier = fieldModifier.testTag("settings_cache_limit_input"),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ThemedChip(
-                    selected = inputInGb,
-                    onClick = {
-                        inputInGb = true
-                        limitInput = CacheLimitInputCodec.formatForInput(sliderMb, true)
-                    },
-                    label = { Text(stringResource(R.string.settings_cache_unit_gb)) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
-                )
-                ThemedChip(
-                    selected = !inputInGb,
-                    onClick = {
-                        inputInGb = false
-                        limitInput = CacheLimitInputCodec.formatForInput(sliderMb, false)
-                    },
-                    label = { Text(stringResource(R.string.settings_cache_unit_mb)) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
-                )
-            }
-            ThemedButton(
-                onClick = applyTypedLimit,
-                enabled = parsedInputMb != null && parsedInputMb != limitMb,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
+    }
+    val gbUnitChip: @Composable () -> Unit = {
+        ThemedChip(
+            selected = inputInGb,
+            onClick = {
+                inputInGb = true
+                limitInput = CacheLimitInputCodec.formatForInput(sliderMb, true)
+            },
+            label = { Text(stringResource(R.string.settings_cache_unit_gb)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
+        )
+    }
+    val mbUnitChip: @Composable () -> Unit = {
+        ThemedChip(
+            selected = !inputInGb,
+            onClick = {
+                inputInGb = false
+                limitInput = CacheLimitInputCodec.formatForInput(sliderMb, false)
+            },
+            label = { Text(stringResource(R.string.settings_cache_unit_mb)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
+        )
+    }
+    val applyLimitButton: @Composable () -> Unit = {
+        ThemedButton(
+            onClick = applyTypedLimit,
+            enabled = parsedInputMb != null && parsedInputMb != limitMb,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
+        ) {
+            Text(stringResource(R.string.settings_cache_settings_apply))
+        }
+    }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.settings_cache_settings_apply))
+                cacheLimitField(Modifier.fillMaxWidth())
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    gbUnitChip()
+                    mbUnitChip()
+                    applyLimitButton()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                cacheLimitField(Modifier.weight(1f))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        gbUnitChip()
+                        mbUnitChip()
+                    }
+                    applyLimitButton()
+                }
             }
         }
     }
