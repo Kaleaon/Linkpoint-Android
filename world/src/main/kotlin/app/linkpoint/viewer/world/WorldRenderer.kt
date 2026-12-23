@@ -3402,15 +3402,23 @@ class WorldRenderer(
         val depthTexture: Texture,
         val renderTarget: RenderTarget,
         val hdrView: View,
-    ) {
-        private val released = AtomicBoolean(false)
+    ) : HdrCaptureResourceHandle {
+        private val releaseGuard = HdrCaptureReleaseGuard()
+
+        override val isReleased: Boolean
+            get() = releaseGuard.isReleased
+
+        override fun markAbandoned() {
+            releaseGuard.markAbandoned()
+        }
 
         fun release(engine: Engine, textureDestroyer: FilamentTextureDestroyer) {
-            if (!released.compareAndSet(false, true)) return
-            val _ = runCatching { engine.destroyView(hdrView) }
-            val _ = runCatching { engine.destroyRenderTarget(renderTarget) }
-            textureDestroyer.enqueue(colorTexture)
-            textureDestroyer.enqueue(depthTexture)
+            val _ = releaseGuard.releaseOnce {
+                val _ = runCatching { engine.destroyView(hdrView) }
+                val _ = runCatching { engine.destroyRenderTarget(renderTarget) }
+                textureDestroyer.enqueue(colorTexture)
+                textureDestroyer.enqueue(depthTexture)
+            }
         }
     }
 
@@ -3429,8 +3437,7 @@ class WorldRenderer(
     }
 
     private val pendingHdrCapture = AtomicReference<PendingHdrCaptureRequest?>(null)
-    private val inFlightHdrResources: MutableSet<HdrCaptureGpuResources> =
-        Collections.synchronizedSet(mutableSetOf())
+    private val inFlightHdrResources = HdrCaptureResourceTracker<HdrCaptureGpuResources>()
     private var cachedRgba16fRenderable: Boolean? = null
 
     /** True when the live viewport color grading is currently outputting Display P3. */
@@ -3512,6 +3519,7 @@ class WorldRenderer(
         if (
             request.cancelled.get() ||
             destroyed ||
+            teardownAbandoned ||
             !isHdrSnapshotEligible(effectiveBatterySaver, appliedThermalTier == ThermalHeadroomTier.THROTTLED)
         ) {
             request.finish(null)
@@ -3594,7 +3602,7 @@ class WorldRenderer(
             val allocatedBuffer = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
             var directBuffer: ByteBuffer? = allocatedBuffer
             val exposureEv = appliedCinematicGrade?.exposureEv ?: 0f
-            val _ = inFlightHdrResources.add(gpuResources)
+            inFlightHdrResources.track(gpuResources)
 
             renderer.readRenderTargetPixels(
                 renderTarget = builtTarget,
@@ -3607,31 +3615,30 @@ class WorldRenderer(
                 type = Texture.Type.HALF,
                 callbackExecutor = { runnable -> val _ = mainHandler.post(runnable) },
             ) {
-                try {
-                    val buf = directBuffer
-                    if (request.cancelled.get() || destroyed || buf == null) {
-                        request.finish(null)
-                    } else {
+                finishHdrReadbackCallback(
+                    cancelled = request.cancelled.get(),
+                    destroyed = destroyed,
+                    teardownAbandoned = { teardownAbandoned },
+                    hasBuffer = directBuffer != null,
+                    readFrame = {
+                        val buf = directBuffer ?: return@finishHdrReadbackCallback null
                         val copy = ByteArray(byteCount)
                         buf.rewind()
                         buf.get(copy)
-                        request.finish(
-                            HdrLinearFrame(
-                                halfFloatRgba = copy,
-                                width = capW,
-                                height = capH,
-                                exposureEv = exposureEv,
-                                isBottomUp = true,
-                            ),
+                        HdrLinearFrame(
+                            halfFloatRgba = copy,
+                            width = capW,
+                            height = capH,
+                            exposureEv = exposureEv,
+                            isBottomUp = true,
                         )
-                    }
-                } catch (_: Exception) {
-                    request.finish(null)
-                } finally {
-                    directBuffer = null
-                    val _ = inFlightHdrResources.remove(gpuResources)
-                    gpuResources.release(engine, textureDestroyer)
-                }
+                    },
+                    finishRequest = request::finish,
+                    clearBuffer = { directBuffer = null },
+                    tracker = inFlightHdrResources,
+                    handle = gpuResources,
+                    releaseNative = { it.release(engine, textureDestroyer) },
+                )
             }
             submitted = true
         } catch (_: Exception) {
@@ -3640,9 +3647,10 @@ class WorldRenderer(
             if (!submitted) {
                 val res = resources
                 if (res != null) {
-                    val _ = inFlightHdrResources.remove(res)
-                    res.release(engine, textureDestroyer)
-                } else {
+                    inFlightHdrResources.finishHandle(res, teardownAbandoned) {
+                        it.release(engine, textureDestroyer)
+                    }
+                } else if (!teardownAbandoned) {
                     hdrView?.let { val _ = runCatching { engine.destroyView(it) } }
                     hdrTarget?.let { val _ = runCatching { engine.destroyRenderTarget(it) } }
                     colorTex?.let { textureDestroyer.enqueue(it) }
@@ -15296,12 +15304,7 @@ class WorldRenderer(
                     req.cancelled.set(true)
                     req.finish(null)
                 }
-                val remainingHdr = synchronized(inFlightHdrResources) {
-                    val copy = inFlightHdrResources.toList()
-                    inFlightHdrResources.clear()
-                    copy
-                }
-                for (res in remainingHdr) {
+                inFlightHdrResources.drainAndReleaseAll { res ->
                     res.release(engine, textureDestroyer)
                 }
             },
@@ -15325,6 +15328,7 @@ class WorldRenderer(
             },
             onAbandonStalledBackend = { stage ->
                 teardownAbandoned = true
+                inFlightHdrResources.abandonAll()
                 android.util.Log.e(
                     "WorldRenderer",
                     "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
@@ -15389,9 +15393,7 @@ class WorldRenderer(
             req.cancelled.set(true)
             req.finish(null)
         }
-        synchronized(inFlightHdrResources) {
-            inFlightHdrResources.clear()
-        }
+        inFlightHdrResources.abandonAll()
     }
 
     private companion object {
@@ -16357,3 +16359,110 @@ internal fun resolveInstanceBaseTexture(
     effectiveRawTexId: UUID?,
 ): ResolvedAvatarTexture = resolvedBase
     ?: AvatarAppearanceResolver.resolveFaceTexture(effectiveRawTexId, hasOwnerAvatar = false)
+
+/**
+ * Idempotent release guard for offscreen HDR capture GPU resources. Calling [markAbandoned]
+ * transitions the guard to the released state without invoking native Filament teardown APIs so
+ * any queued `readRenderTargetPixels` callback running after engine abandonment becomes a no-op.
+ */
+internal class HdrCaptureReleaseGuard {
+    private val released = AtomicBoolean(false)
+
+    val isReleased: Boolean
+        get() = released.get()
+
+    fun markAbandoned() {
+        released.set(true)
+    }
+
+    inline fun releaseOnce(action: () -> Unit): Boolean {
+        if (!released.compareAndSet(false, true)) return false
+        action()
+        return true
+    }
+}
+
+internal interface HdrCaptureResourceHandle {
+    val isReleased: Boolean
+    fun markAbandoned()
+}
+
+/**
+ * Thread-safe tracker for in-flight offscreen HDR capture resource handles.
+ * Separates normal teardown ([drainAndReleaseAll]) from stalled-engine abandonment ([abandonAll])
+ * so abandoned handles are marked released before clearing without invoking native destroy calls.
+ */
+internal class HdrCaptureResourceTracker<T : HdrCaptureResourceHandle> {
+    private val inFlight: MutableSet<T> = Collections.synchronizedSet(mutableSetOf())
+
+    val activeCount: Int
+        get() = synchronized(inFlight) { inFlight.size }
+
+    fun track(handle: T) {
+        val _ = inFlight.add(handle)
+    }
+
+    fun finishHandle(
+        handle: T,
+        teardownAbandoned: Boolean,
+        releaseNative: (T) -> Unit,
+    ) {
+        val _ = inFlight.remove(handle)
+        if (teardownAbandoned) {
+            handle.markAbandoned()
+        } else {
+            releaseNative(handle)
+        }
+    }
+
+    fun drainAndReleaseAll(releaseNative: (T) -> Unit) {
+        val remaining = synchronized(inFlight) {
+            val copy = inFlight.toList()
+            inFlight.clear()
+            copy
+        }
+        for (handle in remaining) {
+            releaseNative(handle)
+        }
+    }
+
+    fun abandonAll() {
+        synchronized(inFlight) {
+            for (handle in inFlight) {
+                handle.markAbandoned()
+            }
+            inFlight.clear()
+        }
+    }
+}
+
+/**
+ * Executes the completion and cleanup lifecycle for an asynchronous `readRenderTargetPixels`
+ * callback. Always clears the direct readback buffer in `finally`, and skips native Filament
+ * resource destruction whenever [teardownAbandoned] is true or the handle was already abandoned.
+ */
+internal fun <T : HdrCaptureResourceHandle> finishHdrReadbackCallback(
+    cancelled: Boolean,
+    destroyed: Boolean,
+    teardownAbandoned: () -> Boolean,
+    hasBuffer: Boolean,
+    readFrame: () -> HdrLinearFrame?,
+    finishRequest: (HdrLinearFrame?) -> Unit,
+    clearBuffer: () -> Unit,
+    tracker: HdrCaptureResourceTracker<T>,
+    handle: T,
+    releaseNative: (T) -> Unit,
+) {
+    try {
+        if (cancelled || destroyed || teardownAbandoned() || !hasBuffer) {
+            finishRequest(null)
+        } else {
+            finishRequest(readFrame())
+        }
+    } catch (_: Exception) {
+        finishRequest(null)
+    } finally {
+        clearBuffer()
+        tracker.finishHandle(handle, teardownAbandoned(), releaseNative)
+    }
+}
