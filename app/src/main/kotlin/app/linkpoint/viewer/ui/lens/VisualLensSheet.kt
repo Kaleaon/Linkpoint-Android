@@ -14,17 +14,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -139,7 +133,7 @@ fun VisualLensSheet(
                     if (!copyableUri.isNullOrBlank()) {
                         ThemedHudChip(
                             label = stringResource(R.string.visual_lens_action_copy_link),
-                            icon = Icons.Filled.ContentCopy,
+                            icon = LinkpointIcons.Action.Copy,
                             onClick = { onCopyText(copyableUri) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -303,7 +297,7 @@ private fun VisualLensErrorCard(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.visual_lens_action_retry),
-                    icon = Icons.Filled.Refresh,
+                    icon = LinkpointIcons.Action.Refresh,
                     active = true,
                     accent = cs.primary,
                     onClick = onRetryScan,
@@ -443,13 +437,13 @@ private fun VisualLensActionChip(
             when (val action = item.action) {
                 is ViewerUriAction.Teleport -> Triple(
                     stringResource(R.string.visual_lens_action_open_slurl, action.destination.toDisplayLabel()),
-                    if (item.fromQr) Icons.Filled.QrCode2 else Icons.Filled.LocationOn,
+                    if (item.fromQr) Icons.Filled.QrCode2 else LinkpointIcons.World.LandmarkPin,
                     cs.primary,
                 )
 
                 is ViewerUriAction.WorldMap -> Triple(
                     stringResource(R.string.visual_lens_action_open_map, action.destination.toDisplayLabel()),
-                    Icons.Filled.Map,
+                    LinkpointIcons.Nav.WorldMap,
                     cs.primary,
                 )
 
@@ -467,7 +461,7 @@ private fun VisualLensActionChip(
 
                 is ViewerUriAction.Agent -> Triple(
                     stringResource(R.string.visual_lens_action_open_agent),
-                    Icons.Filled.Person,
+                    LinkpointIcons.Avatar.Profile,
                     cs.primary,
                 )
 
@@ -481,7 +475,7 @@ private fun VisualLensActionChip(
                 is ViewerUriAction.Place,
                 -> Triple(
                     stringResource(R.string.visual_lens_action_open_parcel),
-                    Icons.Filled.Map,
+                    LinkpointIcons.Nav.WorldMap,
                     cs.primary,
                 )
 
@@ -637,7 +631,7 @@ private fun VisualLensExtractedTextSection(
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.visual_lens_action_copy),
-                icon = Icons.Filled.ContentCopy,
+                icon = LinkpointIcons.Action.Copy,
                 onClick = { onCopyText(activeText) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -645,7 +639,7 @@ private fun VisualLensExtractedTextSection(
             )
             ThemedHudChip(
                 label = stringResource(R.string.visual_lens_action_share),
-                icon = Icons.Filled.Share,
+                icon = LinkpointIcons.Action.Share,
                 onClick = { onShareText(activeText) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -756,7 +750,7 @@ private fun VisualLensTranslationFeedback(
                     if (!translationState.isLowStorage) {
                         ThemedHudChip(
                             label = stringResource(R.string.visual_lens_model_download_confirm),
-                            icon = Icons.Filled.Download,
+                            icon = LinkpointIcons.Action.Download,
                             active = true,
                             onClick = onConfirmModelDownload,
                             modifier = Modifier
@@ -802,7 +796,7 @@ private fun VisualLensTranslationFeedback(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.visual_lens_action_retry),
-                    icon = Icons.Filled.Refresh,
+                    icon = LinkpointIcons.Action.Refresh,
                     onClick = onRetryTranslation,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
