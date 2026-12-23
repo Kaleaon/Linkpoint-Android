@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AgentExperienceAction
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperienceSummary
@@ -127,8 +127,8 @@ internal fun ExperiencesScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
-    val connState by host.session.state.collectAsState()
-    val expState by host.session.agentExperiences.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val expState by host.session.agentExperiences.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
 
     var activeFilter by rememberSaveable { mutableStateOf(ExperienceListFilter.ALLOWED) }
