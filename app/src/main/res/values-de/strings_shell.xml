@@ -1148,6 +1148,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_world">Welt</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat in der Nähe…</string>
     <string name="shell_desktop_say_button">SAGEN</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Baumodus</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Desktop-Menü</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Floater &amp; Fenster</string>
     <string name="shell_desktop_theme_studio">Design-Studio</string>
     <string name="shell_dest_account_create_failed">Konto konnte nicht erstellt werden: %1$s</string>
     <string name="shell_dest_account_saved">Lokales Konto %1$s gespeichert.</string>

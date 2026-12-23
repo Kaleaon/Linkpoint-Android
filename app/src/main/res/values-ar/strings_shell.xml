@@ -1332,6 +1332,9 @@
     <string name="shell_desktop_menu_world">العالم</string>
     <string name="shell_desktop_nearby_chat_placeholder">الدردشة القريبة…</string>
     <string name="shell_desktop_say_button">قل</string>
+    <string name="shell_desktop_shortcut_group_build_mode">وضع البناء</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">قائمة سطح المكتب</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">الألواح العائمة والنوافذ</string>
     <string name="shell_desktop_theme_studio">استوديو السمات</string>
     <string name="shell_dest_account_create_failed">تعذر إنشاء الحساب: %1$s</string>
     <string name="shell_dest_account_saved">تم حفظ الحساب المحلي %1$s.</string>

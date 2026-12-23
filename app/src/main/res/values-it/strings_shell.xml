@@ -1194,6 +1194,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_world">Mondo</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat nelle vicinanze…</string>
     <string name="shell_desktop_say_button">PARLA</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Modalità costruzione</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Menu desktop</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Pannelli flottanti e finestre</string>
     <string name="shell_desktop_theme_studio">Studio temi</string>
     <string name="shell_dest_account_create_failed">Impossibile creare l\'account: %1$s</string>
     <string name="shell_dest_account_saved">Account locale %1$s salvato.</string>
