@@ -55,7 +55,7 @@ internal fun WorldZenToggleButton(
     val containerColor = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled) {
         cs.surface.copy(alpha = 1f)
     } else {
-        cs.surface.copy(alpha = 0.94f)
+        cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
     }
     ThemedFilledTonalIconButton(
         onClick = {
@@ -73,7 +73,7 @@ internal fun WorldZenToggleButton(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .then(
                 if (drawExplicitBorder) {
-                    Modifier.border(1.5.dp, borderColor, look.buttonShape)
+                    Modifier.border(look.hudOverlayBorderWidth, borderColor, look.buttonShape)
                 } else {
                     Modifier
                 },

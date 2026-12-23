@@ -102,14 +102,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = noModInfo,
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -160,14 +163,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = modInfo,
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -210,14 +216,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = noModInfo,
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = statusMap,
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -262,14 +271,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = modInfo,
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = statusMap,
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -321,14 +333,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = ownedInfo,
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -406,14 +421,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = otherOwnerInfo,
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -453,14 +471,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = ownedInfo,
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -507,14 +528,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = groupOwnedModInfo,
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -546,14 +570,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = null,
                         items = items,
                         loadState = TaskInventoryLoadState.Loading,
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -579,14 +606,17 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         BuildStudioContentsTab(
-                            host = app.host,
+                            backend = LiveSessionBuildBackend(
+                                session = app.host.session,
+                                disconnectedMessage = "Disconnected",
+                            ),
                             selectedObject = selected,
                             inspectInfo = null,
                             items = items,
                             loadState = loadState,
                             scriptStatusMap = emptyMap(),
                             isConnected = true,
-                            disconnectedMsg = "Disconnected",
+                            host = app.host,
                             copyingContents = feedback is AsyncActionFeedback.Running,
                             copyWearFeedback = feedback,
                         )

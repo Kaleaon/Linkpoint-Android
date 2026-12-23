@@ -660,6 +660,12 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_OFFLINE_STUDIO_PROJECT ->
         stringResource(R.string.settings_cache_shared_offline_studio_project_label)
 
+    AssetCacheManager.CONTRIBUTOR_RENT_LEASES ->
+        stringResource(R.string.settings_cache_shared_rent_leases_label)
+
+    AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES ->
+        stringResource(R.string.settings_cache_shared_studio_local_textures_label)
+
     else ->
         contributorId
             .split('_', '-')

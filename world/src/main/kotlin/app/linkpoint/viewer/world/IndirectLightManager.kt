@@ -43,6 +43,7 @@ internal class IndirectLightState<T : Any> {
     private var transitionActive = false
     private var transitionElapsedSeconds = 0f
     private var transitionDurationSeconds = 0f
+    private var transitionSinceLastRebuildSeconds = 0f
     private var transitionCrossFadeWeight = 1f
     private val lastAmbient = FloatArray(3)
     private var hasAmbient = false
@@ -164,6 +165,7 @@ internal class IndirectLightState<T : Any> {
             transitionActive = false
             transitionElapsedSeconds = 0f
             transitionDurationSeconds = 0f
+            transitionSinceLastRebuildSeconds = 0f
             transitionCrossFadeWeight = 1f
             fromReflections = reflections
             targetReflections = reflections
@@ -180,6 +182,7 @@ internal class IndirectLightState<T : Any> {
         transitionActive = true
         transitionElapsedSeconds = 0f
         transitionDurationSeconds = transitionSeconds
+        transitionSinceLastRebuildSeconds = 0f
         transitionCrossFadeWeight = if (fromReflections === targetReflections) 1f else 1f
         return decide(blendedSh, intensity, resolveTransitionReflections())
     }
@@ -195,6 +198,7 @@ internal class IndirectLightState<T : Any> {
         if (dt <= 0f) return UpdateDecision.NoOp
 
         transitionElapsedSeconds += dt
+        transitionSinceLastRebuildSeconds += dt
         val rawProgress = if (transitionDurationSeconds > 0f) {
             (transitionElapsedSeconds / transitionDurationSeconds).coerceIn(0f, 1f)
         } else {
@@ -216,10 +220,12 @@ internal class IndirectLightState<T : Any> {
             1f
         }
 
-        val activeReflections = if (rawProgress >= 1f) {
+        val isCompletion = rawProgress >= 1f
+        val activeReflections = if (isCompletion) {
             transitionActive = false
             transitionElapsedSeconds = 0f
             transitionDurationSeconds = 0f
+            transitionSinceLastRebuildSeconds = 0f
             transitionCrossFadeWeight = 1f
             fromReflections = targetReflections
             targetSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
@@ -228,12 +234,24 @@ internal class IndirectLightState<T : Any> {
             resolveTransitionReflections()
         }
 
+        // Gate intermediate SH rebuilds to a fixed cadence while always allowing mandatory
+        // midpoint cubemap handoff and completion keyframes through immediately.
+        val isMidpointHandoff = activeReflections !== lastReflections
+        val isCadenceDue = transitionSinceLastRebuildSeconds >= TRANSITION_REBUILD_CADENCE_SECONDS
+        if (!isCompletion && !isMidpointHandoff && !isCadenceDue) {
+            return UpdateDecision.NoOp
+        }
+
         val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
             lastAmbient,
             lastSkyProbeScale,
             lastLocalProbeAmbiance,
         )
-        return decide(blendedSh, intensity, activeReflections)
+        val decision = decide(blendedSh, intensity, activeReflections)
+        if (decision is UpdateDecision.Rebuild) {
+            transitionSinceLastRebuildSeconds = 0f
+        }
+        return decision
     }
 
     /**
@@ -297,6 +315,7 @@ internal class IndirectLightState<T : Any> {
         lastShFingerprint = shFingerprint
         lastReflections = reflections
         lastAppliedIntensity = intensity
+        transitionSinceLastRebuildSeconds = 0f
     }
 
     fun onIntensityUpdated(intensity: Float) {
@@ -315,6 +334,7 @@ internal class IndirectLightState<T : Any> {
         transitionActive = false
         transitionElapsedSeconds = 0f
         transitionDurationSeconds = 0f
+        transitionSinceLastRebuildSeconds = 0f
         transitionCrossFadeWeight = 1f
         hasAmbient = false
         lastAppliedIntensity = -1f
@@ -351,6 +371,7 @@ internal class IndirectLightState<T : Any> {
 
     companion object {
         const val DEFAULT_TRANSITION_DURATION_SECONDS = 0.35f
+        const val TRANSITION_REBUILD_CADENCE_SECONDS = 0.066f
         private const val MAX_TRANSITION_DT_SECONDS = 0.5f
         private const val INTENSITY_UPDATE_EPSILON = 1e-3f
     }

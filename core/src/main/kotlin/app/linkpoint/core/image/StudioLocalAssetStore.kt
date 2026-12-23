@@ -1,6 +1,7 @@
 package app.linkpoint.core.image
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,6 +125,51 @@ class StudioLocalAssetStore(
 
     /** Returns the on-disk PNG file path for [id] inside the active project directory. */
     fun pngFileFor(id: UUID): File = File(assetsDir, "$id.png")
+
+    /**
+     * Total bytes currently occupied by persisted files (PNGs, `manifest.json`, and any residual
+     * temporary files) inside [assetsDir].
+     */
+    fun totalBytesOnDisk(): Long = synchronized(diskLock) {
+        val dir = assetsDir
+        if (!dir.isDirectory) return@synchronized 0L
+        val files = dir.listFiles() ?: return@synchronized 0L
+        var total = 0L
+        for (file in files) {
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        total
+    }
+
+    /**
+     * Non-destructively reclaims up to [bytesToFree] bytes by deleting only residual `.tmp`
+     * files left behind in [assetsDir] by interrupted atomic writes. Manifest-tracked PNG files
+     * and `manifest.json` are never deleted.
+     */
+    fun reclaimOrphanTempBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(diskLock) {
+            val dir = assetsDir
+            if (!dir.isDirectory) return@synchronized PurgeResult()
+            val tempFiles = dir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".tmp") }
+                ?.sortedBy { it.lastModified() }
+                ?: return@synchronized PurgeResult()
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for (tmp in tempFiles) {
+                val size = tmp.length().coerceAtLeast(0L)
+                if (tmp.delete()) {
+                    filesRemoved += 1
+                    bytesFreed += size
+                    if (bytesFreed >= bytesToFree) break
+                }
+            }
+            PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+    }
 
     /** True when [id] is a registered persisted local texture in the active studio project. */
     fun contains(id: UUID): Boolean = synchronized(lock) { records.containsKey(id) }

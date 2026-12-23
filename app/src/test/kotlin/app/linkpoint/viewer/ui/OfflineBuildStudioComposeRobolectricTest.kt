@@ -419,6 +419,53 @@ class OfflineBuildStudioComposeRobolectricTest {
     }
 
     @Test
+    fun allEightBuildStudioTabsRenderOfflineWithSimulatorOnlyControlsGated() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(position = Vec3(128f, 128f, 25f), scale = Vec3(1f, 1f, 1f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Verify all 8 BuildStudioTab tabs are rendered
+        for (tab in BuildStudioTab.entries) {
+            val _ = composeRule
+                .onNodeWithTag("offline_build_tab_${tab.name.lowercase()}")
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+
+        // CREATE tab: rez box enabled offline
+        val _ = composeRule.onNodeWithTag("offline_build_tab_create").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_rez_box").performScrollTo().assertIsEnabled()
+
+        // PERMISSIONS tab: group selection disabled offline with notice
+        val _ = composeRule.onNodeWithTag("offline_build_tab_permissions").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_perm_group_select").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_perm_deed_hint").performScrollTo().assertIsDisplayed()
+
+        // SHAPE tab: renders shape controls offline
+        val _ = composeRule.onNodeWithTag("offline_build_tab_shape").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // CONTENTS tab: live refresh & server inventory add disabled; local New Script enabled and works
+        val _ = composeRule.onNodeWithTag("offline_build_tab_contents").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("contents_offline_notice").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("contents_refresh").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("contents_add_item").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("contents_new_script").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, state.taskInventoryFor(prim.localId).size)
+
+        // FEATURES tab: local feature toggles enabled offline
+        val _ = composeRule.onNodeWithTag("offline_build_tab_features").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("features_light_toggle").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("features_flexible_toggle").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
     fun exportDaeButtonEnablementAndDialogOptionsWorkWithTouchTargets() {
         val state = OfflineBuildStudioState()
         composeRule.setContent {

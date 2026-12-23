@@ -1,0 +1,618 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AlignAxis
+import app.linkpoint.core.scene.AlignEdge
+import app.linkpoint.core.scene.AlignMode
+import app.linkpoint.core.scene.AlignResult
+import app.linkpoint.core.scene.FaceNormalAlignMode
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.GeometrySnapAlignMove
+import app.linkpoint.core.scene.GeometrySnapTarget
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PlanarAlignResult
+import app.linkpoint.core.scene.PlanarTextureAlignSolver
+import app.linkpoint.core.scene.PrimAlignSolver
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import java.util.UUID
+
+/**
+ * Live simulator [BuildMutationBackend] backed by [ViewerSession].
+ *
+ * Centralizes all [runConnectedSessionAction] and [ViewerSession.isConnected] guards so that
+ * Build Studio tab composables never depend directly on [ViewerSession].
+ */
+class LiveSessionBuildBackend(
+    private val session: ViewerSession,
+    override val disconnectedMessage: String = DEFAULT_DISCONNECTED_MESSAGE,
+) : BuildMutationBackend {
+
+    override val scene: SceneStore
+        get() = session.scene
+
+    override val isLiveSession: Boolean = true
+
+    override val canMutate: Boolean
+        get() = session.isConnected()
+
+    override val supportsLiveScriptExecution: Boolean = true
+
+    override val supportsGroupDeed: Boolean = true
+
+    override val supportsServerLandImpact: Boolean = true
+
+    override val supportsServerInventory: Boolean = true
+
+    override val selfId: UUID?
+        get() = session.selfId
+
+    override val activeGroupId: UUID?
+        get() = session.activeGroupId.value
+
+    override fun inspectInfoFor(localId: Long): ObjectInspectInfo? {
+        val fullId = session.scene.get(localId)?.fullId ?: return null
+        return session.objectProperties.value[fullId]
+    }
+
+    override fun taskInventoryFor(localId: Long): List<TaskInventoryItem> {
+        val fullId = session.scene.get(localId)?.fullId ?: return emptyList()
+        return session.taskInventories.value[fullId].orEmpty()
+    }
+
+    override fun isObjectMovable(obj: SimObject): Boolean {
+        val info = obj.fullId?.let { session.objectProperties.value[it] }
+        return ObjectPermissionsLogic.canModifyObject(
+            info,
+            session.selfId,
+            session.activeGroupId.value,
+        )
+    }
+
+    override fun rezPrim(
+        preset: PrimPreset,
+        onError: (String) -> Unit,
+    ): Boolean {
+        var rezzed = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            rezzed = session.rezPrim(preset)
+        }
+        return executed && rezzed
+    }
+
+    override fun duplicateObject(
+        localId: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        var duplicated = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            duplicated = session.duplicateObject(localId)
+        }
+        return executed && duplicated
+    }
+
+    override fun deleteObject(
+        localId: Long,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.deleteObject(localId)
+    }
+
+    override fun linkObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.linkObjects(localIds)
+    }
+
+    override fun delinkObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.delinkObjects(localIds)
+    }
+
+    override fun editObjectTransform(
+        localId: Long,
+        position: Vec3?,
+        rotation: Quat?,
+        scale: Vec3?,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.editObjectTransform(
+            localId = localId,
+            position = position,
+            rotationXyz = rotation?.toPackedXyz(),
+            scale = scale,
+        )
+    }
+
+    override fun editObjectTransformsBatch(
+        updates: List<BuildTransformUpdate>,
+        label: String?,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        val wireUpdates = updates.map { u ->
+            Messages.ObjectTransformUpdate(
+                localId = u.localId,
+                position = u.position,
+                rotationXyz = u.rotation?.toPackedXyz(),
+                scale = u.scale,
+            )
+        }
+        session.editObjectTransformsBatch(wireUpdates)
+    }
+
+    override fun applyAlign(
+        selectedLocalIds: List<Long>,
+        mode: AlignMode,
+        axis: AlignAxis,
+        edge: AlignEdge,
+        anchorToLastRoot: Boolean,
+        label: String,
+        onError: (String) -> Unit,
+    ): AlignResult? {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return null
+        }
+        val result = PrimAlignSolver.solve(
+            scene = session.scene,
+            selectedLocalIds = selectedLocalIds,
+            mode = mode,
+            axis = axis,
+            edge = edge,
+            anchorToLastRoot = anchorToLastRoot,
+            isMovable = ::isObjectMovable,
+        )
+        if (result.moves.isEmpty()) return result
+        val updates = result.moves.map { move ->
+            BuildTransformUpdate(localId = move.localId, position = move.targetPosition)
+        }
+        val sent = editObjectTransformsBatch(updates = updates, label = label, onError = onError)
+        return if (sent) result else null
+    }
+
+    override fun applyGeometrySnapAlign(
+        root: SimObject,
+        sourceTarget: GeometrySnapTarget,
+        destinationTarget: GeometrySnapTarget,
+        faceNormalMode: FaceNormalAlignMode,
+        label: String,
+        onError: (String) -> Unit,
+    ): GeometrySnapAlignMove? {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return null
+        }
+        val move = PrimAlignSolver.solveGeometrySnapAlign(
+            root = root,
+            sourceTarget = sourceTarget,
+            destinationTarget = destinationTarget,
+            faceNormalMode = faceNormalMode,
+            isMovable = ::isObjectMovable,
+        ) ?: return null
+        val sent = editObjectTransform(
+            localId = move.localId,
+            position = move.targetPosition,
+            rotation = move.targetRotation,
+            onError = onError,
+        )
+        return if (sent) move else null
+    }
+
+    override fun updateObjectShape(
+        localId: Long,
+        params: PrimParams,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectShape(localId, params)
+    }
+
+    override fun updateObjectTextureEntry(
+        localId: Long,
+        textureEntry: TextureEntry,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectTextureEntry(localId, textureEntry)
+    }
+
+    override fun applyPlanarTextureAlign(
+        selectedLocalIds: List<Long>,
+        faceIndex: Int,
+        forcePlanarOnTargets: Boolean,
+        onError: (String) -> Unit,
+    ): PlanarAlignResult? {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return null
+        }
+        val result = PlanarTextureAlignSolver.solve(
+            scene = session.scene,
+            selectedLocalIds = selectedLocalIds,
+            faceIndex = faceIndex,
+            forcePlanarOnTargets = forcePlanarOnTargets,
+        )
+        if (result.updates.isEmpty()) return result
+        val sent = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            for (update in result.updates) {
+                session.updateObjectTextureEntry(update.localId, update.updatedTextureEntry)
+            }
+        }
+        return if (sent) result else null
+    }
+
+    override suspend fun applyBaseMaterial(
+        localId: Long,
+        objectId: UUID,
+        faceIndices: Collection<Int>,
+        materialId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return false
+        }
+        var queued = false
+        for (side in faceIndices) {
+            if (session.queueFaceMaterialApply(objectId, side, materialId)) {
+                queued = true
+            }
+        }
+        if (!queued) return false
+        return session.flushMaterialUpdates()
+    }
+
+    override suspend fun commitFacesMaterialEdit(
+        localId: Long,
+        objectId: UUID,
+        faceIndices: Collection<Int>,
+        material: GltfMaterial,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return false
+        }
+        return session.commitFacesMaterialEdit(objectId, faceIndices, material)
+    }
+
+    override suspend fun updateObjectMedia(
+        localId: Long,
+        faceIndices: List<Int>,
+        entry: MediaEntry?,
+        onError: (String) -> Unit,
+    ): Result<Unit> {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return Result.failure(IllegalStateException(disconnectedMessage))
+        }
+        return session.updateObjectMedia(
+            localId = localId,
+            faceIndices = faceIndices,
+            entry = entry,
+        ).map { }
+    }
+
+    override fun updateObjectLight(
+        localId: Long,
+        light: LightParams?,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectLight(localId, light)
+    }
+
+    override fun updateObjectLightImage(
+        localId: Long,
+        lightImage: LightImageParams?,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectLightImage(localId, lightImage)
+    }
+
+    override fun updateObjectFlexible(
+        localId: Long,
+        flexible: FlexibleParams?,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectFlexible(localId, flexible)
+    }
+
+    override suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? {
+        if (!session.isConnected()) return null
+        return session.requestObjectPhysicsData(objectId)
+    }
+
+    override fun updateObjectPhysics(
+        localId: Long,
+        data: ObjectPhysicsData,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectPhysics(localId, data)
+    }
+
+    override fun updateObjectReflectionProbe(
+        localId: Long,
+        probe: ReflectionProbeParams?,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectReflectionProbe(localId, probe)
+    }
+
+    override fun updateObjectAnimesh(
+        localId: Long,
+        enabled: Boolean,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectAnimesh(localId, enabled)
+    }
+
+    override fun updateObjectFlags(
+        localId: Long,
+        usePhysics: Boolean,
+        isTemporary: Boolean,
+        isPhantom: Boolean,
+        castShadows: Boolean,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectFlags(
+            localId = localId,
+            usePhysics = usePhysics,
+            isTemporary = isTemporary,
+            isPhantom = isPhantom,
+            castShadows = castShadows,
+        )
+    }
+
+    override fun updateObjectClickAction(
+        localId: Long,
+        clickAction: Int,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectClickAction(localId, clickAction)
+    }
+
+    override fun updateObjectSale(
+        localId: Long,
+        saleType: Int,
+        salePrice: Int,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectSale(localId, saleType, salePrice)
+    }
+
+    override fun renameObject(
+        localId: Long,
+        name: String,
+        description: String,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.renameObject(localId, name, description)
+    }
+
+    override fun setObjectPermissionMask(
+        localId: Long,
+        field: Int,
+        newMask: Long,
+        previousMask: Long,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.setObjectPermissionMask(
+            localId = localId,
+            field = field,
+            newMask = newMask,
+            previousMask = previousMask,
+        )
+    }
+
+    override fun setObjectGroup(
+        localId: Long,
+        groupId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.setObjectGroup(localId, groupId)
+    }
+
+    override fun deedObjectToGroup(
+        localId: Long,
+        groupId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.deedObjectToGroup(localId, groupId)
+    }
+
+    override fun requestTaskInventory(
+        localId: Long,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.requestTaskInventory(localId)
+    }
+
+    override fun createTaskScript(
+        localId: Long,
+        name: String,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.createTaskScript(localId, name = name)
+    }
+
+    override fun createTaskNotecard(
+        localId: Long,
+        name: String,
+        onError: (String) -> Unit,
+    ): Boolean {
+        // Creating a notecard directly inside task inventory is staged locally in offline mode;
+        // live sessions copy existing notecards from agent inventory.
+        onError(disconnectedMessage)
+        return false
+    }
+
+    override fun removeTaskInventoryItem(
+        localId: Long,
+        objectId: UUID,
+        itemId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.removeTaskInventoryItem(localId, objectId, itemId)
+    }
+
+    override fun setScriptRunning(
+        objectId: UUID,
+        itemId: UUID,
+        running: Boolean,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.setScriptRunning(objectId, itemId, running)
+    }
+
+    override fun resetScript(
+        objectId: UUID,
+        itemId: UUID,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.resetScript(objectId, itemId)
+    }
+
+    override fun copyInventoryToTask(
+        localId: Long,
+        item: InventoryItem,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.copyInventoryToTask(localId, item)
+    }
+
+    companion object {
+        const val DEFAULT_DISCONNECTED_MESSAGE: String = "Not connected to a simulator"
+    }
+}
