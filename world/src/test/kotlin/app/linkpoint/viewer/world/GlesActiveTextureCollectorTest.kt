@@ -27,10 +27,13 @@ import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesHudPass
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesPendingTextureIndex
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -116,6 +119,60 @@ class GlesActiveTextureCollectorTest {
             clockNs = { 1_000_000L },
         )
         return CacheHarness(scope, pool, fetcher, cache, deletedGlIds)
+    }
+
+    @Test
+    fun assetUploadsOutsideSceneDrainStillNotifyWaitingAvatarDrawItems() {
+        val harness = createCacheHarness()
+        try {
+            val baked = UUID.randomUUID()
+            val attachment = UUID.randomUUID()
+            val unrelated = UUID.randomUUID()
+            val index = GlesPendingTextureIndex()
+            index.record(baked, 10L)
+            index.record(attachment, 11L)
+            harness.cache.onAssetTextureUploaded = index::recordUploadedTexture
+            val data = sampleRgbaTexture()
+            for (id in listOf(baked, attachment, unrelated)) {
+                harness.pool.putTexture(id, data)
+            }
+
+            // Another pass's direct get uploads a previously missing baked texture.
+            // No scene queue-drain return value is available to drive the retained draw patch.
+            harness.cache.beginFrame()
+            assertNotNull(harness.cache.get(baked, colorSpace = TextureColorSpace.SRGB))
+            assertNotNull(harness.cache.get(unrelated, colorSpace = TextureColorSpace.SRGB))
+            val affected = HashSet<Long>()
+            assertTrue(index.collectRecordedUploads(affected))
+            assertEquals(setOf(10L), affected)
+            affected.clear()
+
+            // A cached read is not a new GPU upload.
+            assertNotNull(harness.cache.get(baked, colorSpace = TextureColorSpace.SRGB))
+            assertFalse(index.collectRecordedUploads(affected))
+
+            // Simulate a particle/HUD pass draining the shared queue and discarding its results.
+            harness.cache.enqueuePriority(
+                id = attachment,
+                priorityTier = PriorityTextureLoadQueue.TIER_SELF_AVATAR,
+                distanceSq = 0f,
+                targetMaxDimension = data.targetMaxDimension,
+                highPriority = true,
+                colorSpace = TextureColorSpace.SRGB,
+            )
+            val _ = harness.cache.drainPriorityQueueAndCollectUploaded(maxItems = 4)
+            assertNotNull(harness.cache.peekResident(attachment, colorSpace = TextureColorSpace.SRGB))
+            assertTrue(index.collectRecordedUploads(affected))
+            assertEquals(setOf(11L), affected)
+            affected.clear()
+            assertFalse(index.collectRecordedUploads(affected))
+
+            index.recordUploadedTexture(baked)
+            index.clear()
+            assertFalse(index.collectRecordedUploads(affected))
+        } finally {
+            harness.close()
+        }
     }
 
     @Test
