@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.ParcelBuyAvailability
@@ -64,19 +65,19 @@ fun EstateToolsSection(
     onFeedback: (AsyncActionFeedback) -> Unit,
 ) {
     val context = LocalContext.current
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val parcelFallback = stringResource(R.string.settings_estate_tools_parcel_fallback)
     val onStatus: (String) -> Unit = { onFeedback(AsyncActionFeedback.Error(it)) }
-    val covenant by host.session.estateCovenant.collectAsState()
-    val region by host.session.region.collectAsState()
+    val covenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
     val canManageEstate = remember(region, host.session.selfId) {
         host.session.canManageEstate(region)
     }
-    val groups by host.session.groups.collectAsState()
-    val activeGroupId by host.session.activeGroupId.collectAsState()
-    val balance by host.session.balance.collectAsState()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
+    val balance by host.session.balance.collectAsStateWithLifecycle()
     var broadcastMsg by remember { mutableStateOf("") }
     var selectedDeedGroup by remember(groups, activeGroupId) {
         mutableStateOf(
