@@ -81,7 +81,29 @@ data class VoiceCaptionSegment(
     val sourceLanguage: String? = null,
     val targetLanguage: String? = null,
     val translationStatus: VoiceCaptionTranslationStatus = VoiceCaptionTranslationStatus.NONE,
-)
+) {
+    /**
+     * Formats this caption segment consistently for 3D bubbles and off-screen radar pills using
+     * the active [translationEnabled] and [displayMode] preferences.
+     */
+    fun formattedCaptionText(
+        translationEnabled: Boolean,
+        displayMode: VoiceCaptionDisplayMode,
+        compact: Boolean = false,
+    ): String {
+        val translated = translatedText?.trim()?.takeIf { translationEnabled && it.isNotEmpty() }
+            ?: return text
+        return when (displayMode) {
+            VoiceCaptionDisplayMode.TRANSLATED_ONLY -> translated
+
+            VoiceCaptionDisplayMode.BILINGUAL -> if (compact) {
+                "$translated ($text)"
+            } else {
+                "$translated\n$text"
+            }
+        }
+    }
+}
 
 /** UI-observable state for incoming WebRTC voice live captions and session transcripts. */
 data class VoiceCaptionState(
@@ -95,6 +117,8 @@ data class VoiceCaptionState(
     val translationEnabled: Boolean = false,
     val spokenLanguageTag: String? = null,
     val displayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
+    val layoutMode: VoiceCaptionLayoutMode = VoiceCaptionLayoutMode.BOTH,
+    val activeCaptionsBySpeaker: Map<UUID, VoiceCaptionSegment> = emptyMap(),
     val pendingModelDownload: VoiceCaptionModelDownloadPrompt? = null,
 ) {
     /**
@@ -109,6 +133,78 @@ data class VoiceCaptionState(
         }
         val finalSlots = (maxLines - 1).coerceAtLeast(0)
         return segments.takeLast(finalSlots) + partial
+    }
+
+    /**
+     * Returns a bounded map of active live and recent finalized voice caption segments keyed by
+     * `speakerId`, filtered by [maxAgeMs] relative to [nowMs] and prioritized by live speech and
+     * recency.
+     */
+    fun activeSpeakerCaptions(
+        nowMs: Long,
+        maxAgeMs: Long = DEFAULT_SPATIAL_CAPTION_WINDOW_MS,
+        maxSpeakers: Int = MAX_SPATIAL_CAPTION_SPEAKERS,
+    ): Map<UUID, VoiceCaptionSegment> {
+        if (maxSpeakers <= 0) return emptyMap()
+        val source = if (activeCaptionsBySpeaker.isNotEmpty()) {
+            activeCaptionsBySpeaker
+        } else {
+            buildActiveCaptionsBySpeaker(
+                segments = segments,
+                partialSegment = partialSegment,
+                maxSpeakers = maxSpeakers,
+            )
+        }
+        if (source.isEmpty()) return emptyMap()
+        val effectiveWindow = maxAgeMs.coerceAtLeast(0L)
+        val fresh = ArrayList<VoiceCaptionSegment>(source.size)
+        for (seg in source.values) {
+            if (seg.speakerId == null || seg.text.isBlank()) continue
+            if (!seg.isFinal) {
+                fresh += seg
+            } else if (effectiveWindow > 0L) {
+                val ageMs = (nowMs - seg.timestampMs).coerceAtLeast(0L)
+                if (ageMs < effectiveWindow) {
+                    fresh += seg
+                }
+            }
+        }
+        if (fresh.isEmpty()) return emptyMap()
+        fresh.sortWith(
+            compareBy<VoiceCaptionSegment> { it.isFinal }
+                .thenByDescending { it.timestampMs }
+                .thenByDescending { it.id },
+        )
+        val out = LinkedHashMap<UUID, VoiceCaptionSegment>(minOf(fresh.size, maxSpeakers))
+        for (seg in fresh) {
+            val id = seg.speakerId ?: continue
+            if (out.size >= maxSpeakers) break
+            out[id] = seg
+        }
+        return out
+    }
+
+    /**
+     * Returns up to [maxLines] recent caption segments whose speaker has no resolved 3D scene
+     * position (either `speakerId == null` or not in [positionedSpeakerIds]) for clean 2D bar
+     * fallback in [VoiceCaptionLayoutMode.SPATIAL_AND_EDGE].
+     */
+    fun unpositionedFallbackLines(
+        positionedSpeakerIds: Set<UUID>,
+        maxLines: Int = 2,
+    ): List<VoiceCaptionSegment> {
+        if (maxLines <= 0) return emptyList()
+        val unpositionedFinal = segments.filter { seg ->
+            seg.text.isNotBlank() && (seg.speakerId == null || seg.speakerId !in positionedSpeakerIds)
+        }
+        val unpositionedPartial = partialSegment?.takeIf { seg ->
+            seg.text.isNotBlank() && (seg.speakerId == null || seg.speakerId !in positionedSpeakerIds)
+        }
+        if (unpositionedPartial == null) {
+            return unpositionedFinal.takeLast(maxLines)
+        }
+        val finalSlots = (maxLines - 1).coerceAtLeast(0)
+        return unpositionedFinal.takeLast(finalSlots) + unpositionedPartial
     }
 
     /** Whether there is any finalized or partial caption content available to copy or save. */
@@ -150,6 +246,44 @@ data class VoiceCaptionState(
     }
 
     companion object {
+        const val DEFAULT_SPATIAL_CAPTION_WINDOW_MS: Long = 6_000L
+        const val MAX_SPATIAL_CAPTION_SPEAKERS: Int = 8
+
+        /**
+         * Builds a bounded per-speaker map of the latest live partial or finalized caption per
+         * `speakerId`, prioritizing live partial segments and newest timestamps.
+         */
+        fun buildActiveCaptionsBySpeaker(
+            segments: List<VoiceCaptionSegment>,
+            partialSegment: VoiceCaptionSegment?,
+            maxSpeakers: Int = MAX_SPATIAL_CAPTION_SPEAKERS,
+        ): Map<UUID, VoiceCaptionSegment> {
+            if (maxSpeakers <= 0) return emptyMap()
+            val latestBySpeaker = LinkedHashMap<UUID, VoiceCaptionSegment>()
+            for (seg in segments) {
+                val id = seg.speakerId ?: continue
+                if (seg.text.isBlank()) continue
+                latestBySpeaker[id] = seg
+            }
+            val partial = partialSegment?.takeIf { it.text.isNotBlank() }
+            if (partial != null && partial.speakerId != null) {
+                latestBySpeaker[partial.speakerId] = partial
+            }
+            if (latestBySpeaker.size <= maxSpeakers) return latestBySpeaker
+            val ordered = latestBySpeaker.values.sortedWith(
+                compareBy<VoiceCaptionSegment> { it.isFinal }
+                    .thenByDescending { it.timestampMs }
+                    .thenByDescending { it.id },
+            )
+            val bounded = LinkedHashMap<UUID, VoiceCaptionSegment>(maxSpeakers)
+            for (seg in ordered) {
+                val id = seg.speakerId ?: continue
+                if (bounded.size >= maxSpeakers) break
+                bounded[id] = seg
+            }
+            return bounded
+        }
+
         internal fun formatCaptionTimestamp(
             timestampMs: Long,
             locale: Locale = LocaleFormatters.defaultLocale(),
@@ -530,6 +664,7 @@ class VoiceLiveCaptionController(
     initialTranslationEnabled: Boolean = false,
     initialSpokenLanguageTag: String? = null,
     initialDisplayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
+    initialLayoutMode: VoiceCaptionLayoutMode = VoiceCaptionLayoutMode.BOTH,
     translationScope: CoroutineScope? = null,
     private val translationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val translateAdHoc: (
@@ -545,6 +680,7 @@ class VoiceLiveCaptionController(
         initialTranslationEnabled: Boolean = false,
         initialSpokenLanguageTag: String? = null,
         initialDisplayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
+        initialLayoutMode: VoiceCaptionLayoutMode = VoiceCaptionLayoutMode.BOTH,
         translationScope: CoroutineScope? = null,
         translateAdHoc: (
             suspend (text: String, allowMeteredDownload: Boolean) -> AdHocTranslationOutcome
@@ -559,6 +695,7 @@ class VoiceLiveCaptionController(
         initialTranslationEnabled = initialTranslationEnabled,
         initialSpokenLanguageTag = initialSpokenLanguageTag,
         initialDisplayMode = initialDisplayMode,
+        initialLayoutMode = initialLayoutMode,
         translationScope = translationScope,
         translateAdHoc = translateAdHoc,
     )
@@ -569,6 +706,7 @@ class VoiceLiveCaptionController(
     private var translationEnabled: Boolean = initialTranslationEnabled
     private var spokenLanguageTag: String? = initialSpokenLanguageTag?.trim()?.takeIf { it.isNotEmpty() }
     private var displayMode: VoiceCaptionDisplayMode = initialDisplayMode
+    private var layoutMode: VoiceCaptionLayoutMode = initialLayoutMode
     private var activeTranslationScope: CoroutineScope? = translationScope
     private var translationGeneration: Long = 0L
     private val translationJobs = mutableMapOf<Long, Job>()
@@ -589,6 +727,7 @@ class VoiceLiveCaptionController(
             translationEnabled = translationEnabled,
             spokenLanguageTag = spokenLanguageTag,
             displayMode = displayMode,
+            layoutMode = layoutMode,
         ),
     )
     val state: StateFlow<VoiceCaptionState> = _state.asStateFlow()
@@ -619,9 +758,14 @@ class VoiceLiveCaptionController(
                     timestampMs = clockMs(),
                     isFinal = false,
                 )
+                val currentSegments = _state.value.segments
                 _state.value = _state.value.copy(
                     activeSpeakerName = speakerName.takeIf { it != unknownSpeakerLabel },
                     partialSegment = partial,
+                    activeCaptionsBySpeaker = VoiceCaptionState.buildActiveCaptionsBySpeaker(
+                        segments = currentSegments,
+                        partialSegment = partial,
+                    ),
                     error = null,
                 )
             }
@@ -654,6 +798,10 @@ class VoiceLiveCaptionController(
                     activeSpeakerName = speakerName.takeIf { it != unknownSpeakerLabel },
                     segments = updated,
                     partialSegment = null,
+                    activeCaptionsBySpeaker = VoiceCaptionState.buildActiveCaptionsBySpeaker(
+                        segments = updated,
+                        partialSegment = null,
+                    ),
                     error = null,
                 )
                 if (shouldTranslate) {
@@ -675,11 +823,20 @@ class VoiceLiveCaptionController(
         override fun onRecognizerError(errorCode: Int, recoverable: Boolean) {
             synchronized(lock) {
                 if (!pipelineActive) return
+                val currentSegments = _state.value.segments
+                val rebuiltMap = VoiceCaptionState.buildActiveCaptionsBySpeaker(
+                    segments = currentSegments,
+                    partialSegment = null,
+                )
                 if (recoverable) {
-                    _state.value = _state.value.copy(partialSegment = null)
+                    _state.value = _state.value.copy(
+                        partialSegment = null,
+                        activeCaptionsBySpeaker = rebuiltMap,
+                    )
                 } else {
                     _state.value = _state.value.copy(
                         partialSegment = null,
+                        activeCaptionsBySpeaker = rebuiltMap,
                         error = mapError(errorCode),
                     )
                 }
@@ -722,6 +879,10 @@ class VoiceLiveCaptionController(
                 _state.value = _state.value.copy(
                     translationEnabled = false,
                     segments = cleanedSegments,
+                    activeCaptionsBySpeaker = VoiceCaptionState.buildActiveCaptionsBySpeaker(
+                        segments = cleanedSegments,
+                        partialSegment = _state.value.partialSegment,
+                    ),
                     pendingModelDownload = null,
                 )
             } else {
@@ -757,6 +918,15 @@ class VoiceLiveCaptionController(
             if (displayMode == mode) return
             displayMode = mode
             _state.value = _state.value.copy(displayMode = mode)
+        }
+    }
+
+    /** Sets the spatial presentation mode for live captions independently of translation mode. */
+    fun setLayoutMode(mode: VoiceCaptionLayoutMode) {
+        synchronized(lock) {
+            if (layoutMode == mode) return
+            layoutMode = mode
+            _state.value = _state.value.copy(layoutMode = mode)
         }
     }
 
@@ -883,6 +1053,7 @@ class VoiceLiveCaptionController(
             _state.value = _state.value.copy(
                 segments = emptyList(),
                 partialSegment = null,
+                activeCaptionsBySpeaker = emptyMap(),
                 error = null,
                 pendingModelDownload = null,
             )
@@ -904,6 +1075,7 @@ class VoiceLiveCaptionController(
                 activeSpeakerName = null,
                 segments = emptyList(),
                 partialSegment = null,
+                activeCaptionsBySpeaker = emptyMap(),
                 error = null,
                 pendingModelDownload = null,
             )
@@ -1017,7 +1189,13 @@ class VoiceLiveCaptionController(
         if (idx < 0) return
         val updated = current.toMutableList()
         updated[idx] = transform(current[idx])
-        _state.value = _state.value.copy(segments = updated)
+        _state.value = _state.value.copy(
+            segments = updated,
+            activeCaptionsBySpeaker = VoiceCaptionState.buildActiveCaptionsBySpeaker(
+                segments = updated,
+                partialSegment = _state.value.partialSegment,
+            ),
+        )
     }
 
     private fun cancelTranslationJobsLocked() {
@@ -1052,6 +1230,10 @@ class VoiceLiveCaptionController(
         _state.value = _state.value.copy(
             active = false,
             partialSegment = null,
+            activeCaptionsBySpeaker = VoiceCaptionState.buildActiveCaptionsBySpeaker(
+                segments = _state.value.segments,
+                partialSegment = null,
+            ),
         )
     }
 
