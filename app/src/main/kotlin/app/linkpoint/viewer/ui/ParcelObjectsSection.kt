@@ -1,0 +1,263 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.LandResourcesReport
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelObjectOwner
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.UUID
+
+@Composable
+internal fun ParcelObjectsSection(
+    parcel: ParcelInfo,
+    host: ViewerHost,
+    canManage: Boolean,
+    saving: Boolean,
+    savingAutoReturn: Boolean,
+    autoReturnText: String,
+    autoReturnError: String?,
+    onAutoReturnTextChange: (String) -> Unit,
+    onApplyAutoReturn: () -> Unit,
+    objectOwners: List<ParcelObjectOwner>,
+    knownNames: Map<UUID, String>,
+    selectedOwnerIds: Set<UUID>,
+    onToggleOwner: (UUID, Boolean) -> Unit,
+    onRefreshOwners: () -> Unit,
+    onRequestReturnSelected: () -> Unit,
+    onRequestReturnOthers: () -> Unit,
+    onRequestReturnGroup: () -> Unit,
+    showScriptInfo: Boolean,
+    onToggleScriptInfo: () -> Unit,
+    landResourcesState: ResourceLoadState<LandResourcesReport>,
+    onRefreshScriptInfo: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text =
+                    stringResource(
+                        R.string.parcel_prim_usage_label,
+                        parcel.totalPrims?.toString() ?: "—",
+                        parcel.maxPrims?.toString() ?: "—",
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.parcel_area_sqm_label, parcel.areaSqm.toString()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            ThemedLinearTrack(
+                progress = primFraction,
+                fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
+                modifier = Modifier.fillMaxWidth().height(8.dp),
+            )
+        }
+    }
+
+    ThemedButton(
+        onClick = onToggleScriptInfo,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_objects_script_info_toggle"),
+    ) {
+        Text(
+            stringResource(
+                if (showScriptInfo) {
+                    R.string.settings_parcel_script_info_toggle_hide
+                } else {
+                    R.string.settings_parcel_script_info_toggle_show
+                },
+            ),
+        )
+    }
+    if (showScriptInfo) {
+        ParcelScriptInfoSection(
+            state = landResourcesState,
+            onRefresh = onRefreshScriptInfo,
+        )
+    }
+
+    ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_objects_section_title))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedTextField(
+            value = autoReturnText,
+            onValueChange = onAutoReturnTextChange,
+            readOnly = !canManage,
+            label = { Text(stringResource(R.string.settings_parcel_admin_auto_return_label)) },
+            isError = autoReturnError != null,
+            supportingText = autoReturnError?.let { err -> { Text(err) } },
+            singleLine = true,
+            modifier =
+            Modifier
+                .weight(1f)
+                .worldTextInputFocus(host.worldInput)
+                .linkpointFieldError(autoReturnError)
+                .testTag("parcel_auto_return_input"),
+        )
+        ThemedButton(
+            onClick = onApplyAutoReturn,
+            enabled = canManage && !saving,
+            modifier =
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_auto_return_apply"),
+        ) {
+            if (savingAutoReturn) {
+                CrystalLoader(
+                    modifier = Modifier.size(16.dp).testTag("parcel_auto_return_apply_progress"),
+                    variant = CrystalLoaderVariant.Inline,
+                    bounded = true,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(stringResource(R.string.settings_parcel_admin_auto_return_apply))
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_object_owners_title))
+        ThemedButton(
+            onClick = onRefreshOwners,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier =
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_owners_refresh"),
+        ) {
+            Text(stringResource(R.string.settings_parcel_admin_refresh_owners))
+        }
+    }
+
+    if (objectOwners.isEmpty()) {
+        Text(
+            text = stringResource(R.string.settings_parcel_admin_no_object_owners),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.linkpointPoliteStatus(),
+        )
+    } else {
+        for (owner in objectOwners) {
+            val ownerLabel =
+                resolveResidentDisplayName(
+                    owner.name,
+                    if (!owner.isGroupOwned) knownNames[owner.ownerId] else null,
+                )
+            val summary =
+                if (owner.isGroupOwned) {
+                    stringResource(R.string.settings_parcel_admin_owner_group_prim_summary, owner.count)
+                } else {
+                    stringResource(R.string.settings_parcel_admin_owner_prim_summary, owner.count)
+                }
+            ThemedCheckboxRow(
+                title = ownerLabel,
+                summary = summary,
+                checked = owner.ownerId in selectedOwnerIds,
+                onCheckedChange = { checked -> onToggleOwner(owner.ownerId, checked) },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_owner_row_${owner.ownerId}"),
+            )
+        }
+    }
+
+    ThemedButton(
+        onClick = onRequestReturnSelected,
+        enabled = canManage && selectedOwnerIds.isNotEmpty(),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_return_selected"),
+    ) {
+        Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
+    }
+
+    ThemedHorizontalDivider()
+    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        ThemedButton(
+            onClick = onRequestReturnOthers,
+            enabled = canManage,
+            modifier =
+            Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_return_others"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
+        ThemedButton(
+            onClick = onRequestReturnGroup,
+            enabled = canManage,
+            modifier =
+            Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_return_group"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) { Text(stringResource(R.string.settings_parcel_admin_return_group)) }
+    }
+}
