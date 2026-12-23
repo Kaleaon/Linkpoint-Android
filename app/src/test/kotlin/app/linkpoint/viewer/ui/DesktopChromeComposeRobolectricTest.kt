@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -27,13 +28,22 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +63,7 @@ class DesktopChromeComposeRobolectricTest {
     @Composable
     private fun makeDesktopState(
         isWide: Boolean = true,
+        isCompactHeight: Boolean = false,
         desktopChrome: DesktopChromeState = DesktopChromeState(enabled = true, clockText = "14:25"),
         onOpenBalance: () -> Unit = {},
         onOpenAppearance: () -> Unit = {},
@@ -61,6 +72,7 @@ class DesktopChromeComposeRobolectricTest {
         subtitle = "Resident",
         balance = "L$ 2,500",
         isWide = isWide,
+        isCompactHeight = isCompactHeight,
         snack = SnackbarHostState(),
         host = testHost(),
         onOpenBalance = onOpenBalance,
@@ -403,6 +415,233 @@ class DesktopChromeComposeRobolectricTest {
                 .assertTextContains("Search", substring = true)
         } finally {
             host.updateInputConfig(previousConfig)
+        }
+    }
+
+    @Test
+    fun winampClassicShell_routesDesktopModeThroughWinampChassisWithBeveledMenuAndTaskbar() {
+        val toggledFloaters = mutableListOf<String>()
+        val sentMessages = mutableListOf<String>()
+        val clickedPills = mutableListOf<String>()
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        var camHudActive by mutableStateOf(false)
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("winamp_classic"),
+                layout = LayoutPacks.WINAMP,
+            ) {
+                Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WINAMP_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                camHudActive = camHudActive,
+                                onToggleFloater = { toggledFloaters += it },
+                                onSendNearbyChat = { sentMessages += it },
+                                onFloaterPillClick = { clickedPills += it },
+                                onToggleCamHud = { camHudActive = !camHudActive },
+                                onDockButtonClick = { clickedDockButtons += it },
+                            ),
+                        ),
+                    ) {
+                        Text("Winamp Desktop 3D World")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Winamp chassis elements render on desktop; mobile start rail & dock are suppressed.
+        val _ = composeRule.onNodeWithTag("shell_winamp_root").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_winamp_titlebar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_dock").assertDoesNotExist()
+
+        // ThemedDropdownMenu opens from View header with dynamic floater checkmarks.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_view").assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("desktop_menu_check_view_floater_inventory", useUnmergedTree = true)
+            .assertExists()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").performClick()
+        assertEquals(listOf("inventory"), toggledFloaters)
+
+        // Beveled DesktopTaskbar controls remain fully interactive.
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Winamp desktop test")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        assertEquals(listOf("Winamp desktop test"), sentMessages)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        assertEquals(listOf("inventory", "radar"), clickedPills)
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        assertTrue(camHudActive)
+
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
+        assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+    }
+
+    @Test
+    fun winampClassicShell_compactHeightDesktopModeHidesTitlebarAndKeepsTaskbar() {
+        assertTrue(
+            shouldShowWinampTitlebar(
+                isWide = true,
+                isCompactHeight = false,
+                selectedDestination = NavDestination.WORLD,
+                isDesktopMode = true,
+            ),
+        )
+        assertFalse(
+            shouldShowWinampTitlebar(
+                isWide = true,
+                isCompactHeight = true,
+                selectedDestination = NavDestination.WORLD,
+                isDesktopMode = true,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("winamp_classic"),
+                layout = LayoutPacks.WINAMP,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 420.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WINAMP_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            isCompactHeight = true,
+                            desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                        ),
+                    ) {
+                        Text("Compact Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+    }
+
+    @Test
+    fun winampClassicFloaterWindowFrame_usesResolvedBevelChromeAndInteractiveControls() {
+        val winampPalette = Palettes.byKey("winamp_classic")
+        val colorScheme = buildLinkpointColorScheme(winampPalette, LayoutPacks.WINAMP)
+        val activeChrome = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.WINAMP,
+            colorScheme = colorScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = requireNotNull(winampPalette.desktopAdaptation),
+        )
+        assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
+        assertTrue(activeChrome.isBevelFrame)
+        assertEquals(RectangleShape, activeChrome.shape)
+        assertNull(activeChrome.border)
+        assertEquals(0.dp, activeChrome.elevation)
+        assertEquals(0.dp, activeChrome.shadow.blurRadius)
+
+        var shaded by mutableStateOf(false)
+        var minimisedCount = 0
+        var closedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = winampPalette,
+                layout = LayoutPacks.WINAMP,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(24, 24, 360, 260),
+                        viewport = LpViewport(1024, 768),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = { minimisedCount++ },
+                        onClose = { closedCount++ },
+                    ) {
+                        Text("Winamp Floater Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("floater_shade_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(shaded)
+        composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("floater_minimise_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
+        assertEquals(1, minimisedCount)
+        assertEquals(1, closedCount)
+    }
+
+    @Test
+    fun winampClassicGeneratedTokens_emitSharpZeroRadiusBevelDesktopAdaptation() {
+        val winampPalette = Palettes.byKey("winamp_classic")
+        val paletteAdaptation = requireNotNull(winampPalette.desktopAdaptation)
+        val scheme = buildLinkpointColorScheme(winampPalette, LayoutPacks.WINAMP)
+        val extra = buildLinkpointExtraColors(winampPalette, LayoutPacks.WINAMP, scheme)
+        val resolvedAdaptation = LookResolver.resolve(
+            layout = LayoutPacks.WINAMP,
+            colorScheme = scheme,
+            extra = extra,
+            paletteEffects = winampPalette.effects,
+            paletteDesktopAdaptation = winampPalette.desktopAdaptation,
+        ).desktopAdaptation
+
+        for (adaptation in listOf(paletteAdaptation, resolvedAdaptation)) {
+            assertEquals(DesktopCornerStyle.SHARP, adaptation.windowChrome.cornerStyle)
+            assertEquals(0.dp, adaptation.windowChrome.panelRadius)
+            assertEquals(0.dp, adaptation.windowChrome.controlRadius)
+            assertEquals(2.dp, adaptation.windowChrome.borderWidth)
+            assertEquals(0.dp, adaptation.windowChrome.shadow.blurRadius)
+            assertEquals(0.dp, adaptation.menuBar.dropdownRadius)
+            assertEquals(0.dp, adaptation.menuBar.dropdownShadow.blurRadius)
+            assertEquals(0.dp, adaptation.taskbar.buttonRadius)
+            assertEquals(0.dp, adaptation.taskbar.quickChatBorderRadius)
+            assertEquals(0.dp, adaptation.cameraHud.panelRadius)
+            assertEquals(0.dp, adaptation.cameraHud.buttonRadius)
+            assertEquals(0.dp, adaptation.cameraHud.shadow.blurRadius)
+            assertEquals(0.dp, adaptation.sweep.titleCapRadius)
         }
     }
 }

@@ -1169,6 +1169,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_bench_cmd = str(run_bench_steps[0].get("run") or "")
         for expected_flag in (
             ":core:benchmarkTest",
+            ":world:benchmarkTest",
             ":app:benchmarkTest",
             "--continue",
             "--dependency-verification=strict",
@@ -1895,6 +1896,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
         jvm_runs = "\n".join(str(s.get("run") or "") for s in jvm_steps if isinstance(s, dict))
+        self.assertIn(":world:benchmarkTest", jvm_runs)
+        self.assertIn("--results-dir world/build/reports/benchmarks", jvm_runs)
         self.assertIn("--dependency-verification=strict", jvm_runs)
         self.assertIn("--write-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
         self.assertIn("--validate-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
