@@ -267,7 +267,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_instrumentation"])
 
     def test_routine_non_runtime_core_main_triggers_core_mockgrid_app_and_app_build_without_matc_or_instrumentation(self) -> None:
-        flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/util/Protocol.kt"])
+        flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt"])
         self.assertEqual(
             flags,
             {
@@ -298,13 +298,26 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt",
             "core/src/main/kotlin/app/linkpoint/core/cache/DiskCache.kt",
+            "core/src/main/kotlin/app/linkpoint/core/chat/ChatManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/env/EnvironmentManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/image/ImageFetcher.kt",
             "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/llsd/Llsd.kt",
+            "core/src/main/kotlin/app/linkpoint/core/llsd/LlsdBinary.kt",
+            "core/src/main/kotlin/app/linkpoint/core/llsd/LlsdCodec.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/Login.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/XmlRpc.kt",
+            "core/src/main/kotlin/app/linkpoint/core/model/Models.kt",
+            "core/src/main/kotlin/app/linkpoint/core/model/PrimData.kt",
             "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/parcel/ParcelManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/scene/SceneGraph.kt",
             "core/src/main/kotlin/app/linkpoint/core/sim/RegionSession.kt",
             "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
+            "core/src/main/kotlin/app/linkpoint/core/util/ByteBufferExt.kt",
+            "core/src/main/kotlin/app/linkpoint/core/util/Protocol.kt",
+            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
         )
         for path in core_runtime_paths:
             with self.subTest(core_runtime_path=path):
@@ -316,16 +329,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["filament_matc"], flags)
 
         non_runtime_core_paths = (
-            "core/src/main/kotlin/app/linkpoint/core/chat/ChatManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
-            "core/src/main/kotlin/app/linkpoint/core/llsd/LlsdCodec.kt",
-            "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
-            "core/src/main/kotlin/app/linkpoint/core/model/PrimData.kt",
-            "core/src/main/kotlin/app/linkpoint/core/parcel/ParcelManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/tools/DumpTool.kt",
-            "core/src/main/kotlin/app/linkpoint/core/util/ByteBufferExt.kt",
-            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
             "core/src/main/kotlin/app/linkpoint/core/worlds/GridDirectory.kt",
         )
         for path in non_runtime_core_paths:
@@ -626,7 +632,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         app_paths = (
             "app/src/main/kotlin/app/linkpoint/viewer/BoundedBitmapDecoder.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/CacheOperationCoordinator.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ReactivePreloadingPolicy.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/TerrainTileBitmapPipeline.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheMaintenance.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ViewerReconnect.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/OfflineInventorySnapshotStore.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/media/ParcelMediaController.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/net/AndroidHttpTransport.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/search/WorldSearchIndex.kt",
@@ -647,8 +658,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "wear/src/main/kotlin/app/linkpoint/wear/MainActivity.kt",
             "wear/src/main/res/values/strings.xml",
             "app/src/main/res/values/strings.xml",
+            "app/src/test/kotlin/app/linkpoint/viewer/ViewerHostTest.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/ChatLogStore.kt",
+            "core/src/testFixtures/kotlin/app/linkpoint/core/FakeGrid.kt",
+            "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/DumpTool.kt",
+            "core/src/main/kotlin/app/linkpoint/core/worlds/GridDirectory.kt",
         )
         for path in non_instrumentation_paths:
             with self.subTest(non_instrumentation_path=path):
@@ -699,7 +715,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallActionReceiver.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/OfflineInventorySnapshotStore.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
             "app/src/debug/res/xml/network_security_config.xml",
