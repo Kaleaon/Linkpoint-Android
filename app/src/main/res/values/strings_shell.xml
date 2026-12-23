@@ -426,6 +426,18 @@
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
+    <string name="offline_build_studio_viewport_cd">Offline Build Studio 3D viewport</string>
+    <string name="offline_build_studio_viewport_fallback_body">3D preview is paused or unavailable on this device. Numeric Object, Texture, and Align controls remain fully active.</string>
+    <string name="offline_build_studio_viewport_fallback_title">2D Inspector Mode</string>
+    <string name="offline_build_studio_viewport_focus">Focus</string>
+    <string name="offline_build_studio_viewport_focus_cd">Focus camera on selected prims</string>
+    <string name="offline_build_studio_viewport_lighting_cd">Choose studio lighting preset</string>
+    <string name="offline_build_studio_viewport_mode_2d">2D</string>
+    <string name="offline_build_studio_viewport_mode_2d_cd">Switch viewport to 2D inspector mode</string>
+    <string name="offline_build_studio_viewport_mode_3d">3D</string>
+    <string name="offline_build_studio_viewport_mode_3d_cd">Switch viewport to 3D preview mode</string>
+    <string name="offline_build_studio_viewport_reset">Reset View</string>
+    <string name="offline_build_studio_viewport_reset_cd">Reset 3D viewport camera</string>
     <string name="offline_dressing_room_backend_fallback_banner">3D preview is unavailable on this graphics backend; showing the 2D lookbook thumbnail instead.</string>
     <string name="offline_dressing_room_close_cd">Close dressing room</string>
     <string name="offline_dressing_room_light_neutral_daylight">Daylight</string>
@@ -1316,6 +1328,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_keypad_mode_active_subtitle">Forcing compact bottom-tab navigation and SoftKeyBar</string>
     <string name="shell_dev_keypad_mode_disabled_summary">Disabled — follows hardware touchscreen, D-pad, and 12-key configuration automatically.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">Enabled — simulates a non-touch flip phone with forced compact bottom tabs and bottom soft-key hints.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">Hardware keypad detected — compact bottom-tab navigation and SoftKeyBar active</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">Hardware keypad active — compact bottom tabs and soft-key hints stay enabled even with the preview override off.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">Automatic hardware detection</string>
     <string name="shell_dev_keypad_mode_switch_title">Force Keypad / Flip-Phone Mode</string>
     <string name="shell_dev_keypad_mode_title">Keypad / Flip-Phone Preview</string>

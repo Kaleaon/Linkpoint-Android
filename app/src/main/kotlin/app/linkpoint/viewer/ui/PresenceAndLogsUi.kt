@@ -235,6 +235,7 @@ fun PresenceStatusChip(
                 fontWeight = FontWeight.SemiBold,
                 color = content,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (onlineAutoResponseActive) {
                 Icon(
@@ -1266,6 +1267,7 @@ fun ChatLogHistorySheet(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             softWrap = false,
                                         )
                                     }
@@ -1390,150 +1392,160 @@ fun AltAccountSwitcherDialog(
             }
         },
     ) {
-        Column(
+        LazyColumn(
             modifier =
             Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 460.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                ThemedSectionTitle(stringResource(R.string.social_presence_status_section))
-                ThemedButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenPresenceSettings()
-                    },
-                    modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
-                    variant = ThemedButtonVariant.TEXT,
+            item(key = "alt_dialog_presence_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.social_presence_and_logs_auto_reply))
+                    ThemedSectionTitle(stringResource(R.string.social_presence_status_section))
+                    ThemedButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenPresenceSettings()
+                        },
+                        modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.social_presence_and_logs_auto_reply))
+                    }
                 }
             }
-            FlowRow(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresenceStatus.entries.forEach { st ->
-                    ThemedHudChip(
-                        label = st.localizedLabel(),
-                        icon = st.icon(),
-                        selected = presence.status == st,
-                        role = Role.RadioButton,
-                        onClick = { host.setPresenceStatus(st) },
-                        modifier = Modifier.testTag("alt_dialog_presence_${st.name.lowercase()}"),
+
+            item(key = "alt_dialog_presence_chips") {
+                FlowRow(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PresenceStatus.entries.forEach { st ->
+                        ThemedHudChip(
+                            label = st.localizedLabel(),
+                            icon = st.icon(),
+                            selected = presence.status == st,
+                            role = Role.RadioButton,
+                            onClick = { host.setPresenceStatus(st) },
+                            modifier = Modifier.testTag("alt_dialog_presence_${st.name.lowercase()}"),
+                        )
+                    }
+                }
+            }
+
+            item(key = "alt_dialog_accounts_divider") {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            }
+
+            item(key = "alt_dialog_accounts_title") {
+                ThemedSectionTitle(stringResource(R.string.shell_login_saved_accounts))
+            }
+
+            biometricSwitchError?.let { errText ->
+                item(key = "alt_dialog_biometric_error") {
+                    Text(
+                        text = errText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("alt_switch_biometric_error"),
                     )
                 }
             }
 
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedSectionTitle(stringResource(R.string.shell_login_saved_accounts))
-
-            biometricSwitchError?.let { errText ->
-                Text(
-                    text = errText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("alt_switch_biometric_error"),
-                )
-            }
-
             if (accounts.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.social_presence_and_logs_sign_in_with_remember_checked),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
+                item(key = "alt_dialog_accounts_empty") {
+                    Text(
+                        text = stringResource(R.string.social_presence_and_logs_sign_in_with_remember_checked),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(
-                        items = accounts,
-                        key = { "${it.gridKey}|${it.residentName.lowercase()}" },
-                    ) { profile ->
-                        val isActive =
-                            profile.gridKey.equals(activeGrid, ignoreCase = true) &&
-                                profile.residentName.equals(activeName, ignoreCase = true)
-                        val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
-                        val hasSavedPwd =
-                            host.prefs
-                                .hasSavedPassword(
-                                    profile.gridKey,
-                                    profile.residentName,
-                                )
-                        SavedAccountRow(
-                            profile = profile,
-                            gridLabel = gridLabel,
-                            isActive = isActive,
-                            hasSavedPassword = hasSavedPwd,
-                            cardShape = MaterialTheme.shapes.medium,
-                            borderWidth = layout.borderWidth,
-                            onSwitch = {
-                                biometricSwitchError = null
-                                val decision = BiometricGatePolicy.evaluateSavedAccountGate(
-                                    enabled = biometricUnlockEnabled,
-                                    hasSavedCredential = hasSavedPwd,
-                                    capability = BiometricGate.capability(context),
-                                )
-                                when (decision) {
-                                    GateDecision.AllowDirectly,
-                                    is GateDecision.FallbackUnavailable,
-                                    -> {
-                                        onDismiss()
-                                        host.switchToSavedAccount(profile)
-                                    }
+                items(
+                    items = accounts,
+                    key = { "${it.gridKey}|${it.residentName.lowercase()}" },
+                ) { profile ->
+                    val isActive =
+                        profile.gridKey.equals(activeGrid, ignoreCase = true) &&
+                            profile.residentName.equals(activeName, ignoreCase = true)
+                    val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
+                    val hasSavedPwd =
+                        host.prefs
+                            .hasSavedPassword(
+                                profile.gridKey,
+                                profile.residentName,
+                            )
+                    SavedAccountRow(
+                        profile = profile,
+                        gridLabel = gridLabel,
+                        isActive = isActive,
+                        hasSavedPassword = hasSavedPwd,
+                        cardShape = MaterialTheme.shapes.medium,
+                        borderWidth = layout.borderWidth,
+                        onSwitch = {
+                            biometricSwitchError = null
+                            val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                                enabled = biometricUnlockEnabled,
+                                hasSavedCredential = hasSavedPwd,
+                                capability = BiometricGate.capability(context),
+                            )
+                            when (decision) {
+                                GateDecision.AllowDirectly,
+                                is GateDecision.FallbackUnavailable,
+                                -> {
+                                    onDismiss()
+                                    host.switchToSavedAccount(profile)
+                                }
 
-                                    GateDecision.RequirePrompt -> {
-                                        BiometricGate.authenticate(
-                                            context = context,
-                                            title = context.getString(R.string.social_alt_switch_biometric_title),
-                                            subtitle = context.getString(
-                                                R.string.social_alt_switch_biometric_subtitle,
-                                                profile.residentName,
-                                            ),
-                                        ) { authResult ->
-                                            when (authResult) {
-                                                BiometricAuthResult.Succeeded,
-                                                is BiometricAuthResult.NotAvailable,
-                                                -> {
-                                                    onDismiss()
-                                                    host.switchToSavedAccount(profile)
-                                                }
+                                GateDecision.RequirePrompt -> {
+                                    BiometricGate.authenticate(
+                                        context = context,
+                                        title = context.getString(R.string.social_alt_switch_biometric_title),
+                                        subtitle = context.getString(
+                                            R.string.social_alt_switch_biometric_subtitle,
+                                            profile.residentName,
+                                        ),
+                                    ) { authResult ->
+                                        when (authResult) {
+                                            BiometricAuthResult.Succeeded,
+                                            is BiometricAuthResult.NotAvailable,
+                                            -> {
+                                                onDismiss()
+                                                host.switchToSavedAccount(profile)
+                                            }
 
-                                                BiometricAuthResult.Cancelled -> {
-                                                    biometricSwitchError = context.getString(
-                                                        R.string.social_alt_switch_biometric_cancelled,
-                                                    )
-                                                }
+                                            BiometricAuthResult.Cancelled -> {
+                                                biometricSwitchError = context.getString(
+                                                    R.string.social_alt_switch_biometric_cancelled,
+                                                )
+                                            }
 
-                                                is BiometricAuthResult.Failed -> {
-                                                    biometricSwitchError = context.getString(
-                                                        R.string.social_alt_switch_biometric_failed,
-                                                        authResult.message,
-                                                    )
-                                                }
+                                            is BiometricAuthResult.Failed -> {
+                                                biometricSwitchError = context.getString(
+                                                    R.string.social_alt_switch_biometric_failed,
+                                                    authResult.message,
+                                                )
                                             }
                                         }
                                     }
                                 }
-                            },
-                            onRemove = { pendingRemoveProfile = profile to gridLabel },
-                        )
-                    }
+                            }
+                        },
+                        onRemove = { pendingRemoveProfile = profile to gridLabel },
+                    )
                 }
             }
         }

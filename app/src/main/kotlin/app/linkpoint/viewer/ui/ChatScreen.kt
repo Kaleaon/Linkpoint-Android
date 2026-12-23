@@ -1293,6 +1293,7 @@ private fun LocalChatComposerSection(
                             fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
                             color = pillFg,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -2143,6 +2144,7 @@ private fun Messages(
                 }
 
                 var showImOverflowMenu by remember(id) { mutableStateOf(false) }
+                var showEscalateConferenceSheet by rememberSaveable(id) { mutableStateOf(false) }
                 val imVoiceCallLabel = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(openName))
                 val imOpenProfileLabel = stringResource(R.string.chat_open_profile_cd)
                 val imSecondaryHeaderActions = buildList {
@@ -2238,6 +2240,8 @@ private fun Messages(
                                     }
                                 }
                             },
+                            showAddToConference = id != me && isConnected,
+                            onAddToConference = { showEscalateConferenceSheet = true },
                         )
                     },
                 )
@@ -2284,6 +2288,7 @@ private fun Messages(
                                     stringResource(R.string.social_chat_load_older_messages)
                                 },
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 softWrap = false,
                             )
                         }
@@ -2426,6 +2431,51 @@ private fun Messages(
                     imError = imError,
                     onImErrorChange = { imError = it },
                 )
+                if (showEscalateConferenceSheet) {
+                    val escalateStartFailedMsg = stringResource(R.string.chat_conference_escalate_start_failed)
+                    val escalatePeerLabel = LocaleFormatters.isolateBidi(openName)
+                    val startActionZero = stringResource(R.string.chat_conference_start_action)
+                    val escalateContext = LocalContext.current
+                    ConferenceParticipantPickerSheet(
+                        host = host,
+                        isConnected = isConnected,
+                        title = stringResource(R.string.chat_conference_add_to_conference),
+                        subtitle = stringResource(R.string.chat_conference_escalate_subtitle, escalatePeerLabel),
+                        infoNote = stringResource(R.string.chat_conference_escalate_note, escalatePeerLabel),
+                        confirmLabel = { count ->
+                            if (count <= 0) {
+                                startActionZero
+                            } else {
+                                escalateContext.getString(R.string.chat_conference_start_action_count, count)
+                            }
+                        },
+                        excludedIds = setOf(id),
+                        onDismiss = { showEscalateConferenceSheet = false },
+                        onConfirm = { selectedIds ->
+                            showEscalateConferenceSheet = false
+                            var createdConfId: UUID? = null
+                            val ran = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = {
+                                    imShareFeedback = AsyncActionFeedback.Error(it)
+                                },
+                            ) {
+                                createdConfId = host.session.startConferenceSession(listOf(id) + selectedIds)
+                            }
+                            if (ran) {
+                                val newConfId = createdConfId
+                                if (newConfId != null) {
+                                    val title = host.session.conferenceSessions.value[newConfId]?.title
+                                        ?: openName
+                                    host.conferenceTarget.value = newConfId to title
+                                } else {
+                                    imShareFeedback = AsyncActionFeedback.Error(escalateStartFailedMsg)
+                                }
+                            }
+                        },
+                    )
+                }
             }
         }
     }

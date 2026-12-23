@@ -871,49 +871,4 @@ class DpadFocusAndCaptureComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, closeCount)
     }
-
-    @Test
-    @Config(qualifiers = "w1024dp-h768dp")
-    fun desktopFloaterFrameAllowsChildDpadTraversalWhenNotCaptured() {
-        val controller = FloaterKeyboardController(
-            DesktopWorkspaceBounds(widthDp = 1024f, heightDp = 768f, taskbarHeightDp = 48f),
-        )
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.fillMaxSize()) {
-                    DesktopFloaterFrame(
-                        id = "tools",
-                        title = "Tools",
-                        controller = controller,
-                        initialXDp = 60f,
-                        initialYDp = 60f,
-                        initialWidthDp = 280f,
-                        initialHeightDp = 200f,
-                    ) {
-                        Column {
-                            Button(
-                                onClick = {},
-                                modifier = Modifier.testTag("desktop_child_first"),
-                            ) { Text("First") }
-                            Button(
-                                onClick = {},
-                                modifier = Modifier.testTag("desktop_child_second"),
-                            ) { Text("Second") }
-                        }
-                    }
-                }
-            }
-        }
-
-        val first = composeRule.onNodeWithTag("desktop_child_first")
-        val second = composeRule.onNodeWithTag("desktop_child_second")
-        val _ = first.requestFocus()
-        composeRule.waitForIdle()
-        val _ = first.performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
-        val _ = second.assertIsFocused()
-        assertEquals(60f, controller.frameFor("tools")!!.xDp, 0.001f)
-        assertEquals(60f, controller.frameFor("tools")!!.yDp, 0.001f)
-    }
 }

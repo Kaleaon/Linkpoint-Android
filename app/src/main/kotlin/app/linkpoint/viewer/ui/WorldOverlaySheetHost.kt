@@ -1322,6 +1322,8 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onSelectStudioBackdrop = ::selectStudioBackdrop,
         onToggleCameraPassthroughLens = ::toggleCameraPassthroughLens,
         onRecenterCameraPassthrough = ::recenterCameraPassthrough,
+        onToggleLiveLightMatch = ::toggleLiveLightMatch,
+        onResetArCoreAnchor = ::resetArCoreAnchor,
         selectedVideoResolution = selectedVideoResolution,
         onSelectVideoResolution = { selectedVideoResolution = it },
         selectedVideoAudioMode = selectedVideoAudioMode,

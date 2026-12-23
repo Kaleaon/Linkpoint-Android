@@ -1356,6 +1356,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dev_keypad_mode_active_subtitle">Navigation par onglets inférieurs compacts et SoftKeyBar forcés</string>
     <string name="shell_dev_keypad_mode_disabled_summary">Désactivé — suit automatiquement la configuration tactile, croix directionnelle et clavier 12 touches.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">Activé — simule un téléphone à clapet non tactile avec onglets inférieurs compacts et indications de touches contextuelles.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">Clavier matériel détecté — navigation par onglets inférieurs compacts et SoftKeyBar actifs</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">Clavier matériel actif — les onglets inférieurs compacts et les indications de touches contextuelles restent activés même lorsque l\'aperçu forcé est désactivé.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">Détection matérielle automatique</string>
     <string name="shell_dev_keypad_mode_switch_title">Forcer le mode clavier / téléphone à clapet</string>
     <string name="shell_dev_keypad_mode_title">Aperçu clavier / téléphone à clapet</string>

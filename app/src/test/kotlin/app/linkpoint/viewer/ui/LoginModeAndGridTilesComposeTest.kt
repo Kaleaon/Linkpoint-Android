@@ -1,12 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
@@ -17,6 +27,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -201,5 +212,47 @@ class LoginModeAndGridTilesComposeTest {
         val _ = composeRule.onNodeWithTag("login_custom_grid_${customWorld.key}").assertExists().performClick()
         composeRule.waitForIdle()
         assertEquals(customWorld.key, host.prefs.gridKey)
+    }
+
+    @Test
+    fun pspXmbSilkWaveBackdropFillsOuterRootUnderNonZeroSystemAndImeInsets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(modifier = Modifier.fillMaxSize().testTag("login_psp_xmb_test_root")) {
+                    LoginScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(hostView) { "Expected Compose host view to be attached" }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 80, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 64))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 240))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+        val rootBounds = composeRule.onNodeWithTag("login_psp_xmb_test_root").getUnclippedBoundsInRoot()
+        val backdropBounds = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").getUnclippedBoundsInRoot()
+        val modeToggleBounds = composeRule.onNodeWithTag("login_mode_grid").getUnclippedBoundsInRoot()
+
+        assertEquals(rootBounds.left, backdropBounds.left)
+        assertEquals(rootBounds.top, backdropBounds.top)
+        assertEquals(rootBounds.right, backdropBounds.right)
+        assertEquals(rootBounds.bottom, backdropBounds.bottom)
+        assertTrue(
+            "Expected inset-padded login content (${modeToggleBounds.top}) to sit below full-bleed backdrop top (${backdropBounds.top})",
+            modeToggleBounds.top > backdropBounds.top,
+        )
     }
 }

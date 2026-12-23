@@ -817,6 +817,7 @@ private fun ShoulderButtonHotspot(
                     fontWeight = FontWeight.Bold,
                     color = if (pressed) cs.onPrimary else cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = boundLabel,
@@ -1074,6 +1075,7 @@ private fun PadNodeButton(
                 fontWeight = FontWeight.Bold,
                 color = glyphColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = shortAction,
@@ -1169,6 +1171,7 @@ private fun AnalogStickCard(
                     fontWeight = FontWeight.Bold,
                     color = cs.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = roleLabel,
@@ -1261,64 +1264,68 @@ fun AssignGamepadButtonDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = categoryFilter == null,
-                    onClick = { categoryFilter = null },
-                    label = { Text(stringResource(R.string.settings_controller_mapping_dia_all)) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                )
-                for (cat in ActionCategory.entries) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 360.dp)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item(key = "assign_pad_category_chips") {
+                ThemedFlowActionRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
+                        .selectableGroup(),
+                    horizontalSpacing = 6.dp,
+                ) {
                     ThemedChip(
-                        selected = categoryFilter == cat,
-                        onClick = { categoryFilter = cat },
-                        label = { Text(stringResource(cat.labelRes)) },
+                        selected = categoryFilter == null,
+                        onClick = { categoryFilter = null },
+                        label = { Text(stringResource(R.string.settings_controller_mapping_dia_all)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
+                    for (cat in ActionCategory.entries) {
+                        ThemedChip(
+                            selected = categoryFilter == cat,
+                            onClick = { categoryFilter = cat },
+                            label = { Text(stringResource(cat.labelRes)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(filteredActions, key = { it.name }) { action ->
-                    val existingButton = config.gamepadBindings[action] ?: 0
-                    val catLabel = stringResource(action.category.labelRes)
-                    val existingNote = when {
-                        action == currentAction -> stringResource(
-                            R.string.settings_controller_mapping_currently_bound,
-                            buttonSpec.shortGlyph,
-                        )
+            items(filteredActions, key = { it.name }) { action ->
+                val existingButton = config.gamepadBindings[action] ?: 0
+                val catLabel = stringResource(action.category.labelRes)
+                val existingNote = when {
+                    action == currentAction -> stringResource(
+                        R.string.settings_controller_mapping_currently_bound,
+                        buttonSpec.shortGlyph,
+                    )
 
-                        existingButton != 0 -> stringResource(
-                            R.string.settings_controller_mapping_currently_on_reassign,
-                            catLabel,
-                            KeyChord.gamepadButtonLabel(existingButton),
-                        )
+                    existingButton != 0 -> stringResource(
+                        R.string.settings_controller_mapping_currently_on_reassign,
+                        catLabel,
+                        KeyChord.gamepadButtonLabel(existingButton),
+                    )
 
-                        else -> stringResource(
-                            R.string.settings_controller_mapping_category_unbound,
-                            catLabel,
-                        )
-                    }
-                    ThemedRadioRow(
-                        title = stringResource(action.labelRes),
-                        summary = existingNote,
-                        selected = action == currentAction,
-                        onClick = {
-                            onBindAction(action)
-                        },
-                        modifier = Modifier.testTag("assign_pad_action_${action.name.lowercase()}"),
+                    else -> stringResource(
+                        R.string.settings_controller_mapping_category_unbound,
+                        catLabel,
                     )
                 }
+                ThemedRadioRow(
+                    title = stringResource(action.labelRes),
+                    summary = existingNote,
+                    selected = action == currentAction,
+                    onClick = {
+                        onBindAction(action)
+                    },
+                    modifier = Modifier.testTag("assign_pad_action_${action.name.lowercase()}"),
+                )
             }
         }
     }
