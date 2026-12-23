@@ -1173,11 +1173,13 @@ internal data class ShellChromeState(
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
     val desktopChrome: DesktopChromeState = DesktopChromeState(),
+    val splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
     val viewportWidthDp: Dp? = null,
     val desktopCameraHudVisible: Boolean = true,
     val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
-    val isDesktopMode: Boolean get() = isWide && desktopChrome.enabled
+    val isDesktopMode: Boolean
+        get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled
     val isUltraCompact: Boolean
         get() = isUltraCompactWidth || isCompactHeight
 
