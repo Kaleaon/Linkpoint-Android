@@ -926,6 +926,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
 ) {
     val customPosition = layoutSettings.clusterPositions[clusterId]
     val useGridPositioning = editMode || customPosition != null
+    val density = LocalDensity.current
+    val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
 
     if (!useGridPositioning) {
         Box(
@@ -933,6 +935,12 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                 .align(defaultAlignment)
                 .then(defaultModeModifier)
                 .then(modifier)
+                .onSizeChanged { size ->
+                    latestOnContentSizeMeasured?.invoke(
+                        with(density) { size.width.toDp().value },
+                        with(density) { size.height.toDp().value },
+                    )
+                }
                 .testTag("world_hud_2d_cluster_${clusterId.key}"),
         ) {
             content()
@@ -940,7 +948,6 @@ internal fun BoxScope.Hud2dClusterSlotBox(
         return
     }
 
-    val density = LocalDensity.current
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val outlineCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 10.dp)
@@ -992,7 +999,6 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     val latestSafeArea by rememberUpdatedState(safeArea)
     val latestWidthDp by rememberUpdatedState(measuredWidthDp)
     val latestHeightDp by rememberUpdatedState(measuredHeightDp)
-    val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
     val latestOnCommit by rememberUpdatedState(onCommitPosition)
     val latestOnDragGuide by rememberUpdatedState(onDragGuideChange)
 

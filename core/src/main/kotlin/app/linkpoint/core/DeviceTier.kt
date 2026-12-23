@@ -142,6 +142,8 @@ data class DeviceTierDefaults(
     val mediaFrameQueueMaxBytes: Long = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
     val bugReportsMaxBytes: Long = DEFAULT_BUG_REPORTS_MAX_BYTES,
     val inboundShareBatchMaxBytes: Long = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
+    val bulkUploadMaxSpoolBytes: Long = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
+    val bulkUploadMaxQueueItems: Int = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
     val filamatCacheMaxBytes: Long = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
     val outfitLookbookMaxBytes: Long = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
     val outfitLookbookMaxFilesPerAccount: Int = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -267,6 +269,10 @@ data class DeviceTierDefaults(
         const val DEFAULT_BUG_REPORTS_MAX_BYTES: Long = 20L * 1024L * 1024L
         const val CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES: Long = 40L * 1024L * 1024L
         const val DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES: Long = 100L * 1024L * 1024L
+        const val CONSTRAINED_BULK_UPLOAD_MAX_SPOOL_BYTES: Long = CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES
+        const val DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES: Long = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES
+        const val CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS: Int = 25
+        const val DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS: Int = 50
         const val CONSTRAINED_FILAMAT_CACHE_MAX_BYTES: Long = 6L * 1024L * 1024L
         const val DEFAULT_FILAMAT_CACHE_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES: Long = 4L * 1024L * 1024L
@@ -496,6 +502,8 @@ data class DeviceTierDefaults(
             mediaFrameQueueMaxBytes = CONSTRAINED_MEDIA_FRAME_QUEUE_MAX_BYTES,
             bugReportsMaxBytes = CONSTRAINED_BUG_REPORTS_MAX_BYTES,
             inboundShareBatchMaxBytes = CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES,
+            bulkUploadMaxSpoolBytes = CONSTRAINED_BULK_UPLOAD_MAX_SPOOL_BYTES,
+            bulkUploadMaxQueueItems = CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS,
             filamatCacheMaxBytes = CONSTRAINED_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -611,6 +619,8 @@ data class DeviceTierDefaults(
             mediaFrameQueueMaxBytes = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
             bugReportsMaxBytes = DEFAULT_BUG_REPORTS_MAX_BYTES,
             inboundShareBatchMaxBytes = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
+            bulkUploadMaxSpoolBytes = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
+            bulkUploadMaxQueueItems = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
             filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -726,6 +736,8 @@ data class DeviceTierDefaults(
             mediaFrameQueueMaxBytes = HIGH_END_MEDIA_FRAME_QUEUE_MAX_BYTES,
             bugReportsMaxBytes = DEFAULT_BUG_REPORTS_MAX_BYTES,
             inboundShareBatchMaxBytes = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
+            bulkUploadMaxSpoolBytes = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
+            bulkUploadMaxQueueItems = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
             filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
