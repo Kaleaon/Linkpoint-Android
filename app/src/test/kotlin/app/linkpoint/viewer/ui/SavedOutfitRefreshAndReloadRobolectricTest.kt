@@ -12,26 +12,41 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class SavedOutfitRefreshAndReloadRobolectricTest {
@@ -135,6 +150,53 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
         @Suppress("UNCHECKED_CAST")
         val flow = field.get(session) as MutableStateFlow<ConnectionState>
         flow.value = state
+    }
+
+    private fun setSessionCapabilities(session: ViewerSession, caps: Map<String, String>) {
+        val field = ViewerSession::class.java.getDeclaredField("_capabilities")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<Map<String, String>>
+        flow.value = caps
+    }
+
+    private fun setSessionAgentId(session: ViewerSession, agentId: UUID?): UUID? {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        val prev = field.get(session) as UUID?
+        field.set(session, agentId)
+        return prev
+    }
+
+    private fun setSessionCircuit(session: ViewerSession, circuit: Circuit?): Circuit? {
+        val field = ViewerSession::class.java.getDeclaredField("circuit")
+        field.isAccessible = true
+        val prev = field.get(session) as Circuit?
+        field.set(session, circuit)
+        return prev
+    }
+
+    private fun swapSessionHttp(session: ViewerSession, newHttp: Http): Http {
+        val field = ViewerSession::class.java.getDeclaredField("http")
+        field.isAccessible = true
+        val prev = field.get(session) as Http
+        field.set(session, newHttp)
+        return prev
+    }
+
+    private fun emptyFolderDescendentsResponse(folderId: UUID): HttpResponse {
+        val payload = mapOf(
+            "folders" to listOf(
+                mapOf(
+                    "folder_id" to folderId,
+                    "version" to 1,
+                    "descendents" to 0,
+                    "categories" to emptyList<Any>(),
+                    "items" to emptyList<Any>(),
+                ),
+            ),
+        )
+        return HttpResponse(200, Llsd.toXml(payload).toByteArray())
     }
 
     @Test
@@ -431,5 +493,210 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
         composeRule.onNodeWithTag("lookbook_outfit_contents_retry_$outfitAId").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_$outfitAId").assertIsDisplayed()
         val _ = composeRule.onNode(hasText("Neon Combat Boots")).assertExists()
+    }
+
+    @Test
+    fun overlappingSavedOutfitFolderFetchesClearSpinnersIndependently() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val gates = ConcurrentHashMap<UUID, CompletableDeferred<HttpResponse>>().apply {
+            put(outfitAId, CompletableDeferred())
+            put(outfitBId, CompletableDeferred())
+        }
+        val started = ConcurrentHashMap<UUID, CompletableDeferred<Unit>>().apply {
+            put(outfitAId, CompletableDeferred())
+            put(outfitBId, CompletableDeferred())
+        }
+        val gatedHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val text = body.decodeToString()
+                val targetId = when {
+                    text.contains(outfitAId.toString(), ignoreCase = true) -> outfitAId
+                    text.contains(outfitBId.toString(), ignoreCase = true) -> outfitBId
+                    else -> null
+                }
+                if (targetId != null) {
+                    val _ = started[targetId]?.complete(Unit)
+                    return gates[targetId]!!.await()
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val prevHttp = swapSessionHttp(host.session, gatedHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
+            setSessionInventory(
+                host.session,
+                sampleInventoryState(
+                    outfitAItems = emptyList(),
+                    loaded = setOf(rootId, cofId, myOutfitsId),
+                ),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expand folder A -> fetch A starts and shows spinner A.
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_expand_$outfitAId"))
+            val _ = composeRule.onNodeWithTag("outfit_expand_$outfitAId").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { started[outfitAId]!!.isCompleted }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_contents_loading_$outfitAId"))
+            val _ = composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertExists()
+
+            // While fetch A is still in flight, expand folder B -> fetch B starts and shows spinner B.
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_expand_$outfitBId"))
+            val _ = composeRule.onNodeWithTag("outfit_expand_$outfitBId").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { started[outfitBId]!!.isCompleted }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_contents_loading_$outfitBId"))
+            val _ = composeRule.onNodeWithTag("outfit_contents_loading_$outfitBId").assertExists()
+
+            // Complete fetch A first -> spinner A clears while spinner B stays visible.
+            val _ = gates[outfitAId]!!.complete(emptyFolderDescendentsResponse(outfitAId))
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                outfitAId in host.session.inventory.value.loaded
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("outfit_contents_loading_$outfitBId").assertExists()
+
+            // Complete fetch B second -> spinner B clears too (neither spinner is stuck).
+            val _ = gates[outfitBId]!!.complete(emptyFolderDescendentsResponse(outfitBId))
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                outfitBId in host.session.inventory.value.loaded
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertDoesNotExist()
+            composeRule.onNodeWithTag("outfit_contents_loading_$outfitBId").assertDoesNotExist()
+        } finally {
+            gates.values.forEach { it.cancel() }
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    fun switchingFromSavedToWornDoesNotCancelInFlightWearAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wearFetchStarted = CompletableDeferred<Unit>()
+        val wearFetchGate = CompletableDeferred<HttpResponse>()
+        val wearFetchCancelled = AtomicBoolean(false)
+        val wearFetchCompleted = AtomicBoolean(false)
+
+        val gatedHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = wearFetchStarted.complete(Unit)
+                return try {
+                    val response = wearFetchGate.await()
+                    wearFetchCompleted.set(true)
+                    response
+                } catch (e: CancellationException) {
+                    wearFetchCancelled.set(true)
+                    throw e
+                }
+            }
+        }
+
+        val prevHttp = swapSessionHttp(host.session, gatedHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        val dummyCircuitScope = CoroutineScope(SupervisorJob())
+        val dummyCircuit = Circuit(dummyCircuitScope, InetSocketAddress(InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)), 12035))
+        val prevCircuit = setSessionCircuit(host.session, dummyCircuit)
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
+            setSessionInventory(
+                host.session,
+                sampleInventoryState(
+                    outfitAItems = emptyList(),
+                    loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
+                ),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Tap Wear on unloaded outfit A -> wearOutfitFolderResult suspends fetching outfitAId.
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_wear_$outfitAId"))
+            val _ = composeRule.onNodeWithTag("outfit_wear_$outfitAId").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { wearFetchStarted.isCompleted }
+
+            // Switch from Saved tab to Worn tab while Wear is still in flight.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+            }
+            composeRule.waitForIdle()
+
+            assertFalse(
+                "Switching from Saved to Worn must NOT cancel an in-flight Wear action",
+                wearFetchCancelled.get(),
+            )
+            assertEquals(
+                "In-flight Wear operation must remain active after switching to Worn",
+                outfitAId,
+                host.session.activeOutfitOperationFolderId.value,
+            )
+
+            // Release the fetch -> Wear completes cleanly on parent scope without cancellation.
+            val _ = wearFetchGate.complete(emptyFolderDescendentsResponse(outfitAId))
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                wearFetchCompleted.get() && host.session.activeOutfitOperationFolderId.value == null
+            }
+            assertFalse("Wear action must finish without cancellation", wearFetchCancelled.get())
+            assertTrue("Wear fetch must have completed", wearFetchCompleted.get())
+        } finally {
+            wearFetchGate.cancel()
+            val _ = setSessionCircuit(host.session, prevCircuit)
+            dummyCircuit.close()
+            dummyCircuitScope.cancel()
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
     }
 }
