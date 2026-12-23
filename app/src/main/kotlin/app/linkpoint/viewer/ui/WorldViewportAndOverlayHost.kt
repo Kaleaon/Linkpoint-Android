@@ -401,6 +401,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
                     centerBandWidth = bottomCenterBandWidth,
+                    isOneHandedActive = effectiveOneHandedMode.isActive,
+                    measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
                 val macroStripObstacleBounds = if (showMacroStrip) {
                     computeHudMacroStripBounds(

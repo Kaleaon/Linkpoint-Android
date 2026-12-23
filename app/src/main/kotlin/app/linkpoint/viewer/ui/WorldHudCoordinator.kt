@@ -1103,6 +1103,7 @@ internal fun computeMinimapAndBannerClearance(
     minimapPanned: Boolean,
     anyBottomSheetExpanded: Boolean,
     trailingDrawerClearance: Dp,
+    effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     desktopCameraHudVisible: Boolean = false,
     measuredDesktopCameraHudHeight: Dp = 0.dp,
     extraBottomInsetDp: Dp = 0.dp,
@@ -1135,6 +1136,13 @@ internal fun computeMinimapAndBannerClearance(
     } else {
         fallbackMovementPadHeight
     }
+    val trailingClusterHeight = if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
+        maxOf(measuredMovementPadHeight, fallbackMovementPadHeight) +
+            maxOf(measuredActionClusterHeight, 48.dp) +
+            HUD_SLOT_VERTICAL_GUTTER
+    } else {
+        maxOf(measuredRightBottomClusterHeight, fallbackRightBottomHeight)
+    }
     val desktopCameraHudActive = !zenMode &&
         !imeVisible &&
         desktopCameraHudVisible &&
@@ -1142,8 +1150,12 @@ internal fun computeMinimapAndBannerClearance(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportMaxHeightDp,
         )
-    val baseBottomReserved = if (!zenMode && !imeVisible && bottomEndClusterAtBottomEnd) {
-        hudBottomClearance + maxOf(measuredRightBottomClusterHeight, fallbackRightBottomHeight) + HUD_SLOT_VERTICAL_GUTTER
+    val baseBottomReserved = if (
+        !zenMode &&
+        !imeVisible &&
+        (bottomEndClusterAtBottomEnd || effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB)
+    ) {
+        hudBottomClearance + trailingClusterHeight + HUD_SLOT_VERTICAL_GUTTER
     } else {
         hudBottomClearance + HUD_SLOT_VERTICAL_GUTTER
     }
@@ -1178,6 +1190,58 @@ internal fun computeMinimapAndBannerClearance(
         minimapBudget = minimapBudget,
         topBannerLayout = topBannerLayout,
     )
+}
+
+/**
+ * Returns `true` when `world_one_handed_utility_rail` should be rendered.
+ * Hides the utility rail while the soft keyboard (IME) is visible so it never collapses
+ * `outerStackWidthDp` to `0.dp` and jumps into the bottom corner above the chat bar.
+ */
+internal fun shouldShowOneHandedUtilityRail(
+    isOneHandedActive: Boolean,
+    imeVisible: Boolean,
+): Boolean = isOneHandedActive && !imeVisible
+
+/**
+ * Computes the bottom padding for bottom-anchored priority banners in one-handed HUD mode,
+ * clearing both the stacked thumb dock and the utility rail while clamping against the
+ * available viewport height so banners cannot overlap top overlays or clip off-screen at 1.40x.
+ */
+internal fun computeOneHandedThumbDockBannerBottomPadding(
+    maxHeightDp: Dp,
+    hudTopClearance: Dp,
+    hudBottomClearance: Dp,
+    measuredMovementPadHeight: Dp,
+    measuredActionClusterHeight: Dp,
+    measuredUtilityRailHeight: Dp,
+    zenMode: Boolean,
+    imeVisible: Boolean,
+): Dp {
+    val oneHandedOuterStackHeightDp = if (!zenMode && !imeVisible) {
+        when {
+            measuredMovementPadHeight > 0.dp && measuredActionClusterHeight > 0.dp ->
+                measuredMovementPadHeight + measuredActionClusterHeight + HUD_SLOT_VERTICAL_GUTTER
+
+            else -> measuredMovementPadHeight + measuredActionClusterHeight
+        }
+    } else {
+        0.dp
+    }
+    val effectiveUtilityRailHeightDp = if (!imeVisible) {
+        measuredUtilityRailHeight
+    } else {
+        0.dp
+    }
+    val dockClearance = maxOf(oneHandedOuterStackHeightDp, effectiveUtilityRailHeightDp)
+    val unclampedPadding = if (dockClearance > 0.dp) {
+        hudBottomClearance + dockClearance + HUD_SLOT_VERTICAL_GUTTER
+    } else {
+        hudBottomClearance
+    }
+    val maxThumbDockBottomPadding = (
+        maxHeightDp - hudTopClearance - HUD_MIN_TOP_BANNER_HEIGHT - HUD_SLOT_VERTICAL_GUTTER
+        ).coerceAtLeast(hudBottomClearance)
+    return unclampedPadding.coerceAtMost(maxThumbDockBottomPadding)
 }
 
 /**
@@ -1218,8 +1282,11 @@ internal fun isBottomClusterInBottomEndCorner(
  * [horizontalGutter] (8dp) margin from the opposing bottom clusters — it sits in a dedicated band
  * above the visible bottom-row clusters with an 8dp vertical gutter instead of colliding with them.
  *
- * When [bottomClustersVisible] is `false` or neither [movementPadVisible] nor [actionClusterVisible]
- * is `true`, collapses directly to [hudBottomClearance].
+ * When [isOneHandedActive] is `true`, accounts for both the vertically stacked thumb dock
+ * (`movementPad + actionCluster + gutter`) and [measuredUtilityRailHeight].
+ *
+ * When [bottomClustersVisible] is `false` or no bottom dock/rail is visible, collapses directly
+ * to [hudBottomClearance].
  */
 internal fun computeBottomCenterBandBottomPadding(
     hudBottomClearance: Dp,
@@ -1238,8 +1305,13 @@ internal fun computeBottomCenterBandBottomPadding(
     trailingOcclusionWidthDp: Dp = 0.dp,
     movementPadVisible: Boolean = true,
     actionClusterVisible: Boolean = true,
+    isOneHandedActive: Boolean = false,
+    measuredUtilityRailHeight: Dp = 0.dp,
 ): Dp {
-    if (!bottomClustersVisible || (!movementPadVisible && !actionClusterVisible)) {
+    val hasVisibleBottomDock = movementPadVisible ||
+        actionClusterVisible ||
+        (isOneHandedActive && measuredUtilityRailHeight > 0.dp)
+    if (!bottomClustersVisible || !hasVisibleBottomDock) {
         return hudBottomClearance
     }
     val effectiveMovementPadHeight = if (movementPadVisible) measuredMovementPadHeight else 0.dp
@@ -1255,7 +1327,21 @@ internal fun computeBottomCenterBandBottomPadding(
         false
     }
     return if (isCompactPhone || lacksHorizontalClearance) {
-        val clusterHeight = maxOf(effectiveMovementPadHeight, effectiveActionClusterHeight, minClusterHeight)
+        val clusterHeight = if (isOneHandedActive) {
+            val oneHandedStackHeight = when {
+                movementPadVisible && actionClusterVisible ->
+                    effectiveMovementPadHeight + effectiveActionClusterHeight + gutter
+
+                movementPadVisible -> effectiveMovementPadHeight
+
+                actionClusterVisible -> effectiveActionClusterHeight
+
+                else -> 0.dp
+            }
+            maxOf(oneHandedStackHeight, measuredUtilityRailHeight, minClusterHeight)
+        } else {
+            maxOf(effectiveMovementPadHeight, effectiveActionClusterHeight, minClusterHeight)
+        }
         hudBottomClearance + clusterHeight + gutter
     } else {
         hudBottomClearance
@@ -1294,11 +1380,13 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
     extraHudPadH: Dp,
     trailingDrawerClearance: Dp,
     centerBandWidth: Dp = HUD_STAND_BUTTON_WIDTH,
+    isOneHandedActive: Boolean = false,
+    measuredUtilityRailHeight: Dp = 0.dp,
 ): Dp {
     val movementPadAtBottom = showMovementPad &&
-        isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.MOVEMENT_PAD])
+        (isOneHandedActive || isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.MOVEMENT_PAD]))
     val actionClusterAtBottom = showActionCluster &&
-        isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.ACTION_CLUSTER])
+        (isOneHandedActive || isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.ACTION_CLUSTER]))
     val isTabletViewport = if (viewportHeightDp != Dp.Unspecified) {
         isTabletHudViewport(viewportWidthDp = viewportWidthDp, viewportHeightDp = viewportHeightDp)
     } else {
@@ -1321,23 +1409,52 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
         hasWornHud = hasWornHud,
         hudAdjustActive = hudAdjustActive,
     )
-    val estimatedMinClusterHeight = when {
-        movementPadAtBottom && autoHideWhenIdle && !movementPadRevealed -> {
-            if (actionClusterAtBottom) 102.dp else fallbackMovementPadHeight
+    val estimatedMinClusterHeight = if (isOneHandedActive) {
+        val effectivePadHeight = if (movementPadAtBottom) {
+            maxOf(measuredMovementPadHeight, fallbackMovementPadHeight)
+        } else {
+            0.dp
         }
+        val effectiveActionHeight = if (actionClusterAtBottom) {
+            maxOf(measuredActionClusterHeight, actionChipMinHeight)
+        } else {
+            0.dp
+        }
+        when {
+            movementPadAtBottom && actionClusterAtBottom ->
+                effectivePadHeight + effectiveActionHeight + HUD_SLOT_VERTICAL_GUTTER
 
-        movementPadAtBottom -> fallbackMovementPadHeight
+            movementPadAtBottom -> effectivePadHeight
 
-        actionClusterAtBottom -> actionChipMinHeight
+            actionClusterAtBottom -> effectiveActionHeight
 
-        else -> 0.dp
+            else -> 0.dp
+        }
+    } else {
+        when {
+            movementPadAtBottom && autoHideWhenIdle && !movementPadRevealed -> {
+                if (actionClusterAtBottom) 102.dp else fallbackMovementPadHeight
+            }
+
+            movementPadAtBottom -> fallbackMovementPadHeight
+
+            actionClusterAtBottom -> actionChipMinHeight
+
+            else -> 0.dp
+        }
+    }
+    val effectiveUtilityRailHeight = if (isOneHandedActive && !imeVisible) {
+        measuredUtilityRailHeight
+    } else {
+        0.dp
     }
     return computeBottomCenterBandBottomPadding(
         hudBottomClearance = hudBottomClearance,
         measuredMovementPadHeight = measuredMovementPadHeight,
         measuredActionClusterHeight = measuredActionClusterHeight,
         isCompactPhone = isCompactPhone,
-        bottomClustersVisible = !imeVisible && (movementPadAtBottom || actionClusterAtBottom),
+        bottomClustersVisible = !imeVisible &&
+            (movementPadAtBottom || actionClusterAtBottom || effectiveUtilityRailHeight > 0.dp),
         minClusterHeight = estimatedMinClusterHeight,
         viewportWidthDp = viewportWidthDp,
         measuredMovementPadWidth = if (measuredMovementPadWidth != Dp.Unspecified) {
@@ -1355,6 +1472,8 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
         trailingOcclusionWidthDp = trailingDrawerClearance,
         movementPadVisible = movementPadAtBottom,
         actionClusterVisible = actionClusterAtBottom,
+        isOneHandedActive = isOneHandedActive,
+        measuredUtilityRailHeight = effectiveUtilityRailHeight,
     )
 }
 

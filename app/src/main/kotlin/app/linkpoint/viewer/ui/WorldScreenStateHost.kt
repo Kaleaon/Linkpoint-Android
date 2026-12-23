@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraLookPreferences
@@ -98,7 +99,9 @@ import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
@@ -478,6 +481,7 @@ internal class WorldScreenState(
     var cinematicLook by mutableStateOf(host.cinematicLook.value)
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
     var thermalProtectionActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive)
+    var severeAdaptiveBudgetActive by mutableStateOf(isSevereAdaptiveFrameBudget(host.latestWorldStats.value))
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
         ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
@@ -694,41 +698,18 @@ internal class WorldScreenState(
             arCoreSessionFailed = arCoreSessionFailed,
             arCoreTrackingStatus = arCoreTrackingStatus,
             liveLightMatchRequested = liveLightMatchRequested,
+            deviceTier = deviceTier,
+            isSevereAdaptiveBudget = severeAdaptiveBudgetActive,
             rendererSupportsArCore = renderer.supportsArCorePassthrough,
             stereoPreviewEnabled = stereoEnabled,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
             ?: passthroughNoticeOverride
-            ?: when (cameraPassthroughState.unavailableReason) {
-                CameraPassthroughUnavailableReason.UNSUPPORTED_BACKEND ->
-                    ctx.getString(R.string.world_phototools_passthrough_unavailable_backend)
-
-                CameraPassthroughUnavailableReason.NO_CAMERA_HARDWARE ->
-                    ctx.getString(R.string.world_phototools_passthrough_unavailable_no_camera)
-
-                CameraPassthroughUnavailableReason.PERMISSION_DENIED ->
-                    ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
-
-                CameraPassthroughUnavailableReason.THERMAL_THROTTLED ->
-                    ctx.getString(R.string.world_phototools_passthrough_paused_thermal)
-
-                CameraPassthroughUnavailableReason.NONE -> when (cameraPassthroughState.arCoreFallbackReason) {
-                    ArCoreFallbackReason.FRONT_CAMERA ->
-                        ctx.getString(R.string.world_phototools_arcore_fallback_front_camera)
-
-                    ArCoreFallbackReason.ARCORE_UNSUPPORTED ->
-                        ctx.getString(R.string.world_phototools_arcore_fallback_unsupported)
-
-                    ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED ->
-                        ctx.getString(R.string.world_phototools_arcore_fallback_install_required)
-
-                    ArCoreFallbackReason.ARCORE_SESSION_FAILED ->
-                        ctx.getString(R.string.world_phototools_arcore_fallback_session_failed)
-
-                    ArCoreFallbackReason.NONE -> null
-                }
-            }
+            ?: resolveCameraPassthroughNoticeRes(
+                unavailableReason = cameraPassthroughState.unavailableReason,
+                arCoreFallbackReason = cameraPassthroughState.arCoreFallbackReason,
+            )?.let(ctx::getString)
 
     fun selectStudioBackdrop(backdrop: StudioBackdropMode) {
         passthroughCameraError = null
@@ -1782,9 +1763,22 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
             host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
         }
     }
-    LaunchedEffect(cinematicLook.studioBackdrop.isTransparentPassthrough, isWorldResumed) {
+    LaunchedEffect(host, cinematicLook.studioBackdrop.isTransparentPassthrough) {
+        if (!cinematicLook.studioBackdrop.isTransparentPassthrough) {
+            severeAdaptiveBudgetActive = false
+            return@LaunchedEffect
+        }
+        host.latestWorldStats.collect { stats ->
+            severeAdaptiveBudgetActive = isSevereAdaptiveFrameBudget(stats)
+        }
+    }
+    LaunchedEffect(cinematicLook.studioBackdrop.isTransparentPassthrough, isWorldResumed, deviceTier) {
         if (cinematicLook.studioBackdrop.isTransparentPassthrough && isWorldResumed) {
-            arCoreAvailability = ArCoreAvailabilityProber.probe(ctx)
+            arCoreAvailability = if (deviceTier == DeviceTier.CONSTRAINED) {
+                ArCoreAvailabilityStatus.UNSUPPORTED
+            } else {
+                ArCoreAvailabilityProber.probe(ctx)
+            }
         } else if (!cinematicLook.studioBackdrop.isTransparentPassthrough) {
             arCoreSessionFailed = false
             arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
@@ -2313,11 +2307,56 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
             imeBottomInsetDp = metrics.imeBottomInsetDp,
             resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
+            suspendCustomPositions = metrics.isOneHandedActive,
             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
             onCommitPosition = host::setHud2dClusterPosition,
             onResetClusterPosition = host::clearHud2dClusterPosition,
             onDragGuideChange = { active2dDragGuide = it },
             content = content,
         )
+    }
+}
+
+internal fun isSevereAdaptiveFrameBudget(stats: WorldStats): Boolean {
+    val effectiveBudgetTier = stats.thermalGovernor?.budgetTier ?: stats.budgetTier
+    return effectiveBudgetTier.equals(AdaptiveFrameGovernor.BudgetTier.CONSERVE.name, ignoreCase = true)
+}
+
+internal fun resolveCameraPassthroughNoticeRes(
+    unavailableReason: CameraPassthroughUnavailableReason,
+    arCoreFallbackReason: ArCoreFallbackReason,
+): Int? = when (unavailableReason) {
+    CameraPassthroughUnavailableReason.UNSUPPORTED_BACKEND ->
+        R.string.world_phototools_passthrough_unavailable_backend
+
+    CameraPassthroughUnavailableReason.NO_CAMERA_HARDWARE ->
+        R.string.world_phototools_passthrough_unavailable_no_camera
+
+    CameraPassthroughUnavailableReason.PERMISSION_DENIED ->
+        R.string.world_phototools_passthrough_unavailable_permission
+
+    CameraPassthroughUnavailableReason.THERMAL_THROTTLED ->
+        R.string.world_phototools_passthrough_paused_thermal
+
+    CameraPassthroughUnavailableReason.NONE -> when (arCoreFallbackReason) {
+        ArCoreFallbackReason.FRONT_CAMERA ->
+            R.string.world_phototools_arcore_fallback_front_camera
+
+        ArCoreFallbackReason.CONSTRAINED_DEVICE_TIER ->
+            R.string.world_phototools_arcore_fallback_constrained_tier
+
+        ArCoreFallbackReason.ADAPTIVE_BUDGET_CONSERVE ->
+            R.string.world_phototools_arcore_fallback_performance_budget
+
+        ArCoreFallbackReason.ARCORE_UNSUPPORTED ->
+            R.string.world_phototools_arcore_fallback_unsupported
+
+        ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED ->
+            R.string.world_phototools_arcore_fallback_install_required
+
+        ArCoreFallbackReason.ARCORE_SESSION_FAILED ->
+            R.string.world_phototools_arcore_fallback_session_failed
+
+        ArCoreFallbackReason.NONE -> null
     }
 }
