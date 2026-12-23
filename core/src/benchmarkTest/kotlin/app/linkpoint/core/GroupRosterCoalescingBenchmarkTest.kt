@@ -180,13 +180,13 @@ class GroupRosterCoalescingBenchmarkTest {
         val initialBlackholeState = blackhole.flush()
 
         // Warmup JIT
-        repeat(3) {
+        repeat(6) {
             val sample = runSinglePass()
             blackhole.consume(sample.memberEmissions)
             blackhole.consume(sample.roleMemberEmissions)
         }
 
-        val samples = List(15) {
+        val samples = List(30) {
             val sample = runSinglePass()
             blackhole.consume(sample.memberEmissions)
             blackhole.consume(sample.roleMemberEmissions)

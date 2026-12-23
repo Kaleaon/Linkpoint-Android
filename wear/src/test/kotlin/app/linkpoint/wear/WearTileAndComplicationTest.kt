@@ -5,8 +5,6 @@ import androidx.core.text.BidiFormatter
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.protolayout.DeviceParametersBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
-import androidx.wear.protolayout.material.CompactChip
-import androidx.wear.protolayout.material.layouts.PrimaryLayout
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.LongTextComplicationData
 import androidx.wear.watchface.complications.data.RangedValueComplicationData
@@ -18,11 +16,16 @@ import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
+import app.linkpoint.core.wear.WearOfferKind
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
+import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearQuickRoutineItem
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
+import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.wear.complication.buildLinkpointComplicationData
 import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.data.WearCommandSender
@@ -52,7 +55,6 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import androidx.wear.protolayout.material.Text as MaterialText
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -509,15 +511,85 @@ class WearTileAndComplicationTest {
         }
     }
 
+    @Test
+    fun `store persists and hydrates offers and outfits snapshots and refreshes tile on offer count change`() {
+        var tileRefreshes = 0
+        WearPresenceStore.tileUpdateDispatcher = { tileRefreshes++ }
+        WearPresenceStore.complicationUpdateDispatcher = {}
+
+        val offerId = "11111111-1111-1111-1111-111111111111"
+        val folderId = "22222222-2222-2222-2222-222222222222"
+        val offersSnapshot = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = offerId,
+                    kind = WearOfferKind.LURE,
+                    fromName = "Alice",
+                    messagePreview = "Join me!",
+                ),
+            ),
+            totalCount = 1,
+            updatedAtMs = 5_000L,
+        )
+        val outfitsSnapshot = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = folderId,
+            activeOutfitTitle = "Casual Denim",
+            outfits = listOf(WearSavedOutfitItem(folderId = folderId, name = "Casual Denim")),
+            updatedAtMs = 6_000L,
+        )
+
+        val roundTrippedOffers = WearPresenceDataMapCodec.offersFromDataMap(WearPresenceDataMapCodec.toDataMap(offersSnapshot))
+        assertEquals(offersSnapshot, roundTrippedOffers)
+        val roundTrippedOutfits = WearPresenceDataMapCodec.outfitsFromDataMap(WearPresenceDataMapCodec.toDataMap(outfitsSnapshot))
+        assertEquals(outfitsSnapshot, roundTrippedOutfits)
+
+        WearPresenceStore.updatePendingOffers(context, offersSnapshot)
+        WearPresenceStore.updateSavedOutfits(context, outfitsSnapshot)
+        assertEquals(1, tileRefreshes)
+
+        // Simulate cold process restart and verify hydration from SharedPreferences.
+        WearPresenceStore.resetForTesting()
+        assertEquals(offersSnapshot, WearPresenceStore.readPendingOffers(context))
+        assertEquals(outfitsSnapshot, WearPresenceStore.readSavedOutfits(context))
+    }
+
+    @Test
+    fun `tile layout surfaces pending offer count when connected and omits when offline`() {
+        val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+
+        val connected = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+            unreadImCount = 1,
+        )
+        val modelWithOffers = mapWearTileModel(connected, pendingOffersCount = 2)
+        assertEquals(2, modelWithOffers.pendingOffersCount)
+        val texts = collectTexts(buildLinkpointTileLayout(context, modelWithOffers, roundParams))
+        assertTrue("Expected '2 offers' in tile texts, got $texts", texts.any { it.contains("2 offers") })
+
+        val offlineModel = mapWearTileModel(WearPresenceSnapshot.OFFLINE, pendingOffersCount = 2)
+        assertEquals(0, offlineModel.pendingOffersCount)
+    }
+
     private fun collectClickableIds(root: LayoutElementBuilders.LayoutElement): Set<String> {
         val ids = linkedSetOf<String>()
         walkLayout(root) { element ->
             val id = when (element) {
-                is CompactChip -> element.clickable.id
                 is LayoutElementBuilders.Box -> element.modifiers?.clickable?.id
                 is LayoutElementBuilders.Column -> element.modifiers?.clickable?.id
                 is LayoutElementBuilders.Row -> element.modifiers?.clickable?.id
                 is LayoutElementBuilders.Text -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Spannable -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Image -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Spacer -> element.modifiers?.clickable?.id
                 else -> null
             }
             if (!id.isNullOrEmpty()) {
@@ -531,8 +603,15 @@ class WearTileAndComplicationTest {
         val texts = mutableListOf<String>()
         walkLayout(root) { element ->
             when (element) {
-                is MaterialText -> texts.add(element.text.value)
                 is LayoutElementBuilders.Text -> element.text?.value?.let { texts.add(it) }
+
+                is LayoutElementBuilders.Spannable -> {
+                    for (span in element.spans) {
+                        if (span is LayoutElementBuilders.SpanText) {
+                            span.text?.value?.let { texts.add(it) }
+                        }
+                    }
+                }
             }
         }
         return texts
@@ -544,7 +623,6 @@ class WearTileAndComplicationTest {
     ) {
         visitor(element)
         val children: List<LayoutElementBuilders.LayoutElement> = when (element) {
-            is PrimaryLayout -> listOfNotNull(element.content, element.primaryChipContent)
             is LayoutElementBuilders.Box -> element.contents
             is LayoutElementBuilders.Column -> element.contents
             is LayoutElementBuilders.Row -> element.contents

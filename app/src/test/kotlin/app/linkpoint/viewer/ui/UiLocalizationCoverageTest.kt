@@ -314,6 +314,77 @@ class UiLocalizationCoverageTest {
         return results
     }
 
+    private val buildStringCallRegex = Regex("""\bbuildString(?:\s*\([^)]*\))?\s*\{""")
+    private val chipLabelRefRegex = Regex("""\bchip\.label\b""")
+    private val contextArgExprRegex = Regex("""^(?:context|ctx|LocalContext\.current|.*Context.*)$""")
+
+    internal fun findNonExemptBuildStringLiterals(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (match in generateSequence(buildStringCallRegex.find(src)) { it.next() }) {
+            var i = match.range.last + 1
+            var depth = 1
+            var inStr = false
+            while (i < src.length && depth > 0) {
+                val c = src[i]
+                if (inStr) {
+                    if (c == '\\') {
+                        i += 2
+                        continue
+                    }
+                    if (c == '"') inStr = false
+                } else {
+                    when (c) {
+                        '"' -> inStr = true
+                        '{' -> depth++
+                        '}' -> depth--
+                    }
+                }
+                i++
+            }
+            if (depth == 0) {
+                val blockBody = src.slice((match.range.last + 1) until (i - 1))
+                for (appendArg in extractCallArgs(blockBody, "append")) {
+                    for (lit in extractStringLiterals(appendArg)) {
+                        if (isNonExemptEnglishLiteral(lit)) {
+                            results += lit
+                        }
+                    }
+                }
+            }
+        }
+        return results
+    }
+
+    internal fun findChipLabelTextCalls(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (argList in extractCallArgs(src, "Text")) {
+            val textExpr = extractTextArgExpression(argList) ?: continue
+            if (generateSequence(chipLabelRefRegex.find(textExpr)) { it.next() }.any()) {
+                results += textExpr
+            }
+        }
+        return results
+    }
+
+    internal fun findOmittedContextAssetTypeLabelCalls(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (argList in extractCallArgs(src, "assetTypeLabelEnglish")) {
+            results += "assetTypeLabelEnglish($argList)"
+        }
+        for (argList in extractCallArgs(src, "assetTypeLabel")) {
+            val args = splitTopLevelArgs(argList)
+            val missingContext = when (args.size) {
+                0, 1 -> true
+                2 -> !contextArgExprRegex.matches(args[1].trim())
+                else -> false
+            }
+            if (missingContext) {
+                results += "assetTypeLabel($argList)"
+            }
+        }
+        return results
+    }
+
     private fun extractCallArgs(src: String, callName: String): List<String> {
         val results = mutableListOf<String>()
         val callRegex = Regex("""(?<![A-Za-z0-9_])$callName\s*\(""")
@@ -565,6 +636,7 @@ class UiLocalizationCoverageTest {
         )
 
         for (surfacePath in listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/AnimationExplorerPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
@@ -576,6 +648,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt",
@@ -590,6 +663,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
         )) {
@@ -601,10 +675,88 @@ class UiLocalizationCoverageTest {
                 "${file.name} must contain zero non-exempt hardcoded English Text literals (found ${hardcoded.size}: ${hardcoded.take(5)})",
                 hardcoded.isEmpty(),
             )
+            val buildStringOffenders = findNonExemptBuildStringLiterals(src)
+            assertTrue(
+                "${file.name} must contain zero non-exempt hardcoded English buildString literals (found ${buildStringOffenders.size}: ${buildStringOffenders.take(5)})",
+                buildStringOffenders.isEmpty(),
+            )
+            val chipLabelOffenders = findChipLabelTextCalls(src)
+            assertTrue(
+                "${file.name} must not render raw chip.label inside Text(...) (found ${chipLabelOffenders.size}: ${chipLabelOffenders.take(5)})",
+                chipLabelOffenders.isEmpty(),
+            )
+            val assetTypeOffenders = findOmittedContextAssetTypeLabelCalls(src)
+            assertTrue(
+                "${file.name} must pass Context to InventoryActionLogic.assetTypeLabel (found ${assetTypeOffenders.size}: ${assetTypeOffenders.take(5)})",
+                assetTypeOffenders.isEmpty(),
+            )
         }
 
         val gradleSrc = resolveAppFile("build.gradle.kts").readText()
         assertTrue("Debug buildType must enable pseudolocales (en-rXA)", gradleSrc.contains("isPseudoLocalesEnabled = true"))
+    }
+
+    @Test
+    fun assetTypeFilterChipsExposeStringResourcesAndIndirectLocalizationDetectorsCatchRegressions() {
+        assertEquals(
+            "Expected all 10 ASSET_TYPE_FILTER_CHIPS entries",
+            10,
+            InventoryActionLogic.ASSET_TYPE_FILTER_CHIPS.size,
+        )
+        assertTrue(
+            "Every AssetTypeFilterChip must carry a non-zero @StringRes labelRes",
+            InventoryActionLogic.ASSET_TYPE_FILTER_CHIPS.all { it.labelRes != 0 },
+        )
+        assertEquals(
+            Int::class.java,
+            AssetTypeFilterChip::class.java.getDeclaredField("labelRes").type,
+        )
+
+        val badBuildString = """
+            val subtitle = buildString {
+                append("Worn · layer")
+                append(" · ")
+                append("Attached · ")
+            }
+        """.trimIndent()
+        assertEquals(
+            listOf("Worn · layer", "Attached · "),
+            findNonExemptBuildStringLiterals(badBuildString),
+        )
+        assertTrue(
+            findNonExemptBuildStringLiterals(
+                """
+                val subtitle = buildString {
+                    append(localizedLabel)
+                    append(" · ")
+                }
+                """.trimIndent(),
+            ).isEmpty(),
+        )
+
+        val badChipText = """
+            ThemedChip(label = { Text(chip.label, maxLines = 1) })
+        """.trimIndent()
+        assertEquals(listOf("chip.label"), findChipLabelTextCalls(badChipText))
+        assertTrue(
+            findChipLabelTextCalls("""ThemedChip(label = { Text(stringResource(chip.labelRes)) })""").isEmpty(),
+        )
+
+        val badAssetTypeCalls = """
+            val a = InventoryActionLogic.assetTypeLabel(inv, item)
+            val b = InventoryActionLogic.assetTypeLabel(item.assetType)
+            val c = InventoryActionLogic.assetTypeLabelEnglish(item.assetType)
+        """.trimIndent()
+        assertEquals(3, findOmittedContextAssetTypeLabelCalls(badAssetTypeCalls).size)
+        assertTrue(
+            findOmittedContextAssetTypeLabelCalls(
+                """
+                val a = InventoryActionLogic.assetTypeLabel(inv, item, context)
+                val b = InventoryActionLogic.assetTypeLabel(item.assetType, LocalContext.current)
+                val c = InventoryActionLogic.assetTypeLabel(inv, item, ctx)
+                """.trimIndent(),
+            ).isEmpty(),
+        )
     }
 
     private data class WrapperSpec(
@@ -1127,9 +1279,19 @@ class UiLocalizationCoverageTest {
     private val russianPluralInflectionAllowlist = emptySet<String>()
     private val russianParentheticalPluralRegex = Regex("""\(ов\)""", RegexOption.IGNORE_CASE)
     private val russianGenitivePluralAfterCountRegex = Regex(
-        """%1\${'$'}d\s+[\p{IsCyrillic}]{2,}(?:ов|ев|ей)(?![\p{IsCyrillic}])""",
+        """%1\${'$'}d\s+(?:[\p{IsCyrillic}]{2,}(?:ых|их)\s+)?[\p{IsCyrillic}]{2,}(?:ов|ев|ей|ек|ок)(?![\p{IsCyrillic}])""",
         RegexOption.IGNORE_CASE,
     )
+    private val russianObliqueCountGovernorRegex = Regex(
+        """(?:^|[^\p{IsCyrillic}])(?:у|из|для|после|среди|до|от|без|около|более|менее|всех|поиск|копирование|надевание|отправка|связыванием|обновление|получение)\s+$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun hasRussianNominativeGenitivePluralAfterCount(text: String): Boolean {
+        val match = russianGenitivePluralAfterCountRegex.find(text) ?: return false
+        val prefix = text.substring(0, match.range.first)
+        return russianObliqueCountGovernorRegex.find(prefix) == null
+    }
     private val repeatedWordRegex = Regex(
         """(?<![\p{L}\p{N}_])([\p{L}\p{N}_]{2,})(?:[\s・.,،\-]+\1){1,}(?![\p{L}\p{N}_])""",
         RegexOption.IGNORE_CASE,
@@ -1372,6 +1534,9 @@ class UiLocalizationCoverageTest {
                 val distinctForms = items.values.map { it.trim() }.toSet()
                 val oneForm = items["one"]?.trim()
                 val twoForm = items["two"]?.trim()
+                val fewForm = items["few"]?.trim()
+                val manyForm = items["many"]?.trim()
+                val otherForm = items["other"]?.trim()
                 if (distinctForms.size == 1) {
                     violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_plural] (\"${items.values.first()}\")"
                 } else if ("plurals:$name[two]" !in allowed &&
@@ -1380,6 +1545,15 @@ class UiLocalizationCoverageTest {
                     oneForm == twoForm
                 ) {
                     violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_dual] (\"$twoForm\")"
+                } else if (twoForm != null &&
+                    fewForm != null &&
+                    manyForm != null &&
+                    otherForm != null &&
+                    twoForm == fewForm &&
+                    fewForm == manyForm &&
+                    manyForm == otherForm
+                ) {
+                    violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_non_singular] (\"$twoForm\")"
                 }
             }
             if (localeDirName == "values-ru" &&
@@ -1390,6 +1564,7 @@ class UiLocalizationCoverageTest {
                 val distinctForms = items.values.map { it.trim() }.toSet()
                 val oneForm = items["one"]?.trim()
                 val fewForm = items["few"]?.trim()
+                val manyForm = items["many"]?.trim()
                 val parentheticalForm = items.values.firstOrNull { russianParentheticalPluralRegex.find(it) != null }
                 if (parentheticalForm != null) {
                     violations += "$localeDirName/$fileName:plurals:$name [russian_parenthetical_plural] (\"$parentheticalForm\")"
@@ -1404,6 +1579,13 @@ class UiLocalizationCoverageTest {
                     oneForm == fewForm
                 ) {
                     violations += "$localeDirName/$fileName:plurals:$name [russian_collapsed_one_few] (\"$oneForm\")"
+                } else if (distinctForms.size > 1 &&
+                    fewForm != null &&
+                    manyForm != null &&
+                    fewForm == manyForm &&
+                    hasRussianNominativeGenitivePluralAfterCount(fewForm)
+                ) {
+                    violations += "$localeDirName/$fileName:plurals:$name [russian_collapsed_few_many_genitive] (\"$fewForm\")"
                 }
             }
             for ((quantity, text) in items) {
@@ -2175,6 +2357,22 @@ class UiLocalizationCoverageTest {
                     "many" to "ملخص (%1\$d رسالة)",
                     "other" to "ملخص (%1\$d رسالة)",
                 ),
+                "bad_collapsed_non_singular" to mapOf(
+                    "zero" to "تم تشغيل %1\$d سكربتات في %2\$s",
+                    "one" to "تم تشغيل %1\$d سكربت في %2\$s",
+                    "two" to "تم تشغيل %1\$d سكربتات في %2\$s",
+                    "few" to "تم تشغيل %1\$d سكربتات في %2\$s",
+                    "many" to "تم تشغيل %1\$d سكربتات في %2\$s",
+                    "other" to "تم تشغيل %1\$d سكربتات في %2\$s",
+                ),
+                "chat_conference_invite_sent" to mapOf(
+                    "zero" to "تمت دعوة %1\$d مشارك",
+                    "one" to "تمت دعوة %1\$d مشارك",
+                    "two" to "تمت دعوة %1\$d مشاركين",
+                    "few" to "تمت دعوة %1\$d مشاركين",
+                    "many" to "تمت دعوة %1\$d مشاركاً",
+                    "other" to "تمت دعوة %1\$d مشارك",
+                ),
                 "good_distinct" to mapOf(
                     "zero" to "لا توجد قيود نشطة (%1\$d)",
                     "one" to "قيد واحد نشط (%1\$d)",
@@ -2196,14 +2394,17 @@ class UiLocalizationCoverageTest {
             basePlurals = mapOf(
                 "bad_collapsed" to "%1\$d active restrictions",
                 "bad_collapsed_dual" to "Catch-up (%1\$d messages)",
+                "bad_collapsed_non_singular" to "Started %1\$d scripts in %2\$s",
+                "chat_conference_invite_sent" to "Invited %1\$d participants",
                 "good_distinct" to "%1\$d active restrictions",
                 "chat_ai_digest_slurls_badge" to "%1\$d SLURLs",
             ),
             allowlist = mapOf("global" to setOf("plurals:chat_ai_digest_slurls_badge")),
         )
-        assertEquals(2, arPluralViolations.size)
+        assertEquals(3, arPluralViolations.size)
         assertTrue(arPluralViolations.any { "[collapsed_arabic_plural]" in it && "bad_collapsed" in it })
         assertTrue(arPluralViolations.any { "[collapsed_arabic_dual]" in it && "bad_collapsed_dual" in it })
+        assertTrue(arPluralViolations.any { "[collapsed_arabic_non_singular]" in it && "bad_collapsed_non_singular" in it })
 
         // 3b. Russian plural inflection guards vs valid inflected, invariant, and allowlisted plurals
         val ruPluralViolations = findSemanticQualityViolations(
@@ -2229,11 +2430,35 @@ class UiLocalizationCoverageTest {
                     "many" to "%1\$d / %2\$d байт",
                     "other" to "%1\$d / %2\$d байт",
                 ),
+                "bad_few_eq_many_noun" to mapOf(
+                    "one" to "Распределён %1\$d набор по %2\$s",
+                    "few" to "Распределено %1\$d наборов по %2\$s",
+                    "many" to "Распределено %1\$d наборов по %2\$s",
+                    "other" to "Распределено %1\$d наборов по %2\$s",
+                ),
+                "bad_few_eq_many_adj_noun" to mapOf(
+                    "one" to "Пропущен %1\$d заблокированный набор",
+                    "few" to "Пропущено %1\$d заблокированных наборов",
+                    "many" to "Пропущено %1\$d заблокированных наборов",
+                    "other" to "Пропущено %1\$d заблокированных наборов",
+                ),
+                "bad_few_eq_many_fem_adj_noun" to mapOf(
+                    "one" to "Обнаружена %1\$d ключевая точка · %2\$s",
+                    "few" to "Обнаружено %1\$d ключевых точек · %2\$s",
+                    "many" to "Обнаружено %1\$d ключевых точек · %2\$s",
+                    "other" to "Обнаружено %1\$d ключевых точек · %2\$s",
+                ),
                 "good_inflected" to mapOf(
                     "one" to "Загрузка: %1\$d меш · %2\$d текстур",
                     "few" to "Загрузка: %1\$d меша · %2\$d текстур",
                     "many" to "Загрузка: %1\$d мешей · %2\$d текстур",
                     "other" to "Загрузка: %1\$d мешей · %2\$d текстур",
+                ),
+                "good_oblique_few_eq_many" to mapOf(
+                    "one" to "Копирование %1\$d объекта в инвентарь…",
+                    "few" to "Копирование %1\$d объектов в инвентарь…",
+                    "many" to "Копирование %1\$d объектов в инвентарь…",
+                    "other" to "Копирование %1\$d объектов в инвентарь…",
                 ),
                 "good_invariant_photo" to mapOf(
                     "one" to "%1\$d фото",
@@ -2253,16 +2478,23 @@ class UiLocalizationCoverageTest {
                 "bad_parenthetical" to "Aligned planar faces across %1\$d objects",
                 "bad_genitive_all_identical" to "Loading: %1\$d meshes · %2\$d textures",
                 "bad_one_eq_few" to "%1\$d / %2\$d bytes",
+                "bad_few_eq_many_noun" to "Distributed %1\$d linksets along %2\$s",
+                "bad_few_eq_many_adj_noun" to "Skipped %1\$d locked linksets",
+                "bad_few_eq_many_fem_adj_noun" to "%1\$d landmarks detected · %2\$s",
                 "good_inflected" to "Loading: %1\$d meshes · %2\$d textures",
+                "good_oblique_few_eq_many" to "Copying %1\$d items to inventory…",
                 "good_invariant_photo" to "%1\$d photos",
                 "good_allowlisted_ru" to "%1\$d meshes",
             ),
             allowlist = mapOf("values-ru" to setOf("plurals:good_allowlisted_ru")),
         )
-        assertEquals(3, ruPluralViolations.size)
+        assertEquals(6, ruPluralViolations.size)
         assertTrue(ruPluralViolations.any { "[russian_parenthetical_plural]" in it && "bad_parenthetical" in it })
         assertTrue(ruPluralViolations.any { "[russian_uninflected_genitive_plural]" in it && "bad_genitive_all_identical" in it })
         assertTrue(ruPluralViolations.any { "[russian_collapsed_one_few]" in it && "bad_one_eq_few" in it })
+        assertTrue(ruPluralViolations.any { "[russian_collapsed_few_many_genitive]" in it && "bad_few_eq_many_noun" in it })
+        assertTrue(ruPluralViolations.any { "[russian_collapsed_few_many_genitive]" in it && "bad_few_eq_many_adj_noun" in it })
+        assertTrue(ruPluralViolations.any { "[russian_collapsed_few_many_genitive]" in it && "bad_few_eq_many_fem_adj_noun" in it })
 
         // 4. Diacritic-aware repetition-loop detection (catches vocalized Arabic loops, allows valid vocalization and Japanese dakuten)
         val arDiacriticViolations = findSemanticQualityViolations(
