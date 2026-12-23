@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -743,7 +741,7 @@ private fun NotificationChannelActionRow(
             modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                imageVector = LinkpointIcons.Media.VolumeOn,
                 contentDescription = previewContentDescription,
                 modifier = Modifier.size(18.dp),
             )

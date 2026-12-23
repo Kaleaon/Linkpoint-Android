@@ -1160,7 +1160,27 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_dock_sun_cd">Open environment settings</string>
     <string name="shell_desktop_dock_voice">VOICE</string>
     <string name="shell_desktop_dock_voice_cd">Toggle voice controls</string>
+    <string name="shell_desktop_floater_cache">Cache</string>
+    <string name="shell_desktop_floater_chat">Chat</string>
+    <string name="shell_desktop_floater_diagnostics">Diagnostics</string>
+    <string name="shell_desktop_floater_friends">Friends</string>
+    <string name="shell_desktop_floater_grid_console">Grid Console</string>
+    <string name="shell_desktop_floater_groups">Groups</string>
+    <string name="shell_desktop_floater_inventory">Inventory</string>
+    <string name="shell_desktop_floater_map">Map</string>
+    <string name="shell_desktop_floater_mute_list">Mute List</string>
+    <string name="shell_desktop_floater_notices">Notices</string>
+    <string name="shell_desktop_floater_objects">Objects</string>
+    <string name="shell_desktop_floater_offline_grid">Offline Grid</string>
     <string name="shell_desktop_floater_open">Open</string>
+    <string name="shell_desktop_floater_outfits">Outfits</string>
+    <string name="shell_desktop_floater_parcel">Parcel</string>
+    <string name="shell_desktop_floater_profile">Profile</string>
+    <string name="shell_desktop_floater_radar">Radar</string>
+    <string name="shell_desktop_floater_search">Search</string>
+    <string name="shell_desktop_floater_settings">Settings</string>
+    <string name="shell_desktop_floater_teleport">Teleport</string>
+    <string name="shell_desktop_floater_transactions">Transactions</string>
     <string name="shell_desktop_menu_build">Build</string>
     <string name="shell_desktop_menu_edit">Edit</string>
     <string name="shell_desktop_menu_file">File</string>
@@ -1621,8 +1641,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d unread</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, signal strength %3$d of %4$d</string>
     <string name="shell_pipboy_telemetry_pos" translatable="false">POS</string>
+    <string name="shell_pipboy_telemetry_unavailable">Unavailable</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>

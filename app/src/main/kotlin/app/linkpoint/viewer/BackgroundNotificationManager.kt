@@ -514,7 +514,7 @@ internal class UnreadNotificationStore(
     private data class MutableConversation(
         val conversationKey: String,
         val notificationId: Int,
-        val baseChannel: BackgroundNotificationChannel,
+        var baseChannel: BackgroundNotificationChannel,
         var deliveryChannel: BackgroundNotificationChannel,
         var title: String,
         var deepLink: NotificationDeepLink,
@@ -565,6 +565,7 @@ internal class UnreadNotificationStore(
 
         convo.title = cleanTitle
         convo.deepLink = deepLink
+        convo.baseChannel = baseChannel
         convo.deliveryChannel = deliveryChannel
         if (replyPeerId != null) convo.replyPeerId = replyPeerId
         if (replySessionId != null) convo.replySessionId = replySessionId
@@ -1530,6 +1531,7 @@ internal class AndroidBackgroundNotificationPoster(
         snapshot: UnreadConversationSnapshot,
     ): UnreadConversationSnapshot {
         val isChat = snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM ||
+            snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
             snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT ||
             snapshot.baseChannel == BackgroundNotificationChannel.LOCAL_CHAT
         val redactedTitle = if (isChat) {
@@ -2159,57 +2161,70 @@ internal class AndroidBackgroundNotificationPoster(
 
         /**
          * Resolves the logical [BackgroundNotificationChannel] for an inline direct-reply update or
-         * error notification, preserving [BackgroundNotificationChannel.VIP_FRIEND_IM] from either
-         * [snapshot] or [DirectReplyRequest.channelId] before falling back to
-         * [DirectReplyTarget.toNotificationChannel].
+         * error notification, preserving [BackgroundNotificationChannel.VIP_FRIEND_IM] from
+         * [snapshot], [DirectReplyRequest.target], or [DirectReplyRequest.channelId] before falling
+         * back to [DirectReplyTarget.toNotificationChannel].
          */
         internal fun resolveDirectReplyChannel(
             request: DirectReplyRequest,
             snapshot: UnreadConversationSnapshot? = null,
         ): BackgroundNotificationChannel {
-            snapshot?.deliveryChannel?.let { return it }
-            val rawChannelId = request.channelId.trim()
             if (
-                rawChannelId == BackgroundNotificationChannel.VIP_FRIEND_IM.channelId ||
-                rawChannelId.startsWith("${BackgroundNotificationChannel.VIP_FRIEND_IM.channelId}_v")
+                snapshot?.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
+                snapshot?.deliveryChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
             ) {
                 return BackgroundNotificationChannel.VIP_FRIEND_IM
             }
-            return request.target.toNotificationChannel()
+            val targetChannel = request.target.toNotificationChannel()
+            if (targetChannel == BackgroundNotificationChannel.VIP_FRIEND_IM) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            if (request.target is DirectReplyTarget.PrivateIm && ChatDirectReply.isVipFriendChannelId(request.channelId)) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            return snapshot?.deliveryChannel ?: targetChannel
         }
 
-        internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? = when {
-            snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
-                (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
-                peerId = snapshot.replyPeerId,
-                sessionId = snapshot.replySessionId,
-                peerName = snapshot.title,
-            )
+        internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? {
+            val isPrivateImBase = snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM ||
+                snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
+            val isVipFriend = snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
+                snapshot.deliveryChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
+            return when {
+                isPrivateImBase &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.replyPeerId,
+                    sessionId = snapshot.replySessionId,
+                    peerName = snapshot.title,
+                    isVipFriend = isVipFriend,
+                )
 
-            snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
-                peerId = snapshot.deepLink.targetId,
-                sessionId = null,
-                peerName = snapshot.title,
-            )
+                isPrivateImBase &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.deepLink.targetId,
+                    sessionId = null,
+                    peerName = snapshot.title,
+                    isVipFriend = isVipFriend,
+                )
 
-            snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT &&
-                snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
-                groupId = snapshot.deepLink.targetId,
-                groupName = snapshot.title,
-            )
+                snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT &&
+                    snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
+                    groupId = snapshot.deepLink.targetId,
+                    groupName = snapshot.title,
+                )
 
-            snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.CONFERENCE_CHAT &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.ConferenceChat(
-                sessionId = snapshot.deepLink.targetId,
-                conferenceTitle = snapshot.title,
-            )
+                snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
+                    snapshot.deepLink.destination == NotificationDestination.CONFERENCE_CHAT &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.ConferenceChat(
+                    sessionId = snapshot.deepLink.targetId,
+                    conferenceTitle = snapshot.title,
+                )
 
-            else -> null
+                else -> null
+            }
         }
     }
 }
@@ -2767,7 +2782,11 @@ class BackgroundNotificationManager internal constructor(
         val isVipIm = entry.kind == ChatKind.IM && senderId != null && isVipFriend(senderId)
         if (session.doNotDisturb.value && !isVipIm) return
         if (senderId != null && senderId in mutedIdsProvider()) return
-        val classification = AlertEventClassifier.classifyChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
+        val classification = AlertEventClassifier.classifyChat(
+            entry,
+            keywordMatcher = keywordMatcherProvider(),
+            isVipFriend = isVipFriend,
+        ) ?: return
         val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
         val deliveryChannel = classification.backgroundChannel.toNotificationChannel()
         val strings = stringsProvider()
@@ -2798,9 +2817,14 @@ class BackgroundNotificationManager internal constructor(
                 val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
                 val convoKey = targetId?.let { privateImKey(it) } ?: "im:name:${rawSenderName.lowercase()}"
                 val isOpenInBubble = isConversationOpenInBubble(convoKey)
+                val baseChannel = if (isVipIm) {
+                    BackgroundNotificationChannel.VIP_FRIEND_IM
+                } else {
+                    BackgroundNotificationChannel.PRIVATE_IM
+                }
                 val snapshot = store.appendMessage(
                     conversationKey = convoKey,
-                    baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                    baseChannel = baseChannel,
                     deliveryChannel = effectiveDeliveryChannel,
                     title = visibleSenderName,
                     lineText = visibleText,
@@ -3777,6 +3801,7 @@ internal fun rotateVersionedChannel(
 
 internal fun AlertBackgroundChannel.toNotificationChannel(): BackgroundNotificationChannel = when (this) {
     AlertBackgroundChannel.PRIVATE_IM -> BackgroundNotificationChannel.PRIVATE_IM
+    AlertBackgroundChannel.VIP_FRIEND_IM -> BackgroundNotificationChannel.VIP_FRIEND_IM
     AlertBackgroundChannel.GROUP_CHAT -> BackgroundNotificationChannel.GROUP_CHAT
     AlertBackgroundChannel.LOCAL_CHAT -> BackgroundNotificationChannel.LOCAL_CHAT
     AlertBackgroundChannel.INVENTORY_OFFERS -> BackgroundNotificationChannel.INVENTORY_OFFERS
