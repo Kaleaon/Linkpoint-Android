@@ -14,10 +14,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.MutableIntState
@@ -63,6 +61,7 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -524,7 +523,7 @@ private fun GridSearchScreenState.SearchQueryTextField(
                         .testTag("grid_search_clear"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.commerce_grid_search_clear),
                     )
                 }
@@ -548,7 +547,7 @@ private fun GridSearchScreenState.SearchActionButtons(
         enabled = isConnected && !searchState.searching,
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
     ) {
-        Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text(stringResource(R.string.commerce_grid_search_find))
     }
