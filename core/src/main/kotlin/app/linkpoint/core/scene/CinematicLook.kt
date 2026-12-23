@@ -321,9 +321,9 @@ object CinematicLook {
     }
 
     /**
-     * Determine whether live dual-viewport split-wipe is permitted, or must automatically fall
-     * back to single-pass press-and-hold bypass under battery saver, thermal throttling, stereo
-     * preview, GLES fallback, or 360-degree panorama capture.
+     * Determine whether live split-wipe comparison is permitted, or must automatically fall back
+     * to single-pass press-and-hold bypass under battery saver, thermal throttling, stereo
+     * preview, OpenGL ES 2.0 direct fallback, or 360-degree panorama capture.
      */
     fun resolveLiveSplitWipeAvailability(
         batterySaverEnabled: Boolean,
@@ -331,6 +331,7 @@ object CinematicLook {
         stereoPreviewEnabled: Boolean,
         isFilamentBackend: Boolean,
         capturingPanorama: Boolean = false,
+        isGles3PostProcessSupported: Boolean = false,
     ): LiveSplitWipeAvailability = when {
         capturingPanorama -> LiveSplitWipeAvailability(
             available = false,
@@ -352,7 +353,7 @@ object CinematicLook {
             fallbackReason = LiveSplitWipeFallbackReason.STEREO_PREVIEW,
         )
 
-        !isFilamentBackend -> LiveSplitWipeAvailability(
+        !isFilamentBackend && !isGles3PostProcessSupported -> LiveSplitWipeAvailability(
             available = false,
             fallbackReason = LiveSplitWipeFallbackReason.GLES_BACKEND,
         )

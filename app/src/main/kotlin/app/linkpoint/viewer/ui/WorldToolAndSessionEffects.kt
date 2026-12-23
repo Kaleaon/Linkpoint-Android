@@ -181,8 +181,13 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     LaunchedEffect(renderer, disableCameraConstraints) {
         renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
     }
-    LaunchedEffect(deviceTier, batterySaver) {
-        val clampedFormat = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
+    LaunchedEffect(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        val clampedFormat = SnapshotCapture.clampFormatForDevice(
+            format = selectedSnapshotFormat,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         if (clampedFormat != selectedSnapshotFormat) {
             selectedSnapshotFormat = clampedFormat
         }
