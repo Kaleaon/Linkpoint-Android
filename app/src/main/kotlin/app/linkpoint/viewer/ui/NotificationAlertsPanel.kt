@@ -116,6 +116,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsStateWithLifecycle()
+    val notifyVipFriendIm by host.notifyVipFriendIm.collectAsStateWithLifecycle()
     val notifyGroupChat by host.notifyGroupChat.collectAsStateWithLifecycle()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsStateWithLifecycle()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsStateWithLifecycle()
@@ -347,6 +348,13 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             descRes = R.string.sound_notif_channel_private_im_desc,
             enabled = notifyPrivateIm,
             onEnabledChange = host::setNotifyPrivateIm,
+        ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            titleRes = R.string.notif_channel_vip_friend_im_name,
+            descRes = R.string.notif_channel_vip_friend_im_desc,
+            enabled = notifyVipFriendIm,
+            onEnabledChange = host::setNotifyVipFriendIm,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.GROUP_CHAT,

@@ -74,6 +74,7 @@ enum class BackgroundNotificationChannel(
     @param:StringRes val descriptionRes: Int,
     val importance: Int,
     val showBadge: Boolean = true,
+    val bypassDnd: Boolean = false,
 ) {
     PRIVATE_IM(
         channelId = "private_im",
@@ -82,6 +83,15 @@ enum class BackgroundNotificationChannel(
         displayNameRes = R.string.notif_channel_private_im_name,
         descriptionRes = R.string.notif_channel_private_im_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    VIP_FRIEND_IM(
+        channelId = "vip_friend_im",
+        displayName = "VIP Friend IMs",
+        description = "Direct instant messages from starred VIP friends that can break through Do Not Disturb",
+        displayNameRes = R.string.notif_channel_vip_friend_im_name,
+        descriptionRes = R.string.notif_channel_vip_friend_im_desc,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+        bypassDnd = true,
     ),
     GROUP_CHAT(
         channelId = "group_chat",
@@ -781,7 +791,9 @@ internal class UnreadNotificationStore(
                 BackgroundNotificationChannel.EVENT_REMINDERS,
                 -> NotificationDestination.WORLD_ALERTS
 
-                BackgroundNotificationChannel.PRIVATE_IM -> NotificationDestination.PRIVATE_IM
+                BackgroundNotificationChannel.PRIVATE_IM,
+                BackgroundNotificationChannel.VIP_FRIEND_IM,
+                -> NotificationDestination.PRIVATE_IM
 
                 BackgroundNotificationChannel.GROUP_CHAT -> NotificationDestination.GROUP_CHAT
 
@@ -863,9 +875,10 @@ internal class UnreadNotificationStore(
     }
 
     private fun channelPriority(channel: BackgroundNotificationChannel): Int = when (channel) {
-        BackgroundNotificationChannel.MCP_APPROVALS -> 8
-        BackgroundNotificationChannel.EVENT_REMINDERS -> 7
-        BackgroundNotificationChannel.KEYWORD_ALERTS -> 6
+        BackgroundNotificationChannel.MCP_APPROVALS -> 9
+        BackgroundNotificationChannel.EVENT_REMINDERS -> 8
+        BackgroundNotificationChannel.KEYWORD_ALERTS -> 7
+        BackgroundNotificationChannel.VIP_FRIEND_IM -> 6
         BackgroundNotificationChannel.WORLD_ALERTS -> 5
         BackgroundNotificationChannel.INVENTORY_OFFERS -> 4
         BackgroundNotificationChannel.PRIVATE_IM -> 3
@@ -910,6 +923,7 @@ internal object ConversationBubblePolicy {
         return when {
             (
                 channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                    channel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
                     channel == BackgroundNotificationChannel.KEYWORD_ALERTS
                 ) &&
                 deepLink.destination == NotificationDestination.PRIVATE_IM -> "conv_im_$targetId"
@@ -1094,6 +1108,9 @@ internal class AndroidBackgroundNotificationPoster(
                 setBypassDnd(sourceChannel.canBypassDnd())
             } else {
                 setShowBadge(channel.showBadge)
+                if (channel.bypassDnd) {
+                    setBypassDnd(true)
+                }
             }
             if (existingChannel != null) {
                 setSound(existingChannel.sound, existingChannel.audioAttributes)
@@ -1109,6 +1126,7 @@ internal class AndroidBackgroundNotificationPoster(
                 setAllowBubbles(sourceChannel.canBubble())
             } else if (
                 channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                channel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
                 channel == BackgroundNotificationChannel.GROUP_CHAT ||
                 channel == BackgroundNotificationChannel.KEYWORD_ALERTS
             ) {
@@ -2205,6 +2223,8 @@ class BackgroundNotificationManager internal constructor(
     private val reconnectRestoreWatermarkFlow: StateFlow<ReconnectRestoreWatermark> =
         session.reconnectRestoreWatermark,
     private val beforeInitialChannelRegistration: (() -> Unit)? = null,
+    private val notifyVipFriendIm: StateFlow<Boolean> = MutableStateFlow(true),
+    private val isVipFriend: (UUID) -> Boolean = { false },
 ) {
     constructor(
         context: Context,
@@ -2233,6 +2253,8 @@ class BackgroundNotificationManager internal constructor(
         canSendIm: (UUID?) -> Boolean = { true },
         canShowLocation: () -> Boolean = { true },
         beforeInitialChannelRegistration: (() -> Unit)? = null,
+        notifyVipFriendIm: StateFlow<Boolean> = MutableStateFlow(true),
+        isVipFriend: (UUID) -> Boolean = { false },
     ) : this(
         session = session,
         scope = scope,
@@ -2264,6 +2286,8 @@ class BackgroundNotificationManager internal constructor(
         canSendIm = canSendIm,
         canShowLocation = canShowLocation,
         beforeInitialChannelRegistration = beforeInitialChannelRegistration,
+        notifyVipFriendIm = notifyVipFriendIm,
+        isVipFriend = isVipFriend,
     )
 
     private data class TrackedQueuedDirectReply(
@@ -2698,8 +2722,10 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onIncomingChatEntry(entry: ChatEntry) {
-        if (appInForeground.value || session.doNotDisturb.value) return
+        if (appInForeground.value) return
         val senderId = entry.fromId
+        val isVipIm = entry.kind == ChatKind.IM && senderId != null && isVipFriend(senderId)
+        if (session.doNotDisturb.value && !isVipIm) return
         if (senderId != null && senderId in mutedIdsProvider()) return
         val classification = AlertEventClassifier.classifyChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
         val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
@@ -2710,7 +2736,16 @@ class BackgroundNotificationManager internal constructor(
         val fromSelf = session.selfId != null && entry.fromId == session.selfId
         when (entry.kind) {
             ChatKind.IM -> {
-                if (!isKeywordMatch && !notifyPrivateIm.value) return
+                if (isVipIm) {
+                    if (!isKeywordMatch && !notifyVipFriendIm.value) return
+                } else {
+                    if (!isKeywordMatch && !notifyPrivateIm.value) return
+                }
+                val effectiveDeliveryChannel = if (isVipIm) {
+                    BackgroundNotificationChannel.VIP_FRIEND_IM
+                } else {
+                    deliveryChannel
+                }
                 val targetId = entry.fromId ?: entry.sessionId
                 val rawSenderName = entry.fromName.ifBlank {
                     targetId?.let { session.knownName(it) } ?: strings.fallbackResident
@@ -2726,7 +2761,7 @@ class BackgroundNotificationManager internal constructor(
                 val snapshot = store.appendMessage(
                     conversationKey = convoKey,
                     baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
-                    deliveryChannel = deliveryChannel,
+                    deliveryChannel = effectiveDeliveryChannel,
                     title = visibleSenderName,
                     lineText = visibleText,
                     timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -2747,7 +2782,7 @@ class BackgroundNotificationManager internal constructor(
                 )
                 postIncomingConversation(
                     snapshot = postSnapshot,
-                    bypassCooldown = isKeywordMatch,
+                    bypassCooldown = isKeywordMatch || isVipIm,
                     suppressForOpenBubble = isOpenInBubble,
                 )
                 syncSummary()

@@ -30,6 +30,7 @@ class DressingRoomTrimCoordinator<T : Any>(
         trimMaterials: (aggressive: Boolean) -> Unit,
         reclaimRetiredMaterials: () -> Unit,
         markSceneDirty: () -> Unit,
+        clearStagingPool: () -> Unit = {},
     ) {
         if (tier.isAggressive) {
             clearDrawnScene()
@@ -42,6 +43,7 @@ class DressingRoomTrimCoordinator<T : Any>(
             }
             trimMaterials(true)
             reclaimRetiredMaterials()
+            clearStagingPool()
             if (evictedCount > 0) {
                 texturesEvictedByTrim = true
             }
@@ -66,6 +68,7 @@ class DressingRoomTrimCoordinator<T : Any>(
             }
             trimMaterials(false)
             reclaimRetiredMaterials()
+            clearStagingPool()
             if (evictedPbr) {
                 texturesEvictedByTrim = true
                 markSceneDirty()

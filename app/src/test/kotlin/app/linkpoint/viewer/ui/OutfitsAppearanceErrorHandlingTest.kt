@@ -365,7 +365,8 @@ class OutfitsAppearanceErrorHandlingTest {
 
     @Test
     fun bodyShapeAndBomCardEnforceLiveStatusAndInteractiveWearableChips() {
-        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt")
         val dialogSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
 
         assertTrue(

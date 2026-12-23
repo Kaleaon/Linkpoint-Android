@@ -845,6 +845,8 @@
     <string name="settings_controls_settings_binding_conflict">結合の紛争</string>
     <string name="settings_controls_settings_camera_look_sensitivity">カメラの一見の感受性: %1$s</string>
     <string name="settings_controls_settings_clear_binding">明確な結合</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s はデスクトップショートカット「%2$s」に予約されており、3Dビューポートにフォーカスがある間はそちらが遮断されます。このまま割り当てますか？</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">デスクトップショートカットと競合: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">ゲームコントローラー(Second Lifeツインスティック)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">ハードウェア キーボード(SL標準)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">逆に見る X (Yaw)</string>

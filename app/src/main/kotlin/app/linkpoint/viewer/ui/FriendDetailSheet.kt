@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -54,6 +56,8 @@ internal fun FriendDetailSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val vipFriendIds by host.vipFriendIds.collectAsStateWithLifecycle()
+    val isVip = friend.id in vipFriendIds
     val saved = contacts.any { it.id == friend.id.toString() }
     val blocked = friend.id in mutedIds
     val resolvedSetInfo = ContactSets.resolve(contactSetState, friend.id, isBlocked = blocked)
@@ -262,6 +266,22 @@ internal fun FriendDetailSheetContent(
                             host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
                         },
                         modifier = Modifier.testTag("friend_save_contact_${friend.id}"),
+                    )
+                    val vipLabel = stringResource(
+                        if (isVip) R.string.social_people_vip_friend_active else R.string.social_people_vip_friend,
+                    )
+                    ThemedHudChip(
+                        label = vipLabel,
+                        icon = if (isVip) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                        checked = isVip,
+                        enabled = friend.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            vipLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { host.toggleVipFriend(friend.id) },
+                        modifier = Modifier.testTag("friend_vip_${friend.id}"),
                     )
                 }
             }

@@ -18,6 +18,11 @@ import os
 import sys
 import xml.etree.ElementTree as ET
 
+_CI_DIR = os.path.dirname(os.path.abspath(__file__))
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+from strict_json import load_json_strict, require_valid_commit_sha
+
 
 MAX_TRACE_CHARS = 3000
 DEFAULT_SLOWEST_LIMIT = 10
@@ -278,8 +283,15 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
             f"(expected {LATENCY_BASELINE_SCHEMA_VERSION})"
         )
 
-    if "commit" in data and not isinstance(data.get("commit"), dict):
-        raise ValueError(f"Latency baseline file {source!r} 'commit' must be a JSON object")
+    if "commit" in data:
+        commit_info = data.get("commit")
+        if not isinstance(commit_info, dict):
+            raise ValueError(f"Latency baseline file {source!r} 'commit' must be a JSON object")
+        if "sha" in commit_info:
+            require_valid_commit_sha(
+                commit_info.get("sha"),
+                f"Latency baseline file {source!r} commit.sha",
+            )
 
     if "environment" in data and not isinstance(data.get("environment"), dict):
         raise ValueError(f"Latency baseline file {source!r} 'environment' must be a JSON object")
@@ -365,14 +377,13 @@ def load_latency_baseline(baseline_path):
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Latency baseline file not found: {baseline_path}")
-    with open(baseline_path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = load_json_strict(baseline_path)
     return validate_latency_baseline_document(data, source=baseline_path)
 
 
 def compare_latency_against_baseline(latency_reports, baseline_doc):
     """Compare live-latency operation timings against a committed latency baseline JSON."""
-    if not latency_reports or not isinstance(baseline_doc, dict):
+    if not isinstance(baseline_doc, dict):
         return []
     defaults = baseline_doc.get("defaults") if isinstance(baseline_doc.get("defaults"), dict) else {}
     default_soft = float(defaults.get("softThresholdPct", DEFAULT_LATENCY_SOFT_THRESHOLD_PCT))
@@ -381,7 +392,8 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     metrics_map = baseline_doc.get("metrics") if isinstance(baseline_doc.get("metrics"), dict) else {}
 
     rows = []
-    for report in latency_reports:
+    seen_keys = set()
+    for report in latency_reports or []:
         suite = report.get("suite") or ""
         test_name = report.get("testName") or ""
         label = f"{suite}.{test_name}" if suite else test_name
@@ -393,11 +405,27 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
             if not op_name or not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
                 continue
             key = f"{label}::{op_name}"
+            seen_keys.add(key)
             base_entry = metrics_map.get(key)
-            if not isinstance(base_entry, dict):
-                continue
-            base_ms = base_entry.get("elapsedMs")
-            if not isinstance(base_ms, (int, float)) or isinstance(base_ms, bool):
+            base_ms = base_entry.get("elapsedMs") if isinstance(base_entry, dict) else None
+            if (
+                not isinstance(base_entry, dict)
+                or not isinstance(base_ms, (int, float))
+                or isinstance(base_ms, bool)
+            ):
+                rows.append({
+                    "key": key,
+                    "label": label,
+                    "operation": op_name,
+                    "currentMs": float(elapsed),
+                    "baselineMs": None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "softThresholdPct": default_soft,
+                    "hardThresholdPct": default_hard,
+                    "minDeltaMs": default_min_delta,
+                    "status": "NEW",
+                })
                 continue
             soft_pct = float(base_entry.get("softThresholdPct", default_soft))
             hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
@@ -428,6 +456,36 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                 "minDeltaMs": min_delta,
                 "status": status,
             })
+
+    for expected_key in sorted(metrics_map.keys()):
+        if expected_key in seen_keys:
+            continue
+        base_entry = metrics_map.get(expected_key)
+        if not isinstance(base_entry, dict):
+            continue
+        base_ms = base_entry.get("elapsedMs")
+        if not isinstance(base_ms, (int, float)) or isinstance(base_ms, bool):
+            continue
+        if "::" in expected_key:
+            label, op_name = expected_key.split("::", 1)
+        else:
+            label, op_name = expected_key, expected_key
+        soft_pct = float(base_entry.get("softThresholdPct", default_soft))
+        hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
+        min_delta = float(base_entry.get("minDeltaMs", default_min_delta))
+        rows.append({
+            "key": expected_key,
+            "label": label,
+            "operation": op_name,
+            "currentMs": None,
+            "baselineMs": float(base_ms),
+            "deltaMs": None,
+            "deltaPct": None,
+            "softThresholdPct": soft_pct,
+            "hardThresholdPct": hard_pct,
+            "minDeltaMs": min_delta,
+            "status": "MISSING",
+        })
     return rows
 
 
@@ -435,7 +493,15 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None):
     out = stream or sys.stdout
     for row in latency_comparison or []:
         status = row.get("status")
-        if status not in ("WARN", "FAIL"):
+        if status not in ("WARN", "FAIL", "MISSING"):
+            continue
+        if status == "MISSING":
+            title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
+            body = escape_annotation_value(
+                f"Expected baselined latency metric {row['key']} "
+                f"(baseline {row['baselineMs']:.0f}ms) did not run."
+            )
+            print(f"::error title={title}::{body}", file=out)
             continue
         level = "error" if status == "FAIL" else "warning"
         title = escape_annotation_property(f"Live Latency Regression: {row['key']}")
@@ -626,21 +692,26 @@ def render_markdown(
                 lines.append(f"- **`{label}`**: {msg}")
             lines.append("")
 
-        if latency_comparison:
-            lines.extend([
-                "#### Live Latency Baseline Comparison",
-                "",
-                "| Test / Operation | Current (ms) | Baseline (ms) | Delta | Status |",
-                "| :--- | ---: | ---: | ---: | :--- |",
-            ])
-            for row in latency_comparison:
+    if latency_comparison:
+        lines.extend([
+            "#### Live Latency Baseline Comparison",
+            "",
+            "| Test / Operation | Current (ms) | Baseline (ms) | Delta | Status |",
+            "| :--- | ---: | ---: | ---: | :--- |",
+        ])
+        for row in latency_comparison:
+            current_str = f"{row['currentMs']:.0f}" if row.get("currentMs") is not None else "—"
+            base_str = f"{row['baselineMs']:.0f}" if row.get("baselineMs") is not None else "—"
+            if row.get("deltaMs") is not None and row.get("deltaPct") is not None:
                 pct_str = f"{row['deltaPct']:+.1f}%" if math.isfinite(row["deltaPct"]) else "+inf%"
                 delta_str = f"{row['deltaMs']:+.0f}ms ({pct_str})"
-                lines.append(
-                    f"| `{_escape_md_cell(row['key'])}` | {row['currentMs']:.0f} | "
-                    f"{row['baselineMs']:.0f} | {delta_str} | `{row['status']}` |"
-                )
-            lines.append("")
+            else:
+                delta_str = "—"
+            lines.append(
+                f"| `{_escape_md_cell(row['key'])}` | {current_str} | "
+                f"{base_str} | {delta_str} | `{row['status']}` |"
+            )
+        lines.append("")
 
     if include_log_section:
         lines.append(f"### {log_title}")
@@ -803,7 +874,9 @@ def main(argv=None):
             f.write(markdown)
     else:
         print(markdown)
-    if args.fail_on_latency_regression and any(r.get("status") == "FAIL" for r in latency_comparison):
+    if args.fail_on_latency_regression and any(
+        r.get("status") in ("FAIL", "MISSING") for r in latency_comparison
+    ):
         return 1
     return 0
 
