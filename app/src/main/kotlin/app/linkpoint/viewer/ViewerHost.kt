@@ -7515,6 +7515,32 @@ class ViewerHost(
                 )
             }
         }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.offers,
+            ) { state, offers ->
+                WearCompanionSnapshotMapper.mapPendingOffers(
+                    connectionState = state,
+                    offers = offers,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.outfitsInventorySnapshot,
+            ) { state, outfits ->
+                WearCompanionSnapshotMapper.mapSavedOutfits(
+                    connectionState = state,
+                    snapshot = outfits,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishSavedOutfits(app, snapshot)
+            }
+        }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
         // synchronized whenever savedAccounts, favoriteLandmarks, or appLanguageTag change.
         scope.launch {
