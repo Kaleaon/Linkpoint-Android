@@ -637,13 +637,13 @@ class MockGrid(
     // ---- UDP simulator ------------------------------------------------------------------------------
 
     /** Send an owner-say (`chatType = 8`, `sourceType = 2` object) `ChatFromSimulator` packet to the connected viewer. */
-    fun sendOwnerSay(sourceId: UUID, sourceName: String, message: String) {
+    fun sendOwnerSay(sourceId: UUID, sourceName: String, message: String, ownerId: UUID = agent) {
         send(
             Msg.ChatFromSimulator,
             WireWriter()
                 .str1(sourceName)
                 .uuid(sourceId)
-                .uuid(agent)
+                .uuid(ownerId)
                 .u8(2) // object
                 .u8(8) // owner say
                 .u8(1) // audible

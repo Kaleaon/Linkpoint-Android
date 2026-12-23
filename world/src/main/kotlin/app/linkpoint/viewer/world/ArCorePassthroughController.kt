@@ -113,7 +113,10 @@ internal sealed interface ArCoreFrameUpdateResult {
     /** Successful frame step with updated ARCore camera pose, projection, UVs, and tracking state. */
     data class Frame(val snapshot: ArCoreFrameSnapshot) : ArCoreFrameUpdateResult
 
-    /** Fatal runtime error while updating ARCore; session has been closed and caller should fall back to CameraX. */
+    /** Classified error result produced by [ArCoreUpdateErrorTracker]. */
+    data class Error(val message: String, val unrecoverable: Boolean) : ArCoreFrameUpdateResult
+
+    /** Fatal or threshold-exceeded error requiring session teardown and CameraX fallback. */
     data class Failed(
         val message: String,
         val cause: Throwable? = null,
@@ -121,12 +124,66 @@ internal sealed interface ArCoreFrameUpdateResult {
 }
 
 /**
+ * Classifies ARCore frame update exceptions and tracks consecutive transient failures so
+ * unrecoverable or persistent faults surface cleanly to `onArCoreSessionError` instead of
+ * leaving a black passthrough screen.
+ */
+internal class ArCoreUpdateErrorTracker(
+    private val maxConsecutiveTransientErrors: Int = DEFAULT_MAX_CONSECUTIVE_ERRORS,
+) {
+    private var consecutiveErrors = 0
+
+    fun recordSuccess() {
+        consecutiveErrors = 0
+    }
+
+    fun reset() {
+        consecutiveErrors = 0
+    }
+
+    fun classifyFailure(err: Throwable): ArCoreFrameUpdateResult {
+        if (err is CancellationException) throw err
+        if (err is SessionPausedException) {
+            return ArCoreFrameUpdateResult.NotReady
+        }
+        val isTransient = err is NotYetAvailableException || err is DeadlineExceededException
+        val immediatelyUnrecoverable = !isTransient && (
+            err is MissingGlContextException ||
+                err is FatalException ||
+                err is CameraNotAvailableException ||
+                err is SecurityException ||
+                err is IllegalStateException
+            )
+        if (immediatelyUnrecoverable) {
+            consecutiveErrors = maxConsecutiveTransientErrors
+            val reason = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+            return ArCoreFrameUpdateResult.Error(
+                message = "ARCore frame update failed: $reason",
+                unrecoverable = true,
+            )
+        }
+        consecutiveErrors++
+        val reason = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+        return ArCoreFrameUpdateResult.Error(
+            message = "ARCore frame update failed: $reason",
+            unrecoverable = consecutiveErrors >= maxConsecutiveTransientErrors,
+        )
+    }
+
+    companion object {
+        internal const val DEFAULT_MAX_CONSECUTIVE_ERRORS = 5
+    }
+}
+
+/**
  * Manages an optional ARCore [Session] for rear-camera 6DoF surface anchoring and Environmental
- * HDR light estimation. All methods are guarded against device/driver exceptions so any ARCore
- * fault cleanly signals fallback to 2D CameraX passthrough.
+ * HDR light estimation. All GL-dependent ARCore calls execute under [glContextScope] so they
+ * work on both Vulkan and OpenGL ES Filament backends, and unrecoverable faults cleanly signal
+ * fallback to 2D CameraX passthrough.
  */
 internal class ArCorePassthroughSession(
     private val context: Context,
+    private val glContextScope: ArCoreGlContextScope? = null,
 ) {
     private var session: Session? = null
     private var resumed = false
@@ -136,6 +193,7 @@ internal class ArCorePassthroughSession(
     private var lastViewportWidth = 0
     private var lastViewportHeight = 0
     private var boundTextureId = 0
+    private var appliedLightEstimationMode: Config.LightEstimationMode? = null
     private var consecutiveTransientErrors = 0
 
     val isResumed: Boolean
@@ -170,7 +228,10 @@ internal class ArCorePassthroughSession(
         get() = activeAnchor != null
 
     /** Create (if needed) and resume the ARCore session. Returns error message on failure, else null. */
-    fun resume(cameraTextureId: Int): String? {
+    fun resume(
+        cameraTextureId: Int,
+        lightEstimationEnabled: Boolean = true,
+    ): String? {
         if (cameraTextureId <= 0) {
             val _ = runCatching {
                 Log.w(TAG, "ARCore session resume rejected invalid cameraTextureId=$cameraTextureId")
@@ -179,23 +240,37 @@ internal class ArCorePassthroughSession(
             return "Invalid ARCore camera texture ID ($cameraTextureId)"
         }
         return runCatching {
-            val activeSession = session ?: Session(context).also { created ->
+            val desiredLightMode = resolveLightEstimationMode(lightEstimationEnabled)
+            val existingSession = session
+            val activeSession = existingSession ?: Session(context).also { created ->
                 val config = Config(created).apply {
                     planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
-                    lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
+                    lightEstimationMode = desiredLightMode
                     updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
                     focusMode = Config.FocusMode.AUTO
                 }
                 created.configure(config)
                 session = created
+                appliedLightEstimationMode = desiredLightMode
             }
-            if (cameraTextureId != boundTextureId) {
-                activeSession.setCameraTextureName(cameraTextureId)
-                boundTextureId = cameraTextureId
+            if (existingSession != null) {
+                setLightEstimationEnabled(lightEstimationEnabled)
             }
-            if (!resumed) {
-                activeSession.resume()
-                resumed = true
+            val bindAndResume = {
+                if (cameraTextureId != boundTextureId) {
+                    activeSession.setCameraTextureName(cameraTextureId)
+                    boundTextureId = cameraTextureId
+                }
+                if (!resumed) {
+                    activeSession.resume()
+                    resumed = true
+                }
+            }
+            val scope = glContextScope
+            if (scope != null) {
+                scope.withContextCurrent(bindAndResume)
+            } else {
+                bindAndResume()
             }
             consecutiveTransientErrors = 0
             null
@@ -206,6 +281,24 @@ internal class ArCorePassthroughSession(
             }
             close()
             err.message?.takeIf { it.isNotBlank() } ?: "ARCore session unavailable"
+        }
+    }
+
+    /**
+     * Toggle ARCore light estimation between [Config.LightEstimationMode.ENVIRONMENTAL_HDR] and
+     * [Config.LightEstimationMode.DISABLED], reconfiguring the [Session] only when the desired
+     * mode differs from the currently applied mode.
+     */
+    fun setLightEstimationEnabled(enabled: Boolean) {
+        val activeSession = session ?: return
+        appliedLightEstimationMode = applyLightEstimationModeIfChanged(
+            currentMode = appliedLightEstimationMode,
+            enabled = enabled,
+        ) { desiredMode ->
+            val config = activeSession.config.apply {
+                lightEstimationMode = desiredMode
+            }
+            activeSession.configure(config)
         }
     }
 
@@ -245,6 +338,7 @@ internal class ArCorePassthroughSession(
         }
         session = null
         boundTextureId = 0
+        appliedLightEstimationMode = null
         consecutiveTransientErrors = 0
         lastDisplayRotation = -1
         lastViewportWidth = 0
@@ -326,10 +420,9 @@ internal class ArCorePassthroughSession(
     }
 
     /**
-     * Step ARCore once per Filament render frame on the Filament/GL thread.
-     * Returns [ArCoreFrameUpdateResult.NotReady] if the session is paused or not yet created,
-     * [ArCoreFrameUpdateResult.Frame] on success, or [ArCoreFrameUpdateResult.Failed] (after
-     * closing the session) when ARCore throws a runtime error.
+     * Step ARCore once per Filament render frame while the offscreen EGL context is current.
+     * Returns [ArCoreFrameUpdateResult.NotReady] if paused/not ready, [ArCoreFrameUpdateResult.Frame]
+     * on success, or [ArCoreFrameUpdateResult.Error] when an update fault occurs.
      */
     fun updateFrame(
         near: Float,
@@ -344,7 +437,12 @@ internal class ArCorePassthroughSession(
             onConsecutiveTransientErrorsChanged = { consecutiveTransientErrors = it },
             onFailureClose = ::close,
         ) {
-            val frame = activeSession.update()
+            val scope = glContextScope
+            val frame = if (scope != null) {
+                scope.withContextCurrent { activeSession.update() }
+            } else {
+                activeSession.update()
+            }
             lastFrame = frame
             val arCamera = frame.camera
             val texDims = runCatching { arCamera.textureIntrinsics.imageDimensions }.getOrNull()
@@ -432,6 +530,38 @@ internal class ArCorePassthroughSession(
 
     companion object {
         private const val TAG = "ArCorePassthrough"
+
+        /** Map live-light-match state to ARCore's [Config.LightEstimationMode]. */
+        internal fun resolveLightEstimationMode(enabled: Boolean): Config.LightEstimationMode = if (enabled) {
+            Config.LightEstimationMode.ENVIRONMENTAL_HDR
+        } else {
+            Config.LightEstimationMode.DISABLED
+        }
+
+        /**
+         * Pure-JVM testable helper that reconfigures ARCore light estimation only when the desired
+         * mode differs from [currentMode], rethrowing [CancellationException] and preserving
+         * [currentMode] if driver reconfiguration throws.
+         */
+        internal inline fun applyLightEstimationModeIfChanged(
+            currentMode: Config.LightEstimationMode?,
+            enabled: Boolean,
+            configure: (Config.LightEstimationMode) -> Unit,
+        ): Config.LightEstimationMode? {
+            val desired = resolveLightEstimationMode(enabled)
+            if (currentMode == desired) return currentMode
+            return try {
+                configure(desired)
+                desired
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
+                val _ = runCatching {
+                    Log.w(TAG, "Failed to update ARCore light estimation mode to $desired", err)
+                }
+                currentMode
+            }
+        }
 
         /**
          * Maximum consecutive transient `Session.update()` errors (e.g. [NotYetAvailableException]

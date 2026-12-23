@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
@@ -23,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -47,12 +47,13 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -176,6 +177,16 @@ internal fun resolveDesktopCameraHudMinWidth(gridSpacing: Dp): Dp = maxOf(
 )
 
 /**
+ * Resolves the button [CornerBasedShape] for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * from [DesktopAdaptationCameraHudTokens] while preserving chamfer handling for [CardStyle.CHAMFER]
+ * and strict `0.dp` sharp corners when [DesktopAdaptationCameraHudTokens.buttonRadius] is `<= 0.dp`.
+ */
+internal fun resolveDesktopCameraHudButtonShape(
+    layout: LayoutPack,
+    cameraHud: DesktopAdaptationCameraHudTokens,
+): CornerBasedShape = layout.cameraHudButtonShape(cameraHud)
+
+/**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
  * taskbar. Uses `LocalLinkpointLook.current.desktopAdaptation.cameraHud` tokens (`panelRadius`,
  * `buttonRadius`, `shadow`) and renders a 3x2 grid:
@@ -199,7 +210,11 @@ internal fun DesktopCameraHud(
         isBevel = isBevel,
         flatOverlayChrome = look.flatOverlayChrome,
     )
-    val buttonShape: Shape = hudChrome.buttonShape
+    val buttonShape: Shape = if (isBevel) {
+        hudChrome.buttonShape
+    } else {
+        resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
     val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
@@ -208,9 +223,8 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
-    val density = LocalDensity.current
     val minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
-    val panelWidthModifier = if (density.fontScale > 1.0f) {
+    val panelWidthModifier = if (currentEffectiveFontScale() > 1.0f) {
         Modifier
             .widthIn(min = minHudWidth)
             .width(IntrinsicSize.Max)
@@ -440,41 +454,15 @@ internal fun DesktopCameraHudTaskbarToggle(
     testTag: String = "desktop_taskbar_cam_hud_toggle",
     onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
-    val layout = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
-    val performHaptic = rememberHapticPerformer()
-    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
-    val buttonShape = LookResolver.resolveDesktopCameraHudChrome(
-        desktopAdaptation = look.desktopAdaptation,
-        isBevel = isBevel,
-    ).buttonShape
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 
-    ThemedChip(
+    ThemedHudChip(
+        label = label,
+        onClick = onToggle,
+        icon = LinkpointIcons.Media.Video,
         selected = visible,
-        onClick = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            onToggle()
-        },
-        shape = buttonShape,
-        leadingIcon = {
-            Icon(
-                imageVector = LinkpointIcons.Media.Video,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-        },
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        },
+        contentDescription = toggleCd,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
             .then(
@@ -486,7 +474,6 @@ internal fun DesktopCameraHudTaskbarToggle(
                     Modifier
                 },
             )
-            .semantics { contentDescription = toggleCd }
             .testTag(testTag),
     )
 }
