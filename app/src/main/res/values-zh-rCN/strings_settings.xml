@@ -2124,6 +2124,7 @@
     <string name="settings_tactile_haptic_feedback">触觉振动反馈</string>
     <string name="settings_tactile_haptics_disabled_summary">已关闭 — 3D 视口和设置控件不提供振动反馈</string>
     <string name="settings_tactile_haptics_enabled_summary">已开启 — 为 3D 点选、HUD 点击、移动控制与设置开关提供清晰触觉反馈（遵循系统触感设置）</string>
+    <string name="settings_theme_combo_art_deco_gold_label">装饰艺术</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">润泽湿润玻璃光泽、极光微光与 Vista/7 发光程序坞</string>
