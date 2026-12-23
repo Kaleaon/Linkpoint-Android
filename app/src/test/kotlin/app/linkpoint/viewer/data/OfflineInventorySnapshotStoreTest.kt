@@ -189,6 +189,97 @@ class OfflineInventorySnapshotStoreTest {
     }
 
     @Test
+    fun recordCachedNotecardReplacesStaleEntryWithSameItemIdWhilePreservingDistinctAndNullItems() {
+        val rootDir = Files.createTempDirectory("inv-snap-notecards-item-dedup").toFile()
+        try {
+            val store = OfflineInventorySnapshotStore(rootDir)
+            val scope = canonicalScope("agni", "d5")
+            val oldAssetA = UUID.randomUUID().toString()
+            val newAssetA = UUID.randomUUID().toString()
+            val assetB = UUID.randomUUID().toString()
+            val taskAsset1 = UUID.randomUUID().toString()
+            val taskAsset2 = UUID.randomUUID().toString()
+
+            assertTrue(
+                store.recordCachedNotecard(
+                    scope,
+                    CachedNotecardIndexEntry(
+                        itemId = "item-a",
+                        assetId = oldAssetA,
+                        title = "Welcome Rules",
+                        folderPath = "Notecards / Events",
+                        lastReadAtMs = 1_000L,
+                    ),
+                ),
+            )
+            assertTrue(
+                store.recordCachedNotecard(
+                    scope,
+                    CachedNotecardIndexEntry(
+                        itemId = "item-b",
+                        assetId = assetB,
+                        title = "Other Note",
+                        folderPath = "Notecards",
+                        lastReadAtMs = 1_500L,
+                    ),
+                ),
+            )
+            assertTrue(
+                store.recordCachedNotecard(
+                    scope,
+                    CachedNotecardIndexEntry(
+                        itemId = null,
+                        assetId = taskAsset1,
+                        title = "Task Note 1",
+                        folderPath = "",
+                        lastReadAtMs = 1_600L,
+                    ),
+                ),
+            )
+            assertTrue(
+                store.recordCachedNotecard(
+                    scope,
+                    CachedNotecardIndexEntry(
+                        itemId = null,
+                        assetId = taskAsset2,
+                        title = "Task Note 2",
+                        folderPath = "",
+                        lastReadAtMs = 1_700L,
+                    ),
+                ),
+            )
+
+            // Saving an edit to item-a mints newAssetA and must replace the stale oldAssetA entry.
+            assertTrue(
+                store.recordCachedNotecard(
+                    scope,
+                    CachedNotecardIndexEntry(
+                        itemId = "item-a",
+                        assetId = newAssetA,
+                        title = "Welcome Rules",
+                        folderPath = "Notecards / Events",
+                        lastReadAtMs = 2_000L,
+                    ),
+                ),
+            )
+
+            val entries = store.loadCachedNotecards(scope)
+            assertEquals(4, entries.size)
+            assertTrue(entries.none { it.assetId == oldAssetA })
+            assertEquals(newAssetA, entries[0].assetId)
+            assertEquals("item-a", entries[0].itemId)
+            assertEquals(taskAsset2, entries[1].assetId)
+            assertNull(entries[1].itemId)
+            assertEquals(taskAsset1, entries[2].assetId)
+            assertNull(entries[2].itemId)
+            assertEquals(assetB, entries[3].assetId)
+            assertEquals("item-b", entries[3].itemId)
+        } finally {
+            val _ = rootDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun globalQuotaReclaimsOldestAccountsWithoutDeletingProtectedAccount() {
         val rootDir = Files.createTempDirectory("inv-snap-quota").toFile()
         try {

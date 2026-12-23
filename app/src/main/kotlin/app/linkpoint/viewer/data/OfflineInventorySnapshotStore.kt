@@ -273,9 +273,9 @@ class OfflineInventorySnapshotStore(
 
     /**
      * Upsert a cached notecard metadata entry for [accountScope]. Deduplicates by both `assetId`
-     * and non-blank `itemId` (replacing older cached entries for edited notecards while preserving
-     * the most recent `lastReadAtMs` and non-blank metadata) and enforces bounded per-account and
-     * total disk quotas.
+     * and non-blank `itemId` (replacing any stale entry sharing the same non-null `itemId` under a
+     * different `assetId`, while preserving the most recent `lastReadAtMs` and non-blank metadata)
+     * and enforces bounded per-account and total disk quotas.
      */
     fun recordCachedNotecard(
         accountScope: String,
@@ -294,27 +294,20 @@ class OfflineInventorySnapshotStore(
                 title = entry.title.trim().ifEmpty { DEFAULT_NOTECARD_TITLE }.take(MAX_TITLE_CHARS),
                 folderPath = entry.folderPath.trim().take(MAX_PATH_CHARS),
             )
+            val normalizedItemId = normalizedEntry.itemId
             val merged = LinkedHashMap<String, CachedNotecardIndexEntry>(existing.size + 1)
+            var priorByItem: CachedNotecardIndexEntry? = null
             for (item in existing) {
+                val existingItemId = item.itemId?.trim()?.takeIf { it.isNotEmpty() }
+                if (normalizedItemId != null && existingItemId == normalizedItemId && item.assetId != cleanAssetId) {
+                    if (priorByItem == null || item.lastReadAtMs > priorByItem.lastReadAtMs) {
+                        priorByItem = item
+                    }
+                    continue
+                }
                 merged[item.assetId] = item
             }
             val priorByAsset = merged[cleanAssetId]
-            var priorByItem: CachedNotecardIndexEntry? = null
-            val normalizedItemId = normalizedEntry.itemId
-            if (normalizedItemId != null) {
-                val iterator = merged.entries.iterator()
-                while (iterator.hasNext()) {
-                    val existingEntry = iterator.next().value
-                    if (existingEntry.assetId != cleanAssetId &&
-                        existingEntry.itemId?.trim() == normalizedItemId
-                    ) {
-                        if (priorByItem == null || existingEntry.lastReadAtMs > priorByItem.lastReadAtMs) {
-                            priorByItem = existingEntry
-                        }
-                        iterator.remove()
-                    }
-                }
-            }
             val fallbackFolderPath = priorByAsset?.folderPath?.takeIf { it.isNotBlank() }
                 ?: priorByItem?.folderPath?.takeIf { it.isNotBlank() }
                 ?: ""
