@@ -11,12 +11,15 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +30,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.net.InetAddress
 import java.util.UUID
 
 class FakeHttp(
@@ -1435,5 +1439,241 @@ class LoginTest {
         }
         assertTrue(caughtCancellation)
         assertNull("Cancelled probe must not fall back to a resolved Grid", resolvedGrid)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun indeterminateRedirectHonorsNextMethodAndBoundedNextDuration() = runTest {
+        val agent = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        val seenMethods = mutableListOf<String>()
+        val seenTimesMs = mutableListOf<Long>()
+        val http = FakeHttp { _, body ->
+            val call = XmlRpc.parseMethodCall(body)
+            seenMethods += call.method
+            seenTimesMs += currentTime
+            when (seenMethods.size) {
+                1 -> ok(
+                    """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    <member><name>login</name><value><string>indeterminate</string></value></member>
+                    <member><name>next_url</name><value><string>https://login2.agni.lindenlab.com/cgi-bin/login.cgi</string></value></member>
+                    <member><name>next_method</name><value><string>login_to_simulator_v2</string></value></member>
+                    <member><name>next_duration</name><value><string>2.5</string></value></member>
+                </struct></value></param></params></methodResponse>""",
+                )
+
+                2 -> ok(
+                    """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    <member><name>login</name><value><string>indeterminate</string></value></member>
+                    <member><name>next_url</name><value><string>https://login3.agni.lindenlab.com/cgi-bin/login.cgi</string></value></member>
+                    <member><name>next_method</name><value><string>   </string></value></member>
+                    <member><name>next_duration</name><value><i4>999</i4></value></member>
+                </struct></value></param></params></methodResponse>""",
+                )
+
+                else -> ok(
+                    """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    <member><name>login</name><value><string>true</string></value></member>
+                    <member><name>agent_id</name><value><string>$agent</string></value></member>
+                    <member><name>session_id</name><value><string>$session</string></value></member>
+                    <member><name>secure_session_id</name><value><string>${UUID.randomUUID()}</string></value></member>
+                    <member><name>circuit_code</name><value><i4>7</i4></value></member>
+                    <member><name>sim_ip</name><value><string>1.2.3.4</string></value></member>
+                    <member><name>sim_port</name><value><i4>13000</i4></value></member>
+                    <member><name>seed_capability</name><value><string>https://sim/seed</string></value></member>
+                    <member><name>first_name</name><value><string>Test</string></value></member>
+                    <member><name>last_name</name><value><string>Resident</string></value></member>
+                    <member><name>region_x</name><value><i4>256000</i4></value></member>
+                    <member><name>region_y</name><value><i4>256256</i4></value></member>
+                </struct></value></param></params></methodResponse>""",
+                )
+            }
+        }
+
+        val result = LoginClient.login(http, req)
+        assertEquals(agent.toString(), result.agentId)
+        assertEquals(
+            listOf("login_to_simulator", "login_to_simulator_v2", "login_to_simulator"),
+            seenMethods,
+        )
+        assertEquals(0L, seenTimesMs[0])
+        assertEquals(2_500L, seenTimesMs[1])
+        assertEquals(2_500L + LoginClient.MAX_INDETERMINATE_DELAY_MS, seenTimesMs[2])
+
+        // Edge cases for parseNextDurationMs
+        assertEquals(0L, LoginClient.parseNextDurationMs(null))
+        assertEquals(0L, LoginClient.parseNextDurationMs(""))
+        assertEquals(0L, LoginClient.parseNextDurationMs(-3))
+        assertEquals(0L, LoginClient.parseNextDurationMs(0))
+        assertEquals(0L, LoginClient.parseNextDurationMs(Double.NaN))
+        assertEquals(0L, LoginClient.parseNextDurationMs(Double.POSITIVE_INFINITY))
+        assertEquals(1_250L, LoginClient.parseNextDurationMs(1.25))
+        assertEquals(LoginClient.MAX_INDETERMINATE_DELAY_MS, LoginClient.parseNextDurationMs("120"))
+    }
+
+    @Test
+    fun parseResultPreservesUnsigned32BitCircuitCodeStrings() {
+        val base = mapOf<String, Any?>(
+            "agent_id" to UUID.randomUUID().toString(),
+            "session_id" to UUID.randomUUID().toString(),
+            "secure_session_id" to UUID.randomUUID().toString(),
+            "sim_ip" to "192.0.2.10",
+            "sim_port" to "13000",
+            "seed_capability" to "https://sim.example/seed",
+            "first_name" to "Test",
+            "last_name" to "Resident",
+            "region_x" to "256000",
+            "region_y" to "256256",
+        )
+
+        val boundaryResult = LoginClient.parseResult(base + ("circuit_code" to "2147483648"))
+        assertEquals(Int.MIN_VALUE, boundaryResult.circuitCode)
+        assertEquals(2147483648L, boundaryResult.circuitCode.toUInt().toLong())
+
+        val midU32Result = LoginClient.parseResult(base + ("circuit_code" to "3000000000"))
+        assertNotEquals(0, midU32Result.circuitCode)
+        assertEquals(3000000000L, midU32Result.circuitCode.toUInt().toLong())
+
+        val maxU32Result = LoginClient.parseResult(base + ("circuit_code" to "4294967295"))
+        assertEquals(-1, maxU32Result.circuitCode)
+        assertEquals(4294967295L, maxU32Result.circuitCode.toUInt().toLong())
+
+        val longNumberResult = LoginClient.parseResult(base + ("circuit_code" to 3500000000L))
+        assertEquals(3500000000L, longNumberResult.circuitCode.toUInt().toLong())
+    }
+
+    @Test
+    fun resolveCustomGridAndLoginRespectPerGridEndpointPolicyForLanDns() = runBlocking {
+        val lanAddress = InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 50))
+        val lanAllowedPolicy = EndpointPolicy.withResolver(allowsLocal = true) { listOf(lanAddress) }
+        val publicOnlyPolicy = EndpointPolicy.withResolver(allowsLocal = false) { listOf(lanAddress) }
+
+        val gridInfoXml = """
+            <gridinfo>
+              <gridnick>lanos</gridnick>
+              <gridname>LAN OpenSim</gridname>
+              <login>http://login.lan.example:8002/</login>
+              <welcome>http://lan.example/welcome</welcome>
+              <help>http://lan.example/help</help>
+              <register>http://lan.example/register</register>
+              <password>http://lan.example/password</password>
+            </gridinfo>
+        """.trimIndent()
+        val probeHttp = FakeHttp { _, _ -> ok(gridInfoXml) }
+
+        // Default PUBLIC_ONLY rejects a private-DNS login redirect target
+        val blocked = runCatching {
+            LoginClient.resolveCustomGrid(
+                probeHttp,
+                "http://grid.lan.example:8002/",
+                allowCleartextCaps = true,
+                endpointPolicy = publicOnlyPolicy,
+            )
+        }.exceptionOrNull() as LoginFailure
+        assertEquals("redirect_blocked", blocked.code)
+
+        // Per-grid EndpointPolicy with allowsLocal=true permits the LAN redirect target
+        val resolved = LoginClient.resolveCustomGrid(
+            probeHttp,
+            "http://grid.lan.example:8002/",
+            allowCleartextCaps = true,
+            endpointPolicy = lanAllowedPolicy,
+        )
+        assertEquals("http://login.lan.example:8002/", resolved.loginUrl)
+        assertEquals("http://lan.example/help", resolved.helpUrl)
+        assertEquals("http://lan.example/register", resolved.registerUrl)
+        assertEquals("http://lan.example/password", resolved.passwordUrl)
+
+        // Login indeterminate redirect to LAN host succeeds with per-grid policy
+        val agent = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        var step = 0
+        val loginHttp = FakeHttp { _, _ ->
+            step++
+            if (step == 1) {
+                ok(
+                    """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    <member><name>login</name><value><string>indeterminate</string></value></member>
+                    <member><name>next_url</name><value><string>http://login2.lan.example:8002/</string></value></member>
+                </struct></value></param></params></methodResponse>""",
+                )
+            } else {
+                ok(
+                    """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    <member><name>login</name><value><string>true</string></value></member>
+                    <member><name>agent_id</name><value><string>$agent</string></value></member>
+                    <member><name>session_id</name><value><string>$session</string></value></member>
+                    <member><name>secure_session_id</name><value><string>${UUID.randomUUID()}</string></value></member>
+                    <member><name>circuit_code</name><value><i4>42</i4></value></member>
+                    <member><name>sim_ip</name><value><string>192.168.1.50</string></value></member>
+                    <member><name>sim_port</name><value><i4>9000</i4></value></member>
+                    <member><name>seed_capability</name><value><string>http://192.168.1.50:9000/CAPS/seed</string></value></member>
+                    <member><name>first_name</name><value><string>Test</string></value></member>
+                    <member><name>last_name</name><value><string>Resident</string></value></member>
+                    <member><name>region_x</name><value><i4>256000</i4></value></member>
+                    <member><name>region_y</name><value><i4>256256</i4></value></member>
+                </struct></value></param></params></methodResponse>""",
+                )
+            }
+        }
+        val loginResult = LoginClient.login(
+            loginHttp,
+            LoginRequest(resolved, "Test Resident", "secret", deviceId = "dev-lan"),
+            endpointPolicy = lanAllowedPolicy,
+        )
+        assertEquals(agent.toString(), loginResult.agentId)
+    }
+
+    @Test
+    fun customGridDecodeAndGridInfoClientRespectAllowCleartextCaps() = runBlocking {
+        val cleartextGrid = Grid(
+            key = "custom-opensim-cleartext",
+            label = "OpenSim HTTP",
+            loginUrl = "http://opensim.example.org:8002/",
+            gridInfoUrl = "http://opensim.example.org:8002/get_grid_info",
+            termsUrl = "http://opensim.example.org/terms",
+            registerUrl = "http://opensim.example.org/register",
+            passwordUrl = "http://opensim.example.org/password",
+            helpUrl = "http://opensim.example.org/help",
+            allowCleartextCaps = true,
+        )
+        val encoded = Grid.encodeCustomList(listOf(cleartextGrid))
+        val decoded = Grid.decodeCustomList(encoded).single()
+        assertEquals("http://opensim.example.org/terms", decoded.termsUrl)
+        assertEquals("http://opensim.example.org/register", decoded.registerUrl)
+        assertEquals("http://opensim.example.org/password", decoded.passwordUrl)
+        assertEquals("http://opensim.example.org/help", decoded.helpUrl)
+
+        val strictGrid = cleartextGrid.copy(key = "custom-opensim-strict", allowCleartextCaps = false)
+        val decodedStrict = Grid.decodeCustomList(Grid.encodeCustomList(listOf(strictGrid))).single()
+        assertEquals("", decodedStrict.termsUrl)
+        assertEquals("", decodedStrict.registerUrl)
+        assertEquals("", decodedStrict.passwordUrl)
+        assertEquals("", decodedStrict.helpUrl)
+
+        val xml = """
+            <gridinfo>
+              <gridname>OpenSim HTTP</gridname>
+              <welcome>http://opensim.example.org/welcome</welcome>
+              <economy>http://opensim.example.org/economy</economy>
+              <help>http://opensim.example.org/help</help>
+              <register>http://opensim.example.org/register</register>
+              <password>http://opensim.example.org/password</password>
+            </gridinfo>
+        """.trimIndent()
+        val http = FakeHttp { _, _ -> ok(xml) }
+        val liveCleartext = GridInfoClient.fetchLiveInfo(http, cleartextGrid)
+        assertEquals("http://opensim.example.org/welcome", liveCleartext.welcomeUrl)
+        assertEquals("http://opensim.example.org/economy", liveCleartext.economyUrl)
+        assertEquals("http://opensim.example.org/help", liveCleartext.helpUrl)
+        assertEquals("http://opensim.example.org/register", liveCleartext.registerUrl)
+        assertEquals("http://opensim.example.org/password", liveCleartext.passwordUrl)
+
+        val parsedStrict = GridInfoClient.parseOpenSimGridInfo(xml, "OpenSim Strict", allowCleartext = false)
+        assertEquals("", parsedStrict.welcomeUrl)
+        assertEquals("", parsedStrict.economyUrl)
+        assertEquals("", parsedStrict.helpUrl)
+        assertEquals("", parsedStrict.registerUrl)
+        assertEquals("", parsedStrict.passwordUrl)
     }
 }

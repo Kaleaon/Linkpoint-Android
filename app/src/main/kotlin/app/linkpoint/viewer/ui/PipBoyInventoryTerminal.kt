@@ -568,7 +568,7 @@ internal fun PipBoyInventoryCommandBar(
                             }
                         }
                     },
-                    leadingIcon = { Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(LinkpointIcons.System.Sliders, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     shape = look.badgeShape,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -2342,6 +2342,35 @@ internal fun InventorySearchInputAndUtilityRow(
                 .worldTextInputFocus(host.worldInput)
                 .testTag("inventory_search_input"),
         )
+        InventoryUtilityChipRow(
+            uiState = uiState,
+            inv = inv,
+            isConnected = isConnected,
+            filterState = filterState,
+            clearActiveSelection = clearActiveSelection,
+            clearSearchAndFilters = clearSearchAndFilters,
+            visible = visible,
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun InventoryUtilityChipRow(
+    uiState: InventoryUiState,
+    inv: InventoryState,
+    isConnected: Boolean,
+    filterState: InventoryFilterState,
+    clearActiveSelection: () -> Unit,
+    clearSearchAndFilters: () -> Unit,
+    visible: InventoryVisibleEntries,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    wornAttachmentIds: Set<UUID>,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 12.dp,
+) {
+    with(uiState) {
         // Compact utility row: Time window chips (in Recent mode) + Sort toggle + badged Filters + Clear
         val chipFilterSelection = remember(filterState, selectedAssetTypes) {
             InventoryChipFilterSelection(filterState = filterState, selectedAssetTypes = selectedAssetTypes)
@@ -2355,7 +2384,7 @@ internal fun InventorySearchInputAndUtilityRow(
         }
         ThemedFlowActionRow(
             modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .padding(horizontal = horizontalPadding, vertical = 2.dp)
                 .testTag("inventory_utility_row"),
         ) {
             if (visible.isRecentView) {
@@ -2506,7 +2535,7 @@ internal fun InventorySearchInputAndUtilityRow(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = LinkpointIcons.System.SlidersHorizontal,
+                        imageVector = LinkpointIcons.System.Sliders,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
