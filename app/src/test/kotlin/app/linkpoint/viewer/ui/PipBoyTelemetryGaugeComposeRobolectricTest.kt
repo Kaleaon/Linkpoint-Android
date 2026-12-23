@@ -140,7 +140,7 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             composeRule.setContent {
                 val snack = remember { SnackbarHostState() }
                 val state = ShellChromeState(
-                    title = "World",
+                    title = "Inventory",
                     subtitle = "Connected",
                     balance = "L$ 1,250",
                     isWide = false,
@@ -150,7 +150,7 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
                     onOpenMyProfile = {},
                     onOpenAppearance = {},
                     onLogout = {},
-                    selectedDestination = NavDestination.WORLD,
+                    selectedDestination = NavDestination.INVENTORY,
                     onSelectDestination = {},
                 )
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
