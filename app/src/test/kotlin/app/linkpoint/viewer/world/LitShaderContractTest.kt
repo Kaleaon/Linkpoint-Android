@@ -694,6 +694,52 @@ class LitShaderContractTest {
     }
 
     @Test
+    fun unlitMeshMaterialsKeepDepthMomentVariantsForVsmShadows() {
+        val casterNames = listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")
+        for (name in casterNames) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals("unlit", parsed.shadingModel)
+            assertEquals(
+                "$name.mat must retain VSM for depth-moment shadow passes (issue #3979)",
+                0,
+                MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter) and Material.UserVariantFilterBit.VSM,
+            )
+            val filamat = File(assetsMaterialsDir(), "$name.filamat")
+            assertTrue("$name.filamat missing", filamat.isFile)
+            val chunks = parseFilamatChunks(filamat.readBytes())
+            val filter = chunks["MAT_VFLT"]
+            assertNotNull("$name.filamat missing MAT_VFLT", filter)
+            assertEquals("$name.filamat invalid MAT_VFLT", 4, filter!!.size)
+            assertEquals(
+                "$name.filamat must retain VSM",
+                0,
+                ByteBuffer.wrap(filter).order(ByteOrder.LITTLE_ENDIAN).int and Material.UserVariantFilterBit.VSM,
+            )
+
+            // Filament 1.82.0 Variant::MNT (0x20) | DEP (0x08) = 0x28.
+            // SKN (0x04) affects only the vertex shader, so the skinned case uses
+            // variant 0x2c for its vertex and shares 0x28 for its fragment shader.
+            val spir = chunks["MAT_SPIR"]
+            assertNotNull("$name.filamat missing MAT_SPIR", spir)
+            val shaderTable = ByteBuffer.wrap(spir!!).order(ByteOrder.LITTLE_ENDIAN)
+            val count = shaderTable.long.toInt()
+            assertTrue("$name.filamat MAT_SPIR must contain shaders", count > 0)
+            val variantsByStage = mutableSetOf<Pair<Int, Int>>()
+            repeat(count) {
+                val shaderModel = shaderTable.get().toInt() and 0xFF
+                val variant = shaderTable.get().toInt() and 0xFF
+                val stage = shaderTable.get().toInt() and 0xFF
+                val dictIndex = shaderTable.int
+                assertTrue("$name.filamat invalid shader entry", shaderModel > 0 && dictIndex >= 0)
+                variantsByStage += variant to stage
+            }
+            assertTrue("$name.filamat missing MNT | DEP vertex variant", (0x28 to 0) in variantsByStage)
+            assertTrue("$name.filamat missing MNT | DEP fragment variant", (0x28 to 1) in variantsByStage)
+            assertTrue("$name.filamat missing skinned MNT | DEP vertex variant", (0x2C to 0) in variantsByStage)
+        }
+    }
+
+    @Test
     fun mobileMaterialCompilerMapsReflectionModeStrings() {
         assertEquals(
             MaterialBuilder.ReflectionMode.SCREEN_SPACE,

@@ -2005,7 +2005,7 @@ class WorldRenderOptimizationTest {
                 parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
             )
             assertFalse(
-                "$name must retain vsm variants so PCSS shadow casting does not fail with missing (MNT | DEP) variants (issue #3979)",
+                "$name must retain VSM depth variants for shadow rendering, even when unlit (issue #3979)",
                 parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
             )
             assertEquals(name.removeSuffix(".mat"), parsed.name)

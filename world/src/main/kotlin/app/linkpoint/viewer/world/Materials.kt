@@ -1710,10 +1710,10 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_mask",
                 "prim_blend",
                 "prim_blend_2pass",
-                -> UNLIT_SKINNED_VARIANT_MASK or vsmBit
-
                 "avatar_silhouette",
-                -> UNLIT_SKINNED_VARIANT_MASK
+                // Unlit mesh paths may cast shadows even though they do not receive lighting.
+                // VSM includes the moments-depth permutation needed by Filament's shadow pass.
+                -> UNLIT_SKINNED_VARIANT_MASK or vsmBit
 
                 "sky",
                 "clouds",

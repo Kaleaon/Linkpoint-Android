@@ -6,6 +6,7 @@ material {
     shadingModel : unlit,
     blending : opaque,
     doubleSided : false,
+    // Keep VSM depth moments: unlit faces can still participate in shadow-map rendering.
     variantFilter : [ shadowReceiver, stereo ],
     variables : [
         worldNrm

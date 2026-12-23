@@ -774,7 +774,12 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
-    private data class HeartbeatLoopProgress(val completed: Long = 0L, val active: Boolean = false)
+    private data class HeartbeatLoopProgress(
+        val completed: Long = 0L,
+        val active: Boolean = false,
+        val requestedWakeGen: Long = 0L,
+        val completedWakeGen: Long = 0L,
+    )
 
     private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private val watchdogWake = Channel<Unit>(Channel.CONFLATED)
@@ -6581,12 +6586,12 @@ class ViewerSession(
         if (children.isNotEmpty()) settleDelay(500) // the neighbour answered; let its presence finish setting up
     }
 
-    private fun closeChildren() {
+    private fun closeChildren(skipCloseCircuitFor: Set<Circuit> = emptySet()) {
         pendingChildren.clear()
         for (k in children.keys.toList()) {
             children.remove(k)?.let {
                 it.job?.cancel()
-                it.circuit.close()
+                it.circuit.close(sendCloseCircuit = it.circuit !in skipCloseCircuitFor)
             }
         }
     }
@@ -6860,7 +6865,7 @@ class ViewerSession(
                         previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
                     )
                 } else {
-                    previous?.close()
+                    previous?.close(sendCloseCircuit = true)
                     if (circuit === fresh) circuit = null
                 }
             }
@@ -6869,7 +6874,7 @@ class ViewerSession(
             movementRetryJob?.cancel()
         }
         withContext(NonCancellable) {
-            previous?.close()
+            previous?.close(sendCloseCircuit = true)
             if (previous != null) {
                 pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
             }
@@ -6878,11 +6883,14 @@ class ViewerSession(
             scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
             val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
             // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
+            val stalledChildren = mutableSetOf<Circuit>()
             for ((child, _) in initialChildUpdates) {
-                val _ = child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)
+                if (!child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)) {
+                    stalledChildren += child.circuit
+                }
             }
             // The grid announces the new neighbours (including the region we just left) once we are in.
-            closeChildren()
+            closeChildren(skipCloseCircuitFor = stalledChildren)
             processPendingChildren()
             if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
                 requestMuteListFromServer()
@@ -39192,7 +39200,7 @@ class ViewerSession(
             drainedCircuitJobs.forEach { it.cancel() }
             movementDone?.cancel()
             movementDone = null
-            circuit?.close()
+            circuit?.close(sendCloseCircuit = true)
             circuit = null
             closeChildren()
             val currentJob = currentCoroutineContext()[Job]
@@ -41059,8 +41067,20 @@ class ViewerSession(
             onBackgroundHeartbeat()
             return
         }
-        val agentBefore = _agentUpdateCycleProgress.value
-        val watchdogBefore = _watchdogCycleProgress.value
+        val agentWakeProgress = _agentUpdateCycleProgress.updateAndGet { current ->
+            if (current.active) {
+                current.copy(requestedWakeGen = current.requestedWakeGen + 1L)
+            } else {
+                current
+            }
+        }
+        val watchdogWakeProgress = _watchdogCycleProgress.updateAndGet { current ->
+            if (current.active) {
+                current.copy(requestedWakeGen = current.requestedWakeGen + 1L)
+            } else {
+                current
+            }
+        }
         val root = circuit
         val initialCircuits = buildList {
             if (root != null) add(root)
@@ -41074,10 +41094,10 @@ class ViewerSession(
                 val _ = launch {
                     immediateAgentUpdateWake.set(true)
                     val _ = agentUpdateWake.trySend(Unit)
-                    if (agentBefore.active) {
-                        val target = agentBefore.completed + 1L
+                    if (agentWakeProgress.active) {
+                        val wakeGen = agentWakeProgress.requestedWakeGen
                         val _ = combine(_agentUpdateCycleProgress, _state) { progress, connState ->
-                            progress.completed >= target ||
+                            progress.completedWakeGen >= wakeGen ||
                                 !progress.active ||
                                 tearingDown ||
                                 (connState != ConnectionState.CONNECTED && connState != ConnectionState.RECONNECTING)
@@ -41086,10 +41106,10 @@ class ViewerSession(
                 }
                 val _ = launch {
                     val _ = watchdogWake.trySend(Unit)
-                    if (watchdogBefore.active) {
-                        val target = watchdogBefore.completed + 1L
+                    if (watchdogWakeProgress.active) {
+                        val wakeGen = watchdogWakeProgress.requestedWakeGen
                         val _ = combine(_watchdogCycleProgress, _state) { progress, connState ->
-                            progress.completed >= target ||
+                            progress.completedWakeGen >= wakeGen ||
                                 !progress.active ||
                                 tearingDown ||
                                 (connState != ConnectionState.CONNECTED && connState != ConnectionState.RECONNECTING)
@@ -41409,12 +41429,24 @@ class ViewerSession(
     private suspend fun agentUpdateLoop() {
         try {
             while (currentCoroutineContext().isActive) {
+                val cycleWakeGen = _agentUpdateCycleProgress.value.requestedWakeGen
                 followOwnAvatar()
                 stepAutoPilot()
                 if (_state.value == ConnectionState.CONNECTED) {
                     sendAgentUpdate()
                 }
-                _agentUpdateCycleProgress.update { it.copy(completed = it.completed + 1L) }
+                _agentUpdateCycleProgress.update {
+                    it.copy(
+                        completed = it.completed + 1L,
+                        completedWakeGen = maxOf(it.completedWakeGen, cycleWakeGen),
+                    )
+                }
+                if (_agentUpdateCycleProgress.value.requestedWakeGen > cycleWakeGen) {
+                    val _ = agentUpdateWake.tryReceive()
+                    val _ = immediateAgentUpdateWake.getAndSet(false)
+                    _agentUpdateLoopWakeCount.update { it + 1L }
+                    continue
+                }
                 val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
                 val immediate = immediateAgentUpdateWake.getAndSet(false)
                 _agentUpdateLoopWakeCount.update { it + 1L }
@@ -41430,12 +41462,19 @@ class ViewerSession(
     private suspend fun watchdog() {
         try {
             while (currentCoroutineContext().isActive) {
-                val timedOutCircuit = withTimeoutOrNull(activeWatchdogIntervalMs()) {
-                    select<Circuit?> {
-                        circuitTimeoutSignal.onReceive { it }
-                        watchdogWake.onReceive { null }
+                val watchdogProgress = _watchdogCycleProgress.value
+                val timedOutCircuit = if (watchdogProgress.requestedWakeGen > watchdogProgress.completedWakeGen) {
+                    val _ = watchdogWake.tryReceive()
+                    null
+                } else {
+                    withTimeoutOrNull(activeWatchdogIntervalMs()) {
+                        select<Circuit?> {
+                            circuitTimeoutSignal.onReceive { it }
+                            watchdogWake.onReceive { null }
+                        }
                     }
                 }
+                val cycleWakeGen = _watchdogCycleProgress.value.requestedWakeGen
                 _watchdogWakeCount.update { it + 1L }
                 try {
                     if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
@@ -41466,7 +41505,12 @@ class ViewerSession(
                         }
                     }
                 } finally {
-                    _watchdogCycleProgress.update { it.copy(completed = it.completed + 1L) }
+                    _watchdogCycleProgress.update {
+                        it.copy(
+                            completed = it.completed + 1L,
+                            completedWakeGen = maxOf(it.completedWakeGen, cycleWakeGen),
+                        )
+                    }
                 }
             }
         } finally {
