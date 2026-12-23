@@ -9325,7 +9325,9 @@ class ViewerSession(
                 if (isSelf && m.cofVersion < lastAppliedSelfCofVersion.get()) {
                     // Drop stale out-of-order AvatarAppearance packet so local textures never roll back.
                 } else {
-                    val effectiveHover = if (isSelf) {
+                    val effectiveHover = if (!m.hasHoverHeight) {
+                        null
+                    } else if (isSelf) {
                         synchronized(hoverOverrideLock) {
                             val pendingOverride = localHoverHeightOverride
                             if (pendingOverride != null) {
@@ -9358,27 +9360,29 @@ class ViewerSession(
                         cofVersion = m.cofVersion,
                         hoverHeight = effectiveHover,
                         enforceMonotonicCofVersion = isSelf,
-                        attachments = m.attachments,
+                        attachments = if (m.hasAttachmentBlock) m.attachments else null,
                         persistedVisualParams = m.visualParams,
                     )
                     if (isSelf && applied) {
                         lastAppliedSelfCofVersion.updateAndGet { prev ->
                             if (m.cofVersion > prev) m.cofVersion else prev
                         }
-                        if (localHoverHeightOverride == null) {
+                        if (m.hasHoverHeight && effectiveHover != null && localHoverHeightOverride == null) {
                             val serverHoverZ = effectiveHover.z
                                 .takeIf { it.isFinite() }
                                 ?.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT)
                                 ?: 0f
                             _authoritativeSelfHoverHeight.value = authoritativeHoverSeq.incrementAndGet() to serverHoverZ
                         }
-                        val transitionOutcome = attachmentStateReconciler.onAvatarAppearanceAttachments(
-                            attachments = m.attachments,
-                            scene = scene,
-                            selfId = selfId,
-                            expandIds = ::expandAttachmentItemIds,
-                        )
-                        applyTransitionReconcileOutcome(transitionOutcome)
+                        if (m.hasAttachmentBlock) {
+                            val transitionOutcome = attachmentStateReconciler.onAvatarAppearanceAttachments(
+                                attachments = m.attachments,
+                                scene = scene,
+                                selfId = selfId,
+                                expandIds = ::expandAttachmentItemIds,
+                            )
+                            applyTransitionReconcileOutcome(transitionOutcome)
+                        }
                     }
                 }
             }
